@@ -21,7 +21,7 @@ const result = commitQueue({
 }, writer)
 ```
 
-Supply the exact prior generation and decision for every key changing project rank. Review a reason safe for every affected recipient. Keep private details and other ticket names out of it. The client never chooses recipients. Include current group membership when reordering grouped work. For a named group use the result of [`previewGroupMove`](../src/queue.ts) with `preview: false`, the actor and the same kind of priority review. A priority edit cannot add or remove work.
+Supply the exact prior generation and decision for every key changing project rank. Review a reason safe for every affected recipient. Keep private details and other ticket names out of it. The client never chooses recipients. Include current group membership when reordering grouped work. For a named group keep the full [`previewGroupMove`](../src/queue.ts) proposal, including `groups`, with `preview: false`, the actor and the same kind of priority review. Replay checks that the group and the keys it crossed each kept their relative order. A priority edit cannot add or remove work.
 
 The writer needs one transaction covering the queue, grant, receipt and protected priority owner.
 
@@ -37,4 +37,6 @@ On success, only A has an entry in `result.priority.demotions`. Use just that en
 
 For [Message Delivery](../../message-delivery/receipts.ts), retain the entry's `messageId` and `recipient` with a fixed source, original authorized channel and route, and the digest of the exact rendered text. Under Delivery's lock recheck that generation, recipient access, route and send permission. Withhold on a change or unknown evidence. A historical receipt cannot authorize a send to a reopened ticket or a new setter. Reconcile a lost reply at the original direction.
 
-Omitting `priority` preserves the existing digest and records no setter history. Keep automatic returns separate. Do not reconstruct a prior setter from queue position. The [SQLite test](../src/priority.test.ts) exercises the writer and restart with simulated grants in one process. Installed delivery and observed use remain with #10235.
+Omitting `priority` preserves the existing digest and records no setter history. In a queue tracking setters, reserve that path for automatic reorders or invalidate the affected setter records in the same transaction as a manual reorder. Withhold further priority changes for those keys until the owner can supply fresh evidence. Never infer a setter from queue position.
+
+The [SQLite test](../src/priority.test.ts) exercises mixed manual edits and restart with simulated grants in one process. Installed delivery and observed use remain with #10235.

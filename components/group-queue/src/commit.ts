@@ -52,7 +52,8 @@ type Transaction = QueueStore & {
 /**
  * Lock this queue and its current edit and receipt access for the callback. Supply a fresh, never reused revision.
  * Save the document and keyed receipt together. For priority edits include the protected owner in the same lock
- * and save the receipt actor and revision as the new setter and decision for each change. Throw on failure.
+ * and save the receipt actor and revision as the new setter and decision for each change. In a mixed queue,
+ * invalidate affected setters atomically on manual reorders without priority evidence. Throw on failure.
  */
 export type QueueWriter = {
   transact(queue: string, decide: (tx: Transaction) => Result): Result
@@ -119,7 +120,7 @@ function priorityChange(edit: QueueCommit, review: Review, head: Head, revision:
   if (!named(project) || !named(reason) || Object.keys(review).length !== 3 ||
       !prior || typeof prior !== 'object' || Array.isArray(prior) ||
       !(edit.change === 'order' || edit.change === 'move')) return 'invalid'
-  if (head.groups && !edit.groups && !edit.move) return 'conflict'
+  if (head.groups && !edit.groups) return 'conflict'
   const moved = positions(head, edit.order, project)
   if (!moved?.length || moved.length !== Object.keys(prior).length) return 'invalid'
   for (const { work } of moved) {
@@ -143,6 +144,26 @@ function priorityChange(edit: QueueCommit, review: Review, head: Head, revision:
   return { project, reason, changes, demotions: addressed(edit, review, revision, changes) }
 }
 
+// Members must have been adjacent in the same order. A plain edit also preserves group order.
+function sameGroups({ order, move, groups }: QueueCommit, original: string[]) {
+  if (!groups) return !move
+  const { byWork } = groups, positions = new Map(original.map((key, index) => [key, index]))
+  let previous = -1, group: string | undefined
+  for (const key of order) {
+    if (!Object.hasOwn(byWork, key)) continue
+    const at = positions.get(key)!
+    if ((byWork[key] === group && at !== previous + 1) || (!move && at <= previous)) return false
+    previous = at
+    group = byWork[key]
+  }
+  if (!move) return true
+  // Remove the named group and everything else must be in exactly the same order.
+  const retained = (key: string) => byWork[key] !== move.id
+  const anchor = order.findLastIndex(key => !retained(key)) + 1
+  return (move.before === null || order[anchor] === move.before) &&
+    isDeepStrictEqual(original.filter(retained), order.filter(retained))
+}
+
 // A partial read must not be filled in from today's setter or generation.
 function completeReceipt(edit: QueueCommit, saved: QueueReceipt) {
   const review = edit.priority, prior = saved.priority
@@ -151,25 +172,30 @@ function completeReceipt(edit: QueueCommit, saved: QueueReceipt) {
       saved.revision === edit.groups?.revision || saved.revision === edit.move?.membership ||
       prior.project !== review.project || prior.reason !== review.reason ||
       !Array.isArray(prior.changes) || prior.changes.length !== Object.keys(review.prior).length) return false
-  const slots = new Set<number>(), targets = new Map<string, number>()
+  const slots = new Map<number, string>(), targets = new Map<string, number>()
   for (const { work, generation, decision, setter, from, to } of prior.changes) {
     if (targets.has(work) || slots.has(from) || decision === saved.revision ||
         !Object.hasOwn(review.prior, work) || !named(setter) ||
         generation !== review.prior[work].generation || decision !== review.prior[work].decision ||
         !Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(to) || to < 0 || from === to) return false
-    slots.add(from)
+    slots.set(from, work)
     targets.set(work, to)
   }
   // The same slots must fit the reviewed order. A project rank can advance by at most one per queue slot.
+  const original = [...edit.order]
   let lastRank = -1, lastIndex = -1
   for (const [index, work] of edit.order.entries()) {
     const rank = targets.get(work)
     if (rank === undefined) continue
-    if (!slots.delete(rank) || rank <= lastRank || rank - lastRank > index - lastIndex) return false
+    const old = slots.get(rank)
+    if (!old || rank <= lastRank || rank - lastRank > index - lastIndex) return false
+    original[index] = old
+    slots.delete(rank)
     lastRank = rank
     lastIndex = index
   }
-  return slots.size === 0 && isDeepStrictEqual(prior.demotions, addressed(edit, review, saved.revision, prior.changes))
+  return slots.size === 0 && sameGroups(edit, original) &&
+    isDeepStrictEqual(prior.demotions, addressed(edit, review, saved.revision, prior.changes))
 }
 
 function commit(edit: QueueCommit, digest: string, tx: Transaction): Result {

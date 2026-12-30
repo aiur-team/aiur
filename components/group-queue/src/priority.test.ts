@@ -23,6 +23,8 @@ const urgent: QueueCommit = {
 const owners = [...'ABCXY'].map(work => ({
   project: main.projects[work], work, generation: work.toLowerCase() + '1', decision: 'p' + work, setter: 'creator-' + work,
 }))
+const pair = { revision: 'membership', byWork: { A: 'pair', B: 'pair' }, names: { pair: 'Pair' } }
+const fourth = { project: 'P', work: 'D', generation: 'd1', decision: 'pD', setter: 'creator-D' }
 
 // One file, two logins, no provider. The host owns the grants and prior decisions, with no second work order.
 function fixture(t: TestContext, initial = main) {
@@ -58,8 +60,14 @@ function fixture(t: TestContext, initial = main) {
               return found
             },
             save(id, next, receipt) {
-              db.prepare('UPDATE head SET doc = ?').run(JSON.stringify({ ...head(), ...next }))
-              const rows = current()
+              const previous = head()
+              db.prepare('UPDATE head SET doc = ?').run(JSON.stringify({ ...previous, ...next }))
+              let rows = current()
+              // This host also admits manual legacy edits. A changed rank has no reliable prior setter.
+              if (!receipt.priority && !receipt.restored) rows = rows.filter(row => {
+                const rank = (keys: readonly string[]) => keys.filter(key => previous.projects[key] === row.project).indexOf(row.work)
+                return rank(previous.order) === rank(next.order)
+              })
               for (const change of receipt.priority?.changes ?? []) {
                 const row = rows.find(r => r.work === change.work)!
                 assert.equal(row.generation, change.generation)
@@ -114,7 +122,7 @@ test('recover one addressed demotion after a lost reply, another edit and a fres
 })
 
 test('a reviewed group move addresses each displaced setter separately and never changes membership', t => {
-  const groups = { revision: 'membership', byWork: { A: 'pair', B: 'pair' }, names: { pair: 'Pair' } }
+  const groups = pair
   const host = fixture(t, { ...main, groups, order: [...'XABCY'] })
   const move = previewGroupMove({ queue: 'main', expected: 'r4', project: 'P', key: 'group',
     id: 'pair', before: null, membership: groups.revision }, { allowed: () => true, read: host.head })
@@ -122,6 +130,7 @@ test('a reviewed group move addresses each displaced setter separately and never
   const prior = { ...urgent.priority!.prior, C: { generation: 'c1', decision: 'pC' } }
   const edit: QueueCommit = { ...move, preview: false, actor: 'editor', priority: { project: 'P', reason, prior } }
   assert.equal(commitQueue({ ...edit, move: { ...move.move, membership: 'old' } }, host.writer('editor')), 'conflict')
+  assert.equal(commitQueue({ ...edit, groups: undefined }, host.writer('editor')), 'conflict')
   const receipt = commitQueue(edit, host.writer('editor'))
   assert.ok(typeof receipt === 'object' && receipt.priority)
   const { changes, demotions } = receipt.priority
@@ -143,6 +152,35 @@ test('a reviewed group move addresses each displaced setter separately and never
   }
   assert.equal(replay(edit, { ...receipt, priority: gap }), 'unavailable')
   assert.equal(host.receipts().length, 1)
+})
+
+test('replay preserves members on plain reorders and both blocks on named moves', t => {
+  for (const [initial, before, result, moved] of [
+    ['XCDABY', undefined, 'XABCDY', 'CDAB'],
+    ['XABCDY', null, 'XCDABY', 'ABCD'], ['XCDABY', 'C', 'XABCDY', 'CDAB'],
+    ['XABCDY', 'D', 'XCABDY', 'ABC'], ['XCDABY', 'D', 'XCABDY', 'DAB'],
+  ] as const) {
+    const host = fixture(t, { ...main, order: [...initial], groups: pair, projects: { ...main.projects, D: 'P' } })
+    host.replace([...owners, fourth])
+    const preview = before === undefined ? { ...urgent, order: [...result], groups: pair } :
+      previewGroupMove({ queue: 'main', expected: 'r4', project: 'P', key: 'group',
+        id: 'pair', before, membership: pair.revision }, { allowed: () => true, read: host.head })
+    assert.ok(typeof preview === 'object')
+    const prior = Object.fromEntries([...moved].map(work => [work, { generation: work.toLowerCase() + '1', decision: 'p' + work }]))
+    const edit: QueueCommit = { ...preview, preview: false, actor: urgent.actor, priority: { project: 'P', reason, prior } }
+    const receipt = commitQueue(edit, host.writer())
+    assert.ok(typeof receipt === 'object' && receipt.priority)
+    assert.equal(host.head().order.join(''), result)
+    assert.deepEqual(replay(edit, receipt), receipt)
+    if (moved.length === 4) {
+      // Reverse just the two promotions, preserving the demotions and the set of occupied slots.
+      const changes = receipt.priority.changes
+      changes[2].from = 3
+      changes[3].from = 2
+      changes.sort((a, b) => a.from - b.from)
+      assert.equal(replay(edit, receipt), 'unavailable')
+    }
+  }
 })
 
 test('a stale review or partial owner evidence cannot set the priority of a different generation', t => {
@@ -233,7 +271,25 @@ test('an uninstrumented reorder retains the original digest and creates no prior
     digest: '94d412bfc39679622a8afb9267e634fc8a49d962fde845bed69bb691da7d9e92',
   })
   assert.equal(commitQueue(urgent, host.writer()), 'conflict')
-  assert.deepEqual([host.current(), host.lookups], [owners, []])
+  assert.deepEqual(host.lookups, [])
+})
+
+test('a mixed host withholds obsolete setters after an uninstrumented manual reorder', t => {
+  const host = fixture(t), { priority, ...legacy } = urgent
+  const first = { ...legacy, actor: 'L' }
+  host.fault = 'crash'
+  assert.equal(commitQueue(first, host.writer('L')), 'unavailable')
+  assert.deepEqual([host.head(), host.current(), host.receipts()], [main, owners, []])
+  host.fault = 'lost'
+  assert.equal(commitQueue(first, host.writer('L')), 'unavailable')
+  host.restart()
+  host.fault = ''
+  const receipt = commitQueue(first, host.writer('L'))
+  assert.ok(typeof receipt === 'object' && !receipt.priority)
+  const undo = { ...urgent, actor: 'M', expected: 'r5', order: main.order }
+  assert.equal(commitQueue(undo, host.writer('M')), 'unavailable')
+  assert.deepEqual(host.current(), owners.slice(2))
+  assert.deepEqual([host.head().order, host.receipts()], [urgent.order, [receipt]])
 })
 
 test('automatic restoration uses the full queue index and creates no addressed demotion', () => {
@@ -291,7 +347,7 @@ test('an impossible promotion does not survive replay just because the demotion 
 
 test('a replay requires one permutation of the changed ranks in reviewed work order', t => {
   const host = fixture(t, { ...main, order: [...'ABCD'], projects: { ...main.projects, D: 'P' } })
-  host.replace([...owners, { project: 'P', work: 'D', generation: 'd1', decision: 'pD', setter: 'creator-D' }])
+  host.replace([...owners, fourth])
   const prior = { ...urgent.priority!.prior, C: { generation: 'c1', decision: 'pC' }, D: { generation: 'd1', decision: 'pD' } }
   const edit = { ...urgent, order: [...'CDAB'], priority: { project: 'P', reason, prior } }
   const saved = commitQueue(edit, host.writer())
