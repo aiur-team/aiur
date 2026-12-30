@@ -49,10 +49,26 @@ const stepKey = ({ scope, ref, generation, outcome, version, workKey }: OutcomeS
 const placeKey = ({ target, cohort }: Place) => JSON.stringify([target, cohort])
 const unique = <T>(rows: readonly T[], key: (row: T) => string) => [...new Map(rows.map(row => [key(row), row])).values()]
 
-function usable({ original, failures, restored }: RepairHistory) {
+/** In one place, one receipt names one run. */
+const clash = (a: Run, b: Run) => placeKey(a) === placeKey(b) && a.receipt === b.receipt && (a.at !== b.at || a.ranMs !== b.ranMs)
+
+/** Does each saved proof fit its covers? It has one cover for the agreed place, at most one for each other place, and one revision for each target. */
+function consistent({ original: { end }, restored }: RepairHistory) {
+  const whole = restored.every(({ earned, covers }) => {
+    const home = covers.find(c => c && placeKey(c) === placeKey(end))
+    return home && home.receipt === earned.receipt && home.at === earned.at && home.observedMs === earned.observedMs &&
+      Array.from(covers).every(c => c && c.check === end.check && [c.receipt, c.target, c.cohort].every(text) && count(c.at) && count(c.ranMs) && count(c.observedMs) && c.ranMs <= c.observedMs) &&
+      new Set(covers.map(placeKey)).size === covers.length && new Set(covers.map(c => JSON.stringify([c.target, c.at]))).size === new Set(covers.map(c => c.target)).size
+  })
+  const all = restored.flatMap(({ covers }) => covers)
+  return whole && all.every((c, i) => all.slice(i + 1).every(later => !clash(c, later) && (c.target !== later.target || c.at <= later.at)))
+}
+
+function usable(history: RepairHistory) {
+  const { original, failures, restored } = history
   const proofs = [original, ...restored.map(({ earned }) => earned)], own = stepKey(original)
-  return proofs.every((p, i) => stepKey(p) === own && same(p.end, original.end) && count(p.at) && count(p.observedMs) && text(p.receipt) && (!i || p.observedMs > proofs[i - 1].observedMs)) &&
-    restored.every(({ covers }) => covers.some(c => placeKey(c) === placeKey(original.end)) && covers.every(c => count(c.at) && count(c.ranMs) && count(c.observedMs) && c.ranMs <= c.observedMs)) &&
+  return proofs.every((p, i) => stepKey(p) === own && same(p.end, original.end) && count(p.at) && count(p.observedMs) && text(p.receipt) && (!i || (p.observedMs > proofs[i - 1].observedMs && p.at >= proofs[i - 1].at))) &&
+    consistent(history) &&
     Array.from(failures).every(f => f && stepKey(f) === own && [f.source, f.receipt, f.target, f.cohort].every(text) && [f.at, f.failedMs].every(n => n === null || count(n)))
 }
 
@@ -113,7 +129,7 @@ export function repair(history: RepairHistory, set: PromiseSet, { evidence, else
     if (!result?.met || !result.earned) return
     const { earned } = result, { at, receipt, observedMs } = earned
     const [run, ...more] = unique(runs.filter(r => r.receipt === receipt && r.check === end.check && r.at === at && placeKey(r) === placeKey(place)), r => String(r.ranMs))
-    if (!run || more.length || !count(run.ranMs) || run.ranMs > observedMs) return
+    if (!run || more.length || restored.some(({ covers }) => covers.some(c => clash(c, run))) || !count(run.ranMs) || run.ranMs > observedMs) return
     const { ranMs } = run
     if (provenOn(place.target, history).some(c => c.at > at) || (placeKey(place) === home && observedMs <= last.observedMs)) return
     const passed = failures.filter(f => f.target === place.target).every(f => (f.at === null || f.at <= at) &&

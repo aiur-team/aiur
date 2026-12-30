@@ -111,10 +111,43 @@ test('the saved step, proof and agreement must still fit', () => {
     ...[[], [{ ...cover, cohort: 'phone' }], [cover, { ...cover, ranMs: -1 }], [{ ...cover, at: -1 }], [{ ...cover, observedMs: 54 }], [{ ...cover, observedMs: 60.5 }]].map(covers => ({ restored: [{ earned: later, covers }] }))]
   assert.equal(say({ ...h, restored: [{ earned: later, covers: [cover] }] }), 'unresolved')
   // Every earlier proof counts, not only the last one.
-  const newest = { earned: { ...later, observedMs: 90 }, covers: [{ ...cover, ranMs: 80, observedMs: 90 }] }
+  const newest = { earned: { ...later, observedMs: 90, receipt: 'third' }, covers: [{ ...cover, receipt: 'third', ranMs: 80, observedMs: 90 }] }
   assert.equal(say({ ...h, restored: [{ earned: later, covers: [cover] }, newest] }), 'unresolved')
   for (const change of [{ generation: '2' }, { end: { ...end, check: 'other' } }]) assert.equal(say({ ...h, restored: [{ earned: { ...later, ...change }, covers: [cover] }, newest] }), 'unknown')
   for (const change of wrong) assert.equal(say({ ...h, ...change }), 'unknown', JSON.stringify(change))
+})
+
+test('a saved proof whose covers do not fit it settles nothing', () => {
+  const home: Cover = { ...desktop, check: end.check, receipt: 'r2', at: 7, ranMs: 55, observedMs: 60 }, away: Cover = { ...home, ...phone, receipt: 'p2', at: 8 }
+  const earned: Earned = { ...original, receipt: 'r2', observedMs: 60 }, failures = [failed(desktop, 7, 50), failed(phone, 8, 50)]
+  const kept = (...restored: RepairHistory['restored']) => say(history(failures, { restored }))
+  assert.equal(kept({ earned, covers: [home, away] }), 'settled')
+  const bad: [string, Cover[]][] = [['another receipt', [{ ...home, receipt: 'r3' }, away]], ['another check', [{ ...home, check: 'other' }, away]], ['another observation', [{ ...home, observedMs: 70 }, away]],
+    ['another revision', [{ ...home, at: 8 }, away]], ['another target', [{ ...home, target: 'other' }, away]], ['no agreed place', [away]], ['phone with another check', [home, { ...away, check: 'other' }]],
+    ['phone with a bad start', [home, { ...away, ranMs: -1 }]], ['phone with a bad observation', [home, { ...away, observedMs: 60.5 }]], ['phone observed before its start', [home, { ...away, observedMs: 54 }]],
+    ['phone without a receipt', [home, { ...away, receipt: ' ' }]], ['a place without a name', [home, away, { ...away, cohort: '' }]], ['the agreed place twice', [home, home, away]],
+    ['one place, two runs', [home, away, { ...away, receipt: 'p3', ranMs: 56 }]], ['one target, two revisions', [home, away, { ...away, ...tablet, receipt: 't2', at: 9 }]], ['a hole', Object.assign([home, away], { length: 3 })]]
+  for (const [why, covers] of bad) assert.equal(kept({ earned, covers }), 'unknown', why)
+  // Two restorations must agree too. One receipt is one run, and a target never goes back.
+  const next = { ...earned, receipt: 'r4', observedMs: 90 }, again = { ...home, receipt: 'r4', ranMs: 80, observedMs: 90 }
+  assert.equal(kept({ earned, covers: [home, away] }, { earned: next, covers: [again] }), 'settled')
+  assert.equal(kept({ earned, covers: [home, away] }, { earned: { ...earned, observedMs: 90 }, covers: [{ ...home, observedMs: 90 }] }), 'settled')
+  assert.equal(kept({ earned, covers: [home, away] }, { earned: { ...next, receipt: 'r2' }, covers: [{ ...again, receipt: 'r2' }] }), 'unknown')
+  assert.equal(kept({ earned, covers: [home, away] }, { earned: next, covers: [again, { ...away, receipt: 'p4', at: 7, ranMs: 80, observedMs: 90 }] }), 'unknown')
+  assert.equal(kept({ earned, covers: [home, away] }, { earned: next, covers: [again, { ...away, at: 9 }] }), 'unknown')
+  // Two places can number their receipts alike.
+  assert.equal(kept({ earned, covers: [home, { ...away, receipt: 'r2', ranMs: 56 }] }), 'settled')
+  assert.equal(kept({ earned, covers: [home, away] }, { earned: { ...next, at: 6 }, covers: [{ ...again, at: 6 }] }), 'unknown')
+  assert.equal(kept({ earned: { ...earned, at: 6 }, covers: [{ ...home, at: 6 }, away] }), 'unknown')
+})
+
+test('a new run cannot reuse the receipt of a saved one', () => {
+  const earned: Earned = { ...original, receipt: 'probe-desktop-7-40', observedMs: 45 }, covers: Cover[] = [{ ...desktop, check: end.check, receipt: earned.receipt, at: 7, ranMs: 40, observedMs: 45 }]
+  const now = reads(pass(desktop, 7, 60)), h = history([failed(desktop, 7, 50)], { restored: [{ earned, covers }] })
+  assert.equal(say(h, now), 'restored')
+  const facts = structuredClone(now.evidence[0].facts) as Facts & { kind: 'live' }
+  facts.use!.receipt = earned.receipt
+  assert.equal(say(h, { ...now, evidence: [{ ...now.evidence[0], facts }], runs: [{ ...now.runs[0], receipt: earned.receipt }] }), 'open')
 })
 
 test('the agreed place needs a current check of its own, and the first proof covers no failure', () => {

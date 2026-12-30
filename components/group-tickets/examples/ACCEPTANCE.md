@@ -57,16 +57,16 @@ A withdrawn step no longer counts. A corrected outcome has a new version and nee
 
 ## After the closure
 
-Call `checkEarned` with the saved proof when a rollout event arrives and at your usual catch-up. An event only starts the check. Read the facts from their owners after it arrives, and never build them from the event. The switch can be on again when a late event comes.
+Call `checkEarned` with the latest saved proof when a rollout event arrives and at your usual catch-up. An event only starts the check. Read the facts from their owners after it arrives, and never build them from the event. The switch can be on again when a late event comes.
 
 | State | What the host does |
 | --- | --- |
 | `holds` | Nothing |
 | `unknown` | Nothing is reopened. A fact or the agreement is missing, older or contradictory. Check again later |
 | `ended` | Nothing. The outcome was corrected or withdrawn |
-| `regressed` | Save the regression once under its `key`, show this step as open again, and ask Intake for one repair with `key` as the work key |
+| `regressed` | Save the failure as a row and call [`repair`](#finish-a-repair). Start no repair and no raise from this answer alone |
 
-The key is the same for every delivery and caller until the promise is earned again. The ticket stays closed, and its proof and the other promises stay as they are. Finish the repair with [`repair`](#finish-a-repair), which gives a new proof. A later loss then has a new key. A successful rollback can restore the service and still break the promise.
+`key` is the same for every delivery and caller until the promise is earned again, and `repair` uses the same one. If `repair` permits the start, ask Intake for one repair with `key` as the work key. The ticket stays closed, and its proof and the other promises stay as they are. After the repair there is a new proof, and a later loss has a new key. A successful rollback can restore the service and still break the promise.
 
 ## Finish a repair
 
@@ -74,19 +74,22 @@ A check can start before a failure and arrive after it. A desktop check can pass
 
 1. **Save each failure as its own row** with its source and receipt, for a loss that `checkEarned` found and for a [confirmed repeat](../../group-intake/examples/REPEATS.md) from Intake. `receipt` is the id of the observation and not of the report, so two reports of one observation are one row. The owner of the evidence finds the observation behind that exact version of the report, and supplies `failedMs` and the target revision `at`. Intake's signal has neither. Use `null` for a fact that nobody recorded, never the time of the message or of your read.
 2. **Read the facts now.** Pass the ordinary evidence, the same facts for each other place that failed, and one `Run` for each check. The independent ordinary-user probe that Release Manager (BO-57) names supplies `ranMs`, the time when the check **started**. A finish or read time is no substitute.
-3. **Call `repair` in one transaction** with the saved rows, after you checked the reader's right. Save what the answer asks for before the transaction ends.
+3. **Call `repair` in one transaction** with the saved rows, after you checked the reader's right. Save what the answer asks for before the transaction ends. A report from a login without the right leaves nothing.
 
 | State | What the host does |
 | --- | --- |
 | `open` with `start: true` | Save `key` in `reserved` and start one repair with it |
 | `open` with `start: false` | Go on with that same repair. If its ticket was closed too early, reopen it. Never start a second one |
 | `open` with `confirmed: true` | Let Build Queue raise it once, as described below |
-| `restored` | Save `earned` and `covers` together in `restored`. Then complete the repair, if there is one |
+| `restored` | Save `earned` and `covers` together and unchanged in `restored`. Then close the repair with this `key`, if there is one, and no other. Never make one here |
 | `settled` | Nothing. A saved proof covers every failure |
 | `unresolved` | Start nothing and keep the proof. A time or revision is missing, contradicts a proof or cannot be ordered. Save `waiting` as the next checks and show them to the owner of the promise. Only then drop the report that caused this |
-| `unknown`, `ended` | Nothing. The links or saved rows cannot be used, or the promise is no longer owed |
+| `unknown` | Start and finish nothing. The list of links is incomplete, or the saved rows do not fit together. Keep the reports and the open work, show no success, and read again |
+| `ended` | Stop the work. The promise is no longer owed. That does not mean that the fault is fixed |
 
 A check counts for its own target and audience only. It must have started after the last failure there, on at least the highest failed revision, and still be the current passing check. The agreed place needs a current check too, because the new proof is about it. An equal time proves nothing.
+
+Compare start times and revisions only within the affected place and its target. The revision of another target cannot prove or clear a failure. The last observation of any place has one use only: it is the careful limit for starting another occurrence, and it needs one shared clock.
 
 A failure before the start of a good check there joins the history. A failure after the last saved observation (`observedMs`) of any place is a new occurrence. Between them nobody can tell if the check saw the same fault, so the answer is `unresolved`. For `unknown failure`, ask the owner of that failure. For `no fresh proof`, run the agreed check in that place. If it fails, save it as a new failure, and it starts one repair.
 
