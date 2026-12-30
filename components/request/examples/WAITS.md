@@ -30,6 +30,7 @@ Pass the page directly to the Inbox requests reader for this project. A route ca
 - Resolve each policy against the exact opening receipt. Use a current explicit instruction for one choice, executor, step, revision, evidence and set of options. An expired instruction, broad preference, missing history or silence cannot grant consent.
 - Retry a lost reply with the same reference. A matching authorized retry recovers the Command. A human answer that already won stays in place. Re-read after a conflict.
 - Treat `reminderDue` as a hint. At dispatch, recheck the schedule, recipient, access and open revision under the same lock. A route becoming available does not prove delivery. Never send an answered reminder from a cached page.
+- If a review no longer matches its saved choices or answer, show it as incomplete. Reconcile the original record before reminding anyone.
 
 ## Run the example
 

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { request as questions, type Project } from './open.ts'
 import { request as commands, type Command, type Responder } from './respond.ts'
+import { intact } from './review.ts'
 import { snapshot } from './submission.ts'
 
 /** One addressed revision. The caller supplies no answer, policy or authority. */
@@ -51,19 +52,21 @@ function identified(s: WaitContext) {
   return text(s.project) && text(s.user) && time(s.nowMs)
 }
 
-function matchesOpening(s: WaitContext, { input: q, actor, receipt, optionsHash }: Entry) {
+function matchesOpening(s: WaitContext, entry: Entry) {
+  const { input: q, actor, receipt, optionsHash } = entry
   const original = s.requests.receipts.get(JSON.stringify([actor, q.key]))
-  return text(receipt.receipt) && receipt.request_id === q.request_id && receipt.revision === q.revision &&
-    original?.receipt === receipt.receipt && original.request_id === q.request_id && original.revision === q.revision &&
-    text(q.evidenceHash) && Array.isArray(q.options) &&
+  if (!text(receipt.receipt) || receipt.request_id !== q.request_id || receipt.revision !== q.revision ||
+      original?.receipt !== receipt.receipt || original.request_id !== q.request_id || original.revision !== q.revision) return false
+  if (q.review !== undefined || entry.reviewCommand !== undefined) return intact(s.project, entry)
+  return text(q.evidenceHash) && Array.isArray(q.options) &&
     createHash('sha256').update(JSON.stringify(q.options)).digest('hex') === optionsHash
 }
 
 function permission(s: WaitContext, entry: Entry, policy?: FollowUp): StandingInstruction | Reason {
   const { input: q, receipt } = entry
-  if (q.review !== undefined || entry.reviewCommand) return 'review'
   if (!policy || s.requests.gaps.length || !time(entry.createdMs) || entry.createdMs > s.nowMs) return 'incomplete'
   if (!matchesOpening(s, entry)) return 'incomplete'
+  if (q.review !== undefined) return 'review'
   if (policy.kind === 'hold' || policy.kind === 'review' || policy.kind === 'spending') return policy.kind
   if (policy.kind !== 'routine') return 'incomplete'
   const g = policy.instruction

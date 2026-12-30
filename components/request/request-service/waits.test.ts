@@ -115,6 +115,47 @@ test('a current grant cannot turn an optional question or a visual review into a
   assert.equal(f.requests.notifications.size, 3)
 })
 
+function visualWait() {
+  const f = fixture(), key = { ...target, object: 'look' }
+  f.add({ request_id: key.object, key: 'open:look', options: [], review: {
+    mode: 'single', cards: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }],
+  } })
+  const row = f.requests.history.get(key.object)![0]
+  const read = () => {
+    const page = listWaits(f.host)
+    assert.ok(typeof page === 'object')
+    return page.items.find(r => r.object === key.object)
+  }
+  return { f, key, row, read }
+}
+
+test('a damaged visual answer stays visible for repair without reminding the person twice', () => {
+  const { f, key, row, read } = visualWait()
+  assert.equal(read()?.reminderDue, true)
+  const result = answer.review({
+    project: key.project, transact: (_, run) => run(f.requests, { kind: 'user', id: key.user }),
+  }, { request_id: key.object, key: 'mine', revision: 1, optionsHash: row.optionsHash,
+    review: { likes: [{ id: 'a' }], dislikes: [], primary: 'a', reviewAgain: false, verdict: 'approve' } })
+  assert.ok(typeof result === 'object')
+  assert.equal(read(), undefined)
+  row.reviewCommand!.optionsHash = 'different deck'
+  assert.equal(read()?.reminderDue, false)
+  assert.equal(applyStanding(f.host, key), 'incomplete')
+  row.reviewCommand!.optionsHash = row.optionsHash
+  assert.equal(read(), undefined)
+  assert.equal(f.requests.notifications.size, 3)
+})
+
+test('a review from the future or with changed choices cannot trigger a reminder', () => {
+  const { f, row, read } = visualWait()
+  row.createdMs = f.scope.nowMs + 1
+  assert.equal(read()?.reminderDue, false)
+  row.createdMs = 5
+  assert.equal(read()?.reminderDue, true)
+  row.optionsHash = 'changed'
+  assert.deepEqual([read()?.decision, read()?.reminderDue], ['incomplete', false])
+})
+
 test('the first current answer wins and an old case cannot consume the next revision', () => {
   for (const personFirst of [true, false]) {
     const f = fixture()
