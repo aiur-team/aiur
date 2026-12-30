@@ -152,28 +152,37 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
-  test('a withheld start reply must identify the observed turn, in either arrival order', async () => {
+  test('only a matching withheld start reply can save the observed proof, in either arrival order', async t => {
     const start = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded',
       status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null }
     for (const before of [true, false]) {
+      const { dir, job } = fresh(t)
+      const { account, model, role, route, revision, deadlineMs, limitRef } = job
+      const witness = { binding: { attempt: 'first', account, model, role, route }, inputHash: revision,
+        revision, deadlineMs, limitRef, threadId: 'thread', turnId: before ? 'turn' : '',
+        exclusive: true, fromStart: true, nextCursor: null, exit: 0, finishedMs: Date.now() }
+      const proof = join(dir, 'proof')
       const reply = lostStart()
-      let observed = before ? 'turn' : ''
+      const reject = (other: ReturnType<typeof lostStart>) => {
+        assert.throws(() => other.save(dir, { job, witness }), /withheld start reply/)
+        assert(!existsSync(proof))
+      }
       assert.equal(reply.dropped, false)
-      assert.equal(reply.matches(observed), false)
+      reject(reply)
       await assert.rejects(Promise.resolve({ turn: start }).then(reply.drop), /^Error: Drop the start reply/)
       assert.equal(reply.dropped, true)
-      assert.equal(reply.matches(observed), before)
-      observed = 'turn'
-      assert.equal(reply.matches(observed), true)
-      assert.equal(reply.matches('different'), false)
-    }
-    for (const wrong of [null, {}, { turn: null }, { turn: {} },
-      { turn: { ...start, id: 'another', rootTurnId: 'another' } },
-      { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
-      { turn: { ...start, error: 'rejected' } }]) {
-      const reply = lostStart()
-      assert.throws(() => reply.drop(wrong), /^Error: Drop the start reply/)
-      assert.equal(reply.matches('turn'), false)
+      if (!before) reject(reply)
+      witness.turnId = 'turn'
+      for (const wrong of [null, {}, { turn: null }, { turn: {} },
+        { turn: { ...start, id: 'another', rootTurnId: 'another' } },
+        { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
+        { turn: { ...start, error: 'rejected' } }]) {
+        const other = lostStart()
+        assert.throws(() => other.drop(wrong), /^Error: Drop the start reply/)
+        reject(other)
+      }
+      reply.save(dir, { job, witness })
+      assert.deepEqual(JSON.parse(readFileSync(proof, 'utf8')), { job, witness })
     }
   })
 

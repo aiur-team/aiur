@@ -28,12 +28,14 @@ export function lostStart() {
       throw Error('Drop the start reply at the transport boundary')
     },
     get dropped() { return withheld !== undefined },
-    matches(id: string) {
-      return typeof id === 'string' && !!id.trim() && id.isWellFormed() && !id.includes('\0') &&
+    save(root: string, record: Record) {
+      const id = record.witness.turnId
+      assert(typeof id === 'string' && id.trim() && id.isWellFormed() && !id.includes('\0') &&
         isDeepStrictEqual(withheld, { turn: {
           id, rootTurnId: id, status: 'inProgress', error: null, items: [], itemsView: 'notLoaded',
           startedAt: null, completedAt: null, durationMs: null,
-        } })
+        } }), 'The withheld start reply did not confirm the observed turn')
+      writeFileSync(join(root, 'proof'), JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true })
     },
   }
 }
@@ -128,7 +130,6 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     } finally { if (local) calls = await local.stop() }
   }
   assert(worker && authorized && authorized.binding.attempt === attempt)
-  assert(reply.matches(turn), 'The withheld start reply did not confirm the observed turn')
   const { binding, inputHash, revision, deadlineMs, limitRef } = authorized
   const report = worker.publication()
   if (local) assert.equal(calls, scenario === 'finished' ? 3 : 1)
@@ -141,7 +142,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     exclusive: true, fromStart: true, nextCursor: null,
     ...(report && { answerRef: 'local-report', outputDigest: report.digest }),
   }
-  writeFileSync(join(root, 'proof'), JSON.stringify({ job, witness, report } satisfies Record), { flag: 'wx', mode: 0o600, flush: true })
+  reply.save(root, { job, witness, report })
   return { submissions: issued, status, ...(local && { exchanges: calls }), actions: worker.count(),
     exits: 1, publications: report ? 1 : 0, sourceDigest: revision,
     ...(report && { reportDigest: report.digest, testExit: report.subjectExit }) }
