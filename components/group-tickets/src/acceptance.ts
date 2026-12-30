@@ -134,13 +134,34 @@ function agreement(step: OutcomeStep, { agreements }: PromiseSet) {
 }
 
 /** The verdict on the one piece of evidence for a step. The same evidence delivered again counts once. Fields that a host adds to it mean nothing. */
-function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: readonly Evidence[]): { verdict: Verdict, observedMs?: number } {
+function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: readonly Evidence[]): { verdict: Verdict, observedMs?: number, facts?: Facts } {
   const [first, ...rest] = evidence.filter(row => key(row) === key(step))
   if (!first) return { verdict: unknown('no evidence') }
   if (!rest.every(row => same(row, first))) return { verdict: unknown('conflicting evidence') }
   const { observedMs, facts } = first
   if (!count(observedMs) || observedMs < agreedMs) return { verdict: unknown('evidence before agreement') }
-  return { verdict: judge(end, facts), observedMs }
+  return { verdict: judge(end, facts), observedMs, facts }
+}
+
+/** The targets that cannot be in the state that these facts describe together. A target has one revision, build and list of changes, and one switch for each audience. */
+function contradicted(readings: readonly Facts[]) {
+  const known = new Map<string, unknown>(), targets = new Set<string>()
+  for (const facts of readings) {
+    if (facts.kind !== 'live') continue
+    const { serving, exposure, use } = facts, present = serving ?? exposure ?? use
+    if (!present) continue
+    const { target } = present
+    const say = (field: string, value: unknown) => {
+      const name = JSON.stringify([target, field])
+      if (!known.has(name)) known.set(name, value)
+      else if (!same(known.get(name), value)) targets.add(target)
+    }
+    say('at', present.at)
+    if (serving ?? use) say('build', (serving ?? use)!.build)
+    if (serving) say('changes', new Set(serving.changes))
+    if (exposure) say(`switch ${exposure.cohort}`, exposure.enabled)
+  }
+  return targets
 }
 
 /** The set for exactly this ticket, with each step once and one current version of each outcome. */
@@ -160,19 +181,27 @@ function usable(ticket: Ticket, set: PromiseSet) {
 
 /**
  * Compare every active step of one ticket with its agreed end. Call it in the transaction of `closeIfCurrent` and use `accepted` there.
+ * Live steps on one target must also describe one state of it. If they differ, none of them is met or earned.
  * It closes nothing. After a committed closure keep the saved value, because later facts belong to `checkEarned`.
  * @returns True only if all active steps are met. False names a step that is known to be unmet. Null means that something is missing,
  * also for a list that is incomplete or has no active step.
  */
 export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly Evidence[]): { accepted: boolean | null, steps: StepResult[] } {
   if (!usable(ticket, set)) return { accepted: null, steps: [] }
+  const found = new Map(set.steps.flatMap(row => {
+    const agreed = row.status === 'active' ? agreement(row, set) : undefined
+    return agreed ? [[key(row), { end: agreed.end, ...assess(row, agreed, evidence) }] as const] : []
+  }))
+  // Facts that do not match their own step say nothing here. An incomplete read still counts.
+  const split = contradicted([...found.values()].flatMap(({ verdict, facts }) => facts && (verdict.met !== null || verdict.reason === 'no evidence') ? [facts] : []))
   const steps = set.steps.flatMap((row): StepResult[] => {
     if (row.status === 'replaced' || row.status === 'withdrawn') return []
-    const step = identity(row), agreed = agreement(step, set)
+    const step = identity(row), judged = found.get(key(row))
     if (row.status === 'unsettled') return [{ ...step, ...unknown('link not settled') }]
-    if (!agreed) return [{ ...step, ...unknown('no agreed end') }]
-    const { end } = agreed, { verdict, observedMs } = assess(step, agreed, evidence)
+    if (!judged) return [{ ...step, ...unknown('no agreed end') }]
+    const { end, verdict, observedMs } = judged
     if (verdict.met === null) return [{ ...step, met: null, reason: verdict.reason }]
+    if (end.kind === 'live' && split.has(end.target)) return [{ ...step, ...unknown('conflicting evidence') }]
     if (!verdict.met) return [{ ...step, met: false, reason: verdict.reason }]
     if (end.kind !== 'live') return [{ ...step, met: true }]
     return [{ ...step, met: true, earned: { ...step, end: { ...end }, at: verdict.at!, observedMs: observedMs!, receipt: verdict.receipt! } }]
@@ -188,7 +217,7 @@ export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly E
 export type EarnedState = { state: 'holds' | 'unknown' | 'ended' } | { state: 'regressed', key: string, reason: Unmet, at: number }
 
 /**
- * Compare a saved proof with the facts of now. The ticket, its closure and the proof stay as they are.
+ * Compare a saved proof with the facts of now. It reads the evidence for this one step only. The ticket, its closure and the proof stay as they are.
  * Only a change after the proof can break it. Missing, older or contradictory facts give `unknown`. An event is only a reason to read:
  * pass what the owners say now, never the content of the event, because the switch can be on again.
  * @returns `ended` if the outcome was corrected or withdrawn, so this promise is no longer owed.

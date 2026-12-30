@@ -111,6 +111,70 @@ test('a field that a host adds to its rows cannot stand for the checks', () => {
   assert.equal(checkEarned(earned, both(), [joined]).state, 'regressed')
 })
 
+const bell = { ...ticket, outcome: 'O3', version: 1, workKey: 'door-bell' }, forBell = { ...forPlayers, check: 'bell rings' } as const
+/** The door and a second live promise on one ticket. */
+const pair = (end: AgreedEnd = forBell): PromiseSet => ({ ...both(), steps: [{ ...door, status: 'active' }, { ...bell, status: 'active' }],
+  agreements: [{ ...door, end: forPlayers, agreedMs: 10 }, { ...bell, end, agreedMs: 10 }] })
+/** The bell passes its check at one revision and build. */
+const rings = (at = 5, build = 'b1', change: Partial<Live> = {}, target = 'prod', cohort = 'players') => live(at, {
+  serving: { target, build, changes: ['c1'], at }, exposure: { target, cohort, enabled: true, at },
+  use: { ...seen, check: 'bell rings', target, build, cohort, at }, ...change })
+const bellNow = (facts: Facts, observedMs = 20): Evidence => ({ ...bell, observedMs, facts })
+
+test('two live promises on one target are accepted only from the same revision, build and exposure', () => {
+  const split = 'conflicting evidence', staff = { ...forBell, cohort: 'staff' }
+  const says = (enabled: boolean) => ({ target: 'prod', cohort: 'players', enabled, at: 5 })
+  // Each promise passes alone, and the target cannot be in both states.
+  for (const facts of [rings(6), rings(4), rings(5, 'b2'), rings(6, 'b2'), rings(5, 'b1', { serving: { target: 'prod', build: 'b1', changes: ['c1', 'c2'], at: 5 } })]) {
+    assert.deepEqual(answer(one(forBell), { ...bellNow(facts), ...door }), [true, 'met'])
+    for (const evidence of [[doorNow(live()), bellNow(facts)], [bellNow(facts), doorNow(live())]]) {
+      const { w, close } = host()
+      Object.assign(w, { set: pair(), evidence })
+      assert.deepEqual([close(), w.writes], [{ status: 'withheld', delivered: null }, 0], JSON.stringify(facts))
+      const { accepted, steps } = acceptance(ticket, w.set, evidence)
+      assert.deepEqual([accepted, steps], [null, [{ ...door, met: null, reason: split }, { ...bell, met: null, reason: split }]])
+    }
+  }
+  // A known failure from another state is not certain either. A partial read can contradict a proof too.
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(off(4))), [null, split, split])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(rings(5, 'b1', { exposure: says(false), use: null }))), [null, split, split])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(rings(6, 'b1', { use: null }))), [null, split, 'no evidence'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(rings(5, 'b2', { serving: null }))), [null, split, 'no evidence'])
+  // Only the promises on the split target are in doubt.
+  const three = { ...pair(), steps: [...pair().steps, { ...guide, status: 'active' as const }], agreements: [...pair().agreements, both().agreements[1]] }
+  assert.deepEqual(answer(three, doorNow(live()), bellNow(rings(6)), guideNow()), [null, split, split, 'met'])
+  const beta = { ...guide, workKey: 'beta-door' }, forBeta = { ...forPlayers, target: 'beta' }, betaNow = { ...live(9), serving: { target: 'beta', build: 'b9', changes: ['c1'], at: 9 },
+    exposure: { target: 'beta', cohort: 'players', enabled: true, at: 9 }, use: { ...seen, check: 'door is red', target: 'beta', build: 'b9', cohort: 'players', at: 9 } }
+  const far = { ...pair(), steps: [...pair().steps, { ...beta, status: 'active' as const }], agreements: [...pair().agreements, { ...beta, end: forBeta, agreedMs: 10 }] }
+  assert.deepEqual(answer(far, doorNow(live()), bellNow(rings(6)), { ...beta, observedMs: 20, facts: betaNow }), [null, split, split, 'met'])
+
+  // The same state is enough. The check, the audience, the time of the read and the order of the changes can differ.
+  const { w, close } = host()
+  Object.assign(w, { set: pair(), evidence: [doorNow(live()), bellNow(rings(), 25)] })
+  assert.deepEqual([close().status, w.writes, w.closed.get(intent.key)!.earned.map(({ at }) => at)], ['Done', 1, [5, 5]])
+  assert.deepEqual(answer(pair(staff), doorNow(live()), bellNow(rings(5, 'b1', {}, 'prod', 'staff'))), [true, 'met', 'met'])
+  const served = (...changes: string[]) => ({ serving: { target: 'prod', build: 'b1', changes, at: 5 } })
+  assert.deepEqual(answer(pair(), doorNow(live(5, served('c1', 'c2'))), bellNow(rings(5, 'b1', served('c2', 'c1')))), [true, 'met', 'met'])
+  // One audience has it and the other does not. Both are true at once.
+  const noStaff = { exposure: { target: 'prod', cohort: 'staff', enabled: false, at: 5 }, use: null }
+  assert.deepEqual(answer(pair(staff), doorNow(live()), bellNow(rings(5, 'b1', noStaff))), [false, 'met', 'not switched on'])
+  // Another target has its own revisions and builds.
+  assert.deepEqual(answer(pair({ ...forBell, target: 'beta' }), doorNow(live()), bellNow(rings(9, 'b9', {}, 'beta'))), [true, 'met', 'met'])
+})
+
+test('evidence that does not count cannot put a good proof in doubt', () => {
+  for (const status of ['replaced', 'withdrawn'] as const) {
+    const set = { ...pair(), steps: [{ ...door, status: 'active' as const }, { ...bell, status }] }
+    assert.deepEqual(answer(set, doorNow(live()), bellNow(rings(6))), [true, 'met'])
+  }
+  // A step of another ticket or generation, an unreadable row and one from before the agreement.
+  for (const other of [{ ref: 'U' }, { generation: '2' }, { workKey: 'other' }]) assert.deepEqual(answer(one(), doorNow(live()), { ...bellNow(rings(6)), ...other }), [true, 'met'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(rings(6), 9)), [null, 'met', 'evidence before agreement'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(rings(6, 'b1', {}, 'beta'))), [null, 'met', 'evidence does not match'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(rings(6, 'b1', {}, 'prod', 'staff'))), [null, 'met', 'evidence does not match'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow({ kind: 'live', landing: null, serving: null, exposure: null, use: null })), [null, 'met', 'no evidence'])
+})
+
 test('two days later the switch goes off: one regression for this promise, and the ticket, its proof and the other promise stay', () => {
   const { w, close } = host()
   w.evidence = [doorNow(live()), guideNow()]

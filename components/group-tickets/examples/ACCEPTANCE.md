@@ -42,6 +42,8 @@ A ticket that carries no outcome step keeps its present path. Do not call `accep
 
 `accepted` is `true` only if every active step is met. `false` means that a step is known to be unmet, and `null` that something is missing. Both keep the ticket open. `steps` gives the reason for each one.
 
+Live steps on one target must also agree on its revision, build, changes and the switch of each audience. If they do not, each of these steps that had a definite result says `conflicting evidence`, and none is earned. Read the facts of all of them again at one revision. Steps on different targets are independent.
+
 | Reason | Meaning |
 | --- | --- |
 | `not landed`, `not served` | A change is missing on the branch or in the serving build |
@@ -70,6 +72,8 @@ The key is the same for every delivery and caller until the promise is earned ag
 
 - The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
 - All facts for one step must be from one target revision. Pass the user's check only if it was made at the present `at`, and `null` otherwise. An older check beside a switch that is off now gives `unknown`, not a regression.
+- Use one name for one target in every agreement and fact. The code cannot see that two names mean the same place, or that two targets belong together.
+- `checkEarned` reads the evidence for its own step only. It does not compare it with the other steps on that target.
 - `at` must advance on every change of the build or its exposure. Without such a revision, a switch that went off and on again between two looks stays invisible.
 - The list of links must be complete. Its reader joins the tickets of [Intake's outcomes](../../group-intake/examples/OUTCOMES.md), including requests that are not settled.
 - The [tests](../src/acceptance.test.ts) use the real closure with a simulated tracker, release, audience and user. No live target was checked, and no test installs this entry together with Intake yet.
