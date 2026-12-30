@@ -1,0 +1,82 @@
+# Close a ticket on what was promised
+
+A merged change can sit behind a disabled switch. `acceptance` compares each promise on a ticket with the result that was agreed for it. Use its answer as `accepted` in [`closeIfCurrent`](../src/close.ts). `checkEarned` finds a promise that broke after the closure.
+
+Both are plain decisions. They store nothing, read nothing, close nothing and start nobody.
+
+## Agree on the end first
+
+Save one `Agreement` for each outcome step before anyone reads the evidence. It names the exact ticket, generation, outcome, version and work key.
+
+| End | What was promised | What meets it |
+| --- | --- | --- |
+| `landing` | The change is on this branch | Every change of the ticket landed there |
+| `answer` | A reply to this request revision | The recorded reply to exactly that revision |
+| `file` | A file that passes a check | An independent check of the same digest |
+| `live` | These people can use it on this target | The landing, a serving build with every change, the enabled audience and an ordinary user's check, all at one target revision |
+
+Several steps can share a ticket, and one outcome can need several tickets. Give an earlier step a narrow end, such as `landing`. If it waited for the live result of a later step that depends on it, both would wait forever.
+
+## Set `accepted` in the closing transaction
+
+Read the list of links and the facts in the same transaction as the ticket. `read` and `transact` of your `CloseStore` can both use this function.
+
+```ts
+import { acceptance, type Earned, type Evidence, type PromiseSet } from '@aiur/group-tickets/acceptance'
+import type { CloseRecord } from '@aiur/group-tickets/close'
+
+type Saved = { accepted: boolean | null, earned: Earned[] }
+
+function withAcceptance(record: Omit<CloseRecord, 'accepted'>, set: PromiseSet, evidence: Evidence[], saved?: Saved): CloseRecord {
+  // A committed closure keeps the answer that it was made with.
+  if (record.receipt) return { ...record, accepted: saved?.accepted ?? null }
+  return { ...record, accepted: acceptance(record, set, evidence).accepted }
+}
+```
+
+When the closure commits, save `accepted` and each `earned` proof beside its receipt in that transaction. A retry after a lost reply then gets the original answer. Without the saved value it stays `uncertain`, even if the closure is real. The host still checks access before each read.
+
+A ticket that carries no outcome step keeps its present path. Do not call `acceptance` for it, because an empty list accepts nothing. A linked step without an agreement is different. It holds the ticket open. `postLanding` stays a separate check that nobody promised.
+
+## Read the answer
+
+`accepted` is `true` only if every active step is met. `false` means that a step is known to be unmet, and `null` that something is missing. Both keep the ticket open. `steps` gives the reason for each one.
+
+Live steps on one target must also agree on its revision, build, changes and the switch of each audience. If they do not, each of these steps that had a definite result says `conflicting evidence`, and none is earned. Read the facts of all of them again at one revision. Steps on different targets are independent.
+
+| Reason | Meaning |
+| --- | --- |
+| `not landed`, `not served` | A change is missing on the branch or in the serving build |
+| `not switched on` | The agreed audience cannot use it. If the change landed, show “merged, not switched on” |
+| `check failed` | The independent check saw another result |
+| `no agreed end` | Nobody saved a testable end for this version |
+| `link not settled` | Intake does not know yet if this ticket carries the step |
+| `no evidence`, `conflicting evidence`, `evidence before agreement`, `evidence does not match` | The facts are missing, disagree, are older than the agreement, or are about something else |
+
+A withdrawn step no longer counts. A corrected outcome has a new version and needs its own agreement and evidence. If every step is withdrawn, the answer is `null`. That is a cancellation, which has its own decision.
+
+## After the closure
+
+Call `checkEarned` with the saved proof when a rollout event arrives and at your usual catch-up. An event only starts the check. Read the facts from their owners after it arrives, and never build them from the event. The switch can be on again when a late event comes.
+
+| State | What the host does |
+| --- | --- |
+| `holds` | Nothing |
+| `unknown` | Nothing is reopened. A fact or the agreement is missing, older or contradictory. Check again later |
+| `ended` | Nothing. The outcome was corrected or withdrawn |
+| `regressed` | Save the regression once under its `key`, show this step as open again, and ask Intake for one repair with `key` as the work key |
+
+The key is the same for every delivery and caller until the promise is earned again. The ticket stays closed, and its proof and the other promises stay as they are. After the repair, run `acceptance` with fresh facts and save the new `earned` proof beside the old one. A later loss then has a new key. A successful rollback can restore the service and still break the promise.
+
+## Limits
+
+- The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
+- Read the landing once for each ticket and branch, with every change of the ticket, and use that same answer for each step. The code does not compare the landing facts of two steps.
+- Read the facts of a target fresh and together, and use that one read for each step on it.
+- All facts for one step must be from one target revision. Pass the user's check only if it was made at the present `at`, and `null` otherwise. An older check beside a switch that is off now gives `unknown`, not a regression.
+- The same evidence can arrive twice. Copies must have the same `observedMs` and `facts`. Your own fields beside them do not matter, but a field inside `facts` does.
+- Use one name for one target in every agreement and fact. The code cannot see that two names mean the same place, or that two targets belong together.
+- `checkEarned` reads the evidence for its own step only. It does not compare it with the other steps on that target.
+- `at` must advance on every change of the build or its exposure. Without such a revision, a switch that went off and on again between two looks stays invisible.
+- The list of links must be complete. Its reader joins the tickets of [Intake's outcomes](../../group-intake/examples/OUTCOMES.md), including requests that are not settled.
+- The [tests](../src/acceptance.test.ts) use the real closure with a simulated tracker, release, audience and user. No live target was checked, and no test installs this entry together with Intake yet.
