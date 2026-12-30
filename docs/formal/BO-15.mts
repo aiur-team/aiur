@@ -12,6 +12,7 @@ export const contract = {
   assumptions: [
     'One shared journal decides each opening and answer in one step, together with the current delegation. A replaced host reads the same journal.',
     'The caller is authenticated. The submission cannot say who sent it.',
+    'A standing instruction covers one named, routine step. The host resolves the grant under the same lock as the answer.',
     'The journal knows when a part of its history is missing.',
     'A changed preview is opened as a new revision with new evidence.',
   ],
@@ -24,6 +25,7 @@ export const contract = {
     'Work that does not wait for the answer continues. No Command permits a release.',
     'Only a currently authorized responder can match their key, revision and choice. A visible Command is no receipt, and nobody else sees its key.',
     'One project never reads or answers the Request of another, also with the same name.',
+    'Only a current instruction and grant can answer for the user. A reminder never answers, and a stale reminder cannot send.',
     'Missing history accepts nothing new and keeps the waiting step waiting.',
   ],
   progress: 'With complete history, the named user can always answer the newest revision that has no Command yet. If the choice approves, the waiting step then runs.',
@@ -36,7 +38,7 @@ export const contract = {
   ],
   tickets: {
     'V1-15-A': 'step open and list: a repeated opening gives one notice, a skipped revision is stale, and pages of one return each open Request of P once.',
-    'V1-15-B': 'step respond: two people race for one revision. One Command stays, only its exact repeat gets the receipt, and ended delegation is forbidden. Compare two-card judgments independently of any recommended ID (#10295).',
+    'V1-15-B': 'step respond: two people race for one revision. One Command stays, only its exact repeat gets the receipt, and ended delegation is forbidden. Compare two-card judgments independently of any recommended ID (#10295). Recheck standing permission for routine waits (#10237).',
     'V1-15-C': 'confirm: viewing, picking and notes send nothing. A changed or unreadable Request sends nothing. A sent choice is never sent again by a click.',
     'V1-15-D': 'step read and proceed: after a host is replaced, the journal gives choice, person and evidence. A revise answer keeps the step waiting.',
   },
@@ -409,4 +411,52 @@ test('BO-15 lost review reply: only the same content in either order returns its
         attempts++
       }
   assert.deepEqual([attempts, exact, dropped], [256, 2, 6])
+})
+
+// Observe once. While the caller is away the question, grant, answer, route and history may change independently.
+type Change = 'edit' | 'answer' | 'hold' | 'gap' | 'revoke' | 'disconnect'
+type WaitFault = 'old plan' | 'deadline grants' | 'ignore hold' | 'send blind' | 'double answer' | 'forget response' | 'hidden gap'
+type WaitResult = { writes: number, prompts: number, blocked: boolean }
+
+function follow(changes: Set<Change>, permission: boolean, fault?: WaitFault): WaitResult {
+  const available = (c: Change) => !changes.has(c)
+  let answered = changes.has('answer'), writes = 0
+  const ok = (available('hold') || fault === 'ignore hold') && available('revoke') &&
+    (available('gap') || fault === 'hidden gap') && available('edit')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const canAnswer = fault === 'old plan' ? permission : ok && (permission || fault === 'deadline grants')
+    if (canAnswer && (!answered || (writes && fault === 'double answer'))) {
+      answered = true
+      writes++
+    }
+  }
+  const due = available('edit') && available('gap') && available('disconnect') && !answered
+  const prompts = Number(due || fault === 'send blind' || (fault === 'forget response' && changes.has('answer')))
+  return { writes, prompts, blocked: !answered }
+}
+
+function compareWaits(fault?: WaitFault) {
+  const events: Change[] = ['edit', 'answer', 'hold', 'gap', 'revoke', 'disconnect']
+  let cases = 0, writes = 0
+  for (let mask = 0; mask < 2 ** events.length; mask++) for (const permission of [true, false]) {
+    const changes = new Set(events.filter((_, i) => mask & (1 << i)))
+    const actual = follow(changes, permission, fault)
+    const authorized = permission && [...changes].every(c => c === 'disconnect')
+    const unanswered = !changes.has('answer') && !authorized
+    const canPrompt = unanswered && !['disconnect', 'edit', 'gap'].some(c => changes.has(c as Change))
+    const expected = { writes: Number(authorized), prompts: Number(canPrompt), blocked: unanswered }
+    assert.deepEqual(actual, expected, JSON.stringify({ fault, permission, events: [...changes] }))
+    cases++
+    writes += actual.writes
+  }
+  return { cases, writes }
+}
+
+test('BO-15 bounded: standing permission, six independent changes, a lost response and a due reminder', () => {
+  assert.deepEqual(compareWaits(), { cases: 128, writes: 2 })
+})
+
+test('BO-15 negative control: a stale grant, duplicate answer and stale reminder are observable', () => {
+  for (const fault of ['old plan', 'deadline grants', 'ignore hold', 'send blind', 'double answer', 'forget response', 'hidden gap'] as const)
+    assert.throws(() => compareWaits(fault), new RegExp(fault))
 })

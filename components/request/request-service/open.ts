@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Responder } from './respond.ts'
 import { exact, intact, normalize, reviewHash, type Deck, type Review, type ReviewCommand } from './review.ts'
-import { snapshot, submissionKey } from './submission.ts'
+import { missingAnswer, snapshot, submissionKey } from './submission.ts'
 
 /** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
@@ -142,7 +142,7 @@ function read(authority: Authority, id: string, revision?: number, submitted?: S
     if (project.gaps.length) return 'unavailable'
     const history = project.history.get(id)
     const entry = revision === undefined ? history?.at(-1) : history?.[revision - 1]
-    if (!entry) return 'unavailable'
+    if (!entry || missingAnswer(project, entry)) return 'unavailable'
     if ((entry.input.review !== undefined || entry.reviewCommand !== undefined) &&
         (entry.input.request_id !== id || entry.input.revision !== (revision ?? history!.length) ||
          !intact(authority.project, entry))) return 'unavailable'

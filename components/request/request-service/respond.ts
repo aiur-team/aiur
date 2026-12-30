@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { exact, intact, normalize, type Review, type ReviewCommand } from './review.ts'
 import type { Project } from './open.ts'
-import { snapshot, submissionKey } from './submission.ts'
+import { missingAnswer, snapshot, submissionKey } from './submission.ts'
 
 /** One choice tied to the revision the responder saw. Reuse the same key for an exact retry. */
 export type Response = { request_id: string, revision: number, choice: string, key: string }
@@ -51,6 +51,7 @@ function submit(authority: ResponseAuthority, draft: Response | ReviewResponse, 
     if (!original && project.gaps.length) return 'unavailable'
     if (!entry || (!original && revision !== history.length)) return original ? 'conflict' : 'stale'
     if (entry.input.request_id !== request_id || entry.input.revision !== revision) return 'unavailable'
+    if (missingAnswer(project, entry)) return 'unavailable'
     if (!original && (entry.command || entry.reviewCommand)) return 'conflict'
 
     const receipt = { request_id, revision, receipt: original?.receipt ?? randomUUID() }
