@@ -14,8 +14,8 @@ Asking a launcher for its version already runs it. Some launchers download packa
 4. **Keep the file unchanged.** Mount it read-only, or let another account own the file and its folders, for the whole exercise.
 
 ```sh
-export AIUR_CODEX_EXECUTABLE=/absolute/resolved/path/to/native/codex
-export AIUR_CODEX_SHA256=<approved 64-character lowercase digest>
+export AIUR_CODEX_EXECUTABLE='/absolute/resolved/path/to/native/codex'
+export AIUR_CODEX_SHA256='<approved 64-character lowercase digest>'
 node components/group-runner/examples/native.test.mts --offline
 ```
 
