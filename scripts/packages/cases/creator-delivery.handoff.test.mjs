@@ -177,7 +177,7 @@ function openTracker(pair, saved) {
     })
   }
   function reconcile() {
-    if (!canClose()) return 'unknown'
+    if (!canClose() || !state.earned?.length) return 'unknown'
     const { set, evidence } = inspect(pair, state)
     const [original] = state.earned, result = checkEarned(original, set, evidence)
     if (result.state === 'regressed') {
@@ -232,6 +232,8 @@ async function externallyClosed(race, withdraw) {
   assert.deepEqual(next.close(), uncertain)
   state.permitted = true
   assert.deepEqual(next.close(), uncertain)
+  assert.equal(next.reconcile(), 'unknown')
+  assert.equal(state.repairs.size, 0)
 
   pair.edit(withdraw)
   const { set, evidence } = inspect(pair, state)
@@ -581,6 +583,10 @@ test('a merged save feature and a usable one share a ticket but earn different p
   const successor = openTracker(pair, state)
   assert.equal(successor.close().receipt, undefined)
   state.permitted = true
+  state.inspect = false
+  assert.equal(successor.close().receipt, undefined)
+  assert.equal(successor.reconcile(), 'unknown')
+  state.inspect = true
   const receipt = successor.close()
   assert.equal(receipt.status, 'Done')
   assert.equal(receipt.receipt.intent.generation, pair.original().generation)
