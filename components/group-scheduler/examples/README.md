@@ -37,10 +37,25 @@ Serialize each operation with a single lead. Give every writer a distinct folder
 
 A ready item still needs a live check and the worker's acknowledgement. Recheck reviewer identity, PR head and all relevant reservations through each action. A review key and a file path are different scopes. The desk alone cannot detect a new review that should hold a repair. Send the packet only to the chosen worker. Confirm the same assignment, packet digest, deadline and scope before edits. If a reply goes missing, use `desk.lookup(op)` and [reconcile the original operation](../../work-claims/examples/README.md). Leave the checkout and ownership intact. Recover with the original operation, work key and scopes even if the packet format changes. Independent tickets can continue.
 
-**Try it locally** with Node 24 in a trusted checkout.
+### One approved follow-up outside the build order
+
+Use `prepareStandalone(batch, step, source, host)` for one separately authorized maintainer and an existing standalone component. [Verify’s catalog](../../../docs/formal/catalog.mts) owns the issue and specification mapping. The 285 original tickets, automatic eligibility and Donate offers stay unchanged.
+
+| Lead supplies | Example from [the notice test](https://github.com/aiur-team/aiur/issues/10262) |
+| --- | --- |
+| One code job, named worker and checked prerequisites | #10262 follows #9400. Only `components/donate/notice.test.mjs` is in scope. |
+| Source and step | `docs/spec/volunteer-agents.md`, branch `aiur/10262-notice-clock`, TypeScript guides, controlled clock, no production edits or posting. |
+| Independent `host.approval(op)` | Read the current approved `{ repoId, base, job, source, step }` from the lead’s records. Never reflect the candidate as its own approval. Recheck current permissions and capacity through `host.current`. |
+| Trusted checkout | Defaults to the lead checkout. Only the operator may select another clean `trustedRoot`. Never run a packet generator from the worker’s branch. |
+
+For a text preview, add `"standalone": { "source": "docs/spec/volunteer-agents.md", "needs": [9400] }` to the [assignment file](../../../CONTRIBUTORS.md#hand-over-a-follow-up). Include the original in the prerequisites. The parent model checks donation policy. Run the actual notice test separately. A packet grants no permission.
+
+Keep two private records by operation. Save the request before `desk.reserve` and the checked assignment input in `host.verify`. On a lost reply, reopen the desk and look up that operation. Recheck approval and use `prepareExpected` with the saved request and current reservation. If either record is missing, hold for reconciliation. The [peer](pickup.mts) regenerates the packet from the saved input before writing a receipt. The lead checks the receipt, return and worker stop before releasing the claim.
+
+**Try it locally** with Node 24 in a trusted checkout. For pickup set `AIUR_TYPESCRIPT` to the [isolated installation](../../../TESTING.md#check-the-changed-components)’s `node_modules/typescript/lib/typescript.js`.
 
 ```sh
-node --test components/group-scheduler/examples/{team,prepare}.test.mts
+node --test components/group-scheduler/examples/{team,prepare,pickup}.test.mts
 ```
 
 The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.

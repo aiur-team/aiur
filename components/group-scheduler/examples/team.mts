@@ -1,6 +1,7 @@
 import { type Assignment, type openDesk } from '../../work-claims/examples/desk.mts'
 import { type Preflight, selectTeam } from './selection.mts'
-import { type Batch, type Job, planTeam } from './maintainers.mts'
+import { type Batch, type Job, fitStandalone, planTeam } from './maintainers.mts'
+import { isDeepStrictEqual as same } from 'node:util'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { join, resolve } from 'node:path'
 export type Brief = {
   original: number, followUp: number, base: string, role: 'code' | 'review'
   scope: string, stop: string, check: string, languages: string[], paths: string[], tools: string[]
+  standalone?: { source: string, needs: number[] }
 }
 
 /** Compare a complete CLI packet with its final digest, excluding the label and terminal line break. */
@@ -26,8 +28,7 @@ export function packetDigest(text: string) {
  * Run the same contributor route used by a peer, including role selection and model limits.
  * Run this module only from the trusted lead checkout. No worker checkout supplies code here.
  */
-export function instructions(input: Brief) {
-  const cwd = resolve(import.meta.dirname, '../../..')
+export function instructions(input: Brief, cwd = resolve(import.meta.dirname, '../../..')) {
   const dir = mkdtempSync(join(tmpdir(), 'aiur-brief-'))
   const file = join(dir, 'assignment.json')
   try {
@@ -88,11 +89,11 @@ function footprint(job: Job) {
   return { workKey: String(job.number), scopes: job.scopes }
 }
 
-function availability(job: Choice, batch: Batch, host: Host) {
+function availability(job: Choice, batch: Batch, host: Host, approved = () => true) {
   const option = batch.offers.find(row => row.optionId === job.worker && row.sampleId === job.sample)
   const at = (time: number) => Number.isSafeInteger(time) && batch.observedMs <= time && time < batch.validUntilMs &&
     !!option && option.observedMs <= time && time < option.validUntilMs
-  const current = () => at(host.now()) && host.current(structuredClone(job)) === true && at(host.now())
+  const current = () => at(host.now()) && host.current(structuredClone(job)) === true && approved() && at(host.now())
   return { at, current }
 }
 
@@ -108,7 +109,7 @@ function live(host: Host, assignment: Assignment, window: Window) {
   } catch { return false }
 }
 
-async function prepareOne(job: Choice, step: Step, host: Host, window: Window) {
+async function prepareOne(job: Choice, step: Step, host: Host, window: Window, standalone?: { source: string, root?: string }) {
   const { current } = window
   const { op, expectedGeneration, ttlMs, branch } = step
   let phase = 'check assignment'
@@ -118,7 +119,8 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window) {
     const review = job.operation === 'review'
     if (!review && !branch?.trim()) return 'missing branch'
     const input = brief(job, step)
-    const text = (host.instructions ?? instructions)(structuredClone(input))
+    if (standalone) input.standalone = { source: standalone.source, needs: [...job.needs] }
+    const text = standalone ? instructions(input, standalone.root) : (host.instructions ?? instructions)(structuredClone(input))
     const digest = packetDigest(text)
     if (!digest || !current()) return 'check instructions'
 
@@ -149,6 +151,37 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window) {
     // Do not discard reservations after a lost reply. Recovery starts with lookup(op).
     return phase
   }
+}
+
+/** A trusted lead reads this exact mandate independently of the ticket or candidate packet. */
+export type StandaloneHost = Host & {
+  instructions?: never
+  preflight?: never
+  /** Optional clean lead checkout. Never take this directory from a ticket, PR or delivery. */
+  trustedRoot?: string
+  approval(op: string): { repoId: string, base: string, source: string, job: Job, step: Step } | undefined
+}
+
+/**
+ * Prepare one previously authorized maintainer follow-up outside automatic selection.
+ * The trusted CLI validates the registered source. A lost reply retains the original operation.
+ */
+export async function prepareStandalone(snapshot: Batch, draft: Step, source: string, host: StandaloneHost): Promise<Result> {
+  const { batch, step } = structuredClone({ batch: snapshot, step: draft })
+  const selected = fitStandalone(batch, host.now())
+  const hold = (reason: string) => ({
+    ready: [], held: Array.isArray(batch?.jobs) ? batch.jobs.filter(job => job?.number)
+      .map(({ number }) => ({ number, op: step?.op, reason })) : [],
+  })
+  if (typeof selected === 'string') return hold(selected)
+  if (!source || !step?.op || host.instructions !== undefined || host.preflight !== undefined ||
+    !same(step.languages, ['typescript']) || !step.branch?.startsWith('aiur/' + selected.number + '-') ||
+    !/^aiur\/[1-9]\d*-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(step.branch)) return hold('check follow-up')
+  const mandate = { repoId: host.repoId, base: batch.revision, source, job: batch.jobs[0], step }
+  const window = availability(selected, batch, host, () => same(host.approval(step.op), mandate))
+  const item = await prepareOne(selected, step, host, window, { source, root: host.trustedRoot })
+  if (typeof item === 'string') return hold(item)
+  return { ready: [item], held: [] }
 }
 
 /**

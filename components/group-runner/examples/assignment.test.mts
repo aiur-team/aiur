@@ -55,6 +55,39 @@ function refused(run: ReturnType<typeof assign>, reason: RegExp) {
 }
 const paths = (text: string) => [...text.matchAll(/^--- begin guide \d+ · (\S+) · sha256 ([0-9a-f]{64})$/gm)].map(row => [row[1], row[2]])
 
+const notice = {
+  ...lead, original: 9400, followUp: 10262, paths: ['components/donate/notice.test.mjs'],
+  scope: 'Check notice expiry using a fake clock. Branch aiur/10262-notice-clock.',
+  check: 'Test expiry at the boundary without posting.', stop: 'Stop before any production change.',
+  standalone: { source: 'docs/spec/volunteer-agents.md', needs: [9400] },
+}
+
+test('an explicit standalone reference carries the source and model without claiming a place in the order', () => {
+  const result = assign(notice)
+  assert.equal(result.status, 0, result.stderr)
+  const body = result.stdout
+  assert.match(body, /Paths · components\/donate\/notice\.test\.mjs$/m)
+  assert.match(body, /Standalone · Donate · docs\/spec\/volunteer-agents\.md/)
+  assert.match(body, /Prerequisites · #9400/)
+  assert.match(body, /Contract · docs\/formal\/Donate\.mts/)
+  assert.match(body, /Implementation remains unchecked/)
+  assert.doesNotMatch(body, /node docs\/v1\.mts (?:order )?9400\b/)
+  for (const phrase of [notice.check, notice.stop, notice.scope, notice.base, 'aiur-tdd', 'aiur-verify', 'aiur-typescript'])
+    assert.ok(body.includes(phrase), phrase)
+  assert.equal(assign(notice).stdout, body)
+})
+
+test('a standalone reference cannot turn a registered parent or a different source into work', () => {
+  const { standalone, ...plain } = notice
+  refused(assign(plain), /Unknown original/)
+  for (const change of [
+    { original: 99999 }, { original: 9172 }, { followUp: 9400 }, { followUp: 9419 }, { followUp: 9172 },
+    { standalone: { ...standalone, source: 'docs/spec/aiur.md' } }, { standalone: { ...standalone, needs: [] } },
+    { standalone: { ...standalone, needs: [9400, 9400] } }, { standalone: { ...standalone, needs: [9400, 10262] } },
+    { standalone: { ...standalone, granted: true } }, { standalone: null },
+  ]) refused(assign({ ...notice, ...change }), /standalone|own packet/i)
+})
+
 test('a follow-up keeps its own scope while its original supplies order, reuse and Verify limits', () => {
   const run = assign(lead)
   assert.equal(run.status, 0, run.stderr)
@@ -314,6 +347,7 @@ test('a failed model check of the pinned commit stays unverified', () => {
     const run = assign({ ...lead, base: git(root, 'rev-parse', 'HEAD').trim() })
     assert.equal(run.status, 0, run.stderr)
     assert.match(run.stdout, /### Verify\n\nUnverified\. The model check of the original did not pass\.\nUnverified\. No model\.\n/)
+    refused(assign({ ...notice, base: git(root, 'rev-parse', 'HEAD').trim() }), /standalone.*verification/i)
     assert.doesNotMatch(run.stdout, /17 passed/)
   } finally { git(root, 'reset', '-q', '--hard', base) }
 })

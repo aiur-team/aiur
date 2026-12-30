@@ -123,6 +123,29 @@ function taskFor(j: Job, t: Ticket, offers: Host[], order: number, pendingWorker
   }
 }
 
+/** Check fit for one named follow-up, without adding a parent to the build catalog or choosing work. */
+export function fitStandalone(batch: Batch, atMs: number): Choice | string {
+  if (!current(batch, [], atMs)) return 'refresh snapshot'
+  const [job] = batch.jobs
+  if (batch.jobs.length !== 1 || job.operation !== 'code' || job.number === job.original ||
+    job.workers.length !== 1 || !job.needs.includes(job.original) || !distinct(job.needs)) return 'check follow-up'
+  if (!batch.newWork) return 'intake limit'
+  if (job.scopes.some(scope => batch.claimed.includes(scope))) return 'overlapping work'
+  const order = dependencies(batch, [])
+  if (!order.ok || order.cycles.size) return 'check prerequisites'
+  const ticket = batch.issues.find(t => t.number === job.number)
+  const hold = reason(batch, job, ticket, order.holds.find(h => h.ticket === String(job.number))?.on)
+  if (hold || !ticket) return hold ?? 'refresh ticket'
+
+  // place compares only offers for this one task. No rank enters the saved rollout.
+  const choice = place({
+    revision: batch.revision, atMs, offers: batch.offers, tasks: [taskFor(job, ticket, batch.offers, 0)],
+    rankWork: tasks => tasks[0], rankHosts: (task, hosts) => rankHosts(task, hosts, { atMs })!,
+  })
+  if (choice.hold) return choice.hold === 'invalid' ? 'invalid capacity' : 'no approved worker'
+  return { ...job, worker: choice.optionId, gateway: choice.gateway, sample: choice.sampleId, base: batch.revision }
+}
+
 // One assignment per existing session. Consume shared limits across all of its aliases.
 function consume(offers: Host[], worker: string, debits: string[]) {
   const after = (id: string, n: number | null) => n === null || !debits.includes(id) ? n : Math.max(0, n - 1)
