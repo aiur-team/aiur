@@ -9,12 +9,14 @@
     "dist/commit.js", "dist/commit.d.ts",
     "dist/replica.js", "dist/replica.d.ts",
     "dist/restore.js", "dist/restore.d.ts",
+    "dist/coverage.js", "dist/coverage.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./queue": { "types": "./dist/queue.d.ts", "import": "./dist/queue.js" },
     "./commit": { "types": "./dist/commit.d.ts", "import": "./dist/commit.js" },
     "./replica": { "types": "./dist/replica.d.ts", "import": "./dist/replica.js" },
-    "./restore": { "types": "./dist/restore.d.ts", "import": "./dist/restore.js" }
+    "./restore": { "types": "./dist/restore.d.ts", "import": "./dist/restore.js" },
+    "./coverage": { "types": "./dist/coverage.d.ts", "import": "./dist/coverage.js" }
   }
 }
