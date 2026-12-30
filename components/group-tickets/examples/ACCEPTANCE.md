@@ -82,17 +82,25 @@ A check can start before a failure and arrive after it. A desktop check can pass
 | `open` with `start: false` | Nothing new, also if that repair ticket is closed. `waiting` names the places without a proof |
 | `restored` | Save `earned` and `covers` together in `restored`. Then complete the repair |
 | `settled` | Nothing. A saved proof covers every failure |
-| `unresolved` | Start nothing and keep the proof. A time or revision is missing, contradicts the proof or cannot be ordered. Ask its owner or run a new check in the `waiting` places. If that check fails, save it as a new failure |
+| `unresolved` | Start nothing and keep the proof. A time or revision is missing, contradicts a proof or cannot be ordered. Save `waiting` as the next checks and show them to the owner of the promise. Only then drop the report that caused this |
 | `unknown`, `ended` | Nothing. The links or saved rows cannot be used, or the promise is no longer owed |
 
-A check counts for its own target and audience only. It must have started after the last failure there, on at least the highest failed revision, and still be the current passing check. The agreed place needs a current check too, because the new proof is about it. An equal time proves nothing. A failure after the start of a good check is a new occurrence. An older one joins the history.
+A check counts for its own target and audience only. It must have started after the last failure there, on at least the highest failed revision, and still be the current passing check. The agreed place needs a current check too, because the new proof is about it. An equal time proves nothing.
+
+A failure before the start of a good check there joins the history. A failure after the last saved observation (`observedMs`) of any place is a new occurrence. Between them nobody can tell if the check saw the same fault, so the answer is `unresolved`. For `unknown failure`, ask the owner of that failure. For `no fresh proof`, run the agreed check in that place. If it fails, save it as a new failure, and it starts one repair.
+
+**Correct a wrong fact at its source.** `repair` never picks one of two values. The owner of a failure can add a missing fact under the same receipt. To replace a wrong one, the owner records a new receipt that names the old one and keeps both. Then pass only the rows that their owner still stands behind. Tickets keeps no list of corrections, and a saved `reserved` key stays.
+
+**Keep the answer private.** `waiting`, `key`, `covers` and the saved rows can name places, receipts and times. Show them only to the owner of the promise. Outside that audience, use an id that says nothing and a neutral status.
+
+**Intake decides something else.** Its `repeat` compares the time of the message with the proof of the agreed place, and can say `raise: true`. That is a reason to call `repair` and no permission to raise. Tickets compares the time of the failure with every proof, so it can answer `settled` or `unresolved` for the same report. Only `start: true` permits a raise. Intake holds a report about the agreed place as `same place`, so the host must check that place again.
 
 ## Limits
 
 - `repair` trusts the clock, the probe and the owner of each failure. All times must be on one clock. A wrong start time looks like a real one.
 - Every place uses the same agreed check by name. The code cannot see if that check suits a phone.
-- A failure in a place that no repair has proven, seen before the last proof but reported after it, is `unresolved`. A new check there settles it or gives a failure that starts a repair.
-
+- A failure whose time or revision nobody can supply holds its place until its owner replaces or withdraws it. A good check alone does not end it.
+- A second fault between the start and the observation of a check starts no repair of its own until a new check fails.
 - The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
 - Read the landing once for each ticket and branch, with every change of the ticket, and use that same answer for each step. The code does not compare the landing facts of two steps.
 - Read the facts of a target fresh and together, and use that one read for each step on it.

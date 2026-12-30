@@ -50,7 +50,7 @@ export const contract = {
     'An unknown owner, attempt, child or ticket state, or a listing with a gap, stops every effect on the ticket. It never hides a known hold.',
     'A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.',
     'After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again.',
-    'A repaired promise is earned again only by a passing check of each failed place that started after its last known failure, on at least its highest failed revision. The order of the reports plays no part. A failure without a time or revision settles nothing. A failure starts one repair only if it is later than the last proof and does not contradict its revision.',
+    'A repaired promise is earned again only by a passing check of each failed place that started after its last known failure, on at least its highest failed revision. The order of the reports plays no part. A failure without a time or revision settles nothing. A failure starts one repair only if it is later than every saved observation and does not contradict a proven revision. A failure between the start and the observation of a proof starts nothing and leaves a saved next check.',
   ],
   progress:
     'If no hold is on, the grant is live and nothing was launched, one look and one request start one worker. After all pull requests land, one proof, one close and one read back confirm it.',
@@ -481,9 +481,9 @@ test('BO-09 bounded: a second login after an interrupted promise and a lost noti
 
 type Report = { failed: number | null, on: number | null }
 type Probe = { place: 'phone' | 'desktop', on: number, start: number, end: number }
-type Repaired = { reports: readonly Report[], probes: readonly Probe[], proof: Probe | null, settled: boolean, open: boolean, raises: number }
+type Repaired = { reports: readonly Report[], probes: readonly Probe[], proof: Probe | null, seen: number, settled: boolean, open: boolean, next: boolean, raises: number }
 type WeakerRepair = 'compare only times' | 'any place' | 'use the finish time' | 'an equal start counts' | 'the last report replaces the others' |
-  'an unknown failure settles' | 'an earlier time is always old' | 'raise each report'
+  'an unknown failure settles' | 'an earlier time is always old' | 'raise each report' | 'new after the start' | 'forget the next check'
 const isReport = (r: Report | Probe): r is Report => 'failed' in r
 
 // A phone failure of a promise that a desktop check proved at 20. Every receipt is saved. Each answer uses all of them.
@@ -494,9 +494,10 @@ function receive(s: Repaired, next: Report | Probe, weaker?: WeakerRepair): Repa
   const enough = (p: Probe) => (p.place === 'phone' || weaker === 'any place') && counted.every(({ failed, on }) => failed === null || on === null ? weaker === 'an unknown failure settles' :
     after(p, failed) && (p.on >= on || weaker === 'compare only times' || (weaker === 'an earlier time is always old' && p === s.proof)))
   const found = probes.find(enough), settled = !reports.length || found !== undefined
-  const later = !settled && reports.some(({ failed, on }) => failed !== null && on !== null && failed > (s.proof?.start ?? 20) && on >= (s.proof?.on ?? 0))
+  const later = !settled && reports.some(({ failed, on }) => failed !== null && on !== null && failed > (weaker === 'new after the start' ? s.proof?.start ?? 20 : s.seen) && on >= (s.proof?.on ?? 0))
   const raise = later && (!s.open || weaker === 'raise each report')
-  return { reports, probes, proof: reports.length && found ? found : s.proof, settled, open: !settled && (s.open || later), raises: s.raises + Number(raise) }
+  const open = !settled && (s.open || later), earned = reports.length && found ? found : null
+  return { reports, probes, proof: earned ?? s.proof, seen: Math.max(s.seen, earned?.end ?? 0), settled, open, next: !settled && !open && weaker !== 'forget the next check', raises: s.raises + Number(raise) }
 }
 
 // Written from what people saw on the phone. It never calls receive.
@@ -511,12 +512,14 @@ function unearned(before: Repaired, after: Repaired) {
   }
   if (!after.settled && phone.some(p => reports.every(r => r.failed !== null && r.on !== null && p.start > r.failed && p.on >= r.on))) return 'a good check was ignored'
   if (after.raises > before.raises && (before.open || after.settled)) return 'raised again'
+  if (after.raises > before.raises && !reports.some(r => r.failed !== null && r.failed > before.seen)) return 'raised again for a failure from before the last observation'
+  if (!after.settled && !after.open && !after.next) return 'left without a next check'
 }
 
 const failures: Report[] = [{ failed: 30, on: 8 }, { failed: 50, on: 8 }, { failed: 35, on: 8 }, { failed: 30, on: 9 }, { failed: 50, on: null }]
 const probe = (on: number, start: number, end = start, place: Probe['place'] = 'phone'): Probe => ({ place, on, start, end })
 const checks = [probe(8, 40), probe(8, 40, 60), probe(8, 50, 60), probe(7, 60), probe(8, 60), probe(9, 60), probe(8, 60, 60, 'desktop')]
-const unrepaired: Repaired = { reports: [], probes: [], proof: null, settled: true, open: false, raises: 0 }
+const unrepaired: Repaired = { reports: [], probes: [], proof: null, seen: 20, settled: true, open: false, next: false, raises: 0 }
 
 function exploreRepairs(weaker?: WeakerRepair) {
   const found = new Set<string>(), raises = new Set<number>()
@@ -542,6 +545,8 @@ test('BO-09 bounded: a repair is earned by one later check of the failed place, 
   assert.deepEqual([end(at50, good), end(at50, lower), end(at50, long)], [[true, 1], [false, 1], [false, 1]])
   // The check at 40 ends the first failure only if nobody knew of the one at 50. Both orders leave the promise open.
   assert.deepEqual([end(at30, at50, at35, early), end(at30, at35, early, at50)], [[false, 1], [false, 2]])
+  // The check from 40 to 60 can have seen the fault of 50 or not. That failure starts nothing, and a new check settles it.
+  assert.deepEqual([end(at30, long, at50), end(at30, long, at50, good)], [[false, 1], [true, 1]])
   // Revision 9 at 30 and revision 8 at 60 contradict each other. The proof is kept and nothing is raised.
   assert.deepEqual([end(higher, at50, good), end(at50, good, higher)], [[false, 1], [false, 1]])
 })
@@ -550,6 +555,7 @@ test('BO-09 negative control: each weaker repair is caught', () => {
   const expected: Record<WeakerRepair, string> = { 'compare only times': 'finished on a lower revision', 'any place': 'finished without a check of that place',
     'use the finish time': 'finished by a check that started too early', 'an equal start counts': 'finished by a check that started too early',
     'the last report replaces the others': 'finished by a check that started too early', 'an unknown failure settles': 'finished over an unknown failure',
-    'an earlier time is always old': 'finished on a lower revision', 'raise each report': 'raised again' }
+    'an earlier time is always old': 'finished on a lower revision', 'raise each report': 'raised again',
+    'new after the start': 'raised again for a failure from before the last observation', 'forget the next check': 'left without a next check' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreRepairs(weaker as WeakerRepair).found.includes(fault), weaker)
 })

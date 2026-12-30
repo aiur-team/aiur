@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptance, checkEarned, type Earned, type Evidence, type Facts, type PromiseSet } from './acceptance.ts'
-import { repair, type CurrentChecks, type Failure, type Place, type RepairHistory, type Run } from './repair.ts'
+import { repair, type Cover, type CurrentChecks, type Failure, type Place, type RepairHistory, type Run } from './repair.ts'
 
 // Simulated: the saved history, the owners of landing, release and exposure, the ordinary-user probe with its clock, and Intake's failure facts.
 const ticket = { scope: 'game', ref: 'T', generation: '1' }, step = { ...ticket, outcome: 'O1', version: 1, workKey: 'red-door' }
@@ -103,15 +103,15 @@ test('the saved step, proof and agreement must still fit', () => {
   const changes: PromiseSet[] = [set({ complete: false }), set({ generation: '2' }), set({ agreements: [] }), set({ steps: [{ ...step, status: 'unsettled' }] }), set({ steps: [] }),
     set({ agreements: [{ ...step, end: { ...end, cohort: 'phone' }, agreedMs: 10 }] }), set({ agreements: [{ ...step, end, agreedMs: 21 }] })]
   for (const links of changes) assert.equal(say(h, reads(), links), 'unknown')
-  const later = { ...original, observedMs: 60, receipt: 'second' }, cover = { ...desktop, check: end.check, receipt: 'second', at: 7, ranMs: 55 }
+  const later = { ...original, observedMs: 60, receipt: 'second' }, cover = { ...desktop, check: end.check, receipt: 'second', at: 7, ranMs: 55, observedMs: 60 }
   const wrong: Partial<RepairHistory>[] = [{ failures: [{ ...h.failures[0], generation: '2' }] }, { failures: [{ ...h.failures[0], version: 2 }] }, { failures: [{ ...h.failures[0], source: '' }] },
     { failures: [{ ...h.failures[0], receipt: ' ' }] }, { failures: [{ ...h.failures[0], cohort: '' }] }, { failures: [{ ...h.failures[0], at: -1 }] }, { failures: [{ ...h.failures[0], failedMs: Number.NaN }] },
     { failures: Array(1) }, { original: { ...original, at: 1.5 } }, { original: { ...original, receipt: '' } },
     ...[{ generation: '2' }, { observedMs: 20 }, { at: -1 }, { observedMs: 60.5 }, { end: { ...end, check: 'other' } }].map(change => ({ restored: [{ earned: { ...later, ...change }, covers: [cover] }] })),
-    ...[[], [{ ...cover, cohort: 'phone' }], [cover, { ...cover, ranMs: null }], [{ ...cover, at: -1 }]].map(covers => ({ restored: [{ earned: later, covers }] }))]
+    ...[[], [{ ...cover, cohort: 'phone' }], [cover, { ...cover, ranMs: -1 }], [{ ...cover, at: -1 }], [{ ...cover, observedMs: 54 }], [{ ...cover, observedMs: 60.5 }]].map(covers => ({ restored: [{ earned: later, covers }] }))]
   assert.equal(say({ ...h, restored: [{ earned: later, covers: [cover] }] }), 'unresolved')
   // Every earlier proof counts, not only the last one.
-  const newest = { earned: { ...later, observedMs: 90 }, covers: [{ ...cover, ranMs: 80 }] }
+  const newest = { earned: { ...later, observedMs: 90 }, covers: [{ ...cover, ranMs: 80, observedMs: 90 }] }
   assert.equal(say({ ...h, restored: [{ earned: later, covers: [cover] }, newest] }), 'unresolved')
   for (const change of [{ generation: '2' }, { end: { ...end, check: 'other' } }]) assert.equal(say({ ...h, restored: [{ earned: { ...later, ...change }, covers: [cover] }, newest] }), 'unknown')
   for (const change of wrong) assert.equal(say({ ...h, ...change }), 'unknown', JSON.stringify(change))
@@ -148,7 +148,7 @@ test('the key is the one that Intake and checkEarned use', () => {
 
 /** One lock around the saved rows. `reply` can be lost after the commit. */
 function host() {
-  const saved: RepairHistory & { failures: Failure[], restored: { earned: Earned, covers: Run[] }[], reserved: string[] } = { original, failures: [], restored: [], reserved: [] }
+  const saved: RepairHistory & { failures: Failure[], restored: { earned: Earned, covers: Cover[] }[], reserved: string[] } = { original, failures: [], restored: [], reserved: [] }
   const w = { saved, repairs: [] as string[], raises: [] as string[], granted: new Set(['a', 'b']), loseReply: false, look }
   function look(actor: string, checks: CurrentChecks = reads(), ...facts: Failure[]) {
     if (!w.granted.has(actor)) return 'denied'
@@ -179,7 +179,7 @@ test('two readers, lost replies and an ended right give one repair and one raise
   w.loseReply = false
   assert.equal(w.look('b', reads(pass(desktop, 7, 50))), 'settled')
   assert.equal(w.saved.restored.length, 1)
-  // A late older report is history. A failure after the start of the good check is a second occurrence.
+  // A late older report is history. A failure after the good check was observed is a second occurrence.
   assert.equal(w.look('b', reads(), failed(desktop, 7, 35, 'C')), 'settled')
   assert.equal(w.look('b', reads(), a), 'settled')
   assert.equal(w.repairs.length, 1)
@@ -206,6 +206,59 @@ test('a late report on a higher revision stays unresolved and keeps the proof', 
   assert.equal(w.repairs.length, 1)
 })
 
+test('a failure is covered before the start, new after the observation, and unclear between them', () => {
+  const states = { 39: 'settled', 40: 'unresolved', 41: 'unresolved', 59: 'unresolved', 60: 'unresolved', 61: 'open' }
+  for (const [ms, state] of Object.entries(states)) {
+    const w = host()
+    w.look('a', reads(), failed(desktop, 7, 30))
+    assert.equal(w.look('a', reads(pass(desktop, 7, 40, 60))), 'restored')
+    assert.equal(w.look('b', reads(pass(desktop, 7, 40, 70)), failed(desktop, 7, Number(ms), 'late')), state, ms)
+    assert.equal(w.repairs.length, state === 'open' ? 2 : 1)
+    // Two reports of one moment, and one from each side of the observation, still give one more raise at most.
+    w.look('b', reads(), failed(desktop, 7, Number(ms), 'other'), failed(desktop, 7, 61, 'C'))
+    w.look('a', reads(), failed(desktop, 7, 59, 'D'))
+    assert.equal(w.repairs.length, 2)
+    assert.equal(w.look('a', reads(pass(desktop, 7, 62))), 'restored')
+  }
+  // One occurrence can break several places, so the last observation of any place is the limit for each of them.
+  for (const [ms, state] of [[61, 'unresolved'], [62, 'unresolved'], [63, 'open']] as const) {
+    const w = host()
+    w.look('a', reads(), failed(phone, 8, 30))
+    assert.equal(w.look('a', reads(pass(desktop, 7, 40, 60), pass(phone, 8, 40, 62))), 'restored')
+    assert.equal(w.look('a', reads(), failed(phone, 8, ms, 'late')), state)
+    assert.equal(w.look('a', reads(), failed(tablet, 8, ms, 'late')), state)
+    assert.equal(w.look('a', reads(), failed(desktop, 7, ms, 'late')), state)
+    assert.equal(w.repairs.length, state === 'open' ? 2 : 1)
+  }
+})
+
+test('a late phone report names its next check, and the result of that check settles it or starts one repair', () => {
+  for (const passes of [true, false]) {
+    const w = host()
+    w.look('a', reads(), failed(desktop, 7, 30))
+    assert.equal(w.look('a', reads(pass(desktop, 7, 60, 65))), 'restored')
+    const late = failed(phone, 8, 50, 'intake')
+    assert.equal(w.look('a', reads(), late), 'unresolved')
+    assert.deepEqual(repair(w.saved, set(), reads()), { state: 'unresolved', waiting: [{ ...desktop, why: 'no fresh proof' }, { ...phone, why: 'no fresh proof' }] })
+    if (!passes) {
+      assert.equal(w.look('b', reads(), failed(phone, 8, 70, 'probe')), 'open')
+      assert.equal(w.look('a', reads(), failed(phone, 8, 70, 'probe'), late), 'open')
+    }
+    assert.equal(w.look('b', reads(pass(desktop, 7, 60, 80), pass(phone, 8, 80))), 'restored')
+    assert.equal(w.repairs.length, passes ? 1 : 2)
+  }
+})
+
+test('only the owner of a wrong fact can replace it, and the code never picks one of two values', () => {
+  const wrong = failed(desktop, 9, 30, 'intake', 'r1'), checks = reads(pass(desktop, 8, 60))
+  assert.equal(say(history([wrong]), checks), 'open')
+  assert.equal(say(history([wrong, { ...wrong, at: 8 }]), checks), 'unresolved')
+  // The owner keeps both rows and names the replaced one. The host then passes the rows that still count.
+  const owner = [{ ...wrong, replacedBy: 'r2' }, { ...failed(desktop, 8, 30, 'intake', 'r2'), replacedBy: undefined }]
+  assert.equal(say(history(owner.filter(row => !row.replacedBy)), checks), 'restored')
+  assert.equal(owner.length, 2)
+})
+
 test('a place that only an earlier repair proved stays proven, and a new place is judged after the last proof', () => {
   const w = host()
   w.look('a', reads(), failed(phone, 8, 50))
@@ -226,9 +279,9 @@ type Receipt = { fail: Failure } | { pass: Pass }
 
 test('every arrival order of a whole set of receipts ends as a direct reading of that set', () => {
   const fail = (at: number | null, ms: number | null, place: Place = desktop): Receipt => ({ fail: failed(place, at, ms) }), ok = (at: number, start: number, read = start, place: Place = desktop): Receipt => ({ pass: pass(place, at, start, read) })
-  const pool = [fail(8, 30), fail(8, 50), fail(8, 35), fail(9, 30), fail(null, 50), fail(7, 60), fail(8, 50, phone), ok(8, 40), ok(8, 40, 60), ok(8, 50, 60), ok(7, 60), ok(8, 60), ok(9, 60), ok(8, 60, 60, phone)]
+  const pool = [fail(8, 30), fail(8, 50), fail(8, 35), fail(9, 30), fail(null, 50), fail(7, 60), fail(8, 50, phone), ok(8, 40, 41), ok(8, 40, 61), ok(8, 50, 62), ok(7, 60), ok(8, 60), ok(9, 60), ok(8, 60, 60, phone)]
   const sets = pool.flatMap((a, i) => pool.slice(i + 1).flatMap((b, j) => pool.slice(i + j + 2).flatMap((c, k) => [[a, b, c], ...pool.slice(i + j + k + 3).map(d => [a, b, c, d])])))
-  let replays = 0, twice = 0, clock = 100
+  let replays = 0, twice = 0
   for (const receipts of sets) for (const order of orders(receipts)) {
     const w = host(), seen: Receipt[] = []
     for (const next of [...order, order[0]]) {
@@ -238,8 +291,11 @@ test('every arrival order of a whole set of receipts ends as a direct reading of
       const [own, away] = [desktop, phone].map(p => passes.filter(row => row.target === p.target))
       let last = ''
       for (const main of own.length ? own : [undefined]) {
-        const now = ++clock, offer = [...(main ? [main] : []), ...away].map(p => ({ ...p, readMs: now }))
-        last = w.look(w.repairs.length % 2 ? 'a' : 'b', reads(...offer), ...fails)
+        // The host reads again after the last proof.
+        const seenMs = Math.max(0, ...w.saved.restored.flatMap(r => r.covers.map(c => c.observedMs))), started = w.repairs.length
+        const offer = [...(main ? [main] : []), ...away].map(p => ({ ...p, readMs: Math.max(p.readMs, seenMs + 1) }))
+        last = w.look(started % 2 ? 'a' : 'b', reads(...offer), ...fails)
+        if (w.repairs.length > started) assert.ok(fails.some(f => f.at !== null && f.failedMs !== null && f.failedMs > Math.max(20, seenMs)), JSON.stringify(seen))
       }
       // Written from the full set and never from the saved state or an answer of `repair`.
       const proves = (place: Place) => { const bad = fails.filter(f => f.target === place.target); return !bad.length ||

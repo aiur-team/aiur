@@ -14,10 +14,13 @@ export type Failure = OutcomeStep & Place & { source: string, receipt: string, a
 /** One run of the agreed check by the independent ordinary-user probe. `ranMs` is when it started, on the clock of `failedMs`. */
 export type Run = Place & { check: string, receipt: string, at: number, ranMs: number | null }
 
-/** Everything saved for one step. `reserved` holds each key for which a repair was started, also if that ticket is closed. */
+/** A run that proved one place, with the time when its result and the other facts were read there. */
+export type Cover = Run & { ranMs: number, observedMs: number }
+
+/** Everything saved for one step. `failures` has every row that its owner still stands behind. `reserved` holds each key for which a repair was started, also if that ticket is closed. */
 export type RepairHistory = {
   original: Earned, failures: readonly Failure[], reserved: readonly string[]
-  restored: readonly { earned: Earned, covers: readonly Run[] }[]
+  restored: readonly { earned: Earned, covers: readonly Cover[] }[]
 }
 
 /** The facts of now. `evidence` is the ordinary evidence. `elsewhere` has the same facts for each other place that failed. */
@@ -25,16 +28,17 @@ export type CurrentChecks = {
   evidence: readonly Evidence[], elsewhere: readonly (Place & Pick<Evidence, 'observedMs' | 'facts'>)[], runs: readonly Run[]
 }
 
+/** `unknown failure`: ask its owner. `no fresh proof`: run the agreed check there. A place can be private, so show this only to the owner of the promise. */
 type Waiting = Place & { why: 'unknown failure' | 'no fresh proof' }
 /** Only `open` with `start` permits one repair and one raise. Save its key in the same transaction. */
 export type Repair =
   /** `ended`: the promise is no longer owed. `unknown`: the links or saved rows cannot be used. `settled`: a proof covers every failure. */
   | { state: 'ended' | 'unknown' | 'settled' }
-  /** The failures cannot be ordered after the last proof. Start nothing and keep that proof. */
+  /** A failure cannot be ordered against the proofs. Start nothing, keep the proofs, and save `waiting` as the next checks before you drop the trigger. */
   | { state: 'unresolved', waiting: Waiting[] }
   | { state: 'open', key: string, start: boolean, waiting: Waiting[] }
   /** Save both beside the earlier proofs, and then complete the repair. */
-  | { state: 'restored', key: string, earned: Earned, covers: Run[] }
+  | { state: 'restored', key: string, earned: Earned, covers: Cover[] }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
@@ -45,7 +49,7 @@ const unique = <T>(rows: readonly T[], key: (row: T) => string) => [...new Map(r
 function usable({ original, failures, restored }: RepairHistory) {
   const proofs = [original, ...restored.map(({ earned }) => earned)], own = stepKey(original)
   return proofs.every((p, i) => stepKey(p) === own && same(p.end, original.end) && count(p.at) && count(p.observedMs) && text(p.receipt) && (!i || p.observedMs > proofs[i - 1].observedMs)) &&
-    restored.every(({ covers }) => covers.some(c => placeKey(c) === placeKey(original.end)) && covers.every(c => count(c.at) && count(c.ranMs))) &&
+    restored.every(({ covers }) => covers.some(c => placeKey(c) === placeKey(original.end)) && covers.every(c => count(c.at) && count(c.ranMs) && count(c.observedMs) && c.ranMs <= c.observedMs)) &&
     Array.from(failures).every(f => f && stepKey(f) === own && [f.source, f.receipt, f.target, f.cohort].every(text) && [f.at, f.failedMs].every(n => n === null || count(n)))
 }
 
@@ -60,17 +64,18 @@ function merged(failures: readonly Failure[]) {
 }
 
 /** Every saved proof on this target. The original one has no start time, so a failure can be newer, but it never covers one. */
-const provenOn = (target: string, { original, restored }: RepairHistory) => [{ ...original.end, at: original.at, ranMs: null }, ...restored.flatMap(({ covers }) => covers)]
-  .filter(c => c.target === target).map(c => ({ cohort: c.cohort, at: c.at, ranMs: c.ranMs, after: c.ranMs ?? original.observedMs }))
+const provenOn = (target: string, { original, restored }: RepairHistory) => [{ ...original.end, at: original.at, ranMs: null, observedMs: original.observedMs }, ...restored.flatMap(({ covers }) => covers)]
+  .filter(c => c.target === target)
 
+/** A failure is covered if a check started after it, and new if it came after the check was observed. Between them nobody can tell. */
 function judge({ at, failedMs, ...place }: Failure, history: RepairHistory): 'new' | 'covered' | 'unclear' {
   if (at === null || failedMs === null) return 'unclear'
   const covers = provenOn(place.target, history), own = covers.filter(c => c.cohort === place.cohort)
   if (own.some(c => c.ranMs !== null && failedMs < c.ranMs && at <= c.at)) return 'covered'
   // A revision never goes back, so a failure that no proof covers contradicts a proof on a higher one.
   if (covers.some(c => at < c.at)) return 'unclear'
-  const last = history.restored.at(-1)?.earned ?? history.original
-  return (own.length ? own.every(c => failedMs > c.after) : failedMs > last.observedMs) ? 'new' : 'unclear'
+  // One occurrence can break several places, so the last observation of any place counts.
+  return [history.original, ...history.restored.flatMap(r => r.covers)].every(c => failedMs > c.observedMs) ? 'new' : 'unclear'
 }
 
 /**
@@ -100,7 +105,7 @@ export function repair(history: RepairHistory, set: PromiseSet, { evidence, else
   const key = JSON.stringify(['regression', own, last.at, last.observedMs]), started = reserved.includes(key)
   if (!judged.length && !started) return { state: 'settled' }
 
-  function proven(place: Place): { earned: Earned, run: Run } | undefined {
+  function proven(place: Place): { earned: Earned, cover: Cover } | undefined {
     const result = steps.find(row => row.outcome === name(place) && row.workKey === workKey)
     if (!result?.met || !result.earned) return
     const { earned } = result, { at, receipt, observedMs } = earned
@@ -110,10 +115,10 @@ export function repair(history: RepairHistory, set: PromiseSet, { evidence, else
     if (provenOn(place.target, history).some(c => c.at > at) || (placeKey(place) === home && observedMs <= last.observedMs)) return
     const passed = failures.filter(f => f.target === place.target).every(f => (f.at === null || f.at <= at) &&
       (f.cohort !== place.cohort || (f.at !== null && f.failedMs !== null && f.failedMs < ranMs)))
-    return passed ? { earned, run } : undefined
+    return passed ? { earned, cover: { ...run, ranMs, observedMs } } : undefined
   }
   const proofs = places.map(place => ({ place, proof: proven(place) })), found = proofs.flatMap(({ proof }) => proof ?? [])
-  if (found.length === places.length) return { state: 'restored', key, earned: found[0].earned, covers: found.map(({ run }) => ({ ...run })) }
+  if (found.length === places.length) return { state: 'restored', key, earned: found[0].earned, covers: found.map(({ cover }) => cover) }
   const waiting = proofs.filter(({ proof }) => !proof).map(({ place }): Waiting => ({ ...place,
     why: failures.some(f => placeKey(f) === placeKey(place) && (f.at === null || f.failedMs === null)) ? 'unknown failure' : 'no fresh proof' }))
   return started || judged.some(({ verdict }) => verdict === 'new') ? { state: 'open', key, start: !started, waiting } : { state: 'unresolved', waiting }
