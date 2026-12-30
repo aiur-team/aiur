@@ -179,6 +179,13 @@ test('an unreadable refusal is not a clean import', async t => {
   await importTrace(page, db, 100)
   const read = () => importSummary(page, db, () => true)
   assert.deepEqual(read(), { offset: 4, rejected: 1 })
+  db.exec('CREATE TEMP VIEW rejected AS SELECT file, epoch, NULL AS offset, reason FROM main.rejected')
+  assert.throws(read, /unusable position/)
+  db.exec('DROP VIEW temp.rejected')
+  assert.deepEqual(read(), { offset: 4, rejected: 1 })
+
+  // Node 24.10 added column authorization. Earlier readers exercise the same missing position above.
+  if (typeof db.setAuthorizer !== 'function') return
   for (const refusal of [constants.SQLITE_DENY, constants.SQLITE_IGNORE]) {
     db.setAuthorizer((action, table, column) =>
       action === constants.SQLITE_READ && table === 'rejected' && column === 'offset'
