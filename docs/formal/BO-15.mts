@@ -16,9 +16,10 @@ export const contract = {
     'A changed preview is opened as a new revision with new evidence.',
   ],
   invariants: [
-    'Each revision has at most one Command. It has a listed choice and comes from a person whom that revision names, with delegation at that moment.',
+    'Each revision has at most one Command. It contains a listed choice or one whole review of the listed cards and comes from a person whom that revision names, with delegation at that moment.',
     'Only the newest revision can be answered. An answer to an older one never moves to it.',
-    'The same person, key, revision and choice gets the first receipt again. Any other submission is told that it did not win.',
+    'The same person, key, revision and equivalent full answer gets the first receipt again. Any other submission is told that it did not win.',
+    'Review ratings follow evidence order. A fallback identifier, a request to revise or an empty selection cannot approve.',
     'A waiting step runs only after an approving Command on the newest revision. Silence, a recommendation or a wish to revise approves nothing.',
     'Work that does not wait for the answer continues. No Command permits a release.',
     'Only a currently authorized responder can match their key, revision and choice. A visible Command is no receipt, and nobody else sees its key.',
@@ -29,12 +30,13 @@ export const contract = {
   exclusions: [
     'When a question is worth asking, and which steps are independent. An agent judges that.',
     'Delivery of a notice (BO-50) and what a workflow does after the wait (BO-19).',
+    'The two-card model abstracts card labels, notes and reasons as opaque facts. Compare the real writer and workflow separately.',
     'Escaping of option text and focus in a real browser (live check of the widget).',
     'A copied journal on a second host. Only one shared journal is modelled.',
   ],
   tickets: {
     'V1-15-A': 'step open and list: a repeated opening gives one notice, a skipped revision is stale, and pages of one return each open Request of P once.',
-    'V1-15-B': 'step respond: two people race for one revision. One Command stays, only its exact repeat gets the receipt, and ended delegation is forbidden.',
+    'V1-15-B': 'step respond: two people race for one revision. One Command stays, only its exact repeat gets the receipt, and ended delegation is forbidden. Compare two-card judgments independently of any recommended ID (#10295).',
     'V1-15-C': 'confirm: viewing, picking and notes send nothing. A changed or unreadable Request sends nothing. A sent choice is never sent again by a click.',
     'V1-15-D': 'step read and proceed: after a host is replaced, the journal gives choice, person and evidence. A revise answer keeps the step waiting.',
   },
@@ -349,4 +351,62 @@ test('BO-15 bounded: the widget sends only a picked choice on the preview that t
     assert.deepEqual([input, now, picked, sent, result], ['confirm', { revision: 4, evidence: 'e4', answered: false }, 'compact', false, { revision: 4, choice: 'compact' }])
   }
   assert.deepEqual([inputs, submissions], [144, 1])
+})
+
+type Vote = 'none' | 'like' | 'dislike'
+type CardVerdict = 'approve' | 'revise' | 'none'
+type Judgment = {
+  a: Vote, b: Vote, verdict: CardVerdict, primary: 'a' | 'b' | null, again: boolean, single: boolean
+}
+
+function assess(input: Judgment, fallback = false) {
+  const selected = (['a', 'b'] as const).filter(id => input[id] === 'like')
+  const primary = input.primary ?? (fallback ? 'a' : null)
+  if ((primary && input[primary] !== 'like' && !fallback) ||
+      (input.single && selected.length && !primary)) return 'invalid'
+  if (input.verdict === 'revise') return 'revise'
+  if (input.verdict === 'none') return 'feedback'
+  if (input.again || (!selected.length && !primary)) return 'invalid'
+  return 'approve'
+}
+
+test('BO-15 whole reviews: a fallback ID never turns rejection into approval', () => {
+  const votes = ['none', 'like', 'dislike'] as const
+  let cases = 0, approvals = 0, falseApprovals = 0
+  for (const a of votes) for (const b of votes) for (const primary of [null, 'a', 'b'] as const)
+    for (const single of [true, false]) for (const again of [true, false])
+      for (const verdict of ['none', 'revise', 'approve'] as const) {
+        const input = { a, b, primary, single, again, verdict }
+        const result = assess(input)
+        const picked = a === 'like' || b === 'like'
+        const valid = primary ? input[primary] === 'like' : !single || !picked
+        const approved = valid && picked && verdict === 'approve' && !again
+        assert.equal(result === 'approve', approved)
+        if (!picked && !primary && verdict === 'none') assert.equal(result, 'feedback')
+        if (valid && verdict === 'revise') assert.equal(result, 'revise')
+        if (result === 'approve') approvals++
+        if (!picked && !primary && assess(input, true) === 'approve') falseApprovals++
+        cases++
+      }
+  assert.deepEqual([cases, approvals, falseApprovals], [324, 17, 8])
+})
+
+test('BO-15 lost review reply: only the same content in either order returns its receipt', () => {
+  const saved = ['positive note', 'negative reason']
+  const prior = JSON.stringify([saved, 'notes', true, 'P', 1, 'user', 'k'])
+  let exact = 0, dropped = 0, attempts = 0
+  for (const note of [true, false]) for (const reason of [true, false]) for (const swap of [true, false])
+    for (const again of [true, false]) for (const project of ['P', 'Q']) for (const revision of [1, 2])
+      for (const actor of ['user', 'executor']) for (const key of ['k', 'other']) {
+        const entries = [[0, note ? saved[0] : 'changed'], [1, reason ? saved[1] : 'changed']] as const
+        const map = new Map<number, string>(swap ? entries.toReversed() : entries)
+        const pinned = [again, project, revision, actor, key]
+        const receipt = JSON.stringify([[map.get(0), map.get(1)], 'notes', ...pinned]) === prior
+        const same = note && reason && again && project === 'P' && revision === 1 && actor === 'user' && key === 'k'
+        assert.equal(receipt, same)
+        if (receipt) exact++
+        if (JSON.stringify([saved, 'notes', ...pinned]) === prior && !same) dropped++
+        attempts++
+      }
+  assert.deepEqual([attempts, exact, dropped], [256, 2, 6])
 })

@@ -6,10 +6,12 @@
   "type": "module",
   "files": [
     "dist/card.js", "dist/card.d.ts",
+    "dist/review.js", "dist/review.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./card": "web" },
+  "aiurTypes": { "./card": "web", "./review": "web" },
   "exports": {
+    "./review": { "types": "./dist/review.d.ts", "import": "./dist/review.js" },
     "./card": { "types": "./dist/card.d.ts", "import": "./dist/card.js" }
   }
 }

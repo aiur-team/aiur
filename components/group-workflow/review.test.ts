@@ -185,3 +185,44 @@ test('an authorized snapshot and a replayed notification both read the latest ca
   assert.ok(closed)
   assert.deepEqual(await snapshot(), { revision: '2', ...displayed(2, 'approved') })
 })
+
+test('only an explicit current review with a positive selection projects approval', () => {
+  const target = { project: 'demo', run: 'run', definition: 'work', step: 'prototype' }
+  const positive = { likes: [{ id: 'one' }], dislikes: [], reviewAgain: false }
+  const blank = { likes: [], dislikes: [], reviewAgain: false }
+  for (const [review, expected] of [
+    [blank, 'pending'], [{ ...blank, notes: 'Later' }, 'pending'], [positive, 'pending'],
+    [{ ...blank, dislikes: [{ id: 'one' }], verdict: 'revise' }, 'needs_changes'],
+    [{ ...positive, reviewAgain: true }, 'pending'], [{ ...positive, verdict: 'approve' }, 'approved'],
+  ] as const) {
+    const state: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+    const reader: Authority & { project: string } = {
+      project: target.project, transact: (_, apply) => apply(state, 'author', 10),
+    }
+    const ask = (revision: number) => request.open(reader, {
+      request_id: 'pick', key: 'ask-' + revision, revision, question: 'Keep this?', options: [], evidenceHash: 'img',
+      responder: { user: 'creator' }, blocking: true, requiredEffect: { step: target.step, reason: 'Approval' },
+      review: { mode: 'multiple', cards: [{ id: 'one', label: 'First' }, { id: 'two', label: 'Next' }] },
+    })
+    assert.equal(typeof ask(1), 'object')
+    const card = request.read(reader, 'pick')
+    assert.ok(typeof card === 'object')
+    const id = { request_id: 'pick', revision: 1, optionsHash: card.optionsHash }
+    const link = { ...id, evidenceHash: 'img', reviewer: 'creator' }
+    const current = { ...target, version: 1, grant: 'access', ref: 'gate', review: link }
+    const view = () => readGateReview(target, { requests: reader, current: () => current })
+    const saved = answers.review({
+      project: target.project, transact: (_, apply) => apply(state, { kind: 'user', id: 'creator' }),
+    }, { ...id, key: 'decision', review })
+    assert.ok(typeof saved === 'object')
+    assert.deepEqual(view(), { step: target.step, review: { request_id: 'pick', revision: 1, verdict: expected } })
+    link.optionsHash = 'earlier labels'
+    assert.equal(view(), 'unavailable')
+    link.optionsHash = card.optionsHash
+    link.reviewer = 'other'
+    assert.equal(view(), 'unavailable')
+    link.reviewer = 'creator'
+    assert.equal(typeof ask(2), 'object')
+    assert.equal(view(), 'unavailable')
+  }
+})

@@ -5,6 +5,7 @@ import { invokeCommand } from '../../cli/invoke.ts'
 import { emitResult } from '../../cli/output.ts'
 import { validateOperation } from '../../shared-contracts/src/declaration.ts'
 import { bindRequestReads, requestCommands, type RequestViewer } from './cli.ts'
+import { request as answers } from './respond.ts'
 import { request, type Authority, type Project } from './open.ts'
 
 const selected = requestCommands
@@ -153,4 +154,32 @@ test('an access change during the transaction discards the entire result before 
     const result = await invokeCommand({ selected, validateOperation, scope, lookup, argv })
     assert.deepEqual(result.outcome, { ok: false, code: 'forbidden' })
   }
+})
+
+test('show returns the exact review, including negative reasons and no invented choice', async () => {
+  const { state, direct, run, audit } = fixture()
+  const reader = { ...direct, project: scope.project }
+  const id = { request_id: 'deck', revision: 1 }
+  const cards = [{ id: 'a', label: 'Left' }, { id: 'b', label: 'Right' }]
+  const open = request.open(reader, { ...id, key: 'secret-open', question: 'Try these?', blocking: true,
+    requiredEffect: { step: 'mock', reason: 'Review' }, responder: { user: 'creator' },
+    evidenceHash: 'cards-v1', options: [], review: { mode: 'multiple', cards } })
+  assert.equal(typeof open, 'object')
+  const card = request.read(reader, 'deck')
+  assert.ok(typeof card === 'object')
+  const args = ['show', '--id', 'deck', '--revision', '1']
+  assert.deepEqual(await run(...args), { ok: true, value: card })
+  const saved = answers.review({
+    project: reader.project, transact: (_, apply) => apply(state, { kind: 'user', id: 'creator' }),
+  }, { ...id, key: 'secret-answer', optionsHash: card.optionsHash, review: {
+    likes: [], dislikes: [{ id: 'a', reason: 'Hard to read' }], notes: 'Try again', reviewAgain: true, verdict: 'revise',
+  } })
+  assert.equal(typeof saved, 'object')
+  const before = structuredClone(state)
+  const result = await run(...args)
+  assert.deepEqual(result, { ok: true, value: request.read(reader, 'deck', 1) })
+  assert.doesNotMatch(JSON.stringify(result), /secret-open|secret-answer|"choice"/)
+  audit.active = false
+  assert.deepEqual(await run(...args), { ok: false, code: 'forbidden' })
+  assert.deepEqual(state, before)
 })

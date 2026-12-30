@@ -57,6 +57,7 @@ test('a new caller can read a decision after losing the CLI reply', () => {
   assert.equal(format(request.read({ transact: () => 'forbidden' }, 'layout'), 1), 'forbidden')
   assert.equal(format({ value: undefined }, 1), 'invalidResult')
   checkRevision()
+  checkWholeDecision()
 })
 
 function checkRevision() {
@@ -72,4 +73,36 @@ function checkRevision() {
   assert.deepEqual(work.items.map(row => [row.command_id, row.step]), [[result.command_id, 'ship']])
   assert.equal(Object.hasOwn(work, 'next') || Object.hasOwn(work, 'after'), false)
   assert.equal(JSON.stringify(work).includes(result.receipt), false)
+}
+
+function checkWholeDecision() {
+  for (let count = 2; count <= 12; count++) {
+    let state = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+    const scope = { project: 'demo' }
+    const owner = { ...scope, transact: (_, apply) => apply(state, actor.id, 100, actor) }
+    const writer = { ...scope, transact: (_, apply) => apply(state, actor) }
+    const cards = Array.from({ length: count }, (_, i) => ({ id: 'card-' + i, label: 'Mock ' + i }))
+    const revision = { request_id: 'layout', revision: 1 }
+    format(request.open(owner, { ...question, ...revision, provisionalOption: undefined, blocking: true,
+      requiredEffect: { step: 'mock', reason: 'Compare' }, options: [], review: { mode: 'multiple', cards } }))
+    const { optionsHash } = format(request.read(owner, 'layout'))
+    assert.equal(decisions.respond(writer, { ...answer, choice: cards[0].id }), 'invalid')
+    const review = { likes: [], dislikes: cards.map(({ id }) => ({ id, reason: 'Too busy' })),
+      reviewAgain: true, notes: 'Show alternatives', verdict: 'revise' }
+    const submission = { key: answer.key, review, optionsHash }
+    const saved = decisions.review(writer, { ...revision, ...submission })
+    state = structuredClone(state)
+    const retry = { ...submission, review: { ...review, dislikes: review.dislikes.toReversed() } }
+    const returned = format(decisions.review(writer, { ...revision, ...retry }))
+    assert.deepEqual(returned, saved)
+    assert.equal(state.notifications.size, 2)
+    assert.equal(state.receipts.size, 2)
+    const card = format(request.read(owner, 'layout', 1, retry))
+    assert.equal(card.submission, 'matched')
+    assert.deepEqual(card.reviewCommand.review, review)
+    assert.equal(card.command, undefined)
+    assert.equal(card.reviewCommand.review.primary, undefined)
+    assert.equal(decisions.review(writer, { ...revision, ...submission, review: { ...review, notes: 'Change' } }), 'conflict')
+    assert.equal(request.read({ ...owner, project: 'second' }, 'layout'), 'unavailable')
+  }
 }

@@ -7,8 +7,7 @@ export type Gate = { project: string, run: string, definition: string, step: str
 /** Link from the saved gate to the exact card and choices used for that revision. */
 export type ReviewLink = {
   request_id: string, revision: number, evidenceHash: string, reviewer: string,
-  approvingChoice: string, changesChoices: readonly string[]
-}
+} & ({ approvingChoice: string, changesChoices: readonly string[] } | { optionsHash: string })
 
 type Snapshot = Gate & { version: number, stopped?: boolean, grant: string, ref: string, review?: ReviewLink }
 type Missing = 'forbidden' | 'unavailable'
@@ -26,15 +25,26 @@ export interface GateReader {
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
 function verdict(link: ReviewLink, gate: Gate, requests: Authority): Verdict | Missing {
-  const { request_id, revision, evidenceHash, reviewer, approvingChoice, changesChoices } = link
-  if (![request_id, evidenceHash, reviewer, approvingChoice].every(text) || !Number.isSafeInteger(revision) ||
-      revision < 1 || !Array.isArray(changesChoices) || changesChoices.includes(approvingChoice)) return 'unavailable'
+  const { request_id, revision, evidenceHash, reviewer } = link
+  if (![request_id, evidenceHash, reviewer].every(text) || !Number.isSafeInteger(revision) || revision < 1) return 'unavailable'
   // A historical read by pinned revision could resurrect a superseded approval.
   const card = request.read(requests, request_id)
   if (typeof card === 'string') return card
   if (card.request_id !== request_id || card.revision !== revision || card.evidenceHash !== evidenceHash ||
       card.blocking !== true || card.requiredEffect?.step !== gate.step ||
-      ![card.responder.user, card.responder.executor].includes(reviewer) ||
+      ![card.responder.user, card.responder.executor].includes(reviewer)) return 'unavailable'
+  if ('optionsHash' in link) {
+    if ('approvingChoice' in link || 'changesChoices' in link || !card.review ||
+        !text(link.optionsHash) || link.optionsHash !== card.optionsHash) return 'unavailable'
+    const saved = card.reviewCommand
+    if (!saved) return 'pending'
+    if (saved.responder !== reviewer) return 'unavailable'
+    if (saved.review.verdict === 'revise') return 'needs_changes'
+    return saved.review.verdict === 'approve' && saved.review.likes.length && !saved.review.reviewAgain
+      ? 'approved' : 'pending'
+  }
+  const { approvingChoice, changesChoices } = link
+  if (card.review || !Array.isArray(changesChoices) || changesChoices.includes(approvingChoice) ||
       ![approvingChoice, ...changesChoices].every(choice => text(choice) && card.options.includes(choice))) return 'unavailable'
   const { command } = card
   if (command === undefined) return 'pending'
