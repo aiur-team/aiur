@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { snapshot, type RunEvent } from './snapshot.ts'
-import { resumeProjection, type Checkpoint, type ProjectionQuery, type RunSource } from './checkpoint.ts'
+import { resumeProjection, resumeWithStart, type Checkpoint, type ProjectionQuery, type RunSource } from './checkpoint.ts'
 
 const x = { project: 'game', run: '42', attempt: 'X' }
 const ask: ProjectionQuery = {
@@ -26,6 +26,82 @@ async function read(query = ask, source: RunSource | null = journal, saved: Chec
   assert.ok(typeof result === 'object', String(result))
   return result
 }
+
+const start = { scope: x, through: 8, accessGeneration: 'grant-1', schema: 'v2', startConfirmed: true } as const
+
+test('BO-32 · an empty machine knows only that this attempt started', async () => {
+  const answer = await resumeWithStart(ask, null, null, start)
+  assert.ok(typeof answer === 'object' && answer.from === 'start only')
+  assert.deepEqual(answer, {
+    from: 'start only', checkpoint: null,
+    view: { started: true, position: 0, phase: null, waitReasons: [], progress: null, exit: null, verified: null,
+      coverage: 'partial', freshness: 'unknown', ageMs: null, reasons: [] },
+  })
+  // The weaker reader invents a journal event and concludes the attempt is active.
+  const weaker = snapshot({ ...ask, events: [row(0, 1, 'start')], terminal: null })
+  assert.ok(typeof weaker === 'object')
+  assert.equal(weaker.phase, 'running')
+  assert.notEqual(weaker.phase, answer.view.phase)
+})
+
+test('Only the exact start confirmation at each authorized cut can answer an empty reader', async () => {
+  assert.equal(await resumeWithStart(ask, null, null), 'unavailable')
+  assert.equal(await resumeWithStart(ask, null, null, null), 'unavailable')
+  for (const change of [{ project: 'app' }, { run: '43' }, { attempt: 'Y' },
+    { schema: 'v3' }, { accessGeneration: 'grant-2' }]) {
+    assert.equal(await resumeWithStart({ ...ask, ...change }, null, null, start), 'unavailable')
+  }
+  for (const invalid of [{ schema: '' }, { accessGeneration: ' ' }]) {
+    assert.equal(await resumeWithStart({ ...ask, ...invalid }, null, null, { ...start, ...invalid }), 'unavailable')
+  }
+  for (const through of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(await resumeWithStart({ ...ask, through }, null, null, { ...start, through }), 'bad-position')
+  }
+  for (let through = 0; through <= 8; through++) {
+    for (let cut = 0; cut <= 8; cut++) {
+      const answer = await resumeWithStart({ ...ask, through }, null, null, { ...start, through: cut })
+      if (cut !== through) assert.equal(answer, 'unavailable')
+      else {
+        assert.ok(typeof answer === 'object' && answer.from === 'start only')
+        assert.equal(answer.view.position, 0)
+      }
+    }
+  }
+})
+
+test('Missing scope on a JavaScript start confirmation preserves the query refusal', async () => {
+  const query = { ...ask }, confirmation = { ...start }
+  Reflect.deleteProperty(query, 'project')
+  Reflect.deleteProperty(confirmation, 'scope')
+  assert.equal(await resumeWithStart(query, null, null, confirmation), 'wrong-scope')
+  assert.equal(await resumeWithStart(ask, null, null, confirmation), 'unavailable')
+})
+
+test('Changing a mismatched confirmation while checking a damaged checkpoint cannot validate it', async () => {
+  const { checkpoint } = await read()
+  const confirmation = { ...start, scope: { ...x, attempt: 'Y' } }
+  const pending = resumeWithStart(ask, null, { ...checkpoint, prefixDigest: 'damaged' }, confirmation)
+  confirmation.scope.attempt = x.attempt
+  assert.equal(await pending, 'unavailable')
+})
+
+test('A start cannot override a journal, its refusal, a dated wait or a terminal receipt', async () => {
+  const { checkpoint } = await read({ ...ask, through: 5 })
+  const terminal = await read()
+  for (const source of [null, journal]) {
+    for (const saved of [checkpoint, terminal.checkpoint]) {
+      assert.deepEqual(await resumeWithStart(ask, source, saved, start), await read(ask, source, saved))
+    }
+  }
+  for (const source of [{ ...journal, position: 7 }, { ...journal, accessGeneration: 'prior' },
+    { ...journal, scope: { ...x, attempt: 'Y' } }]) {
+    assert.equal(await resumeWithStart(ask, source, null, start), await resumeProjection(ask, source))
+  }
+  const earlier = { ...ask, through: 6 }
+  const only = await resumeWithStart(earlier, null, terminal.checkpoint, { ...start, through: 6 })
+  assert.ok(typeof only === 'object' && only.from === 'start only')
+  assert.equal(only.view.exit, null)
+})
 
 test('The caller cannot read position 8 through 6, online or after disconnecting', async () => {
   const { checkpoint } = await read()
