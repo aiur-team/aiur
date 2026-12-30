@@ -21,15 +21,17 @@ const result = commitQueue({
 }, writer)
 ```
 
-Supply the exact prior generation and decision for every key changing project rank. Review a reason safe for every affected recipient. Keep private details and other ticket names out of it. The client never chooses recipients. Include current group membership when reordering grouped work. For a named group keep the full [`previewGroupMove`](../src/queue.ts) proposal, including `groups`, with `preview: false`, the actor and the same kind of priority review. Replay checks that the group and the keys it crossed each kept their relative order. A priority edit cannot add or remove work.
+Supply the exact prior generation and decision for every key changing project rank. Review a reason safe for every affected recipient. Keep private details and other ticket names out of it. The client never chooses recipients. Include current group membership when reordering grouped work. For a named group keep the full [`previewGroupMove`](../src/queue.ts) proposal, including `groups`, with `preview: false`, the actor and the same kind of priority review. A priority edit cannot add or remove work.
 
 The writer needs one transaction covering the queue, grant, receipt and protected priority owner.
 
 1. Bind `actor` to the authenticated editor. Check access to the full queue and its historical decisions through `allowed`, including at replay. A partial viewer cannot edit.
 2. Implement `priorities(project, work)` with one current row per requested work key. Each row names `project`, `work`, `generation`, `decision` and the prior `setter`. Return `undefined` on an incomplete or ambiguous read. Changing the setter requires a new decision.
-3. In `save`, preserve the complete private receipt with the new document. For each `receipt.priority.changes` row, advance that generation's setter and decision to `receipt.actor` and `receipt.revision` in the same transaction. Keep the previous decision and setter in the receipt. Roll back everything on failure. Store order only in the queue.
+3. In `save`, preserve the complete private receipt including `priorityDigest` with the new document. For each `receipt.priority.changes` row, advance that generation's setter and decision to `receipt.actor` and `receipt.revision` in the same transaction. Keep the previous decision and setter in the receipt. Roll back everything on failure. Store order only in the queue.
 
 After `unavailable`, retry the original request with the same key. After a lost r5 reply and a later r6 edit, an authorized retry still returns r5. A different reason under the same key conflicts. Review a conflict again at the current revision with a new key. A denial exposes no receipt. A malformed or out-of-project edit is invalid.
+
+Queue checks the saved request digest, revision, decision and notices together. Missing or mismatched `priorityDigest` makes a priority retry `unavailable`. Recover the original record from trusted history. Never recreate the check from partial data or today's queue. A consistent rewrite or rollback of the store can pass this check. The host must verify continuity before allowing edits or delivery.
 
 ## Hand off one notice
 

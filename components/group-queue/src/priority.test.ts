@@ -345,6 +345,55 @@ test('an impossible promotion does not survive replay just because the demotion 
   assert.deepEqual(replay(urgent, result), result)
 })
 
+test('replay cannot count half of a foreign group in the project ranks', t => {
+  const groups = { ...pair, byWork: { X: 'pair', Y: 'pair' } }
+  const host = fixture(t, { ...main, order: [...'AXYB'], groups })
+  const edit = { ...urgent, order: [...'BXYA'], groups }
+  const saved = commitQueue(edit, host.writer())
+  assert.ok(typeof saved === 'object' && saved.priority)
+  const { changes, demotions } = saved.priority
+  assert.deepEqual(changes.map(c => [c.work, c.from, c.to]), [['A', 0, 1], ['B', 1, 0]])
+  changes[0].to = demotions[0].to = changes[1].from = 2
+  assert.equal(replay(edit, saved), 'unavailable')
+})
+
+test('replay cannot shift a whole permutation over a retained project key', t => {
+  const host = fixture(t, { ...main, order: [...'WAB'], projects: { W: 'P', A: 'P', B: 'P' }, weights: { P: 2 } })
+  const edit = { ...urgent, order: [...'WBA'], weights: { P: 2 } }
+  const saved = commitQueue(edit, host.writer())
+  assert.ok(typeof saved === 'object' && saved.priority)
+  const { changes, demotions } = saved.priority
+  assert.deepEqual(changes.map(c => [c.work, c.from, c.to]), [['A', 1, 2], ['B', 2, 1]])
+  for (const row of [...changes, ...demotions]) {
+    row.from--
+    row.to--
+  }
+  assert.equal(replay(edit, saved), 'unavailable')
+})
+
+test('a replaced setter and matching recipient cannot redirect the original notice', t => {
+  const host = fixture(t)
+  const saved = commitQueue(urgent, host.writer())
+  assert.ok(typeof saved === 'object' && saved.priority)
+  saved.priority.changes[0].setter = 'other'
+  saved.priority.demotions[0].recipient = 'other'
+  assert.equal(replay(urgent, saved), 'unavailable')
+})
+
+test('replay requires the original priority check bound to the exact request digest', t => {
+  const saved = commitQueue(urgent, fixture(t).writer())
+  const other = commitQueue({ ...urgent, holds: [] }, fixture(t, { ...main, holds: [] }).writer())
+  assert.ok(typeof saved === 'object' && typeof other === 'object')
+  assert.deepEqual(saved.priority, other.priority)
+  assert.notEqual(saved.digest, other.digest)
+  assert.equal(replay(urgent, { ...other, digest: saved.digest }), 'unavailable')
+  const { priorityDigest, ...partial } = saved
+  assert.match(priorityDigest!, /^[a-f0-9]{64}$/)
+  assert.equal(replay(urgent, partial), 'unavailable')
+  assert.equal(replay(urgent, { ...saved, priorityDigest: 'damaged' }), 'unavailable')
+  assert.deepEqual(replay(urgent, { priorityDigest, ...partial }), saved)
+})
+
 test('a replay requires one permutation of the changed ranks in reviewed work order', t => {
   const host = fixture(t, { ...main, order: [...'ABCD'], projects: { ...main.projects, D: 'P' } })
   host.replace([...owners, fourth])

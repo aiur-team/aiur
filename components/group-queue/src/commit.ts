@@ -36,6 +36,8 @@ export type RestoredRank = {
 export type QueueReceipt = {
   queue: string, actor: string, key: string, digest: string, revision: string, restored?: RestoredRank
   priority?: Decision
+  /** Integrity check over the full priority receipt, excluding this field. Preserve it with the original decision. */
+  priorityDigest?: string
 }
 
 type Document = Pick<QueueEdit, 'queue' | 'order' | 'holds' | 'weights' | 'weeklyBps' | 'groups'> & { revision: string }
@@ -61,13 +63,13 @@ export type QueueWriter = {
 
 const named = (text: string) => typeof text === 'string' && text.trim() !== '' && text.isWellFormed()
 
-// Map insertion order is not part of a review. Preserve the order of work keys.
-function fingerprint(edit: QueueCommit) {
-  const json = JSON.stringify(edit, (_, value) => {
+// Preserve array order, independent of dictionary insertion order.
+function fingerprint(input: QueueCommit | QueueReceipt) {
+  const json = JSON.stringify(input, (_, value) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
   })
-  if (!isDeepStrictEqual(edit, JSON.parse(json))) return
+  if (!isDeepStrictEqual(input, JSON.parse(json))) return
   return createHash('sha256').update(json).digest('hex')
 }
 
@@ -144,58 +146,11 @@ function priorityChange(edit: QueueCommit, review: Review, head: Head, revision:
   return { project, reason, changes, demotions: addressed(edit, review, revision, changes) }
 }
 
-// Members must have been adjacent in the same order. A plain edit also preserves group order.
-function sameGroups({ order, move, groups }: QueueCommit, original: string[]) {
-  if (!groups) return !move
-  const { byWork } = groups, positions = new Map(original.map((key, index) => [key, index]))
-  let previous = -1, group: string | undefined
-  for (const key of order) {
-    if (!Object.hasOwn(byWork, key)) continue
-    const at = positions.get(key)!
-    if ((byWork[key] === group && at !== previous + 1) || (!move && at <= previous)) return false
-    previous = at
-    group = byWork[key]
-  }
-  if (!move) return true
-  // Remove the named group and everything else must be in exactly the same order.
-  const retained = (key: string) => byWork[key] !== move.id
-  const anchor = order.findLastIndex(key => !retained(key)) + 1
-  return (move.before === null || order[anchor] === move.before) &&
-    isDeepStrictEqual(original.filter(retained), order.filter(retained))
-}
-
-// A partial read must not be filled in from today's setter or generation.
+// Replay the exact protected decision. Today's queue cannot recover historical ranks or setters.
 function completeReceipt(edit: QueueCommit, saved: QueueReceipt) {
-  const review = edit.priority, prior = saved.priority
-  if (!review) return prior === undefined
-  if (!prior || !named(saved.revision) || saved.revision === edit.expected ||
-      saved.revision === edit.groups?.revision || saved.revision === edit.move?.membership ||
-      prior.project !== review.project || prior.reason !== review.reason ||
-      !Array.isArray(prior.changes) || prior.changes.length !== Object.keys(review.prior).length) return false
-  const slots = new Map<number, string>(), targets = new Map<string, number>()
-  for (const { work, generation, decision, setter, from, to } of prior.changes) {
-    if (targets.has(work) || slots.has(from) || decision === saved.revision ||
-        !Object.hasOwn(review.prior, work) || !named(setter) ||
-        generation !== review.prior[work].generation || decision !== review.prior[work].decision ||
-        !Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(to) || to < 0 || from === to) return false
-    slots.set(from, work)
-    targets.set(work, to)
-  }
-  // The same slots must fit the reviewed order. A project rank can advance by at most one per queue slot.
-  const original = [...edit.order]
-  let lastRank = -1, lastIndex = -1
-  for (const [index, work] of edit.order.entries()) {
-    const rank = targets.get(work)
-    if (rank === undefined) continue
-    const old = slots.get(rank)
-    if (!old || rank <= lastRank || rank - lastRank > index - lastIndex) return false
-    original[index] = old
-    slots.delete(rank)
-    lastRank = rank
-    lastIndex = index
-  }
-  return slots.size === 0 && sameGroups(edit, original) &&
-    isDeepStrictEqual(prior.demotions, addressed(edit, review, saved.revision, prior.changes))
+  const { priorityDigest, ...body } = saved
+  if (!edit.priority) return body.priority === undefined && priorityDigest === undefined
+  return !!body.priority && !!priorityDigest && priorityDigest === fingerprint(body)
 }
 
 function commit(edit: QueueCommit, digest: string, tx: Transaction): Result {
@@ -222,6 +177,9 @@ function commit(edit: QueueCommit, digest: string, tx: Transaction): Result {
     const priority = priorityChange(edit, edit.priority, head, revision, tx, allowed)
     if (typeof priority === 'string') return priority
     receipt.priority = priority
+    const priorityDigest = fingerprint(receipt)
+    if (!priorityDigest) return 'unavailable'
+    receipt.priorityDigest = priorityDigest
   }
   const groups = edit.change === 'groups' && edit.groups ? { ...edit.groups, revision } : head.groups
   const values = edit.change === 'move' || edit.priority ? { holds: head.holds, weights: head.weights, weeklyBps: head.weeklyBps }
