@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import { coverage, importTrace, tracePositions, type Line, type Trace } from './import.ts'
+import { coverage, importSummary, importTrace, tracePositions, type Line, type Trace } from './import.ts'
 
 const stream = { scope: { project: 'game', run: 'r1', attempt: 'a1' }, source: 'runner', epoch: 'e1' }
 const event = (seq: number, change: Partial<Line> = {}): Line =>
@@ -123,6 +123,108 @@ test('a bad line is recorded where it is and does not hide the next one', async 
   const expected = bad.map(([line, reason]) => { const at = offset; offset += line.length; return { offset: at, reason } })
   assert.deepEqual(db.prepare('SELECT offset, reason FROM rejected ORDER BY offset').all().map(row => ({ ...row })), expected)
   assert.deepEqual(coverage(stream, db), { first: 1, last: 2, events: 2, gaps: [] })
+})
+
+test('feature: recover a rejected correction after the committed page reply is lost', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'import-reply-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'history.db')
+  const bytes = lines(event(1), event(2), event(1, { data: 'different' }))
+  const copy = trace('replay', bytes)
+  const owner = new DatabaseSync(path)
+  try { await importTrace(copy, owner, 4096) } finally { owner.close() }
+  const reader = new DatabaseSync(path)
+  t.after(() => reader.close())
+  const retry = await importTrace(copy, reader, 4096)
+  assert.deepEqual(retry, { ...none, state: 'waiting', offset: bytes.length })
+  assert.deepEqual(coverage(stream, reader), { first: 1, last: 2, events: 2, gaps: [] })
+  const before = saved(reader)
+  const summary = importSummary(copy, reader, () => true)
+  assert.deepEqual(summary, { offset: bytes.length, rejected: 1 })
+  assert.notEqual(retry.rejected, summary.rejected)
+  assert.deepEqual(saved(reader), before)
+})
+
+test('the reader checks permission twice for one exact generation and exposes only two counts', async t => {
+  const db = memory(t)
+  const id = { file: 'logs/one', fileEpoch: 'old' }
+  const permits = (key: Readonly<typeof id>) => key.file === id.file && key.fileEpoch === id.fileEpoch
+  const bytes = Buffer.concat([lines(event(1), event(2, { source: '' })), Buffer.from('{\n')])
+  await importTrace(trace(id.file, bytes, id.fileEpoch), db, bytes.length)
+  const current = trace(id.file, lines(event(3)), 'new')
+  await importTrace(current, db, 4096)
+  assert.deepEqual(importSummary(id, db, permits), { offset: bytes.length, rejected: 2 })
+  assert.deepEqual(importSummary(current, db, () => true), { offset: lines(event(3)).length, rejected: 0 })
+  for (const other of [current, { ...id, file: 'logs/two' }]) {
+    assert.throws(() => importSummary(other, db, permits), /not authorized/)
+  }
+  assert.equal(importSummary({ ...id, fileEpoch: 'future' }, db, () => true), null)
+  const mutable = { ...id }
+  let checks = 0
+  assert.throws(() => importSummary(mutable, db, key => {
+    assert.deepEqual(key, id)
+    mutable.fileEpoch = 'new'
+    return ++checks === 1
+  }), /not authorized/)
+  assert.equal(checks, 2)
+  assert.throws(() => importSummary(id, db, () => { throw new Error('private grant') }), /^Error: not authorized$/)
+  const empty = memory(t)
+  assert.throws(() => importSummary(id, empty, () => false), /not authorized/)
+  assert.throws(() => importSummary(id, empty, permits), /no such table/)
+  assert.throws(() => importSummary({ ...id, fileEpoch: ' ' }, db, permits), /missing file identity/)
+})
+
+test('the same saved prefix supplies both totals across simultaneous writers', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'import-cuts-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'trace.db'), writer = new DatabaseSync(file), reader = new DatabaseSync(file)
+  t.after(() => { reader.close(); writer.close() })
+  writer.exec('PRAGMA journal_mode = WAL')
+  const first = lines(event(1)), both = Buffer.concat([first, Buffer.from('!\n')])
+  const original = trace('input', first)
+  await importTrace(original, writer, 4096)
+  const read = () => importSummary(original, reader, () => true)
+  reader.exec('BEGIN')
+  assert.deepEqual(read(), { offset: first.length, rejected: 0 })
+  await importTrace(trace('input', both), writer, 4096)
+  assert.deepEqual(read(), { offset: first.length, rejected: 0 })
+  reader.exec('COMMIT')
+  assert.deepEqual(read(), { offset: both.length, rejected: 1 })
+  writer.exec('UPDATE imports SET offset=1')
+  assert.throws(read, /unusable position/)
+  writer.exec('UPDATE imports SET offset=-1')
+  assert.throws(read, /unusable position/)
+})
+
+test('bounded: every three-line split recovers the same counts on both sides of a generation change', async t => {
+  let checked = 0, missed = 0
+  const good = lines(event(1)), bad = Buffer.from('!\n')
+  for (const returnArrays of [false, true]) for (const readBigInts of [false, true]) {
+    const db = new DatabaseSync(':memory:', { returnArrays, readBigInts })
+    t.after(() => db.close())
+    const mode = () => db.prepare('SELECT 1 AS value').get()
+    const before = mode()
+    for (let mask = 0; mask < 8; mask++) for (let split = 0; split <= 3; split++) {
+      const file = String(mask) + '-' + split
+      const all = [0, 1, 2].map(i => mask & (1 << i) ? bad : good)
+      const copies = [all.slice(0, split), all.slice(split)]
+      for (const [epoch, batch] of copies.entries()) {
+        const copy = trace(file, Buffer.concat(batch), String(epoch))
+        await importTrace(copy, db, 4096)
+      }
+      for (const [epoch, batch] of copies.entries()) {
+        const bytes = Buffer.concat(batch), copy = trace(file, bytes, String(epoch))
+        const retry = await importTrace(copy, db, 4096)
+        const rejected = batch.filter(part => part === bad).length
+        const want = bytes.length ? { offset: bytes.length, rejected } : null
+        assert.deepEqual(importSummary(copy, db, () => true), want)
+        if (retry.rejected !== rejected) missed++
+        checked++
+      }
+    }
+    assert.deepEqual(mode(), before)
+  }
+  assert.deepEqual([checked, missed], [256, 136])
 })
 
 test('a failed save keeps neither the page nor its position', async t => {

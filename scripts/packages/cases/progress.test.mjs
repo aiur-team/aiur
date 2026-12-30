@@ -9,6 +9,7 @@ import { chooseProvider } from '@aiur/group-providers/choose'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
 import { openSession } from '@aiur/group-runner/session'
+import { importTrace, importSummary, tracePositions } from '@aiur/group-telemetry/import'
 import { observe } from '@aiur/group-telemetry/observe'
 import { snapshot } from '@aiur/run-snapshots/snapshot'
 
@@ -125,4 +126,54 @@ test('A worker reports without a tick and corrects its estimate after a cold rec
     const view = snapshot({ ...scope, events, through, asOfMs: 60, maxAgeMs: 20, terminal: null })
     assert.deepEqual([view.progress.percent, view.progress.ageMs, view.exit, view.verified], [percent, ageMs, null, null])
   }
+  await checkSavedImports(dir, scope)
 })
+
+async function checkSavedImports(dir, scope) {
+  const stream = { scope, source: 'file', epoch: 'E' }
+  const trusted = seq => ({
+    ...stream, kind: 'progress', seq, revision: 1, occurredMs: seq,
+    dataRef: 'history/' + seq, data: JSON.stringify({ step: 'build', percent: seq * 20 }),
+  })
+  const path = join(dir, 'history.db')
+  let db = new DatabaseSync(path)
+  const read = (file, ...observations) => {
+    const bytes = Buffer.from(observations.map(row => JSON.stringify(row) + '\n').join(''))
+    return { file, fileEpoch: 'first', size: bytes.length,
+      read: async (start, size) => bytes.subarray(start, start + size) }
+  }
+  function visible() {
+    const permits = s => s.scope.project === scope.project && s.scope.run === scope.run &&
+      s.scope.attempt === scope.attempt && s.source === stream.source && s.epoch === stream.epoch
+    const { rows, through } = tracePositions(stream, db, { after: 0, through: 'latest', limit: 6, permits })
+    const events = rows.map(({ seq, position, revision }) => {
+      const { data, ...entry } = trusted(seq)
+      assert.equal(revision, entry.revision)
+      return { ...entry, ...JSON.parse(data), position }
+    })
+    // Our producer independently confirmed four events and a successful exit before these imports.
+    return snapshot({ ...scope, events, through, asOfMs: 10, maxAgeMs: 20,
+      ends: [{ ...stream, position: 0, throughSeq: 4 }], terminal: { scope, position: 0, exit: 0 } })
+  }
+  try {
+    await importTrace(read('primary', trusted(1), trusted(3)), db, 4096)
+    assert.deepEqual(visible().reasons, ['missing 2 from file E', 'missing 4 from file E'])
+    const mirror = await importTrace(read('mirror', trusted(2), trusted(3)), db, 4096)
+    assert.equal(mirror.duplicate, 1)
+    assert.deepEqual(visible().reasons, ['missing 4 from file E'])
+    const disputed = read('replay', trusted(4), { ...trusted(4), data: 'different bytes' })
+    const allows = key => key.file === disputed.file && key.fileEpoch === disputed.fileEpoch
+    await importTrace(disputed, db, 4096) // Lose the reply after the journal commits.
+    db.close()
+    db = new DatabaseSync(path)
+    assert.equal((await importTrace(disputed, db, 4096)).rejected, 0)
+    const view = visible(), prefix = importSummary(disputed, db, allows)
+    assert.deepEqual(prefix, { offset: disputed.size, rejected: 1 })
+    assert.deepEqual([view.coverage, view.progress.percent, view.exit, view.verified], ['complete', 80, 0, null])
+    // All four numbers arrived. The file still contains a dispute.
+    assert.equal(view.coverage === 'complete' && prefix?.rejected === 0, false)
+    assert.throws(() => importSummary({ ...disputed, fileEpoch: 'new' }, db, allows), /not authorized/)
+  } finally {
+    if (db.isOpen) db.close()
+  }
+}

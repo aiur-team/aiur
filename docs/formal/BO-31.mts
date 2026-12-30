@@ -20,6 +20,7 @@ export const contract = {
     'One event of one attempt counts once, whatever copy brings it. Equal numbers of another project, run or attempt are other events.',
     'Changed content under the same revision is a conflict and changes nothing. A correction gets a new position and points to the highest lower revision that was saved. The first record stays.',
     'If the files agree about each revision, the history after all pages does not depend on their order. If not, the first saved content stays and the other one is a conflict.',
+    'Losing an import reply does not clear refusals. A missing page says nothing about a file generation.',
     'A saved position never passes a line that was not saved. A line longer than the page stops its file and is reported. A new file starts at its own beginning.',
     'Each missing event stays visible. A history is complete only up to an end that the runner confirmed for this attempt.',
     'A refused record without a full origin keeps it incomplete when it can belong here. Records of another attempt fill no gap, and a number beyond that end is a contradiction.',
@@ -320,6 +321,36 @@ test('BO-31 refused: an open last line, and an end that nobody confirmed', () =>
   assert.deepEqual(run([make, ...grow('journal', 1), read('journal'), ...grow('journal', 1), small, read('journal')]).answers.slice(2), ['waiting', 'done', 'oversized', 'imported'])
   const { state } = run([make, { do: 'flush' }])
   assert.deepEqual([cover(state), cover({ ...state, ended: true })], [{ missing: [], complete: false }, { missing: [], complete: true }])
+})
+
+test('BO-31 restart: a lost page reply cannot clear doubts about an otherwise complete stream', () => {
+  // A committed import can only add refusals for that generation. A crash before commit adds nothing.
+  const saved = observe([], record(1, 1)).rows
+  const uncertain = { ...record(1, 1), source: undefined }
+  let cases = 0, forgot = 0, mixed = 0, invented = 0
+  for (let mask = 0; mask < 8; mask++) for (let split = 0; split <= 3; split++) {
+    const lines = [0, 1, 2].map(i => (mask >> i) & 1)
+    const files = [lines.slice(0, split), lines.slice(split)]
+    for (const selected of [0, 1]) for (const stops of ['before commit', 'after commit']) {
+      const page = files[selected], journal = new Map<number, number[]>()
+      for (const [epoch, entries] of files.entries()) {
+        if (!entries.length || (selected === epoch && stops === 'before commit')) continue
+        journal.set(epoch, entries.flatMap((bad, i) => bad ? [i] : []))
+      }
+      const refused = journal.get(selected)
+      const status = (positions?: number[]) => positions === undefined ? 'unknown'
+        : coverage(saved, base, 1, positions.map(() => uncertain)).complete ? 'complete' : 'unresolved'
+      const expected = !page.length || stops === 'before commit' ? 'unknown'
+        : page.includes(1) ? 'unresolved' : 'complete'
+      assert.equal(status(refused), expected)
+      if (refused && status([]) !== expected) forgot++
+      if (status(journal.get(1 - selected)) !== expected) mixed++
+      if (status(refused ?? []) !== expected) invented++
+      cases++
+    }
+  }
+  assert.equal(cases, 128)
+  assert.ok(forgot && mixed && invented)
 })
 
 test('BO-31 bounded: every reachable state of one worker, one sink, three files and interrupted imports', () => {
