@@ -12,9 +12,10 @@ type Access = { historyGrant?: string }
 export type Snapshot = Access & { status: 'read', key: TicketKey, revision: number, sources: Sources, history: Readonly<Record<string, History>> }
 /** Entries before one cursor. Repeat the requested cursor and, for scoped history, the snapshot's revision and historyGrant. */
 export type Page = Access & History & { status: 'read', key: TicketKey, source: string, asked: string, revision: number }
-/** During this read only, look up the earliest loaded ID for this authorized source and grant. Pass null for ticket-wide history. */
+/** During this read only, look up the earliest ID loaded at its start for this source and grant. Pass null for ticket-wide history. */
 export type HistoryAnchor = (source: string, historyGrant: string, attempt: string | null) => string | undefined
-type Held = History & { failed?: boolean, anchor?: Pick<Entry, 'id' | 'attempt'> }
+type Anchor = Pick<Entry, 'id' | 'attempt'>
+type Held = History & { failed?: boolean, anchor?: Anchor }
 /** A newer revision exists, access has ended, or the stream has stopped. */
 export type Notice = { status: 'changed', key: TicketKey, revision: number } | { status: 'denied' | 'lost' }
 
@@ -227,9 +228,14 @@ export class TicketDetailController {
     let answer: Snapshot | Failure
     const args: Parameters<DetailReader['read']> = [copyKey(key), request.signal]
     const grant = this.#snapshot?.historyGrant
-    if (grant && [...this.#history.values()].some(rows => rows.anchor)) args.push((source, current, attempt) => {
+    // A pending page may move the displayed range while this read is in flight.
+    const anchors = new Map<string, Anchor>()
+    if (grant) {
+      for (const [source, { anchor }] of this.#history) if (anchor) anchors.set(source, anchor)
+    }
+    if (anchors.size) args.push((source, current, attempt) => {
       if (this.#request !== request || grant !== current) return
-      const anchor = this.#history.get(source)?.anchor
+      const anchor = anchors.get(source)
       if (anchor && anchor.attempt === attempt) return anchor.id
     })
     try { answer = await this.#reader.read(...args) } catch { answer = { status: 'unavailable' } }
@@ -237,7 +243,7 @@ export class TicketDetailController {
     this.#request = null
     if (answer?.status === 'denied') return this.#deny()
     const previous = this.#history
-    this.#status = answer?.status === 'read' ? this.#keep(answer, key) : failure(answer?.status)
+    this.#status = answer?.status === 'read' ? this.#keep(answer, key, anchors) : failure(answer?.status)
     // A ticket that is gone has no older evidence to show.
     if (this.#status === 'missing') {
       this.#snapshot = null
@@ -257,12 +263,12 @@ export class TicketDetailController {
   }
 
   /** Another ticket, another opening or an older revision never replaces what is shown. */
-  #keep(answer: Snapshot, key: TicketKey) {
+  #keep(answer: Snapshot, key: TicketKey, anchors: ReadonlyMap<string, Anchor>) {
     try {
       const { revision } = answer, before = this.#snapshot?.revision
       if (!sameKey(answer.key, key)) return 'stale' as const
       const historyGrant = text(answer.historyGrant) ? answer.historyGrant : undefined
-      const previous = this.#snapshot?.historyGrant, prior = this.#history
+      const previous = this.#snapshot?.historyGrant
       const stale = !count(revision) || revision < Math.max(before ?? 0, this.#historyFloor)
       // Withdraw the old window before validating any sibling source. A changed grant also invalidates a lagging page.
       if (previous !== historyGrant || (historyGrant && !stale)) this.#history = new Map()
@@ -272,7 +278,7 @@ export class TicketDetailController {
       const history = new Map<string, Held>()
       for (const [source, rows] of Object.entries(answer.history)) {
         const fresh: Held = copyHistory(rows, !!historyGrant)
-        const anchor = previous === historyGrant ? prior.get(source)?.anchor : undefined
+        const anchor = previous === historyGrant ? anchors.get(source) : undefined
         if (anchor && !fresh.gap && fresh.entries.some(row => row.id === anchor.id && row.attempt === anchor.attempt))
           fresh.anchor = anchor
         history.set(source, fresh)

@@ -69,6 +69,25 @@ test('a busy ticket keeps the earlier chat in one authorized refresh', async () 
   assert.equal(anchor?.('chat', grant, 'one'), undefined)
 })
 
+test('one refresh keeps its source anchor when a pending page arrives between lookups', async () => {
+  const { controller, reads, pages, streams, ids } = await readingEarlier()
+  const load = controller.loadEarlier('chat')
+  streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  const anchor = reads[1].anchor
+  assert.equal(anchor?.('chat', grant, 'one'), 'c2')
+  await pages[1].end(page(A, { source: 'chat', asked: 'before-2', revision: 3, historyGrant: grant, ...past(['c1']) }))
+  assert.deepEqual([await load, ids('chat')], [true, ['c1', 'c2', 'c3']])
+  assert.equal(anchor?.('chat', grant, 'one'), 'c2')
+  await reads[1].end(chat(4, past(['c2', 'c3'])))
+  assert.equal(anchor?.('chat', grant, 'one'), undefined)
+  streams[0].notice({ status: 'changed', key: A, revision: 5 })
+  assert.equal(reads[2].anchor?.('chat', grant, 'one'), 'c2')
+  streams[0].notice({ status: 'denied' })
+  assert.equal(reads[2].anchor?.('chat', grant, 'one'), undefined)
+  await reads[2].end(chat(5))
+  assert.equal(ids('chat'), undefined)
+})
+
 test('a ticket-wide chat like Open Game Maker uses explicit null on both sides', async () => {
   const rows = (ids: string[], cursor: string | null = null): History => ({
     entries: ids.map(id => ({ ...entry(id), attempt: null })), cursor, gap: false,
@@ -200,6 +219,15 @@ test('a damaged scoped replacement retires all old pages even if another source 
   controller.reconnect()
   await reads[3].end(chat(4))
   assert.deepEqual([status(), ids('chat')], ['ready', ['c3']])
+})
+
+test('an older or invalid revision with the same grant leaves dated scoped rows stale', async () => {
+  for (const revision of [2, NaN]) {
+    const { controller, reads, ids, status } = await readingEarlier()
+    controller.reconnect()
+    await reads[1].end(chat(revision, past(['other'])))
+    assert.deepEqual([status(), ids('chat')], ['stale', ['c2', 'c3']])
+  }
 })
 
 test('a transport failure keeps dated scoped rows and permits a fresh authorized read', async () => {

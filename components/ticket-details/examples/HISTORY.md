@@ -22,7 +22,8 @@ journal and the public Conversations and Ticket Details readers. It exercises da
 
    For ticket-wide chat pass explicit `null` both here and on entries. A missing or malformed attempt
    cannot establish continuity. The optional lookup expires when the read ends or is superseded.
-   It returns at most one ID per source, limited to 256 UTF-16 code units. It carries no text or cursor.
+   Each read fixes one ID per eligible source at its start, even if an earlier page arrives during the read.
+   The ID is limited to 256 UTF-16 code units. The lookup carries no text or cursor.
 4. Use the current authorized journal to return one fresh page through that ID, capped at 200 entries in
    the example. Use the normal newest page when no ID is available. If the ID disappeared, is hidden or is
    out of reach, show only current rows and mark a gap. Use the new cursor for earlier pages.
@@ -32,8 +33,12 @@ When an earlier page has a gap, the controller refuses to append it. Offer a man
 In the example the host requests up to three visible rows on the next authorized `read` and calls
 `controller.reconnect()` once. At revision 6 Conversations hides line 254 and marks every page incomplete.
 The earlier page contains line 255. The fresh snapshot restores lines 253, 255 and 256 with the gap still
-visible. Line 254 stays hidden. A malformed replacement retires the old scoped history. A connection
-failure alone leaves the dated evidence available.
+visible. Line 254 stays hidden.
+
+For the same ticket opening, a malformed replacement at the current or a newer valid revision retires
+the old scoped history. With an unchanged grant an older or invalid revision is stale and a connection
+failure leaves dated evidence available. A changed grant retires the old history even if the revision
+lags. Explicit denial immediately clears the selection’s evidence.
 
 ## Compare and roll back
 
