@@ -93,7 +93,7 @@ test('the selected component opens a glass card and flow diagram below the compa
   await expect(card.locator('.unitCommands dt')).toHaveText(['Skill','Library'])
   await expect(card).not.toContainText('Proposed skill')
   await expect(page.locator('#mapBody.hasCard #results #stackMap')).toBeVisible()
-  await expect(page.locator('.mapHeading .guideLink')).toBeVisible()
+  await expect(page.locator('.mapHeading a')).toHaveCount(0)
   const docs = card.getByRole('link',{name:'Read more'})
   await expect(docs).toHaveAttribute('href','/docs/components/event-journal')
   await expect(card.locator('a:not([href^="#"])')).toHaveCount(1)

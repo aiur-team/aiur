@@ -121,6 +121,9 @@ export function directory({data,esc,menu,glyph}){
   }
   const focusTarget=fromLink?panel:$('#close');
   focusTarget.focus({preventScroll:true});
+  reveal(fromLink);
+ }
+ function reveal(fromLink=false){
   const target=matchMedia('(max-width:800px)').matches?deck:$('#mapBody');
   const top=target.getBoundingClientRect().top;
   if(fromLink||top<$('#mast').offsetHeight||panel.getBoundingClientRect().bottom>innerHeight){
@@ -166,6 +169,18 @@ export function directory({data,esc,menu,glyph}){
  });
  function connect(setSelection){
   select=setSelection;
+  $('.hero').addEventListener('click',event=>{
+   const link=event.target.closest('a[href^="#component/"]');
+   if(!link||event.defaultPrevented||event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();
+   const id=link.getAttribute('href').slice('#component/'.length);
+   if(opened?.id!==id)open(id);
+   else{
+    $('#close').focus({preventScroll:true});
+    reveal(true);
+   }
+   opener=link;
+  });
   // A change to both query and fragment can arrive as popstate alone.
   window.addEventListener('popstate',restore);
   window.addEventListener('hashchange',restore);

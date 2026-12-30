@@ -25,12 +25,11 @@ for (const width of [1360, 390]) {
       return route.fulfill({ json:sample })
     })
     await page.goto('/#dashboard')
-    const section = page.locator('#dashboard')
-    await expect(section).toBeVisible()
-    await expect(section.getByRole('link', { name: 'Open dashboard' })).toHaveAttribute('href', '/dashboard/')
-    await expect(section.getByRole('link', { name: 'Build Order' })).toHaveAttribute('href', '/docs/v1/build-order')
-    await section.scrollIntoViewIfNeeded()
-    const board = section.frameLocator('iframe')
+    await expect(page).toHaveURL(/\/docs\/v1\/build-order#dashboard$/)
+    const section = page.locator('.build-example')
+    await expect(section.locator('a[href="/dashboard/"]')).toBeVisible()
+    await section.locator('iframe[src="/dashboard/"]').scrollIntoViewIfNeeded()
+    const board = section.frameLocator('iframe[src="/dashboard/"]')
     await expect(board.locator('.aiur-shell')).toBeVisible()
     await expect(board.locator('body')).toContainText(/Sample/i)
     await expect(board.getByRole('tab', { name: 'Kanban', exact: true })).toBeVisible()
@@ -43,12 +42,10 @@ for (const width of [1360, 390]) {
     await expect(count).toHaveAttribute('target','_top')
     await expect(count.locator('.compact')).toHaveText(/^\d+\/285$/)
     const dashboard = board.locator('.aiur-build')
-    await expect(dashboard).toHaveAttribute('data-theme', 'dark')
-    // Click the pinned control in place. Playwright's automatic centering would scroll off the build.
-    const toggle = (await page.locator('#themeToggle').boundingBox())!
+    // The embedded example follows the docs reader's theme without remounting.
     const initialY = await page.evaluate(() => scrollY)
     for (const mode of ['light', 'dark']) {
-      await page.mouse.click(toggle.x + toggle.width / 2, toggle.y + toggle.height / 2)
+      await page.evaluate(value => document.documentElement.classList.toggle('dark',value === 'dark'),mode)
       await expect(dashboard).toHaveAttribute('data-theme', mode)
       expect(await page.evaluate(() => scrollY)).toBe(initialY)
     }

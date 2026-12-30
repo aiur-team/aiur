@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { groups, readMore } from './support/groups'
+import { groups } from './support/groups'
 
 test('Follow a ticket combines tool weights and announces the same names as the directory', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -22,7 +22,7 @@ test('Follow a ticket combines tool weights and announces the same names as the 
       const group = groups.find(g => g.members[0] === link.id)!
       expect(link.label).toBe(group.name)
       expect(link.accessible).toBe(group.name)
-      expect(link.href).toBe(readMore(group.members[0]))
+      expect(link.href).toBe('#component/' + group.members[0])
     }
     const status = `Space combat. ${await button.textContent()}. ${links.map(link => link.label).join(', ')}.`
     await expect(page.locator('#factory')).toHaveAccessibleName(status)

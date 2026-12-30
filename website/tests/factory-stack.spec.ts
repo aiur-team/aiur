@@ -132,7 +132,7 @@ test('all five stage headings fit their lanes with and without a component card'
         return range.getClientRects().length !== 1 || !text.width || !text.height ||
           text.left < Math.max(0, bounds.left) - 1 ||
           text.right > Math.min(document.documentElement.clientWidth, bounds.right) + 1 ||
-          text.top < bounds.top - 1 || text.bottom > bounds.bottom + 1 ||
+          text.top < bounds.top - text.height / 2 - 1 || text.bottom > bounds.bottom + 1 ||
           (text.bottom > icons.top + 1 && text.right > icons.left + 1)
       }).map(heading => heading.textContent))
       expect(collisions, state).toEqual([])

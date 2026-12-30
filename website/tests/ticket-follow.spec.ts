@@ -6,6 +6,46 @@ test.beforeEach(async ({page}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
 })
 
+test('either gateway and a guided segment open the matching card without leaving the homepage', async ({page})=>{
+  await page.goto('/')
+  const buildings=page.locator('#factory [data-chamber]')
+  await expect(buildings).toHaveCount(12)
+  for(let i=0;i<12;i++){
+    const building=buildings.nth(i)
+    const id=(await building.locator('use[href^="#yd-icon-"]').getAttribute('href'))!.slice('#yd-icon-'.length)
+    await building.locator('use[href^="#yd-icon-"]').click()
+    await expect(page).toHaveURL('/#component/'+tools[id].lead)
+    await expect(page.locator('#componentName')).toHaveText(tools[id].group)
+    await expect(page.locator('#componentName')).toBeInViewport()
+  }
+  await page.setViewportSize({width:390,height:844})
+  await page.locator('#followTicket').click()
+  const item=page.locator('#routeStops a[data-part]').first()
+  const name=await item.getAttribute('aria-label')
+  await item.press('Enter')
+  await expect(page.locator('#componentName')).toHaveText(name!)
+  await expect(page.locator('#componentName')).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#finder')).toBeHidden()
+  await expect(item).toBeFocused()
+})
+
+test('compact layers give the entire row to the component names',async({page})=>{
+  for(const width of [360,390,420,492]){
+    await page.setViewportSize({width,height:860})
+    await page.goto('/#components')
+    await page.evaluate(()=>document.fonts.ready)
+    const bad=await page.locator('#stackMap [role=toolbar]').evaluateAll(rows=>rows.filter(row=>{
+      const box=row.getBoundingClientRect()
+      const title=row.querySelector('h3')!.getBoundingClientRect()
+      const entries=row.querySelector('.stackItems')!.getBoundingClientRect()
+      return Math.abs(title.top+title.height/2-box.top)>2 || entries.width<box.width-14 ||
+        entries.top<title.bottom-1 || [...row.querySelectorAll('.stackName')].some(el=>el.scrollWidth>el.parentElement!.clientWidth+1)
+    }).map(row=>row.getAttribute('aria-label')))
+    expect(bad,String(width)).toEqual([])
+  }
+})
+
 async function expectIdleTitle(page:Page) {
   await expect.poll(() => page.evaluate(() => {
     const spans = [...document.querySelectorAll<HTMLElement>('.yardTitle span')]
@@ -125,8 +165,8 @@ async function expectTicketRows(page:Page) {
     if(links.length<2)problems.push('Missing component segments')
     for(const link of links){
       const id=link.dataset.part!,component=components[id]
-      if(!component||document.querySelectorAll(`[data-entry="${id}"]`).length!==1||link.getAttribute('href')!==component.guide){
-        problems.push(id+' guide')
+      if(!component||document.querySelectorAll(`[data-entry="${id}"]`).length!==1||link.getAttribute('href')!=='#component/'+id){
+        problems.push(id+' card')
         continue
       }
       const label=link.querySelector<HTMLElement>('.partLabel')!
@@ -265,7 +305,7 @@ test('manual playback fits a phone and preserves the reduced motion setting',asy
   await expectTicketRows(page)
   await expect(page.locator('#ticketBeat')).toBeInViewport()
   await expect(page.locator('.tripControls')).toBeInViewport()
-  await expect(page.locator('#routeStops .active').getByRole('link',{name:'Runner',exact:true})).toHaveAttribute('href',readMore('group-runner'))
+  await expect(page.locator('#routeStops .active').getByRole('link',{name:'Runner',exact:true})).toHaveAttribute('href','#component/group-runner')
   await page.getByRole('button',{name:'Previous step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Plan')
   await page.getByRole('button',{name:'Play ticket'}).click()

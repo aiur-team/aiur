@@ -14,7 +14,10 @@ test('the crane logo sits in front of the base link and behind the moving forear
     const link = crane.querySelector<SVGPathElement>('[data-lower] path')!
     const middle = link.getPointAtLength(link.getTotalLength() / 2)
     const { x, y } = middle.matrixTransform(link.getScreenCTM()!)
+    // Make the decorative crane hit-testable only while sampling paint order.
+    crane.setAttribute('pointer-events', 'visiblePainted')
     const hits = document.elementsFromPoint(x, y)
+    crane.removeAttribute('pointer-events')
     return ['[data-lower]', '[data-provider]', '[data-upper]'].map(selector => {
       const part = crane.querySelector(selector)!
       return hits.findIndex(hit => part.contains(hit))

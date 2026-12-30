@@ -86,11 +86,17 @@ test('determinism sits with the category filters and leaves the circle keys clea
   const scale = page.getByRole('group', { name: 'Filter by determinism' })
   const picker = page.locator('.mapFilters').getByRole('combobox', { name: 'Determinism' })
   await expect(picker).toHaveText('Determinism')
-  await expect(scale.getByText('Determinism', {exact: true})).toHaveCount(0)
+  const name = scale.getByText('Determinism', {exact: true})
+  await expect(name).toBeVisible()
   await expect(scale.getByRole('button')).toHaveCount(5)
   await page.evaluate(() => document.fonts.ready)
   for (const width of [320, 390, 1024, 1440]) {
     await page.setViewportSize({ width, height: 880 })
+    const label = (await name.boundingBox())!
+    const arrow = (await scale.locator('.scaleArrow').boundingBox())!
+    expect(label.height).toBeGreaterThan(label.width * 4)
+    expect(arrow.x - label.x - label.width).toBeGreaterThanOrEqual(-.5)
+    expect(arrow.x - label.x - label.width).toBeLessThan(6)
     const filter = (await picker.boundingBox())!
     const ring = (await scale.boundingBox())!
     expect(filter.y + filter.height <= ring.y || ring.y + ring.height <= filter.y).toBe(true)

@@ -6,6 +6,9 @@
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
+## 2026-12-30
+- **Go straight from the factory to the component.** A station or tour component opens its card on the same page. Keep the interactive Dashboard in Build Order. Use the full width for compact stack rows and agent prompts so their labels and text remain readable.
+
 ## 2026-12-29
 - **Track the result the creator asked for.** Tie each [goal](2026-12-15-aiur-v1-component-review/implementation/integration/CREATOR-REQUESTS.md) to the work and check it on the delivered build. A ticket alone left requested changes unfinished (#10231, #10246).
 - **Show what the factory actually did.** Use the [existing receipt](2026-12-15-aiur-v1-component-review/implementation/integration/NANOCODE.md) to distinguish a finished helper, a complete read and a verified result. Count retries and unpriced calls honestly so operators can judge whether delegation helped (#10243, #10245, #10251).
