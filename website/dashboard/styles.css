@@ -49,6 +49,7 @@ body { margin:0; background:#18191a; font-family:"Aiur Build Space Grotesk",syst
   }
   #host .bd-fleet .bd-card { flex:0 0 min(88%,320px); scroll-snap-align:start; scroll-margin:.22rem }
 }
+#history .history-action { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
 #history .compact { display:none }
 @media(max-width:735px) {
   #public-header { gap:.7rem }

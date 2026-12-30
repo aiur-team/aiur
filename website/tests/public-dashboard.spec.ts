@@ -36,7 +36,9 @@ for (const width of [1360, 390]) {
     await expect(board.getByRole('tab', { name: 'Kanban', exact: true })).toBeVisible()
     const count = board.locator('#history')
     await expect(count).toBeInViewport()
-    await expect(count).toHaveAccessibleName(/View all 285 tickets/)
+    await expect(count).toHaveAccessibleName(width < 600
+      ? /View all 285 tickets · \d+\/285/
+      : /View all 285 tickets · V1 · \d+ of 285 tickets complete/)
     await expect(count).toHaveAttribute('href', '/docs/v1/build-order#list')
     await expect(count).toHaveAttribute('target','_top')
     await expect(count.locator('.compact')).toHaveText(/^\d+\/285$/)
@@ -102,6 +104,12 @@ for (const width of [1360, 390]) {
     await expect(facts).toHaveCount(0)
     expect(await board.locator('body').evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true)
     expect(outside).toEqual([])
+
+    await page.unroute('**/build/snapshot.json')
+    await count.click()
+    await expect(page).toHaveURL(/\/docs\/v1\/build-order#list$/)
+    const plan = page.frameLocator('.build-example iframe')
+    await expect(plan.locator('.ticket-line')).toHaveCount(ids.length)
   })
 }
 
