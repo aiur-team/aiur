@@ -5,6 +5,7 @@ import test from 'node:test'
 import { read } from '@aiur/event-journal/cursor'
 import { appendFact } from '@aiur/event-journal/retained'
 import { publish } from '@aiur/event-journal/topics'
+import { readGateReview } from '@aiur/group-workflow/review'
 import { gateReviewOperations } from '@aiur/group-workflow/review-http'
 import { request } from '@aiur/request-service/open'
 import { request as answers } from '@aiur/request-service/respond'
@@ -157,4 +158,39 @@ test('a reconnect reads the current review for a missed gate decision and retire
   assert.equal(cursors.size, 7)
   assert.deepEqual(await snapshot(replacement), { revision: '4', gates: [latest], cursor: 'cursor/8' })
   assert.deepEqual(cards, before)
+  checkWholeReview()
 })
+
+function checkWholeReview() {
+  const gate = { project: 'demo', run: 'build', definition: 'definition', step: 'prototype' }
+  const state = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+  const requests = { project: gate.project, transact: (_, decide) => decide(state, 'author', 1) }
+  const access = { project: gate.project, transact: (_, decide) => decide(state, { kind: 'user', id: 'creator' }) }
+  const no = { likes: [], dislikes: [{ id: 'one' }], reviewAgain: false }
+  const yes = { likes: [{ id: 'two', note: 'More contrast' }], dislikes: [], reviewAgain: false }
+  const trials = [[no, 'pending'], [{ ...no, verdict: 'revise' }, 'needs_changes'],
+    [yes, 'pending'], [{ ...yes, verdict: 'approve' }, 'approved']]
+  let previous
+  for (const [i, [answer, verdict]] of trials.entries()) {
+    const revision = i + 1, id = { request_id: 'layout', revision }, evidenceHash = 'image-' + revision
+    const opened = request.open(requests, {
+      ...id, key: 'ask-' + i, question: 'Choose', options: [], evidenceHash, responder: { user: 'creator' },
+      review: { mode: 'multiple', cards: [{ id: 'one', label: 'A' }, { id: 'two', label: 'B' }] },
+      blocking: true, requiredEffect: { step: gate.step, reason: 'Design' },
+    })
+    assert.equal(typeof opened, 'object')
+    if (previous) assert.equal(readGateReview(gate, previous), 'unavailable')
+    const { optionsHash } = request.read(requests, id.request_id)
+    const review = { ...id, optionsHash, evidenceHash, reviewer: 'creator' }
+    const owner = { requests, current: () => ({ ...gate, version: revision, grant: 'visible', ref: 'gate', review }) }
+    assert.equal(readGateReview(gate, owner).review.verdict, 'pending')
+    const input = { ...id, optionsHash, key: 'submit-' + i, review: answer }
+    const command = answers.review(access, input)
+    assert.equal(typeof command, 'object')
+    assert.deepEqual(answers.review(access, input), command)
+    assert.deepEqual(readGateReview(gate, owner), { step: gate.step, review: { ...id, verdict } })
+    assert.equal(readGateReview(gate, { ...owner, current: () => 'forbidden' }), 'forbidden')
+    previous = owner
+  }
+  assert.equal(state.notifications.size, 8)
+}

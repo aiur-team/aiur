@@ -4,6 +4,17 @@ const text = { type: 'string' }, integer = { type: 'integer' }, flag = { type: '
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) =>
   ({ type: 'object', properties, required, additionalProperties: false })
 const strings = { type: 'array', items: text }
+const review = object({
+  mode: text, cards: { type: 'array', items: object({ id: text, label: text }) },
+})
+const reviewCommand = object({
+  command_id: text, responder: text, receipt: text, optionsHash: text,
+  review: object({
+    likes: { type: 'array', items: object({ id: text, note: text }, ['id']) },
+    dislikes: { type: 'array', items: object({ id: text, reason: text }, ['id']) },
+    notes: text, primary: text, reviewAgain: flag, verdict: text,
+  }, ['likes', 'dislikes', 'reviewAgain']),
+})
 const read = { owner: 'request-service', major: 1, effect: 'read', errorCodes: ['invalid', 'forbidden', 'unavailable'] }
 const page = { limit: integer, cursor: text }, detail = { id: text, revision: integer }
 const listRef = 'request-service/list', showRef = 'request-service/read'
@@ -29,6 +40,7 @@ export const requestCommands = [
       request_id: text, revision: integer, question: text, options: strings, evidenceHash: text, optionsHash: text,
       blocking: flag, provisionalOption: text, requiredEffect: object({ step: text, reason: text }),
       responder: object({ user: text, executor: text }, ['user']),
+      review, reviewCommand,
       command: object({ command_id: text, choice: text, responder: text, receipt: text }),
     }, ['request_id', 'revision', 'question', 'options', 'evidenceHash', 'optionsHash', 'blocking', 'responder']),
     examples: [{ input: { id: 'design' }, error: 'unavailable' }],
@@ -112,6 +124,7 @@ export function bindRequestReads(authorize: Authorize) {
           viewer.revision === revision && scope.project === project && scope.actor === actor && scope.grant === grant
         if (!current()) return denied
         const auth: Authority = {
+          project,
           transact(permission, decide) {
             if (permission !== 'request:read') return 'forbidden'
             return viewer.transact(permission, (state, as, now) =>

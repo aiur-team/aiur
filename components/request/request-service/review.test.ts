@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { reviewCard } from '../request-widget/review.ts'
+import { request, type Project, type Question, type Authority } from './open.ts'
+import { request as answers, type ResponseAuthority, type Responder } from './respond.ts'
+
+const cards = [{ id: 'one', label: 'Option A' }, { id: 'two', label: 'Option B' }]
+const question = {
+  request_id: 'layout', key: 'open', revision: 1, question: 'What should change?', options: [],
+  review: { mode: 'single' as const, cards }, evidenceHash: 'mock-v1', responder: { user: 'creator', executor: 'exec' },
+  blocking: true, requiredEffect: { step: 'mock', reason: 'First review' },
+}
+const no = { likes: [], dislikes: cards.map(({ id }) => ({ id, reason: 'No' })), reviewAgain: false }
+const picks = { likes: [{ id: 'two', note: 'Clear' }, { id: 'one' }], primary: 'two', dislikes: [], reviewAgain: false }
+
+function host() {
+  const state: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
+  const signer: Responder = { id: 'creator', kind: 'user' }
+  const read: Authority & { project: string } = {
+    project: 'game', transact: (_, apply) => apply(state, signer.id, 100, signer),
+  }
+  const write: ResponseAuthority & { project: string } = {
+    project: 'game', transact: (_, apply) => apply(state, signer),
+  }
+  return { state, read, write }
+}
+
+test('never silently downgrade a review to a recommended option', () => {
+  const { state, read } = host()
+  const mixed = { ...question, options: cards.map(c => c.id) }
+  assert.equal(request.open(read, mixed), 'invalid')
+  const { review, ...scalar } = mixed
+  for (const extension of [review, { mode: 'single' }, { cards }, { labels: ['A', 'B'] }]) {
+    assert.equal(request.open(read, { ...scalar, ...extension }), 'invalid')
+  }
+  assert.equal(state.receipts.size, 0)
+})
+
+test('an explicit empty selection survives a lost reply with no fallback choice or approval', () => {
+  for (const review of [no, { ...no, dislikes: [], notes: 'Start over' }, { ...no, dislikes: [] }]) {
+    const { state, read, write } = host()
+    const opened = request.open(read, question)
+    assert.ok(typeof opened === 'object')
+    const shown = request.read(read, 'layout')
+    assert.ok(typeof shown === 'object')
+    assert.deepEqual(shown.review, question.review)
+    const id = { request_id: 'layout', revision: 1, key: 'response' }
+    assert.equal(answers.respond(write, { ...id, choice: 'one' }), 'invalid')
+    const answer = { ...id, optionsHash: shown.optionsHash, review }
+    const command = answers.review(write, answer)
+    assert.ok(typeof command === 'object')
+    assert.ok(!('choice' in command) && !('primary' in command.review))
+    assert.deepEqual(command.review, review)
+    assert.deepEqual(answers.review(write, { ...answer, review: { ...review, dislikes: review.dislikes.toReversed() } }), command)
+    const later = request.read(read, 'layout', 1, { key: id.key, optionsHash: shown.optionsHash, review })
+    assert.ok(typeof later === 'object' && !later.command)
+    assert.equal(later.submission, 'matched')
+    assert.deepEqual(later.reviewCommand?.review, review)
+    assert.equal(state.notifications.size, 2)
+    assert.equal(state.receipts.size, 2)
+  }
+})
+
+function prepared(mode: 'single' | 'multiple' = 'single') {
+  const env = host()
+  const input: Question = { ...question, review: { mode, cards } }
+  const opened = request.open(env.read, input)
+  assert.ok(typeof opened === 'object')
+  const card = request.read(env.read, 'layout')
+  assert.ok(typeof card === 'object')
+  const pinned = { request_id: 'layout', revision: 1, optionsHash: card.optionsHash, key: 'decide' }
+  return { ...env, input, pinned }
+}
+
+test('bind both review modes, card order, labels, scope and evidence to the actual display', () => {
+  const { input, read, write, state, pinned } = prepared()
+  for (const review of [
+    { mode: 'single', cards: cards.toReversed() }, { mode: 'multiple', cards },
+    { mode: 'single', cards: [cards[0], { ...cards[1], label: 'New label' }] },
+  ] as const) {
+    assert.equal(request.open(read, { ...input, review }), 'conflict')
+    const other = host()
+    assert.equal(typeof request.open(other.read, { ...input, review }), 'object')
+    assert.equal(answers.review(other.write, { ...pinned, review: picks }), 'stale')
+  }
+  const second = host()
+  assert.equal(typeof request.open({ ...second.read, project: 'other' }, input), 'object')
+  assert.equal(answers.review({ ...second.write, project: 'other' }, { ...pinned, review: picks }), 'stale')
+  assert.equal(request.read({ ...read, project: 'other' }, 'layout'), 'unavailable')
+  assert.equal(answers.review({ ...write, project: 'other' }, { ...pinned, review: picks }), 'unavailable')
+  const entry = state.history.get('layout')![0]
+  entry.input.evidenceHash = 'different mock'
+  assert.equal(request.read(read, 'layout'), 'unavailable')
+  assert.equal(answers.review(write, { ...pinned, review: picks }), 'unavailable')
+  assert.equal(state.notifications.size, 1)
+})
+
+test('refuse ambiguous decks, contradictory answers and accidental extra fields', () => {
+  const { read, write, state, input, pinned } = prepared()
+  const next = { ...input, revision: 2, key: 'second' }
+  for (const deck of [[], [cards[0], cards[0]], [{ id: '', label: 'Blank ID' }], [{ id: '1', label: ' ' }]]) {
+    assert.equal(request.open(read, { ...next, review: { mode: 'single', cards: deck } }), 'invalid')
+  }
+  assert.equal(request.open(read, { ...next, blocking: false, provisionalOption: 'one' }), 'invalid')
+  for (const review of [
+    { ...no, dislikes: [{ id: 'other' }] }, { ...picks, likes: [{ id: 'two' }, { id: 'two' }] },
+    { ...no, primary: 'one' }, { ...picks, primary: 'other' }, { ...picks, primary: undefined },
+    { ...picks, dislikes: [{ id: 'one' }] }, { ...picks, choice: 'one' },
+    { ...no, verdict: 'approve' as const }, { ...picks, reviewAgain: true, verdict: 'approve' as const },
+    { ...no, dislikes: [{ id: 'one', reason: ' ' }] }, { ...no, likes: [{ id: 'two', note: '' }] },
+  ]) assert.equal(answers.review(write, { ...pinned, review }), 'invalid')
+  const mixed = { ...pinned, choice: 'one', review: picks }
+  assert.equal(answers.review(write, mixed), 'invalid')
+  assert.equal(answers.respond(write, mixed), 'invalid')
+  assert.equal(state.receipts.size, 1)
+})
+
+test('one command and one notification survive ordering, access changes and supersession', () => {
+  const { state, read, write, input, pinned } = prepared('multiple')
+  const review = { ...picks, notes: 'Use these', verdict: 'approve' as const }
+  const sent = { ...pinned, review }
+  const saved = answers.review(write, sent)
+  assert.ok(typeof saved === 'object')
+  assert.deepEqual(saved.review.likes, picks.likes.toReversed())
+  assert.equal(saved.review.primary, 'two')
+  const before = structuredClone(state)
+  assert.deepEqual(answers.review(write, { ...pinned, review: { ...review, likes: picks.likes.toReversed() } }), saved)
+  for (const changed of [
+    { ...review, notes: 'Different' }, { ...review, primary: 'one' }, { ...review, likes: [{ id: 'two' }] },
+    { ...review, likes: [{ id: 'two', note: 'Sharper' }, { id: 'one' }] },
+    { ...review, verdict: 'revise' as const },
+  ]) assert.equal(answers.review(write, { ...pinned, review: changed }), 'conflict')
+  const exec = (delegated: boolean): ResponseAuthority => ({
+    project: read.project, transact: (_, apply) => apply(state, { id: 'exec', kind: 'executor', delegated }),
+  })
+  assert.equal(answers.review(exec(true), sent), 'conflict')
+  assert.equal(answers.review(exec(false), sent), 'forbidden')
+  assert.equal(answers.review({ ...write, transact: () => 'forbidden' }, sent), 'forbidden')
+  assert.deepEqual(state, before)
+  const check = { optionsHash: pinned.optionsHash, key: pinned.key, review }
+  const lookup = (match: typeof check) => {
+    const row = request.read(read, 'layout', 1, match)
+    assert.ok(typeof row === 'object')
+    return row.submission
+  }
+  assert.equal(lookup({ ...check, key: 'other' }), 'unknown')
+  assert.equal(lookup({ ...check, review: { ...review, primary: 'one' } }), 'unknown')
+  assert.equal(lookup(check), 'matched')
+  assert.deepEqual(request.list(read, { limit: 1 }), { items: [], coverage: { complete: true, gaps: [] } })
+  const legacy = { transact: read.transact }
+  const page = request.list(legacy, { limit: 1 })
+  assert.ok(typeof page === 'object' && page.items.length === 1)
+  assert.equal(request.read(legacy, 'layout'), 'unavailable')
+  assert.equal(typeof request.open(read, { ...input, key: 'replace', revision: 2, evidenceHash: 'mock-v2' }), 'object')
+  assert.equal(answers.review(write, { ...sent, key: 'new' }), 'stale')
+  assert.deepEqual(answers.review(write, sent), saved)
+  assert.equal(lookup(check), 'matched')
+  assert.equal(state.receipts.size, 3)
+})
+
+test('request changes explicitly without picking a card, preserving every reason', () => {
+  const { write, read, pinned } = prepared('multiple')
+  const review = { ...no, verdict: 'revise' as const, notes: 'Retry', reviewAgain: true }
+  const command = answers.review(write, { ...pinned, review })
+  assert.ok(typeof command === 'object')
+  const work = request.revisions(read, { limit: 1 })
+  assert.ok(typeof work === 'object')
+  assert.deepEqual(work.items.map(x => x.command_id), [command.command_id])
+  for (const changed of [{ ...review, reviewAgain: false }, { ...review, dislikes: [{ id: 'two', reason: 'Dull' }] }]) {
+    assert.equal(answers.review(write, { ...pinned, review: changed }), 'conflict')
+  }
+})
+
+test('the standalone widget round trips selected and empty judgments through one owner', () => {
+  for (const review of [no, picks, { ...no, dislikes: [], notes: 'Later', reviewAgain: true }]) {
+    const { read, write } = prepared()
+    const first = request.read(read, 'layout')
+    assert.ok(typeof first === 'object')
+    const open = reviewCard(first)
+    assert.ok(open?.submission && !open.answer)
+    assert.equal(open.cards.some(card => card.primary), false)
+    const input = open.submission('key', review)
+    const result = answers.review(write, input)
+    assert.ok(typeof result === 'object')
+    const again = request.read(read, 'layout', 1, { key: 'key', review, optionsHash: first.optionsHash })
+    assert.ok(typeof again === 'object' && again.reviewCommand)
+    const saved = reviewCard(again)
+    assert.ok(saved?.answer && !saved.submission)
+    assert.equal(again.submission, 'matched')
+    assert.deepEqual(saved.answer.review, result.review)
+    assert.deepEqual(saved.cards.filter(c => c.primary).map(c => c.id), review === picks ? ['two'] : [])
+    assert.equal(saved.cards[1].rating?.like, review === picks ? true : review === no ? false : undefined)
+    assert.equal(reviewCard({ ...again, optionsHash: 'old' }), undefined)
+    assert.equal(reviewCard({ ...again, command: { choice: 'one' } }), undefined)
+  }
+})
+
+test('an old widget defers on unsupported or incomplete owner data', () => {
+  const { read, write } = prepared()
+  const open = request.read(read, 'layout')
+  assert.ok(typeof open === 'object')
+  const draft = reviewCard(open)?.submission?.('sent', no)
+  assert.ok(draft)
+  assert.ok(typeof answers.review(write, draft) === 'object')
+  const saved = request.read(read, 'layout')
+  assert.ok(typeof saved === 'object' && saved.reviewCommand)
+  const command = saved.reviewCommand
+  for (const row of [null, { ...open, question: '' }, { ...open, review: { mode: 'single', cards: [null] } },
+    { ...saved, reviewCommand: { ...command, receipt: '' } },
+    ...[{ likes: [null] }, { dislikes: [null] }, { verdict: 'approve' }, { verdict: 'new-type' }].map(fields =>
+      ({ ...saved, reviewCommand: { ...command, review: { ...no, ...fields } } })),
+  ]) assert.equal(reviewCard(row as typeof saved), undefined)
+})
