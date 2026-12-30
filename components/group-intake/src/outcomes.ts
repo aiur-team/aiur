@@ -89,7 +89,7 @@ function enter<T>(store: OutcomeStore, project: string, writing: boolean, step: 
 }
 
 /** The other outcomes that dispute this step now. One side is enough, whichever message named it. */
-function disputes({ outcomes }: Ledger, ref: string, step: SavedStep) {
+export function disputes({ outcomes }: Ledger, ref: string, step: SavedStep) {
   const names = (one: SavedStep, name: string, workKey: string) => one.conflicts.some(rival => rival.ref === name && rival.workKey === workKey)
   return [...outcomes].filter(([name, { versions }]) => name !== ref && !versions.at(-1)!.withdrawn &&
     versions.at(-1)!.steps.some(other => names(step, name, other.workKey) || names(other, ref, step.workKey))).map(([name]) => name)

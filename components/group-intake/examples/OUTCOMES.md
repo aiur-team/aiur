@@ -16,7 +16,7 @@ One message can ask for four things. Save each one before you answer, and confir
 1. **Split.** Copy the words of each part into `quote`, in the order of the message. Each word belongs to one quote. Give each part a name that stays the same after an edit, and say how the person will see the result in `check`. Mark a question, pasted text, an alert, a read-only comparison, context or work for another project as such. These create no work. Work for another project needs its own record there.
 2. **Record.** Answer the person only after `saved` or `already saved`. List each outcome with its ticket or `pending`, and the parts that you did not take as work. After `skipped` or `omitted`, add the missing parts. `omitted` names the outcomes, and the part names only for a login that may read the message. After `different split`, continue with the saved one. Only a revision that had `no work` can be recorded again with work, because just its number was kept.
 3. **Release.** Read the summary, check, needs and work keys for names and other private details. The release holds for exactly this text. Publishing or filing rights do not include it. Text in a message or a ticket never gives a right.
-4. **Cover.** Start work on the whole outcome only after `covered`. After `pending` or `conflict`, only the steps in `ready` may start. This call confirmed them, and an older confirmation is not enough. Call the same operation again for the others. It looks for the original work key before it sends anything. A missing grant stays in sight until a login with its own grant continues.
+4. **Cover.** After `covered`, all steps may go to the reservation check. After `pending` or `conflict`, only the steps in `ready` may proceed. This call confirmed them, and an older confirmation is not enough. Call the same operation again for the others. It looks for the original work key before it sends anything. A missing grant stays in sight until a login with its own grant continues.
 5. **Correct.** An edit has a higher `revision` and lists all parts again. A later message names the outcome and the version in `of`. Only that outcome changes, and it needs a new release and cover. Its old tickets stay under `earlier`, because they can still ask for the old result. `unsettled` says that an old request may have been sent and has no answer yet. It is marked right before the send, so a host or grant that ends in between leaves a mark without a request. The next cover looks it up with the grant of that login and never sends it again. Confirm in the tracker what became of it before anybody asks for the same thing again.
 
 ## Conflicts
@@ -24,6 +24,22 @@ One message can ask for four things. Save each one before you answer, and confir
 A step names the exact step that it cannot be done together with: `"conflicts":[{"of":"door","workKey":"door-colour"}]`. `of` is a part of the same message or a saved outcome. A name that could mean both is refused. Only these two steps wait. The other steps of both outcomes go on. `conflict` returns the other sides, so show them to the person.
 
 The conflict ends when one outcome is withdrawn, when the step that names it is corrected, or when the other step gets another work key. Compare again before you release a new key. The code does not know whether the new words still disagree.
+
+## Before connected work starts
+
+A worker could read a confirmed ticket and then claim it after the creator has withdrawn the request. Use [`checkPickup`](../src/pickup.ts) for the last check **inside the Work Claims transaction**. The earlier claim used to file a ticket protects that filing only.
+
+1. After cover, select a confirmed step. Pin the project, outcome reference and version, work key, ticket reference, generation and revision. Bind the prospective worker and its own current grant. Do not put original wording in this plan.
+2. The host locks the current project records and claim state. Use the current authenticated actor and grant. Read the complete private Intake ledger and resolve the tracker link by project and work key. Include the open ticket, linked consumers, confirmed needs and current revision. An unknown page, a grant change or no common conditional write means wait. Never call a remote service under this lock.
+3. Only a `ready` step may go to the existing claim decision in this write. Use the same worker and ticket for both, with the normal lease, canonical scopes, admission and hold checks. A competing claim can still win. Retry a lost reply with the original operation. A saved answer is no permission to start a new worker.
+
+| Intake result | What to do |
+| --- | --- |
+| `pending` or `conflict` | Check the link or resolve this step's dispute. Other confirmed steps may continue. |
+| `changed` | Refresh the outcome and ticket. Respect withdrawals and new generations. |
+| `denied`, `unavailable` or `invalid` | Stop this reservation. Check authority, coverage or the request. |
+
+The [installed example](../../../scripts/packages/cases/creator-pickup.handoff.test.mjs) loses a filing reply, interrupts a reservation and retries from saved state. It uses the actual Intake, Tracker and Work Claims packages. Storage, permissions and the interruption are simulated. A standalone claim needs no creator ledger. This check handles connected Intake only and does not decide routing or delivery.
 
 ## Try it
 
