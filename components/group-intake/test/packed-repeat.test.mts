@@ -82,16 +82,25 @@ function showTicket(key, open) {
   saveRecords(saved)
 }
 
+function assess(now, saved, checks = []) {
+  const reserved = database.prepare('SELECT key FROM reopened WHERE project = ?').all(project).map(row => row.key)
+  return repair({ ...saved, reserved }, promise(current(latest(saved)), now), {
+    evidence: checks.filter(c => c.run.cohort === 'desktop').map(c => c.row),
+    elsewhere: checks.filter(c => c.run.cohort !== 'desktop').map(c => c.row), runs: runsOf(saved.runs),
+  })
+}
+
 /** Tickets decides from the whole history, even when a second login only wakes to check a hold. */
 function decideRepair(now, { source, failure, checks = [], extra = [], weaker = false } = {}) {
   const saved = savedProof(), mine = current(latest(saved))
   if (failure) unique(saved.failures, { ...mine, ...failure })
   for (const row of [...extra, ...checks.map(c => c.run)]) unique(saved.runs, row)
-  const reserved = database.prepare('SELECT key FROM reopened WHERE project = ?').all(project).map(row => row.key)
-  const answer = repair({ ...saved, reserved }, promise(mine, now), {
-    evidence: checks.filter(c => c.run.cohort === 'desktop').map(c => c.row),
-    elsewhere: checks.filter(c => c.run.cohort !== 'desktop').map(c => c.row), runs: runsOf(saved.runs),
-  })
+  const answer = assess(now, saved, checks)
+  saveDecision(now, saved, answer, source, weaker)
+  return answer
+}
+
+function saveDecision(now, saved, answer, source, weaker = false) {
   if (answer.state === 'open') {
     const key = weaker ? 'naive ' + source : answer.key
     if (answer.start || weaker) {
@@ -111,7 +120,6 @@ function decideRepair(now, { source, failure, checks = [], extra = [], weaker = 
   if (answer.state !== 'unknown') saved.waiting = answer.waiting ?? []
   saved.state = answer.state
   keepProof(saved)
-  return answer
 }
 
 /** This example has one independently recorded observation per exact report version. The login cannot name its own failure time. */
@@ -143,17 +151,23 @@ function probe(mine, { at, observedMs, ranMs = null, cohort = 'desktop', receipt
 }
 const [at, observedMs] = rest.map(Number)
 const compared = () => locked(() => { const { ref, generation, at, observedMs } = newest(); return { ref, generation, at, observedMs } })
-function plan(now) {
-  const answer = decideRepair(now)
+function plan(now, saved = savedProof()) {
+  if (!latest(saved)) return null
+  const answer = assess(now, saved)
   if (answer.state !== 'open') return null
   if (rest[0] && one('SELECT key FROM source WHERE project = ? AND source = ?', rest[0])?.key !== answer.key) return null
-  return { project, login, key: answer.key, grant: now.grant, report: rest[0] ?? null }
+  const intent = { project, file, login, key: answer.key, grant: now.grant, report: rest[0] || null }
+  return { intent, answer }
 }
+
+const intentFor = now => plan(now)?.intent ?? null
 
 /** Bind the installed owners to the same locked SQLite snapshot. No external calls while holding it. */
 async function fileRepair(now, intent) {
-  if (intent.grant !== now.grant || intent.login !== login || intent.project !== project) return { kind: 'denied' }
-  if (!same(plan(now), intent)) return null
+  if (intent.grant !== now.grant || intent.login !== login || intent.project !== project || intent.file !== file) return { kind: 'denied' }
+  const history = savedProof(), currentPlan = plan(now, history)
+  if (!same(currentPlan?.intent, intent)) return null
+  saveDecision(now, history, currentPlan.answer)
   const saved = records(), { intake, ledger } = saved, next = () => String(++saved.count), { key, report } = intent
   const owns = asked => same(accessAt(asked), now)
   const bind = data => ({ transact(asked, decide) {
@@ -180,27 +194,24 @@ const commands = {
     const { ledger, intake } = records(), ref = ledger.outcomes.get('O1').versions[0].steps[0].ticket, mine = step(ref, String(intake.tickets.get(ref).generation))
     const weaker = rest[2] === 'anyway', { ranMs, phone } = rest[2] && !weaker ? JSON.parse(rest[2]) : {}
     const home = probe(mine, { at, observedMs, ranMs }), saved = savedProof()
-    if (!weaker && saved?.failures.length) {
-      const checks = phone ? [home, probe(mine, { ...phone, cohort: 'phone' })] : [home]
-      return decideRepair(now, { checks }).state === 'restored' ? true : 'refused'
-    }
+    const checks = phone ? [home, probe(mine, { ...phone, cohort: 'phone' })] : [home]
+    if (!weaker && saved?.failures.length) return decideRepair(now, { checks }).state === 'restored' ? true : 'refused'
+    const history = saved ?? { original: null, failures: [], restored: [], waiting: [], runs: [], state: 'unknown' }
+    for (const { run } of checks) unique(history.runs, run)
+    keepProof(history)
     const { accepted, steps } = acceptance(mine, promise(mine, now), [home.row])
     const earned = steps[0]?.earned, last = latest(saved)
     if (!accepted || !earned) return 'refused'
-    if (saved) {
-      unique(saved.runs, home.run)
-      keepProof(saved)
-    }
     if (same(earned, last)) return 'already saved'
     if (last && !weaker && !(observedMs > last.observedMs && at >= last.at)) return 'refused'
-    keepProof({ original: earned, failures: [], restored: [], waiting: [], runs: saved?.runs ?? [home.run], state: 'settled' })
+    keepProof({ original: earned, failures: [], restored: [], waiting: [], runs: history.runs, state: 'settled' })
     return true
   }),
   /** The probe witnessed the failure at observedMs in this fixture. */
   regress: () => locked(now => {
     const earned = newest(), mine = current(earned), failed = probe(mine, { at, observedMs, ranMs: rest[2] ? Number(rest[2]) : null }, false)
     const { state, key } = checkEarned(earned, promise(mine, now), [failed.row])
-    const failure = state === 'regressed' ? { ...desktop, at, failedMs: observedMs, source: 'probe', receipt: failed.run.receipt } : undefined
+    const failure = { ...desktop, at, failedMs: observedMs, source: 'probe', receipt: failed.run.receipt }
     decideRepair(now, { source: 'check', checks: [failed], failure })
     return { state, key }
   }),
@@ -210,9 +221,9 @@ const commands = {
     return { state, waiting, failures: failures.length, proofs: restored.length, runs: runs.length }
   }),
   shut: () => locked(() => { showTicket(rest[0], false); return true }),
-  plan: () => locked(plan),
+  plan: () => locked(intentFor),
   repair: () => {
-    const intent = rest[1] ? JSON.parse(rest[1]) : locked(plan)
+    const intent = rest[1] ? JSON.parse(rest[1]) : locked(intentFor)
     return intent?.key ? locked(now => fileRepair(now, intent)) : intent
   },
   effects: () => locked(() => ['reopened', 'raised'].map(table => database.prepare('SELECT source FROM ' + table + ' WHERE project = ? ORDER BY rowid').all(project).map(({ source }) => source.split(' ')[0]))),
@@ -293,6 +304,50 @@ test('installed logins open, raise and repair a repeated fault once through a ra
   const refs = () => intake('ann', 'list').outcomes.map(({ ref }: { ref: string }) => ref) as string[]
   type Row = { ref: string, open: boolean, needs: string[], consumers: string[] }
   const open = () => repeat('ben', 'tickets').filter((ticket: Row) => ticket.open) as Row[]
+
+  // Unknown links can hide neither an observed failure nor a conflicting probe receipt.
+  allow({ file: 'witness.sqlite' })
+  start()
+  allow({ links: false })
+  assert.equal(repeat('ben', 'regress', '9', '95', '94').state, 'unknown')
+  assert.deepEqual(repeat('ben', 'effects'), [[], []])
+  allow({ links: true })
+  const replayed = repeat('ann', 'recheck')
+  const witnessEffects = repeat('ben', 'effects')
+  allow({ file: 'uncertain.sqlite' })
+  start()
+  allow({ links: false })
+  assert.equal(repeat('ann', 'prove', '8', '60', JSON.stringify({ ranMs: 29 })), 'refused')
+  allow({ links: true })
+  assert.equal(repeat('ann', 'regress', '8', '30', '29').state, 'regressed')
+  const disputed = repeat('ben', 'prove', '8', '60', JSON.stringify({ ranMs: 40 }))
+  const stillOpen = repeat('ann', 'recheck')
+
+  // Identical ticket numbers and grants in another store cannot make this delivery current.
+  allow({ file: 'original.sqlite' })
+  start()
+  const originalKey = repeat('ben', 'regress', '8', '30', '29').key
+  const planned = JSON.stringify(repeat('ben', 'plan', ''))
+  copyFileSync(join(project, now.file), join(project, 'twin.sqlite'))
+  allow({ file: 'twin.sqlite' })
+  const foreign = repeat('ben', 'repair', '', planned)
+  const foreignOpen = open().length
+  allow({ file: 'original.sqlite' })
+  assert.equal(repeat('ann', 'prove', '9', '50', JSON.stringify({ ranMs: 40 })), true)
+  allow({ priority: 'held' })
+  const nextFault = repeat('ann', 'regress', '10', '80', '75')
+  assert.notEqual(nextFault.key, originalKey)
+  repeat('ann', 'repair')
+  repeat('ann', 'shut', nextFault.key)
+  allow({ priority: 'open' })
+  assert.equal(repeat('ben', 'repair', '', planned), null)
+  const otherEffects = repeat('ann', 'effects')
+  assert.deepEqual({ replayed, witnessEffects, disputed, stillOpen, foreign: !!foreign?.repair, foreignOpen, otherOpen: open().length, raised: otherEffects[1].length },
+    { replayed: 'open', witnessEffects: [['check'], ['check']], disputed: 'refused', stillOpen: 'open', foreign: false, foreignOpen: 0, otherOpen: 0, raised: 1 })
+  assert.ok(repeat('ann', 'repair').repair)
+  assert.deepEqual([open().length, repeat('ann', 'effects')[1].length], [1, 2])
+  allow({ file: 'uncertain.sqlite' })
+  assert.equal(repeat('ann', 'prove', '9', '80', JSON.stringify({ ranMs: 70 })), true)
 
   // Preserve independent observations even when Intake cannot link the old message.
   allow({ file: 'before.sqlite' })

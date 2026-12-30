@@ -47,9 +47,9 @@ A check starts at 40. The problem appears on a phone at 50. The desktop passes a
 
 **At each effect**
 
-1. Recheck the login, write grant and current proof inside the transaction. Never replace a proof while its links are incomplete. Keep every permitted failure and authenticated run, including partial runs. Use the start of the check. A message, finish time or read time cannot stand in for it.
+1. Recheck the login, write grant and current proof inside the transaction. Never replace a proof while its links are incomplete. Keep every permitted failure and authenticated run, including partial runs. A failed link lookup or refused proof must not erase an observation. Use the start of the check. A message, finish time or read time cannot stand in for it.
 2. Save the decision with the evidence. Keep the next checks on `unresolved`. An incomplete read (`unknown`) must leave the earlier checks and evidence available. [Tickets](../../group-tickets/examples/ACCEPTANCE.md#finish-a-repair) owns the ordering rules and how to handle contradictions.
-3. Reserve a repair only on `open` with `start`. Use its key as the work key and a need, then [cover each report](OUTCOMES.md#steps) only with the matching ticket. If delivery happens later, recheck the reservation and grant at the write. A restored result cancels a pending create. Reopen an early closure on the same key only while the repair is still owed.
+3. Reserve a repair only on `open` with `start`. Use its key as the work key and a need, then [cover each report](OUTCOMES.md#steps) only with the matching ticket. For delayed delivery, match the store, project, login, grant and reservation again before taking any action. A stale delivery must leave other repairs alone. A restored result cancels a pending create. Reopen an early closure on the same key only while the repair is still owed.
 4. Save the repair and the increase separately by key. On retry or when a hold ends, read the current rights, checks and queue policy again. A later reader may still raise an open, confirmed repair. A settled repair gets no increase.
 
 Use the latest `earned` from Tickets for both Intake and `checkEarned`. Keep each restored proof with its covers. The key names the proof. Keep the observation receipts separately so several reports can share a repair without losing evidence.
