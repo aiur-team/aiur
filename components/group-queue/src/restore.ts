@@ -163,11 +163,12 @@ function apply(request: RestoreRequest, tx: Transaction): RestoreResult {
   }
   // The place of the ticket proves nothing. Only the decision shows whether its old rank still counts.
   if (ticket.batch && ticket.batch !== 'single' && ticket.batch.state === 'applied') return 'unavailable'
-  if (ticket.decision !== decision) return note('superseded')
-  if (!isDeepStrictEqual(ticket.proposal, restore)) return 'stale'
+  const superseded = ticket.decision !== decision
+  if (!superseded && !isDeepStrictEqual(ticket.proposal, restore)) return 'stale'
   const order = restoreOrder(request, ticket, head.order, tx, allowed)
   if (typeof order === 'string') return order
   if (!allowed()) return 'denied'
+  if (superseded) return note('superseded')
   // The queue can be shorter now than the old rank.
   if (isDeepStrictEqual(order, head.order)) return note('applied')
   const { holds, weights, weeklyBps } = head

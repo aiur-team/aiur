@@ -152,6 +152,25 @@ test('an intact superseded receipt leaves the new priority in place on later ret
   assert.deepEqual(host.return('B'), receipt)
 })
 
+test('a changed priority still needs an intact group before saving a final receipt', () => {
+  for (const gap of ['unknown', 'unmarked', 'revision', 'member', 'grant', 'partial']) {
+    const { host, head, rows, before, receipts } = group()
+    const c = rows.get('C')!
+    c.decision = 'later'
+    delete c.proposal
+    if (gap === 'unknown') c.batch = null
+    if (gap === 'unmarked') delete c.batch
+    if (gap === 'revision') c.batch = { revision: 'other', state: 'pending' }
+    if (gap === 'member') before.members[1].restore.version = 'other'
+    if (gap === 'grant') host.override = tx => ({ ...tx, before: () => { host.allowed = false; return before } })
+    if (gap === 'partial') before.complete = false
+    const prior = structuredClone(head)
+    assert.equal(host.return('C'), gap === 'grant' ? 'denied' : 'unavailable', gap)
+    assert.deepEqual(head, prior)
+    assert.equal(receipts.size, 0)
+  }
+})
+
 test('renewed, removed and reopened tickets stay outside their old return', () => {
   for (const reason of ['renewed', 'removed', 'reopened']) {
     const { host, head, rows } = group()
