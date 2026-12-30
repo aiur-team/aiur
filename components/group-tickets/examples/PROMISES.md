@@ -35,6 +35,8 @@ Runner must confirm the launch, stopped attempt and cause. Use `stop: null` for 
 
 ## Recover one notice
 
+Keep the full destination history for each scoped ticket generation, attempt and recipient, including unsettled, replaced and withdrawn links. Every link must name the same immutable destination. Withhold the grant if history is incomplete. An old link can reveal a conflict but grants no access.
+
 Use the optional `notice` only inside the authorized host. Its message ID stays the same across readers, revisions and promises sharing one interruption and recipient. Under the [Message Delivery](../../message-delivery/receipts.ts) lock, repeat the authorized read and match the whole notice before loading its destination. Before reading a receipt or sending, confirm the saved recipient matches the notice and the current direction matches the saved one. Check read and send authority separately. A route change can leave a saved receipt inaccessible.
 
 Persist issuance before handing the message to its endpoint. After a lost reply, reconcile the same direction and key. Keep an unknown receipt unknown until the endpoint provides evidence. An incomplete lookup can never justify a second send.

@@ -10,6 +10,7 @@ type Ticket = Pick<TicketJournal, 'scope' | 'ref' | 'generation'>
 
 /**
  * The complete list of saved outcome links at this ticket revision. Bind the attempt and audience before launch.
+ * Retain unsettled, withdrawn and replaced links to check the original destination across retries.
  * Join the current attempt report from Runner and the work owners. Use null for an unavailable report or
  * unconfirmed stop. Null progress, branch and claim generation in a complete report mean confirmed absence.
  * Use the work key as the step ID and give only opaque references visible to the authorized reader.
@@ -41,9 +42,10 @@ function authorizedBinding(input: Request, current: PromiseJournal, grant: Promi
   const { recipient, destination } = matches[0]
   if (!text(recipient) || !text(destination) || recipient !== grant.recipient || destination !== grant.destination) return
   for (const row of promises) {
-    if (row.status !== 'active' || !sameTicket(row, input)) continue
-    if (row.outcome === outcome && (row.version !== version || (row.workKey === workKey && row.attempt !== attempt))) return
+    if (!sameTicket(row, input)) continue
     if (row.attempt === attempt && row.recipient === recipient && row.destination !== destination) return
+    if (row.status !== 'active' || row.outcome !== outcome) continue
+    if (row.version !== version || (row.workKey === workKey && row.attempt !== attempt)) return
   }
   return matches[0]
 }

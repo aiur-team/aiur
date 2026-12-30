@@ -131,6 +131,44 @@ test('each read binds the original recipient, outcome version, ticket, attempt a
   assert.equal('notice' in read, false)
 })
 
+test('an unsettled promise with a conflicting destination prevents the first notice', () => {
+  const state = journal()
+  state.promises = [binding, { ...binding, outcome: 'window', destination: 'inbox-2', status: 'unsettled' }]
+  assert.deepEqual(recoverPromise(input, state, grant), { status: 'withheld' })
+})
+
+test('after a lost reply the next active promise can recover only the original notice', () => {
+  const state = journal()
+  const next = { ...binding, outcome: 'window' }
+  state.promises = [binding, { ...next, status: 'unsettled' }]
+  const first = recoverPromise(input, state, grant)
+  assert.equal(first.status, 'interrupted')
+  assert.ok(first.notice)
+  state.revision = state.report!.revision = 'r2'
+  const reader = { ...input, outcome: next.outcome, actor: 'second' }
+  const current = { ...grant, ...reader, revision: state.revision }
+  for (const status of ['withdrawn', 'replaced'] as const) {
+    const prior = { ...binding, status }
+    state.promises = [prior, { ...next, destination: 'inbox-2' }]
+    assert.deepEqual(recoverPromise(reader, state, { ...current, destination: 'inbox-2' }), { status: 'withheld' })
+    state.promises = [prior, next]
+    const recovered = recoverPromise(reader, state, current)
+    assert.equal(recovered.status, 'interrupted')
+    assert.deepEqual(recovered.notice, first.notice)
+  }
+})
+
+test('a different ticket, attempt or recipient has independent destination history', () => {
+  const state = journal()
+  const original = recoverPromise(input, state, grant)
+  assert.equal(original.status, 'interrupted')
+  const other = { ...binding, outcome: 'window', destination: 'inbox-2', status: 'withdrawn' } as const
+  for (const change of [{ scope: 'other' }, { ref: 'U' }, { generation: '2' }, { attempt: 'B' }, { recipient: 'other' }]) {
+    state.promises = [{ ...other, ...change }, binding]
+    assert.deepEqual(recoverPromise(input, state, grant), original)
+  }
+})
+
 test('a new claim by the same holder cannot establish ownership of the stopped attempt', () => {
   const state = journal()
   state.report!.claimGeneration = 'c2'
