@@ -30,11 +30,13 @@ export function lostStart() {
     get dropped() { return withheld !== undefined },
     save(root: string, record: Record) {
       const id = record.witness.turnId
-      assert(typeof id === 'string' && id.trim() && id.isWellFormed() && !id.includes('\0') &&
-        isDeepStrictEqual(withheld, { turn: {
-          id, rootTurnId: id, status: 'inProgress', error: null, items: [], itemsView: 'notLoaded',
-          startedAt: null, completedAt: null, durationMs: null,
-        } }), 'The withheld start reply did not confirm the observed turn')
+      const turn = {
+        id, rootTurnId: id, status: 'inProgress', error: null, items: [], itemsView: 'notLoaded',
+        startedAt: null, completedAt: null, durationMs: null,
+      }
+      const confirmed = typeof id === 'string' && id.trim() && id.isWellFormed() && !id.includes('\0') &&
+        (isDeepStrictEqual(withheld, { turn }) || isDeepStrictEqual(withheld, { turn: { ...turn, clientTurnId: null } }))
+      assert(confirmed, 'The withheld start reply did not confirm the observed turn')
       writeFileSync(join(root, 'proof'), JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true })
     },
   }
