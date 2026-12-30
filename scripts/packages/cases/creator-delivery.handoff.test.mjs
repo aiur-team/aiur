@@ -196,7 +196,7 @@ async function racedClosure() {
   const next = openTracker(pair, state)
   let winner
   const interrupted = close(() => { winner = next.close() })
-  assert.equal(winner.status, 'Done')
+  assert.equal(winner?.status, 'Done')
   assert.equal(interrupted.status, 'uncertain')
   assert.deepEqual(close(), winner)
   assert.equal((await pair.tracker.finished(project, pair.ticket.ref)).revision, winner.receipt.revision)
