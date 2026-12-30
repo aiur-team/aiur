@@ -91,7 +91,11 @@ A check counts for its own target and audience only. It must have started after 
 
 **Give each run of the probe a receipt of its own.** One receipt in one place names one run, with one check, revision and start time. This includes the original proof: its run started at or before its `observedMs`, on its own revision. If a current run contradicts this, `repair` does not use it as a proof. The same run can be read again.
 
-**A contradiction also ends the use of a saved proof.** If a run that you pass has the receipt of a saved cover, but another revision, start or check, that cover covers no failure any more. `repair` does not choose between them. The answer is `unresolved`, or `open` if a repair is reserved or a new failure stands. It starts nothing by itself, and a new check with its own receipt settles it. A missing start time contradicts nothing. So save every authenticated run and pass all of them each time. If you leave one out, the old proof counts again. The observation of one place never goes back, and other places play no part in that.
+**A contradiction also ends the use of a saved proof.** If a run that you pass has the receipt of a saved cover, but another revision, start or check, that cover covers no failure any more. `repair` does not choose between them. The answer is `unresolved`, or `open` if a repair is reserved or a new failure stands. It starts nothing by itself, and a new check with its own receipt settles it. A missing start time contradicts nothing.
+
+**Save every authenticated run before you call `repair`, also one without a start time, and pass all of them each time.** A run without a start can still show another revision or check. If you leave it out, the old proof counts again for the next reader. When the start of a run becomes known, pass that row in place of the one without it. Do this only for the same place, receipt, check and revision. Keep two different known starts, and every other difference, as separate rows. A run from a login without the right is not saved.
+
+The observation of one place never goes back, and other places play no part in that.
 
 Compare start times and revisions only within the affected place and its target. The revision of another target cannot prove or clear a failure. The last observation of any place has one use only: it is the careful limit for starting another occurrence, and it needs one shared clock.
 

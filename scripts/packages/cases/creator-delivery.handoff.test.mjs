@@ -225,19 +225,20 @@ function onPhone(at, ranMs, readMs) {
   }
 }
 
-// One lock for the saved rows, the next checks, the repair and the raise. The last two have a receipt each. Every reader uses the same record. `inbox` holds each permitted report until its result is saved. `runs` keeps each run with a known start, because a later one can contradict it.
+// One lock for the saved rows, the next checks, the repair and the raise. The last two have a receipt each. Every reader uses the same record. `inbox` holds each permitted report until its result is saved. `runs` keeps each permitted run, also without its start, because a later one can contradict it.
 // Only `shown` leaves the audience of the promise.
 function openRepairs(pair, state) {
+  // A known start replaces a missing one only for the same place, receipt, check and revision. Every other difference stays.
+  const complete = runs => runs.filter(run => run.ranMs !== null || !runs.some(other => other.ranMs !== null && isDeepStrictEqual({ ...other, ranMs: null }, run)))
   const saved = { history: { original: state.earned[0], failures: [], restored: [], reserved: [] }, tickets: new Map(), raises: [], inbox: [], runs: [], next: [], shown: { id: 'repair-of-a-result', status: 'fixed' } }
   const status = { settled: 'fixed', restored: 'fixed', open: 'being repaired', unresolved: 'being checked', unknown: 'being checked', ended: 'no longer promised' }
   function look(login, { failure, checks = [], runs = [], links = set => set, crash = false, lose = false } = {}) {
     if (!state.permitted || login.ended) return 'denied'
     if (failure) saved.inbox.push(structuredClone(failure))
-    const given = [...runs, ...checks.map(c => c.run)]
-    for (const run of given) if (run.ranMs !== null && !saved.runs.some(old => isDeepStrictEqual(old, run))) saved.runs.push(structuredClone(run))
+    for (const run of [...runs, ...checks.map(c => c.run)]) if (!saved.runs.some(old => isDeepStrictEqual(old, run))) saved.runs.push(structuredClone(run))
     const next = structuredClone(saved), { history } = next, seen = inspect(pair, state), { evidence } = seen, set = links(seen.set)
     for (const row of next.inbox) if (!history.failures.some(old => isDeepStrictEqual(old, row))) history.failures.push(row)
-    const answer = repair(history, set, { evidence, elsewhere: checks.map(c => c.row), runs: [...saved.runs, ...given] })
+    const answer = repair(history, set, { evidence, elsewhere: checks.map(c => c.row), runs: complete(saved.runs) })
     // Nothing can be decided from an incomplete list. The reports, the next checks and the repair wait for the next read.
     if (answer.state === 'unknown') {
       saved.shown.status = status.unknown
@@ -435,22 +436,35 @@ async function repairedOnPhone() {
   const reread = ms => { const { row, run } = onPhone(8, 165, ms), seen = inspect(pair, state); return repair(later, seen.set, { evidence: seen.evidence, elsewhere: [row], runs: [...fresh.runs, run] }).state }
   assert.deepEqual([reread(169), reread(170)], ['unresolved', 'restored'])
 
-  // The phone check that was saved with a start at 160 comes again with a start at 157, so it can have missed the failure of 158.
+  // The phone check that was saved with a start at 160 comes again and contradicts itself, so nobody knows if it saw the failure of 158.
   const [accepted] = saved.history.restored.at(-1).covers.filter(row => row.target === phone.target), { observedMs, ...same } = accepted
-  assert.equal(look(third, { runs: [same] }), 'settled')
-  state.permitted = false
-  assert.equal(look(third, { runs: [{ ...same, ranMs: 157 }] }), 'denied')
-  state.permitted = true
-  assert.equal(look(third), 'settled')
-  state.held = true
-  assert.equal(look(third, { runs: [{ ...same, ranMs: 157 }] }), 'unresolved')
-  state.held = false
-  // The next login does not get that run again, but the record has it. No repair, no raise and no success.
-  assert.equal(look(second), 'unresolved')
-  assert.deepEqual([saved.shown.status, saved.raises.length, [...saved.tickets.values()], saved.next.map(row => row.why)], ['being checked', 2, Array(3).fill({ open: false }), ['no fresh proof', 'no fresh proof']])
-  // A new check settles it, although the contradiction stays in the record.
-  assert.equal(look(second, passed(192)), 'restored')
-  assert.deepEqual([look(third), saved.raises.length, saved.tickets.size], ['settled', 2, 3])
+  const kept = structuredClone(saved), partial = { ...same, ranMs: null }, incomplete = set => ({ ...set, complete: false })
+  // The same run says nothing new, with or without its start.
+  for (const runs of [[same], [partial], [partial, same], [same, partial]]) assert.deepEqual([look(third, { runs }), look(second)], ['settled', 'settled'])
+  for (const change of [{ ranMs: 157 }, { at: 9, ranMs: null }, { check: 'another check', ranMs: null }]) {
+    const conflict = { ...same, ...change }
+    // Known starts of another receipt and of another place are no start of this run.
+    const others = [{ ...conflict, receipt: 'phone-other', ranMs: 150 }, { ...conflict, target: live.target, cohort: live.cohort, ranMs: 150 }]
+    for (const runs of [[same, conflict, ...others], [...others, conflict, same]]) for (const links of [set => set, incomplete]) {
+      Object.assign(saved, structuredClone(kept))
+      state.permitted = false
+      assert.equal(look(third, { runs }), 'denied')
+      state.permitted = true
+      assert.deepEqual(saved, kept)
+      assert.equal(look(third), 'settled')
+      state.held = true
+      assert.equal(look(third, { runs, links }), links === incomplete ? 'unknown' : 'unresolved')
+      state.held = false
+      // The next login does not get these runs again, but the record has them. No repair, no raise and no success, however often it looks.
+      assert.deepEqual([look(second), look(third), look(second, { runs: [partial, same] })], Array(3).fill('unresolved'), JSON.stringify(change))
+      assert.deepEqual([saved.shown.status, saved.raises.length, [...saved.tickets.values()], saved.next.map(row => row.why)], ['being checked', 2, Array(3).fill({ open: false }), ['no fresh proof', 'no fresh proof']])
+      // A new check without its start is not enough. Its start can come later, and the contradiction stays in the record.
+      const now = passed(192), late = now.checks.map(check => ({ ...check, run: { ...check.run, ranMs: null } }))
+      assert.equal(look(second, { ...now, checks: late }), 'unresolved')
+      assert.equal(look(second, now), 'restored')
+      assert.deepEqual([look(third), look(third, { checks: late }), saved.raises.length, saved.tickets.size], ['settled', 'settled', 2, 3])
+    }
+  }
 
   // The promise is withdrawn. That ends the work, but it does not mean that the fault is fixed.
   const withdrawn = set => ({ ...set, steps: set.steps.map(row => row.outcome === step.outcome ? { ...row, status: 'withdrawn' } : row) })
