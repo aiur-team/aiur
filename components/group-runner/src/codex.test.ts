@@ -628,24 +628,28 @@ for (const fault of ['second connection write lock', 'local transaction', 'unsav
   })
 }
 
-test('the supported empty start acknowledgment pins the turn for independent recovery after restart', async t => {
-  const { host, calls, input, submit, db, path } = fixture(t, true)
-  host.start = async (method, params) => {
-    calls.starts.push(method)
-    input.clientId = params.clientUserMessageId
-    return accepted()
-  }
-  await submit()
-  db.close()
-  const reservations = new DatabaseSync(path, { readOnly: true })
-  t.after(() => reservations.close())
-  assert.equal(reservations.prepare('SELECT turn FROM codex_turns').get()?.turn, 'turn')
-  const { recovery } = codexTurn({ ...host, reservations, grant: undefined, start: undefined })
-  const answer = await recoverAttempt(key, 0, recovery)
-  assert.ok(answer !== 'uncertain' && answer.outcome === 'answer')
-  assert.deepEqual(calls.starts, ['turn/start'])
-  assert.equal(calls.reads.length, 1)
-})
+for (const version of ['0.172.0-alpha.2', '0.180.0']) {
+  test(`a delivered ${version} start pins one turn across independent recovery reads`, async t => {
+    const { host, calls, input, submit, db, path } = fixture(t, true)
+    host.start = async (method, params) => {
+      calls.starts.push(method)
+      input.clientId = params.clientUserMessageId
+      const { turn } = accepted()
+      return version === '0.180.0' ? { turn: { ...turn, clientTurnId: null } } : { turn }
+    }
+    await submit()
+    db.close()
+    const reservations = new DatabaseSync(path, { readOnly: true })
+    t.after(() => reservations.close())
+    assert.equal(reservations.prepare('SELECT turn FROM codex_turns').get()?.turn, 'turn')
+    const { recovery } = codexTurn({ ...host, reservations, grant: undefined, start: undefined })
+    const answer = await recoverAttempt(key, 0, recovery)
+    assert.ok(answer !== 'uncertain' && answer.outcome === 'answer')
+    assert.deepEqual(await recoverAttempt(key, 0, recovery), answer)
+    assert.deepEqual(calls.starts, ['turn/start'])
+    assert.equal(calls.reads.length, 2)
+  })
+}
 
 for (const scenario of ['different item ID', 'contradictory times', 'wrong client', 'wrong text',
   'extra input', 'unknown item', 'partial', 'matching echo']) {
@@ -683,6 +687,9 @@ test('a malformed acknowledgment cannot be upgraded to a successful turn', async
     { turn: { ...turn, itemsView: 'full' } }, { turn: { ...turn, startedAt: 10 } },
     { turn: { ...turn, completedAt: 20 } }, { turn: { ...turn, durationMs: 0 } }, { turn: { ...turn, durationMs: -1 } },
     { turn: { ...turn, extra: 'unknown' } }, { turn, extra: 'unknown' },
+    ...['turn', '', 0, false, undefined].map(clientTurnId => ({ turn: { ...turn, clientTurnId } })),
+    ...[{ rootTurnId: 'other' }, { status: 'completed' }, { extra: null }, { items: [{}] }]
+      .map(changes => ({ turn: { ...turn, clientTurnId: null, ...changes } })),
     ...Object.keys(turn).map(field => ({ turn: Object.fromEntries(Object.entries(turn).filter(([k]) => k !== field)) })),
   ]) {
     const { host, calls, input, lookup, submit } = fixture(t)
