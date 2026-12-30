@@ -10,6 +10,12 @@ node components/group-runner/examples/native.test.mts --offline
 
 Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all three rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. Use a disposable environment with loopback and no provider access. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
 
+## Check the offline tool declarations
+
+Each request must declare exactly one `run_trim` function and one `write_report` function. The responder also accepts one optional question declaration. Version `0.172.0-alpha.2` declares `request_user_input` as a function. Version `0.180.0` places that same function alone in the `message_user` namespace. Both forms together, extra tools, nested namespaces and malformed declarations fail the exercise.
+
+The responder checks names, types and membership. It ignores the contents of parameter schemas. The scripted turn calls only `run_trim` and `write_report`, then sends its fixed final message. It never asks a question or runs supplied commands.
+
 ## Read the three results
 
 Each row identifies the CLI version and synthetic source digest, with elapsed time for the writer and both readers. Each row must show one submission, one observed writer exit and two independent reads. A second submission, a different turn, an unexpected tool or any responder request from a reader fails the exercise.

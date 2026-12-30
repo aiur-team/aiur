@@ -5,12 +5,39 @@ import { createServer } from 'node:http'
 
 export const model = 'aiur-offline-only'
 
-/** Three synthetic Responses API exchanges in a single turn. No tool names or values come from the wire. */
-export function reply(body: { model: string, tools: { name?: string }[] }, n: number) {
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function functionName(value: unknown) {
+  assert(isObject(value))
+  const { type, name, description, strict, parameters, ...extra } = value
+  assert(type === 'function' && typeof name === 'string' && !Object.keys(extra).length)
+  assert(description === undefined || typeof description === 'string')
+  assert(strict === undefined || typeof strict === 'boolean')
+  assert(parameters === undefined || isObject(parameters))
+  return name
+}
+
+function declaredName(value: unknown) {
+  if (!isObject(value) || value.type !== 'namespace') return functionName(value)
+  const { tools, description, ...identity } = value
+  assert.deepEqual(identity, { type: 'namespace', name: 'message_user' })
+  assert(description === undefined || typeof description === 'string')
+  assert(Array.isArray(tools) && tools.length === 1)
+  assert.equal(functionName(tools[0]), 'request_user_input')
+  return 'request_user_input'
+}
+
+/** Check the two actions and optional question declaration. Emit only the three scripted exchanges. */
+export function reply(body: { model: string, tools: unknown }, n: number) {
   assert.equal(body.model, model)
   assert(Number.isSafeInteger(n) && n >= 1 && n <= 3)
-  const tools = body.tools.map(t => t.name).sort()
-  assert.deepEqual(tools.filter(name => name !== 'request_user_input'), ['run_trim', 'write_report'])
+  assert(Array.isArray(body.tools) && (body.tools.length === 2 || body.tools.length === 3))
+  const names = body.tools.map(declaredName).sort()
+  const expected = ['run_trim', 'write_report']
+  if (names.length === 3) expected.unshift('request_user_input')
+  assert.deepEqual(names, expected)
   const id = 'response_' + n
   const item = n === 3 ? {
     type: 'message', id: 'msg_3', role: 'assistant', content: [{ type: 'output_text', text: 'Report written.' }],

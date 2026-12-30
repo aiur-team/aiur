@@ -329,14 +329,62 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     assert.equal(run.publication(), undefined)
   })
 
+  const fn = (name: string) => ({ type: 'function', name, description: 'Fixture only', strict: false, parameters: { type: 'object' } })
+  const trim = fn('run_trim'), report = fn('write_report'), question = fn('request_user_input')
+  const group = { type: 'namespace', name: 'message_user', description: 'Ask a question', tools: [question] }
+
+  for (const [version, tools] of [
+    ['two functions only', [trim, report]],
+    ['0.172.0-alpha.2', [question, trim, report]],
+    ['0.180.0', [report, group, trim]],
+  ] as const) {
+    test('the offline responder keeps the same fixed actions for ' + version, () => {
+      const body = { model, tools: [...tools] }
+      const first = reply(body, 1), second = reply(body, 2), final = reply(body, 3)
+      assert.match(first, /"name":"run_trim","arguments":"\{\}"/)
+      assert.match(second, /"name":"write_report"/)
+      assert.match(final, /Report written\./)
+      assert.match(final, /response.completed/)
+      assert.doesNotMatch(first + second + final, /message_user|request_user_input|Fixture only|Ask a question/)
+    })
+  }
+
   test('the offline responder refuses another model, another action or a fourth request', () => {
-    const body = { model, tools: [{ name: 'run_trim' }, { name: 'write_report' }] }
-    assert.match(reply(body, 1), /run_trim/)
-    assert.match(reply(body, 2), /write_report/)
-    assert.match(reply(body, 3), /response.completed/)
+    const body = { model, tools: [trim, report] }
     assert.throws(() => reply(body, 4))
     assert.throws(() => reply({ ...body, model: 'other' }, 1))
-    assert.throws(() => reply({ model, tools: [...body.tools, { name: 'shell' }] }, 1))
+    assert.throws(() => reply({ model, tools: [...body.tools, fn('shell')] }, 1))
+  })
+
+  test('the offline responder rejects missing, duplicate and disguised declarations', () => {
+    const invalid: [string, unknown][] = [
+      ['invalid tool list', { trim, report }],
+      ['duplicate question', [trim, report, question, question]],
+      ['duplicate namespace', [trim, report, group, group]],
+      ['both question forms', [trim, report, question, group]],
+      ['missing action', [trim, question]],
+      ['duplicate action', [trim, trim, report]],
+      ['missing type', [{ name: trim.name }, report]],
+      ['missing name', [trim, { type: 'function' }]],
+      ['wrong action type', [{ ...trim, type: 'namespace' }, report]],
+      ['invalid strict flag', [{ ...trim, strict: 'false' }, report]],
+      ['invalid parameters', [trim, { ...report, parameters: [] }]],
+      ['extra members on a function', [trim, { ...report, tools: [question] }]],
+      ['wrong question type', [trim, report, { ...question, type: 'custom' }]],
+      ['unknown namespace', [trim, report, { ...group, name: 'other' }]],
+      ['invalid description', [trim, report, { ...group, description: null }]],
+      ['function as namespace', [trim, report, { ...group, type: 'function' }]],
+      ['missing member list', [trim, report, { type: 'namespace', name: group.name }]],
+      ['invalid declaration', [trim, report, null]],
+    ]
+    for (const [reason, tools] of invalid) assert.throws(() => reply({ model, tools }, 1), reason)
+  })
+
+  test('the offline responder allows only the one question function inside message_user', () => {
+    for (const tools of [[], [null], [report], [fn('shell')], [question, question], [question, trim],
+      [group], [{ name: question.name }], [{ ...question, type: 'custom' }], [{ ...question, tools: [] }]]) {
+      assert.throws(() => reply({ model, tools: [trim, report, { ...group, tools }] }, 1))
+    }
   })
 
   test('one interrupted turn receives at most one request across cancellation and expiry', async t => {
