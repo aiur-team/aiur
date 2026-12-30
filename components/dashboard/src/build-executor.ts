@@ -124,10 +124,11 @@ function bindEscape(area: HTMLElement, footer: HTMLElement, signal: AbortSignal,
   const offered = new WeakSet<KeyboardEvent>()
   if (build) build.addEventListener('keydown',event=>{
     if (event.key !== 'Escape') return
-    // A key from another Build in an open shadow root targets its host here.
-    const target = event.composedPath()[0]
+    // Slots can put a control inside a dialog that isn't one of its light DOM ancestors.
+    const path = event.composedPath()
+    const target = path[0]
     if (!(target instanceof Element) || target.closest('.aiur-build') !== build) return
-    if (target.closest('dialog, [role="dialog"], [role="alertdialog"], [role="menu"]')) return
+    if (path.some(el=>el instanceof Element && el.matches('dialog, [role="dialog"], [role="alertdialog"], [role="menu"]'))) return
     if (target.closest('.aiur-shell__settings.open, .bd-filters:has(.bd-pop), .bd-tracing, .nav-drag')) return
     offered.add(event)
   },{ capture:true, signal })
