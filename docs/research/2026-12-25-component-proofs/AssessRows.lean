@@ -106,6 +106,43 @@ example : assess ok.scope [ok, { later with order := some 1 }] = .unverified := 
 -- Without unique IDs the rule alone would accept a contradiction. assess.ts refuses it before this point.
 example : assess ok.scope [ok, { ok with result := .fail, evidence := 8 }] = .passed := by decide
 
+-- A second observation ID for any one (producer, attempt) now disputes the entire
+-- case. Keep the earlier judge to reproduce the published December 25 comparison.
+def disputed (need : Scope) (rows : List Row) : Bool :=
+  rows.any fun r => decide (r.scope = need) && rows.any fun s =>
+    decide (s.scope = need ∧ s.producer = r.producer ∧ s.attempt = r.attempt ∧ s.id ≠ r.id)
+
+def current (need : Scope) (rows : List Row) : Verdict :=
+  if disputed need rows then .unverified else assess need rows
+
+theorem disputed_attempt_blocks (need : Scope) (rows : List Row) (r s : Row)
+    (hr : r ∈ rows) (hs : s ∈ rows) (a : r.scope = need) (b : s.scope = need)
+    (p : s.producer = r.producer) (t : s.attempt = r.attempt) (d : s.id ≠ r.id) :
+    current need rows = .unverified := by
+  have bad : disputed need rows = true := by
+    simp only [disputed, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨r, hr, a, s, hs, b, p, t, d⟩
+  simp [current, bad]
+
+-- This includes the old exact-and-latest guarantee, with the same assumptions.
+theorem current_pass_requires_original (need : Scope) (rows : List Row)
+    (h : current need rows = .passed) : assess need rows = .passed := by
+  unfold current at h
+  split at h
+  · cases h
+  · exact h
+
+theorem current_exact_success (r : Row) (p : r.result = .pass) (e : r.evidence ≠ 0) :
+    current r.scope [r] = .passed := by
+  simp [current, disputed, exact_success_passes r p e]
+
+private def repeatOld : Row := { ok with id := 3 }
+example : assess ok.scope [ok, repeatOld, later] = .passed := by decide
+example : current ok.scope [ok, repeatOld, later] = .unverified := by decide
+example : current ok.scope [ok, repeatOld, { later with result := .fail }] = .unverified := by decide
+example : current ok.scope [ok, { repeatOld with producer := 2 }, later] = .passed := by decide
+example : current ok.scope [ok, { repeatOld with scope := { ok.scope with checker := 4 } }, later] = .passed := by decide
+
 -- One digit per case for the comparison with assess.ts. Same nesting order as compare.mts.
 private def digit : Verdict → String
   | .passed => "p" | .failed => "f" | .unverified => "u"
@@ -120,18 +157,25 @@ private def wide (id : Nat) := rows id
   [none, some 0, some 1] [1, 2] [0, 8, 9]
 private def narrow (id : Nat) := rows id [⟨7, 1, 3, 5⟩] [none, some 0, some 1, some 2] [1] [8, 9]
 
-def table : IO Unit := do
+def table (check : Scope → List Row → Verdict) : IO Unit := do
   let out ← IO.getStdout
   let say (lists : List (List Row)) := out.putStrLn
-    (lists.foldl (fun l rows => l ++ digit (assess ⟨7, 1, 3, 5⟩ rows)) "")
+    (lists.foldl (fun l rows => l ++ digit (check ⟨7, 1, 3, 5⟩ rows)) "")
   say [[]]
   for a in wide 1 do say ([a] :: (wide 2).map fun b => [a, b])
   for a in narrow 1 do say ((narrow 2).flatMap fun b => (narrow 3).map fun c => [a, b, c])
 
 end AssessRows
 
-def main : IO Unit := AssessRows.table
+def main (args : List String) : IO Unit :=
+  match args with
+  | [] => AssessRows.table AssessRows.assess
+  | ["current"] => AssessRows.table AssessRows.current
+  | _ => throw (IO.userError "Expected no arguments or current")
 
 #print axioms AssessRows.passed_is_exact_and_latest
 #print axioms AssessRows.unrelated_ignored
 #print axioms AssessRows.exact_success_passes
+#print axioms AssessRows.disputed_attempt_blocks
+#print axioms AssessRows.current_pass_requires_original
+#print axioms AssessRows.current_exact_success

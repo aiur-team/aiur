@@ -11,12 +11,11 @@ const [components, which, file] = process.argv.slice(2)
 const load = (path: string) => import(join(resolve(components), path))
 const upTo2 = <T,>(xs: T[]): T[][] => [[], ...xs.map(a => [a]), ...xs.flatMap(a => xs.map(b => [a, b]))]
 const bools = [false, true]
-let checked = 0
-const wrong: string[] = []
+let checked = 0, differences = 0, first = ''
 function same(actual: unknown, expected: unknown, input: () => unknown) {
   checked++
-  if (JSON.stringify(actual) !== JSON.stringify(expected))
-    wrong.push(JSON.stringify({ input: input(), actual, expected }))
+  if (JSON.stringify(actual) === JSON.stringify(expected)) return
+  if (++differences === 1) first = JSON.stringify({ input: input(), actual, expected })
 }
 
 // Every input of ReviewLinks.table: rules, links, PR, assignment, defaults and proofs.
@@ -82,17 +81,28 @@ async function claims() {
     op(2, 2, 1, 1, 'acquire', ['1'], 'k8'), op(2, 2, 1, 1, 'acquire', ['1'], 'k9'), op(2, 2, 1, 1, 'acquire', ['2'], 'k10')]
     .map((request, i) => ({ ...request, op: 'op' + (i + 1) }))
   type State = { now: number, gen: number[], holder: number[], exp: number[], kids: number[], receipts: number[][] }
-  const empty = () => ({ leases: new Map(), receipts: new Map() })
+  const current = which === 'claims-current'
+  const empty = () => ({ leases: new Map(), receipts: new Map(), observedAtMs: undefined as number | undefined })
   const inputs = ops.map(o => {
     const state = empty()
     claim(o, { transact: (_: string, decide: Function) => decide(state, 0) })
     return state.receipts.get(o.op).input
   })
   const answer = ([kind, gen, exp]: number[]) => kind === 1 ? { generation: String(gen), expiresAtMs: exp } : 'lost'
+  // Kids 8–10 each have one operation. Their original receipts retain the promised
+  // expiry even when the parent is later released.
+  const child = (s: State, i: number) => {
+    const scopes = ops[i].scopes
+    if (!current) return scopes
+    const grant = answer(s.receipts[i])
+    assert(grant !== 'lost', 'modeled child lacks a grant')
+    return { ...grant, scopes }
+  }
   const build = (s: State) => {
     const state = empty()
+    if (current) state.observedAtMs = s.now
     s.gen.forEach((g, w) => g && state.leases.set('w' + (w + 1), { generation: String(g), expiresAtMs: s.exp[w], holder: 'h' + s.holder[w],
-      scopes: files[w], children: new Map(w === 1 ? s.kids.flatMap((k, i) => k ? [['k' + (i + 8), ops[i + 7].scopes]] : []) : []) }))
+      scopes: files[w], children: new Map(w === 1 ? s.kids.flatMap((k, i) => k ? [['k' + (i + 8), child(s, i + 7)]] : []) : []) }))
     s.receipts.forEach((r, i) => r[0] && state.receipts.set(ops[i].op, { input: inputs[i], result: answer(r) }))
     return state
   }
@@ -115,6 +125,7 @@ async function claims() {
     ops.forEach((request, i) => {
       const state = build(s), before = plain(state)
       const result = claim(request, { transact: (_: string, decide: Function) => decide(state, s.now) })
+      if (current) assert.equal(state.observedAtMs, s.now)
       const to = s.receipts[i][0] ? (plain(state) === before ? s : undefined) : states.get(allowed.get(plain(state)) ?? '')
       // The request itself must have saved a receipt. A replay of another request also leaves the state as it was.
       const saved = to?.receipts[i][0] ? to.receipts[i] : undefined
@@ -147,7 +158,15 @@ async function attempts() {
       let step = 0
       const pause = () => { if (step++ === pauses[i] && i + 1 < calls.length) start(i + 1) }
       const db = { get isTransaction() { return open[i].isTransaction }, exec: (sql: string) => { pause(); return open[i].exec(sql) },
-        prepare: (sql: string) => { const s = open[i].prepare(sql); return { run: (...v: never[]) => { pause(); return s.run(...v) }, get: (...v: never[]) => { pause(); return s.get(...v) } } } }
+        prepare(sql: string) {
+          const s = open[i].prepare(sql)
+          return {
+            setReadBigInts: s.setReadBigInts.bind(s),
+            setReturnArrays: s.setReturnArrays.bind(s),
+            run(...v: never[]) { pause(); return s.run(...v) },
+            get(...v: never[]) { pause(); return s.get(...v) },
+          }
+        } }
       answers[i] = invoke(i, db)
       if (i + 1 < calls.length && step <= pauses[i]) { left = true; start(i + 1) }
     }
@@ -175,6 +194,11 @@ async function attempts() {
   rmSync(dir, { recursive: true, force: true })
 }
 
-await ({ review, evidence, claims, attempts } as Record<string, () => Promise<void>>)[which]()
-console.log(which + ': ' + checked + ' comparisons, ' + wrong.length + ' differences')
-if (wrong.length) { console.log(wrong[0].slice(0, 1200)); process.exitCode = 1 }
+const runs = { review, evidence, claims, 'claims-current': claims, attempts }
+assert(Object.hasOwn(runs, which), 'unknown comparison')
+const expected = { review: 791_280, evidence: 694_333, claims: 926_080, 'claims-current': 926_080, attempts: 11_556 }
+const key = which as keyof typeof runs
+await runs[key]()
+assert.equal(checked, expected[key], 'incomplete comparison domain')
+console.log(which + ': ' + checked + ' comparisons, ' + differences + ' differences')
+if (differences) { console.log(first.slice(0, 1200)); process.exitCode = 1 }
