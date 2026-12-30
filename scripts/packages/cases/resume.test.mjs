@@ -135,6 +135,7 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   assert.deepEqual(lookedUp, [key])
   assert.deepEqual(recovered, { status: 'unknown', key, deadlineMs: 500, overdue: true })
   await returnAfterRelease(db)
+  await restoreSiblings()
 })
 
 /** Work held until release 5 returns after a missed event, and only the Runner admits it. */
@@ -240,4 +241,83 @@ async function returnAfterRelease(db) {
   assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
   assert.deepEqual([queue.holds, ticket.attempt], [['c'], null])
   assert.deepEqual([admit(), admit()], [{ attempt, admitted: true }, { attempt, admitted: false }])
+}
+
+// Installed Tickets and Queue. The journal, release source and writer lock are simulated.
+async function restoreSiblings() {
+  const queue = 'main', revision = 'initial', actor = 'coordinator', order = [...'ABCDEF']
+  const ids = new Map([...'BCD'].map(ref => [ref, { scope: 'studio', ref, generation: '1' }]))
+  const before = { queue, revision, complete: true, order, members: [] }
+  let head = { queue, revision, order, holds: ['E'], weights: { game: 1 }, weeklyBps: {}, accounts: [],
+    projects: Object.fromEntries(order.map(key => [key, 'game'])) }
+  let receipts = new Map(), tickets = new Map(), serial = 0, allowed = true
+  const target = work => ({ ...ids.get(work), actor })
+  const authority = {
+    transact(who, apply) {
+      const record = tickets.get(who.ref)
+      record.priority.rank = head.order.indexOf(who.ref)
+      return apply(record, { ...who, actions: ['defer', 'end'], expiresAtMs: 1e9 }, 't' + ++serial)
+    },
+  }
+  function writer(reader, drop = false) {
+    function save(key, event) {
+      assert.equal(receipts.has(key), false)
+      receipts.set(key, structuredClone(event))
+      const r = event.restored
+      if (r?.outcome === 'applied')
+        tickets.get(r.work).priority.applied = { ...ids.get(r.work), decision: r.decision, version: r.version }
+    }
+    return { transact(_, run) {
+      const answer = run({
+        actor: reader, nextRevision: 'q' + ++serial, allowed: () => allowed, read: () => head, receipt: id => receipts.get(id),
+        before: key => key === revision ? before : undefined,
+        ticket(work, version) {
+          const t = tickets.get(work)
+          const ended = [...t.deferralReceipts.values()].find(record => record.version === version)?.ended?.restore
+          const { decision, applied } = t.priority
+          const state = applied?.version === version && applied.decision === decision ? 'applied' : 'pending'
+          return { ...ids.get(work), decision, ended, proposal: currentProposal(t), batch: { revision, state } }
+        },
+        save(key, next, receipt) { head = { ...head, ...next }; save(key, receipt) }, note: save,
+      })
+      if (drop) throw Error('lost reply')
+      return answer
+    } }
+  }
+  function demote(work) {
+    const order = [...head.order.filter(key => key !== work), work]
+    const change = { queue, key: head.revision, expected: head.revision, actor, order, change: 'order', preview: false,
+      holds: head.holds, weights: head.weights, weeklyBps: head.weeklyBps }
+    assert.equal(typeof commitQueue(change, writer(actor)), 'object')
+  }
+  for (const [work, id] of ids) {
+    tickets.set(work, { ...id, revision: 'v1', atMs: 0, deferrals: [], deferralReceipts: new Map(), evidence: { closed: false },
+      priority: { rank: 0, decision: 'owner' } })
+    const end = { kind: 'release', target: 'prod', release: '5' }
+    const ask = { ...target(work), key: work, revision: 'v1', reason: 'wait for release', reviewAtMs: 1000, end }
+    assert.equal(deferTicket(ask, authority).status, 'held')
+    demote(work)
+  }
+  // Membership and the original order come from the locked host. Tickets contribute only their hold evidence.
+  const observe = async end => ({ end, receipt: 'published' })
+  for (const [work, ticket] of ids) {
+    const { restore } = await checkDeferrals(target(work), { observe }, authority)
+    assert.equal(restore.rank, 1)
+    before.members.push({ work, ticket, restore })
+  }
+  const ask = (ref, reader, lost) => restoreRank({ queue, actor: reader, ...before.members.find(m => m.work === ref) }, writer(reader, lost))
+  assert.equal(ask('B', actor, true), 'unavailable')
+  demote('B')
+  ;[head, tickets, receipts] = structuredClone([head, tickets, receipts])
+  allowed = false
+  assert.equal(ask('B', 'new'), 'denied')
+  assert.equal(ask('C', 'new'), 'denied')
+  allowed = true
+  assert.equal(ask('B', 'new').actor, actor)
+  assert.equal(head.order.join(''), 'AEFCDB')
+  for (const work of ['C', 'D']) assert.equal(ask(work, 'new').restored.outcome, 'applied')
+  assert.deepEqual(head.order, order)
+  assert.deepEqual(head.holds, ['E'])
+  assert.equal([...receipts.values()].filter(r => r.restored).length, 3)
+  for (const work of ids.keys()) assert.equal(currentProposal(tickets.get(work)), undefined)
 }

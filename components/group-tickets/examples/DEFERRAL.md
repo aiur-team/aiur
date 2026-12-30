@@ -45,15 +45,34 @@ Only then it saves the rank and `applied` together, also if the ticket is at tha
 
 | Answer | What the host does |
 | --- | --- |
-| A receipt with `applied` | Nothing more. With this queue revision, the ticket was at its saved rank, or in the last place if the queue is too short for that rank. If it was there already, the order and the revision stayed |
+| A receipt with `applied` | Nothing more. With this queue revision, the ticket was at its effective rank, based on the original order for related tickets. If every affected key was there already, the order and revision stayed |
 | A receipt with `superseded` | Nothing more. A newer decision counts, and the queue kept its order |
 | `unavailable` | Send the same request again. The receipt answers if the first one was saved |
 | `stale` | Do not send it again. Wait for the next check |
 | `denied`, `invalid` or `conflict` | Show it to a person. Nothing moved |
 
-A rank is a place in the queue. If other work was added or finished in the meantime, the ticket returns to the same place, not between the same neighbours. If the queue is too short for the saved rank, the ticket gets the last place, and that counts as `applied` too. A ticket whose return would split or reorder a group gets `invalid`.
+For an independent hold, a rank is a place in the queue. If other work was added or finished in the meantime, the ticket returns to the same place, not between the same neighbours. If the queue is too short for the saved rank, the ticket gets the last place, and that counts as `applied` too. A ticket whose return would split or reorder a group gets `invalid`.
 
 The [restore tests](../../group-queue/src/restore.test.ts) run this without any event. The release is missed, the first delivery fails, and the saved check times still bring the ticket back once. `applyRestore` in the [example](deferral.mts) shows the same checks with a simulated queue.
+
+## Return related tickets
+
+Start with `A B C D E F`. Hold B, C and D for the same release. If each moves down immediately, each can observe rank 1 at its own hold. Record the **Queue revision before the first move**. Link the affected work keys and exact hold versions to it under the queue lock. Never infer membership from matching ranks, release names or arrival times.
+
+| Locked read | Authority and result |
+| --- | --- |
+| `before(revision)` | Queue returns its immutable `queue`, `revision`, original `order` and related `members`. Each member has the work key, ticket incarnation and exact saved restore fields from the hold record. Set `complete` only for a complete join. |
+| `ticket(work, version).batch` | Return the first revision and a state derived from Ticket Handling and Queue evidence at this read. Store no second list of current priorities. |
+| `pending` | The hold is still active or its proposal has no result. Only the incoming, current proposal can move now. |
+| `applied` | The ticket is still open, its version and decision are current and its `priority.applied` matches this incarnation, version and decision. Queue also requires the matching original receipt. |
+| `retired` | The owner confirmed removal, closure, replacement, renewal or a new incarnation. Keep the old link as evidence. Do not move the replacement. |
+| `'single'` | This hold has no related returns. Older single-ticket hosts can omit both `batch` and `before`. |
+
+A missing link, partial history or unknown state must yield `null` for the batch or no snapshot. Return `unavailable` and retry after recovery. Never silently switch a related hold to single mode. Keep the origin available until all related returns and retries are settled.
+
+A fresh return puts all still eligible earlier returns back in their original positions too. If B moved down again, a retry of B only reads its receipt. A new return of C restores B and C. D completes `A B C D E F`. Other keys keep their current relative order. A shorter queue packs late returns at the end in original order. A newer owner decision takes precedence. Work still needs separate admission.
+
+[Installed example](../../../scripts/packages/cases/resume.test.mjs) · [Queue cases](../../group-queue/src/shared-returns.test.ts) · [Bounded model](../../../docs/formal/BO-29.mts)
 
 ## What you can rely on
 

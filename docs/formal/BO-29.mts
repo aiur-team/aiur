@@ -11,6 +11,7 @@ export const contract = {
   owner: 'BO-29',
   scope: 'One shared queue document that people edit from several machines, and what each machine has confirmed about it.',
   assumptions: [
+    'Related returns share an authenticated first order. The bounded check fixes membership, authority and priority decisions.',
     'The authority checks permission, looks up the receipt, compares the revision and saves queue and receipt in one step.',
     'A new revision is a new name. It never returns, also when an edit restores the old content.',
     'A draft survives a restart of its editor, but not the loss of the disk. An editor never uses a key twice for different edits, also after that loss.',
@@ -19,6 +20,7 @@ export const contract = {
     'The owner of accounts (BO-23) says which real pool a name belongs to.',
   ],
   invariants: [
+    'A fresh return places prior applied siblings with it, leaving all other keys in their current relative order.',
     'An edit is applied at most once, also after a lost reply, a repeat or a rebase.',
     'An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.',
     'An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.',
@@ -428,4 +430,55 @@ test('BO-29 bounded: all five-key permutations under a current or a stale member
     }
   }
   assert.deepEqual([checked, accepted, failed.size], [8640, 24, 3])
+})
+
+// BO-29 · #10235. One pre-demotion order, no membership or explicit decision changes.
+// At most one already restored ticket can move to the end before another return.
+// Paths with the same order, returned set and remaining move have the same continuations.
+function returns(size: number, ownRankOnly = false) {
+  const original = Array.from({ length: size + 3 }, (_, i) => i)
+  const keys = original.slice(1, -2)
+  const move = (order: number[], key: number) => order.filter(k => k !== key).concat(key)
+  const start = { order: keys.reduce(move, original), mask: 0, moved: false, count: 1 }
+  const bit = (key: number) => 1 << (key - 1)
+  let layer = [start], states = 1
+  for (let depth = 0; depth < size; depth++) {
+    const next = new Map<string, typeof start>()
+    for (const { order, mask, moved, count } of layer) {
+      const prior = keys.filter(k => mask & bit(k))
+      for (const displaced of moved ? [0] : [0, ...prior]) {
+        const current = displaced ? move(order, displaced) : order
+        for (const key of keys) {
+          if (mask & bit(key)) continue
+          const marked = mask | bit(key)
+          const selected = (k: number) => !!((ownRankOnly ? bit(key) : marked) & bit(k))
+          const result = current.filter(k => !keys.includes(k) || !selected(k))
+          for (const k of keys) if (selected(k)) result.splice(k, 0, k)
+          if (keys.some(k => (marked & bit(k)) && result[k] !== k)) return 'displaced'
+          const unrelated = (q: number[]) => q.filter(k => !keys.includes(k) || !selected(k))
+          assert.deepEqual(unrelated(result), unrelated(current))
+          const used = moved || !!displaced
+          const id = [marked, +used, ...result].join()
+          const known = next.get(id)
+          if (known) known.count += count
+          else next.set(id, { order: result, mask: marked, moved: used, count })
+        }
+      }
+    }
+    layer = [...next.values()]
+    states += layer.length
+  }
+  let direct = 0, moved = 0
+  for (const state of layer) {
+    assert.deepEqual(state.order, original)
+    if (state.moved) moved += state.count
+    else direct += state.count
+  }
+  return { states, direct, moved }
+}
+
+test('BO-29 · every new return keeps all previously returned siblings at their agreed positions', () => {
+  assert.equal(returns(3, true), 'displaced')
+  assert.deepEqual(returns(3), { states: 12, direct: 6, moved: 18 })
+  assert.deepEqual(returns(10), { states: 2037, direct: 3_628_800, moved: 163_296_000 })
 })
