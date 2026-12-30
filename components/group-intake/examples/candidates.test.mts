@@ -161,3 +161,31 @@ test('root filenames retain exact matches in supplied paths and explicit file lo
     assert.deepEqual(hits[0].path, { file, from: 'issue', against: 'cache title' }, body)
   }
 })
+
+test('file suggestions have a separate bound, even with a full shortlist and repeated PRs', () => {
+  const parent = 'o/r#2', file = 'src/routes.ts'
+  const paths = ['src/AudioMixer.tsx', 'src/volume-slider.ts', 'src/height_scale.ts', 'src/icon-picker.ts', file]
+  const rows = Array.from({ length: 16 }, (_, i) => ({
+    ...open(i + 20, 'For #7'), kind: 'pr', paths,
+  }))
+  const merged = [50, 51].map(id => ({ ticket: 'o/r#' + id, parent, mergedAtMs: now, paths: [file] }))
+  const subject = { ticket: target.ticket, title: 'Audio mixer volume slider height scale icon picker', body: '', parent }
+  const result = related(subject, { ...cache(...rows), merged }, now)
+  assert.deepEqual(result.suggestions.map(s => s.file), [file, ...paths.slice(0, 2)])
+  assert.deepEqual(result.suggestions[1].pulls, ['o/r#20', 'o/r#21', 'o/r#22'])
+  assert.equal(result.hits.length, 12)
+  assert.equal(result.summary.signals.direct, rows.length)
+  assert.equal(result.summary.signals.path, 0)
+  assert.equal(result.summary.omitted, 4)
+  assert.doesNotMatch(JSON.stringify(result.summary), /mixer|routes|o\/r|#20/i)
+})
+
+test('a merge beyond the bounded window cannot confirm a file', () => {
+  const parent = 'o/r#2', paths = ['src/route.ts']
+  const subject = { ...target, parent }
+  const changes = [40, 41].map(n => ({ ticket: 'o/r#' + n, parent, mergedAtMs: now, paths }))
+  const rows = cache({ ...open(13, 'Other'), kind: 'pr', paths })
+  const read = (pad: number) => related(subject, { ...rows, merged: [...Array(pad).fill(null), ...changes] }, now)
+  assert.equal(read(58).suggestions.length, 1)
+  assert.equal(read(59).suggestions.length, 0)
+})

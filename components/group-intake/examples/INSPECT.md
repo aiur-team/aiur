@@ -56,14 +56,27 @@ node components/group-intake/examples/inspect.mts --evidence --local <<'JSON'
       {"ticket":"example/editor#9","kind":"open","title":"Keep edits safe"},
       {"ticket":"example/editor#11","kind":"closed","title":"Restore a draft","closedAtMs":1799999999000},
       {"ticket":"example/editor#12","kind":"pr","title":"Portable export","paths":["src/selection.ts"]},
-      {"ticket":"example/editor#13","kind":"pr","title":"Keyboard navigation","paths":["src/draft.ts"]}
+      {"ticket":"example/editor#13","kind":"pr","title":"Keyboard navigation","paths":["src/draft.ts"]},
+      {"ticket":"example/editor#15","kind":"pr","title":"Import settings","paths":["src/routes.ts"]}
+    ],
+    "merged": [
+      {"ticket":"example/editor#4","parent":"example/editor#2","mergedAtMs":1799999998000,"paths":["src/routes.ts"]},
+      {"ticket":"example/editor#5","parent":"example/editor#2","mergedAtMs":1799999999000,"paths":["src/routes.ts"]}
     ]
   }
 }
 JSON
 ```
 
-With the fixed example clock, #12 shares the lead's likely file and #13 shares a file named in #7. Each is a reason to coordinate writes. Neither establishes an owner or a duplicate. Parent #2 and blocker #14 are visible locally. The scheduler prerequisites are unknown.
+Here #12 shares the supplied file and #13 shares a path named in the ticket. #15 is a question. Two merged PRs under parent #2 touched its route table. Check with the author before changing plans. The parent and blocker supply no scheduler prerequisites.
+
+### Find possible files without typing paths
+
+Use a fresh cache of open PR paths. The preview can flag `src/AudioMixer.tsx` for “Reorder the audio mixer” or a mention of `AudioMixer`. A name needs two distinct, specific words and a single matching file in this window. A filename alone, an ambiguous name or a name seen only in a cached title is insufficient.
+
+If your tracker already records merged PR paths, include up to 60 recent changes in `cache.merged`. Use the observed parent of the work each PR closed. Omit unknown links. Two distinct merges in the last 30 days under the ticket’s observed `snapshot.parent` put a shared open path first. No additional query runs.
+
+Check `local.suggestions` privately for up to three files and the first three open PRs per file. Only the count (`evidence.suggestedFiles`) is shared. These leads never count toward matches, coverage, routing or approvals. Stale evidence, a rejected snapshot or truncated inputs can suppress them. An empty list cannot rule out conflict.
 
 ### If a shared file disappears
 

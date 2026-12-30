@@ -1,4 +1,5 @@
 import type { Claim } from '../src/intake-policy.ts'
+import { suggestFiles } from './suggestions.mts'
 
 /** Accept only one literal GitHub issue reference, preserving the number as text. */
 export function ticketRef(value: unknown) {
@@ -70,12 +71,34 @@ function clues(text: string, repo: string, paths: unknown) {
   return { direct, identifiers, files, partial }
 }
 
-type Subject = { ticket: string, title: string, body: string, paths?: unknown, observed?: string[] }
+type Subject = { ticket: string, title: string, body: string, paths?: unknown, observed?: string[], parent?: string }
 type Signal = 'direct' | 'identifier' | 'path' | 'rare' | 'weak'
 type Hit = { ticket: string, signals: Signal[], path?: { file: string, from: 'snapshot' | 'issue', against: 'cache paths' | 'cache title' } }
 type Row = {
   ticket: string, kind: 'open' | 'closed' | 'pr', title: string, paths: unknown, terms: Set<string>,
   revision: string, claim: Claim
+}
+
+function siblingMerges(raw: unknown, parent: string | undefined, repo: string, seen: Set<string>, at: number) {
+  const history: { ticket: string, paths: string[] }[] = []
+  if (!Array.isArray(raw) || !parent || ticketRef(parent)?.repo !== repo) return history
+  const unique = new Set<string>()
+  for (const item of raw.slice(0, 60)) {
+    const row = object(item), ref = ticketRef(row?.ticket)
+    if (!row || ref?.repo !== repo) continue
+    const ticket = repo + '#' + ref.number
+    if (unique.has(ticket)) return []
+    unique.add(ticket)
+    if (row.parent !== parent || ticket === parent || seen.has(ticket)) continue
+    const { mergedAtMs, paths } = row
+    if (typeof mergedAtMs !== 'number' || !Number.isSafeInteger(mergedAtMs) || mergedAtMs < 0 ||
+        mergedAtMs > at || at - mergedAtMs > window.closedDays * 86_400_000 ||
+        !Array.isArray(paths) || paths.length > window.maxPaths) continue
+    const files = paths.map(fileName)
+    if (!files.every(file => file !== undefined)) continue
+    history.push({ ticket, paths: files })
+  }
+  return history
 }
 
 // A phrase is a question for the lead. Only an observation of that exact reference answers it.
@@ -114,13 +137,13 @@ export function related(subject: Subject, cache: unknown, nowMs: number) {
   const skipped = { outside: 0, old: 0, invalid: 0, duplicate: 0, overLimit: Math.max(0, items.length - window.maxRows) }
   const counts = { open: 0, closed: 0, pr: 0 }
   const text = subject.title + '\n' + subject.body, source = clues(text, repo, subject.paths)
-  let missingPrPaths = 0, partialPaths = Number(source.partial)
+  let missingPrPaths = 0, partialPaths = Number(source.partial), repeated = false
   for (const item of items.slice(0, window.maxRows)) {
     const row = object(item), target = ticketRef(row?.ticket)
     if (!row || !target) { skipped.invalid++; continue }
     if (target.repo.toLowerCase() !== repo.toLowerCase()) { skipped.outside++; continue }
     const ticket = repo + '#' + target.number
-    if (seen.has(ticket)) { skipped.duplicate++; continue }
+    if (seen.has(ticket)) { skipped.duplicate++; repeated ||= ticket !== subject.ticket; continue }
     const { kind, title, closedAtMs, paths } = row
     if ((kind !== 'open' && kind !== 'closed' && kind !== 'pr') || typeof title !== 'string' || !title.trim() || title.length > 1024) {
       skipped.invalid++
@@ -177,5 +200,11 @@ export function related(subject: Subject, cache: unknown, nowMs: number) {
     omitted: Math.max(0, found.length - window.maxHits),
     signals: Object.fromEntries(priority.map(signal => [signal, found.filter(hit => hit.signals.includes(signal)).length])),
   }
-  return { summary, hits: found.slice(0, window.maxHits), rows, ...ordering(text, repo, subject.observed) }
+  const suggestions = coverage !== 'partial' || repeated || partialPaths || skipped.overLimit ? [] : suggestFiles(
+    { title: subject.title, identifiers: source.identifiers, exact: source.files },
+    indexed.filter(({ row }) => row.kind === 'pr').map(({ row, other }) => ({
+      ticket: row.ticket, paths: [...other.files].filter(([, origin]) => origin === 'list').map(([file]) => file),
+    })),
+    siblingMerges(data?.merged, subject.parent, repo, seen, Number(data?.observedAtMs)), common)
+  return { summary, suggestions, hits: found.slice(0, window.maxHits), rows, ...ordering(text, repo, subject.observed) }
 }
