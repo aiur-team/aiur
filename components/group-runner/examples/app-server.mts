@@ -1,9 +1,29 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { accessSync, constants, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { model } from './local-responses.mts'
-import { privateProfile, type Subscription } from './supervised.mts'
+import { privateProfile, TrialHold, type Subscription } from './supervised.mts'
+
+/** The operator's approved App Server: an absolute, resolved path to the native program and its SHA-256. */
+export type Client = { path?: string, sha256?: string }
+
+// ELF and 64-bit Mach-O. A script or launcher could fetch or start something else.
+const native = ['7f454c46', 'cffaedfe']
+
+/** Call before every start. It reads the file and never runs it. The host must keep the file unchanged until the start. */
+export function approvedClient({ path, sha256 }: Client) {
+  try {
+    assert(path && path === realpathSync(path))
+    accessSync(path, constants.X_OK)
+    const bytes = readFileSync(path)
+    assert(native.includes(bytes.toString('hex', 0, 4)))
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256)
+    return path
+  } catch { throw new TrialHold('approved native Codex executable required') }
+}
 
 type Turn = { id: string, status: string }
 type Event = { threadId: string, turn: Turn }
@@ -52,10 +72,11 @@ export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, st
 }
 
 /** The host uses a new process for every read. Only the writer gets tool handlers. */
-export async function connection(root: string, target: string | Subscription, handler?: Handler) {
+export async function connection(root: string, target: string | Subscription, client: Client, handler?: Handler) {
+  const program = approvedClient(client)
   const profile = typeof target === 'string' ? join(root, 'profile') : privateProfile(target.profile)
   const env = { HOME: root, PATH: process.env.PATH, CODEX_HOME: profile, TMPDIR: root }
-  const child = spawn('codex', ['app-server', '--listen', 'stdio://', ...flags(target)],
+  const child = spawn(program, ['app-server', '--listen', 'stdio://', ...flags(target)],
     { cwd: join(root, 'work'), env, timeout: 40_000, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'ignore'] })
   let serial = 0, failed = false, stopped = false
   const pending = new Map<number, Pending>()

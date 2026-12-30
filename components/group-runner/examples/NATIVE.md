@@ -2,13 +2,28 @@
 
 Can a new client recover a result when the first client loses the start reply? This exercise uses an installed App Server, the [same caller](./delegate.mts) and a scripted service on loopback. No login, live model or provider spend is needed.
 
-From a trusted V1 checkout with Node 24, npm, [the pinned TypeScript toolchain](../../../TESTING.md#check-the-changed-components) and an eligible `codex` on PATH (`0.172.0-alpha.2` or `0.180.0`), run the example.
+You need a trusted V1 checkout with Node 24, npm, [the pinned TypeScript toolchain](../../../TESTING.md#check-the-changed-components) and an installed native Codex executable, version `0.172.0-alpha.2` or `0.180.0`.
+
+## Select the client before the first command
+
+Asking a launcher for its version already runs it. Some launchers download packages first. So never start with `codex --version`. Prepare the host in this order.
+
+1. **Close the network.** Use a disposable environment with an empty home, loopback only and no credentials. The example does not create this boundary.
+2. **Find the native program without running it.** It is the platform binary, not the `codex` command, a shim or `bin/codex.js`. In the npm package it is under `vendor/<target>/bin/codex` in the platform package.
+3. **Compare its SHA-256 with the digest you approved** when you reviewed the installation, using `sha256sum` or `shasum -a 256`. A digest taken now from an unreviewed file only names that file. It does not make it trusted.
+4. **Keep the file unchanged.** Mount it read-only, or let another account own the file and its folders, for the whole exercise.
 
 ```sh
+export AIUR_CODEX_EXECUTABLE=/absolute/resolved/path/to/native/codex
+export AIUR_CODEX_SHA256=<approved 64-character lowercase digest>
 node components/group-runner/examples/native.test.mts --offline
 ```
 
-Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all three rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. Use a disposable environment with loopback and no provider access. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
+The example has no default and never looks for Codex on PATH. It checks the path, file type and digest again before the version step, the writer and each reader. A missing setting, a relative or linked path, a script, a file that cannot run or different bytes stop with `approved native Codex executable required` before Codex starts.
+
+This check reads the file and then starts it by path. It cannot detect a replacement between those two steps, and it does not cover libraries or helper programs beside the executable. The unchanged, trusted host covers both.
+
+Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all three rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
 
 ## Check the offline tool declarations
 
