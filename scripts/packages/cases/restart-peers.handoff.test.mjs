@@ -98,6 +98,7 @@ test('replacing a paused client under load preserves both workers until confirme
   await badOrders(t)
   await pauseWhilePreparing(t)
   await delayedStarts(t)
+  await repeatedDelivery(t)
   await queueChangesWhilePreparing(t)
   await reloadWhileRunning(t)
 })
@@ -195,7 +196,7 @@ async function interruptAndReopen(t, cut) {
   if (cut === 'admission') {
     host.seal(tree)
     await stillHeld() // A complete tree observation cannot tell us whether Runner submitted.
-    host.refuse(launch)
+    assert.equal(host.refuse(launch), true)
   }
   if (cut === 'launch' || cut === 'start') {
     host.seal(tree, 0, false)
@@ -323,6 +324,37 @@ async function delayedStarts(t) {
   }
 }
 
+async function repeatedDelivery(t) {
+  const host = machine(t), first = host.connect('A')
+  const running = await first.run(0)
+  assert.equal(running.kind, 'running')
+  const duplicate = host.deliver(first.record().launch)
+  first.close()
+  const a = host.connect('A'), launch = a.record().launch
+  const replay = host.deliver(launch), refused = host.refuse(launch)
+  assert.deepEqual({ duplicate, replay, refused, count: host.starts.length },
+    { duplicate: false, replay: false, refused: false, count: 1 })
+  assert.equal(host.fenced.has(launch.binding), false)
+  assert.deepEqual(await a.run(0, async () => undefined), { ...running, kind: 'unknown' })
+  assert.deepEqual(await a.run(0), running)
+  assert.deepEqual(host.releases, [])
+
+  // Another binding in this project can start. Race its asynchronous session setup.
+  host.delay = true
+  const pending = await a.run(1)
+  assert.equal(pending.kind, 'unknown')
+  const other = a.record('43').launch
+  assert.notEqual(other.binding, launch.binding)
+  const sending = host.delayed()
+  assert.deepEqual(host.starts, [running.attempt, pending.attempt])
+  assert.equal(host.workers.has(pending.attempt), false)
+  assert.equal(host.deliver(other), false)
+  assert.equal(host.refuse(other), false)
+  assert.equal(await sending, true)
+  assert.deepEqual(await a.run(1), { ...pending, kind: 'running' })
+  assert.deepEqual(host.starts, [running.attempt, pending.attempt])
+}
+
 async function queueChangesWhilePreparing(t) {
   const host = machine(t), a = host.connect('A')
   assert.equal(a.inspect().queue.revision, 'q1')
@@ -440,14 +472,16 @@ function machine(t, fault) {
     try { return decide() } finally { busy = false }
   }
   // The independent host witnesses survive client replacement. Do not derive trust from a reopened file.
-  const witnesses = new Map(), trees = new Map(), refusals = new Map()
+  const witnesses = new Map(), trees = new Map()
+  const started = new Set(), refusals = new Map()
   const capacity = join(root, 'capacity.db')
   // The worker checks the live owner's facts in the same critical section as the counted start.
   function deliver(job) {
-    if (host.fenced.has(job.binding) || trees.get(job.binding)?.sealed) return false
+    if (started.has(job.binding) || host.fenced.has(job.binding) || trees.get(job.binding)?.sealed) return false
     try {
       if (!clients.get(job.project)?.canStart(job)) return false
     } catch { return false }
+    started.add(job.binding) // A session or a reply may arrive much later.
     host.starts.push(job.attempt)
     return true
   }
@@ -461,9 +495,13 @@ function machine(t, fault) {
     },
     deliver: job => locked(() => deliver(job)),
     refuse(job) {
-      this.fenced.add(job.binding)
-      refusals.set(job.binding, { attempt: job.attempt, intentDigest: job.intent.intentDigest, ...payload(job),
-        requestRef: job.binding, disposition: 'ProvenNonStart', nonStart: 'denied', fenced: 'attempt' })
+      return locked(() => {
+        if (started.has(job.binding)) return false
+        this.fenced.add(job.binding)
+        refusals.set(job.binding, { attempt: job.attempt, intentDigest: job.intent.intentDigest, ...payload(job),
+          requestRef: job.binding, disposition: 'ProvenNonStart', nonStart: 'denied', fenced: 'attempt' })
+        return true
+      })
     },
     seal(tree, members = 0, sealed = true) {
       trees.set(tree.binding, { ...tree, sealed, members })
@@ -686,7 +724,10 @@ function machine(t, fault) {
       }
       return projectAction({ ...target, action: 'inspect' }, registry, scope => bindAttempt(scope, dispatch, ports))
     }
-    const record = () => read('work/42') && read(read('work/42'))
+    function record(work = '42') {
+      const key = read('work/' + work)
+      return key && read(key)
+    }
     function grantReceipt() {
       const row = record()
       const result = replay(row)

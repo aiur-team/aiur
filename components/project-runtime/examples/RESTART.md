@@ -30,6 +30,10 @@ It uses the existing host ports. No additional service or storage product is req
    permission, matching generation and queue revision, clear holds, an open grant for that
    binding, confirmed admission and no fence or seal. A pause blocks even an admitted send
    that has yet to start. It leaves a running worker alone. A rejected send alone cannot free capacity.
+5. Under that same gate the worker owner must durably claim each binding once before starting
+   any asynchronous work. Keep this record across client restarts, independently of the session
+   and reply. Once claimed, reject duplicate delivery and never issue `ProvenNonStart` for that
+   binding. A lost reply leaves the outcome unknown until the original worker can reconcile it.
 
 ## What a replacement can do
 
@@ -73,12 +77,15 @@ The case also checks concurrent retries, a paused project with a running peer, a
 a queue change during preparation, the stale copy, damaged records, a helper and a refused release.
 Across nine delayed sends, only the unchanged one starts. The other eight encounter a pause,
 reload, revoked permission, queue change, uncertain store, closed grant, fence or seal.
+The duplicate-delivery check repeats a send before and after client replacement and during
+session setup. Two distinct bindings in the same project each start exactly once.
 Two deliberately wrong variants show the failures. Admission first loses the launch.
 An owner that trusts the queued grant and falsely reports a seal allows a start after release.
 
 SQLite, the installed package calls and the client reconnects are real. The interruptions
-throw at the named steps. One event loop simulates serialization. Store witnesses, worker
-responses, fencing, process counts, workspace preparation and the clock are simulated.
+throw at the named steps. One event loop simulates serialization. The worker's start record
+is an in-memory set that survives client replacement. Store witnesses, worker responses,
+fencing, process counts, workspace preparation and the clock are simulated.
 This does not test operating-system crashes, live providers or billing.
 
 `node components/verify/tools/check.mts 9201` checks [BO-37](../../../docs/formal/BO-37.mts).
