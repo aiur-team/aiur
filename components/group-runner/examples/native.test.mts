@@ -332,12 +332,21 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
 
   test('a preflight that takes ten seconds cannot authorize work', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-    const { rpc } = trialData()
-    const slow = { async call(method: string) {
-      if (method === 'account/rateLimits/read') t.mock.timers.tick(10_000)
-      return rpc.call(method)
-    } }
-    await assert.rejects(() => readPlan(slow, 5_000), /stale allowance/)
+    let elapsed = 0
+    t.mock.method(performance, 'now', () => elapsed)
+    for (const clock of ['wall', 'elapsed']) {
+      const { rpc } = trialData()
+      const advance = (ms: number) => clock === 'wall' ? t.mock.timers.tick(ms) : elapsed += ms
+      const slow = (delay: number) => ({ async call(method: string) {
+        if (method === 'account/rateLimits/read') advance(delay)
+        return rpc.call(method)
+      } })
+      await assert.rejects(() => readPlan(slow(10_000), 5_000), /stale allowance/)
+      const grant = await readPlan(slow(9_999), 5_000)
+      assert.equal(grant.current(), true)
+      advance(1)
+      assert.equal(grant.current(), false)
+    }
   })
 
   test('an ordinary subscription with one current allowance window can be checked without a turn', async () => {
