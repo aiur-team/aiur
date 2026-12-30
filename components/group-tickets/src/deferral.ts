@@ -114,7 +114,8 @@ const highest = (receipts: readonly DeferralReceipt[]) => receipts.reduce((most,
 /**
  * The order in which the receipts were saved, as far as it is proven. Their positions can prove it, or a link: a request names the
  * version of another receipt as the revision that it read or the hold that it renews, also through other receipts. A clock proves
- * nothing, because it can go back. `clash` means that the evidence about a relevant receipt contradicts itself.
+ * nothing, because it can go back. `clash` means that the evidence about a relevant receipt contradicts itself, or that a version
+ * on two receipts makes a link to it ambiguous. The time grows with the square of the number of receipts.
  */
 function evidence(receipts: readonly DeferralReceipt[], relevant: (receipt: DeferralReceipt) => boolean) {
   const taken = new Set(receipts.map(place)), named = new Map(receipts.map(receipt => [receipt.version, receipt]))
@@ -134,9 +135,12 @@ function evidence(receipts: readonly DeferralReceipt[], relevant: (receipt: Defe
     }
     return found
   }
-  const twice = (a: DeferralReceipt, b: DeferralReceipt) => a !== b && (a.version === b.version || (place(a) !== undefined && place(a) === place(b)))
-  const clash = receipts.some(b => (relevant(b) && receipts.some(a => twice(a, b))) ||
-    [...linked(b)].some(a => (relevant(a) || relevant(b)) && (a === b || placed(b, a))))
+  const clash = receipts.some(b => {
+    const before = [...linked(b)], other = receipts.filter(a => a !== b)
+    return (relevant(b) && other.some(a => place(a) !== undefined && place(a) === place(b))) ||
+      ((relevant(b) || before.some(relevant)) && other.some(a => a.version === b.version)) ||
+      before.some(a => (relevant(a) || relevant(b)) && (a === b || placed(b, a)))
+  })
   return { clash, older: (a: DeferralReceipt, b: DeferralReceipt) => placed(a, b) || linked(b).has(a) }
 }
 
@@ -146,7 +150,9 @@ type Returning = { restore?: Restore, unclear?: string[], settled: Ended[] }
  * The rank that should still return, from the newest ended hold under the current decision. The version that the queue recorded as
  * applied settles itself and all older ones. The rank that the queue shows now settles nothing, because an automatic move can
  * reach it by chance. If a receipt is known to be lost, or the history cannot show which version is the newest and that it is newer
- * than the applied one, return the versions to reconcile and guess nothing. Holds under another decision do not matter.
+ * than the applied one, return the versions to reconcile and guess nothing. A link proves only which hold was saved first. The older
+ * version could apply the first of two overlapping holds, so beside an applied one, only a hold with a position is a new one.
+ * Holds under another decision do not matter.
  * This changes nothing. The caller saves `settled`.
  */
 function restoring(current: DeferralJournal): Returning {
@@ -154,18 +160,19 @@ function restoring(current: DeferralJournal): Returning {
   const relevant = ({ ended }: DeferralReceipt) => ended?.restore.decision === decision
   const waiting = receipts.flatMap(receipt => receipt.ended && relevant(receipt) && !receipt.ended.settled ? [{ receipt, ended: receipt.ended }] : [])
   const mark = applied && sameTicket(applied, current) && applied.decision === decision ? applied : undefined
-  const last = mark && receipts.find(receipt => receipt.version === mark.version && relevant(receipt))
-  // The queue records only a version that it read here, so without its receipt a part of the history is lost.
+  const [match, ...more] = receipts.filter(({ version }) => version === mark?.version), last = match && !more.length && relevant(match) ? match : undefined
+  // The queue records only a version that it read here, so without its one receipt a part of the history is lost.
   const lost = mark && !last ? [mark.version] : []
   if (!waiting.length && !lost.length) return { settled: [] }
   const { clash, older } = evidence(receipts, relevant)
   const done = waiting.filter(({ receipt }) => last && (receipt === last || (!clash && older(receipt, last)))), open = waiting.filter(row => !done.includes(row))
   const settled = done.map(({ ended }) => ended)
   if (!open.length && !lost.length) return { settled }
-  const newest = open.find(({ receipt }) => open.every(other => other.receipt === receipt || older(other.receipt, receipt)))
-  const clear = newest && !clash && !lost.length && !open.some(({ receipt }) => receipt.rebuilt) && (!last || older(last, newest.receipt))
+  const newest = open.length ? open.reduce((best, row) => older(best.receipt, row.receipt) ? row : best) : undefined
+  const clear = newest && !clash && !lost.length && open.every(row => !row.receipt.rebuilt && (row === newest || older(row.receipt, newest.receipt))) &&
+    (!last || (place(newest.receipt) !== undefined && older(last, newest.receipt)))
   return clear ? { settled, restore: { version: newest.receipt.version, ...newest.ended.restore } }
-    : { settled: [], unclear: [...open.map(({ receipt }) => receipt.version), ...lost] }
+    : { settled: [], unclear: [...new Set([...open.map(({ receipt }) => receipt.version), ...lost])] }
 }
 
 /**

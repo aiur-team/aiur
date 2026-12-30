@@ -250,7 +250,7 @@ async function returnOnceAfterReload() {
   let ticket = { ...id, revision: 'r0', atMs: 0, evidence: { closed: false, steps: [] }, deferrals: [], deferralReceipts: new Map(), priority: { rank: 3, decision: 'p1' } }
   let queue = { queue: 'main', revision: 'q0', order: [...'ABCTDEF'], holds: [], weights: { p: 1 }, weeklyBps: {}, accounts: [],
     projects: Object.fromEntries([...'ABCTDEF'].map(key => [key, 'p'])) }
-  let serial = 0, lost = false
+  let serial = 0, lost = false, older = false
   const receipts = new Map()
   // Every look reads the ticket from its saved text, with the receipts in the order of their keys.
   const load = () => ({ ...ticket, deferralReceipts: new Map([...ticket.deferralReceipts].sort(([a], [b]) => a < b ? -1 : 1)) })
@@ -270,7 +270,9 @@ async function returnOnceAfterReload() {
       save(key, next, receipt) { queue = { ...queue, ...next }; keep(key, receipt) }, note: keep,
       ticket(_work, version) {
         const saved = load(), ended = [...saved.deferralReceipts.values()].find(receipt => receipt.version === version)?.ended?.restore
-        return { ...id, decision: saved.priority.decision, ended, proposal: currentProposal(saved) }
+        // Simulated: the version before positions proposed the last receipt in the order of the map.
+        const past = [...saved.deferralReceipts.values()].findLast(receipt => receipt.ended?.restore.decision === saved.priority.decision)
+        return { ...id, decision: saved.priority.decision, ended, proposal: older ? { version: past.version, ...past.ended.restore } : currentProposal(saved) }
       } })
     if (lost) { lost = false; throw Error('lost reply') }
     return answer
@@ -331,6 +333,20 @@ async function returnOnceAfterReload() {
   ticket.deferralReceipts.get('one').intent.revision = three[2]
   const { unclear, restore: none } = await check()
   assert.deepEqual([unclear.toSorted(), none, ask({ version: three[2], rank: 6, decision: 'p3' })], [[three[0], three[2]].toSorted(), undefined, 'stale'])
+
+  // Before the update, the older version applied the first of two overlapping holds, because its key came last.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p4' }
+  const pair = [hold('zz').version, hold('aa').version]
+  for (const key of ['zz', 'aa']) delete ticket.deferralReceipts.get(key).position
+  await check()
+  older = lost = true
+  assert.equal(ask({ version: pair[0], rank: 3, decision: 'p4' }), 'unavailable')
+  assert.equal(queue.order.join(''), 'ABCTDEF')
+  demote()
+  older = false
+  const after = await check()
+  assert.deepEqual([after.unclear, after.restore, ask({ version: pair[1], rank: 3, decision: 'p4' })], [[pair[1]], undefined, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
 }
 
 // Installed Tickets and Queue. The journal, release source and writer lock are simulated.

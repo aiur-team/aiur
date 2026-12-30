@@ -97,10 +97,12 @@ A fresh return puts all still eligible earlier returns back in their original po
   | What is missing | What the owner of the record can do |
   | --- | --- |
   | The order of ended holds | Add the proven `position` to every receipt of this ticket |
+  | Whether a hold from before positions still has a rank to return, beside an applied one | Decide the rank again. Do not add positions. An older version could apply the first of two overlapping holds, and that one return answered both |
   | Agreement: a position or version appears twice, or a link contradicts a position | Correct the wrong value from proof. Holds under a later `decision` go on without it |
   | The receipt of a version in `priority.applied` | Put the original receipt back |
   | The receipt of a hold that has ended since. The check kept its rank in a receipt with `rebuilt` | Replace that receipt with the original one, and keep its `ended` |
 
   If nobody can prove it, a person decides the rank again. That brings a new `decision` and ends the question.
+- **Many holds** · The time of a check grows with the square of the number of receipts on one ticket.
 - **Older data** · An earlier version of this example also set `settled` when the ticket only stood at its saved rank. Such an entry does not prove that the queue has a receipt. Its owner should compare it with the receipts of the queue and the newest decision. Do not clear `settled` or send the old proposal again without that check.
 - **Delivery** · A proposal is no delivery. Until the queue saves `applied`, the proposal repeats at every check, also for a ticket that never moved. Nothing here raises an alarm.

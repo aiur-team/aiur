@@ -245,6 +245,51 @@ test('two holds that reload by their keys return the ticket once, also after a l
   assert.deepEqual([await b.check(), b.rank()], [undefined, 0])
 })
 
+test('the older version applied the first of two overlapping holds, and after the update the second one never moves the ticket', async t => {
+  for (const turned of [false, true]) {
+    const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
+    a.defer('z', release5)
+    a.defer('a', release5)
+    a.move(6)
+    w.live.add(JSON.stringify(release5))
+    w.clock = 5 * minute
+    a.change(({ ticket }) => {
+      const rows = [...ticket.deferralReceipts]
+      for (const [, receipt] of rows) delete receipt.position
+      ticket.deferralReceipts = new Map(turned ? rows.reverse() : rows)
+    })
+    // Before anything was applied, the link still shows the newest hold.
+    const first = { version: 'r1', rank: 3, decision: 'p1' }, second = { ...first, version: 'r2' }
+    assert.deepEqual(await a.check(), second)
+    // Simulated: the older version proposed the last receipt of its map, so for this one request the other receipt is hidden.
+    const all = a.change(({ ticket }) => {
+      const rows = ticket.deferralReceipts
+      ticket.deferralReceipts = new Map([['z', rows.get('z')!]])
+      return rows
+    })
+    w.fault = 'lost'
+    assert.deepEqual([a.restore(first), a.rank()], ['unavailable', 3])
+    a.change(({ ticket }) => { ticket.deferralReceipts = all })
+    a.move(6)
+    assert.deepEqual([await b.check(), a.state().checkAtMs, b.restore(second), b.defer('new', release5), b.rank()],
+      [undefined, 10 * minute, 'stale', { status: 'uncertain' }, 6])
+    // Reconciled: only the applied one is left. A hold from after the update is a new one, and its rank returns once.
+    a.change(({ ticket }) => { ticket.deferralReceipts.delete('a') })
+    assert.equal(b.defer('new', release5).status, 'held')
+    a.move(1)
+    const place = (position: number) => a.change(({ ticket }) => { ticket.deferralReceipts.get('new')!.position = position })
+    // With a gap in the positions, nothing shows that the applied one is older.
+    place(9)
+    assert.equal(await b.check(), undefined)
+    place(2)
+    const own = await b.check()
+    assert.equal(own?.rank, 6)
+    assert.ok(typeof b.restore(own!) === 'object')
+    a.move(0)
+    assert.deepEqual([await a.check(), a.rank()], [undefined, 0])
+  }
+})
+
 test('a hold whose receipt got lost keeps its check and its evidence, moves nothing, and returns once after repair', async t => {
   const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
   a.defer('z', release5)
