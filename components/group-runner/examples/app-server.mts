@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { accessSync, constants, readFileSync, realpathSync } from 'node:fs'
+import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { model } from './local-responses.mts'
@@ -16,7 +16,9 @@ const native = ['7f454c46', 'cffaedfe']
 /** Call before every start. It reads the file and never runs it. The host must keep the file unchanged until the start. */
 export function approvedClient({ path, sha256 }: Client) {
   try {
-    assert(path && path === realpathSync(path))
+    assert(sha256 && /^[a-f0-9]{64}$/.test(sha256))
+    // A pipe or device could block a read, so only a regular file is opened.
+    assert(path && path === realpathSync(path) && statSync(path).isFile())
     accessSync(path, constants.X_OK)
     const bytes = readFileSync(path)
     assert(native.includes(bytes.toString('hex', 0, 4)))

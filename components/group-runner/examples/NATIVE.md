@@ -19,7 +19,7 @@ export AIUR_CODEX_SHA256=<approved 64-character lowercase digest>
 node components/group-runner/examples/native.test.mts --offline
 ```
 
-The example has no default and never looks for Codex on PATH. It checks the path, file type and digest again before the version step, the writer and each reader. A missing setting, a relative or linked path, a script, a file that cannot run or different bytes stop with `approved native Codex executable required` before Codex starts.
+The example has no default and never looks for Codex on PATH. It checks the path, file type and digest again before the version step, the writer and each reader. A missing setting, a relative or linked path, a script, a file that cannot run or different bytes stop with `approved native Codex executable required` before Codex starts. The selection and the version are checked before anything is compiled or installed.
 
 This check reads the file and then starts it by path. It cannot detect a replacement between those two steps, and it does not cover libraries or helper programs beside the executable. The unchanged, trusted host covers both.
 
