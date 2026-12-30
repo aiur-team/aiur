@@ -1,4 +1,4 @@
-import { analyzeOrder } from './analyzeOrder.ts'
+import { analyzeOrder, type Order } from './analyzeOrder.ts'
 import { readOrder } from './readOrder.ts'
 
 type Pin = { project: string, revision: string, grant: string }
@@ -52,8 +52,7 @@ export function compareOrder(snapshot: RankedOrder, reader: OrderReader | null) 
   for (const id of [...landed, ...live]) if (!byId.has(id)) return denied
   for (const id of live) if (!landed.has(id)) return invalid
 
-  // Only pass exact, visible endpoints. The planner also supports short aliases.
-  const edges = [], gaps: Gap[] = [], conflicts: Conflict[] = []
+  const edges: Order['edges'] = [], gaps: Gap[] = [], conflicts: Conflict[] = []
   for (const [i, { id, needs, rank }] of ranked.entries()) {
     if (needs === null) {
       gaps.push({ ticket: id, reason: 'unknown prerequisites' })
@@ -75,14 +74,30 @@ export function compareOrder(snapshot: RankedOrder, reader: OrderReader | null) 
 
   const view = { revision, observedMs, evidenceObservedMs: evidence?.observedMs ?? null, stale,
     counts: { input: snapshot.rows.length, output: rows.length }, rows, conflicts }
-  const saved = readOrder({ revision, tickets: rows, edges, gates: [] })
-  if (!saved.ok) return saved.cycle
-    ? { kind: 'cycle', ...view, cycle: saved.cycle, gaps, waves: null } as const
-    : invalid
-  const analysis = analyzeOrder(saved.value, { revision, checks: stale ? [] : [...landed], gates: [] })
-  if (!analysis.ok) return invalid
-  const holds = analysis.holds.map(({ ticket, on }) => ({
+  const hold = (ticket: string, on: string) => ({
     ticket, on, reason: stale ? 'stale evidence' : byId.get(on)?.closed ? 'closed without landing evidence' : 'unverified',
-  } as const))
+  } as const)
+
+  // Qualify every parser key, including IDs ending in a slash. Otherwise 11 aliases team/11.
+  const suffix = '/ticket'
+  const saved = readOrder({ revision, gates: [],
+    tickets: rows.map(({ id }) => ({ id: id + suffix })),
+    edges: edges.map(({ kind, from, to }) => ({ kind, from: from + suffix, to: to + suffix })),
+  })
+  if (!saved.ok) {
+    if (!saved.cycle) return invalid
+    const cycle = saved.cycle.map(key => key.slice(0, -suffix.length))
+    // No waves can be computed, but direct unmet checks still explain each visible link.
+    const lexical = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
+    const holds = edges.filter(({ to }) => delivery(to) === 'unknown')
+      .map(({ from, to }) => hold(from, to))
+      .sort((a, b) => lexical(a.ticket, b.ticket) || lexical(a.on, b.on))
+    return { kind: 'cycle', ...view, cycle, gaps, holds: [...gaps, ...holds], waves: null } as const
+  }
+  // The analyzer accepts exact keys directly. Keep its lexical order over the host's IDs.
+  const analysis = analyzeOrder({ revision, tickets: rows, edges, gates: [] },
+    { revision, checks: stale ? [] : [...landed], gates: [] })
+  if (!analysis.ok) return invalid
+  const holds = analysis.holds.map(({ ticket, on }) => hold(ticket, on))
   return { kind: 'compared', ...view, holds: [...gaps, ...holds], waves: gaps.length ? null : analysis.waves } as const
 }

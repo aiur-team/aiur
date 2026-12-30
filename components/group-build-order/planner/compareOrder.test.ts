@@ -101,6 +101,51 @@ test('a reversed edge gives a closed witness with ranks intact and no ordering c
   assert.deepEqual(compareOrder(cycle, { ...viewer, readable: ['10'] }), { kind: 'denied' })
 })
 
+test('a cycle preserves unrelated holds, stale evidence and restricted gaps without leaking references', () => {
+  const reader = { ...viewer, readable: [...viewer.readable, '13'] }
+  const rows = [ten, { ...eleven, needs: ['10'] },
+    { id: '12', rank: 0, needs: ['13', 'private/14'] }, { ...eleven, id: '13', rank: 4 }]
+  const result = compareOrder({ ...plan, rows, evidence: proof }, reader)
+  assert.equal(result.kind, 'cycle')
+  assert.deepEqual(result.cycle, ['10', '11', '10'])
+  assert.equal(result.waves, null)
+  assert.deepEqual(result.gaps, [{ ticket: '12', reason: 'restricted prerequisite' }])
+  assert.deepEqual(result.holds, [
+    ...result.gaps,
+    { ticket: '11', on: '10', reason: 'unverified' },
+    { ticket: '12', on: '13', reason: 'closed without landing evidence' },
+  ])
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+  const stale = compareOrder({ ...plan, rows, evidence: { ...proof, observedMs: 89 } }, reader)
+  assert.equal(stale.kind, 'cycle')
+  assert.deepEqual(stale.holds, [
+    ...result.gaps,
+    { ticket: '10', on: '11', reason: 'stale evidence' },
+    { ticket: '11', on: '10', reason: 'stale evidence' },
+    { ticket: '12', on: '13', reason: 'stale evidence' },
+  ])
+})
+
+test('a bare ID and a qualified ID with the same suffix resolve exactly, including proofs and cycles', () => {
+  const team = { ...eleven, id: 'team/11' }
+  const reader = { ...viewer, readable: [...viewer.readable, team.id] }
+  const rows = [ten, team, eleven]
+  const result = compareOrder({ ...plan, rows, evidence: { ...proof, landed: [team.id] } }, reader)
+  assert.equal(result.kind, 'compared')
+  assert.deepEqual(result.rows.map(row => row.id), ['10', 'team/11', '11'])
+  assert.deepEqual(result.waves, [['11', 'team/11'], ['10']])
+  assert.deepEqual(result.conflicts, [{ ticket: '10', on: '11', reason: 'prerequisite ranked later' }])
+  assert.deepEqual(result.holds, [{ ticket: '10', on: '11', reason: 'closed without landing evidence' }])
+  const loop = compareOrder({ ...plan, rows: [ten, { ...team, needs: ['10'] },
+    { ...eleven, needs: [team.id] }], evidence: proof }, reader)
+  assert.equal(loop.kind, 'cycle')
+  assert.deepEqual(loop.cycle, ['10', '11', 'team/11', '10'])
+  const slash = compareOrder({ ...plan, rows: [{ id: 'team/', rank: 1, needs: ['team/'] }] },
+    { ...viewer, readable: ['team/'] })
+  assert.equal(slash.kind, 'cycle')
+  assert.deepEqual(slash.cycle, ['team/', 'team/'])
+})
+
 test('duplicate identities, unusable metadata and contradictory evidence fail without a partial result', () => {
   const invalid = { kind: 'invalid' }
   for (const snapshot of [

@@ -55,7 +55,17 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   const missing = compareOrder({ ...snapshot, rows: [ten] }, viewer)
   assert.deepEqual(missing.holds, [{ ticket: '10', on: '11', reason: 'missing prerequisite' }])
   assert.equal(missing.waves, null)
-  const loop = compareOrder({ ...snapshot, rows: [ten, { ...eleven, needs: ['10'] }] }, viewer)
+  const scoped = { ...viewer, readable: [...viewer.readable, 'team/11', '12', '13'] }
+  const extra = { id: 'team/11', rank: 2, needs: [] }
+  const exact = compareOrder({ ...snapshot, rows: [ten, extra, eleven],
+    evidence: { ...evidence, landed: [extra.id] } }, scoped)
+  assert.equal(exact.kind, 'compared')
+  assert.deepEqual(exact.holds, result.holds)
+  const loop = compareOrder({ ...snapshot, rows: [ten, { ...eleven, needs: ['10'] }, extra,
+    { id: '12', rank: 3, needs: ['13'] }, { id: '13', rank: 4, needs: [], closed: true }] }, scoped)
   assert.equal(loop.kind, 'cycle')
   assert.deepEqual(loop.cycle, ['10', '11', '10'])
+  assert.equal(loop.waves, null)
+  assert.deepEqual(loop.holds.find(hold => hold.ticket === '12'),
+    { ticket: '12', on: '13', reason: 'closed without landing evidence' })
 })

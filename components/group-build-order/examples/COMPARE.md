@@ -51,7 +51,9 @@ JS
   `{ kind: 'denied' }`. Discard any prior view. Strip private fields before sending
   results to the browser. The function cannot authenticate the host's inputs.
 - Map one row per visible ticket. Use opaque string IDs and safe integer ranks.
-  Lower ranks come first. Ties keep input order. Counts cover only supplied rows.
+  Match IDs exactly. For instance, `11` and `team/11` can both appear and
+  evidence for one cannot settle the other. Lower ranks come first. Ties keep
+  input order. Counts cover only supplied rows.
   Use `needs: []` for known independence and `needs: null` for unknown links.
   A readable missing reference stays named. Restricted links collapse to one
   unnamed hold per ticket. Gaps withhold waves. Duplicate rows are invalid.
@@ -61,7 +63,9 @@ JS
   refer to a supplied row. If either observation exceeds `maxAgeMs`, delivery
   reverts to unknown. Recheck with a current clock and access on each render.
 - Adding the reverse link returns `kind: 'cycle'` with the chain 10, 11, 10
-  and no waves. Waves describe graph structure only. This comparison grants
+  and no waves. Check `holds` even on a cycle. A separate ticket 12 waiting for
+  closed, unverified 13 still has a hold. Restricted links remain unnamed.
+  Waves describe graph structure only. This comparison grants
   no permission, computes no eligibility and starts no work.
 
 ## Pin the build and keep rollback local
