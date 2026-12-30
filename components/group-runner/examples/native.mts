@@ -6,6 +6,7 @@ import { connection, guardTurn, newThread } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
 import { admission, fixture, observer, stores, type Job } from './fixture-io.mts'
 import { responder } from './local-responses.mts'
+import { boundedClock, readPlan, type Subscription } from './supervised.mts'
 
 type Scenario = 'finished' | 'cancelled' | 'deadline'
 type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/codex.ts')
@@ -17,18 +18,20 @@ type Record = {
 const promptDigest = '366446716bcef5222b598d8b742f75a57e8e951b50682c085f10641a5712ab22'
 const unexpected = () => { throw Error('Unexpected host call') }
 
-async function submit(root: string, scenario: Scenario, runner: Runner) {
+async function submit(root: string, scenario: Scenario, runner: Runner, live?: Subscription) {
+  if (live) assert.equal(scenario, 'finished')
+  const now = boundedClock()
   const job = fixture(root)
   const state = stores(root, false), work = join(root, 'work')
   const waiting = Promise.withResolvers<void>(), done = Promise.withResolvers<string>()
-  const local = await responder(scenario === 'finished' ? undefined : waiting.resolve)
+  const local = live ? undefined : await responder(scenario === 'finished' ? undefined : waiting.resolve)
   let issued = 0, turn = '', thread = '', lost = false, complete = false
   let worker: ReturnType<typeof observer> | undefined
-  const server = await connection(root, local.url, {
+  const server = await connection(root, live ?? local!.url, {
     started({ threadId, turn: t }) {
       assert(issued === 1 && !worker && threadId === thread && t.id && t.status === 'inProgress')
       turn = t.id
-      worker = observer(work, job, thread, turn)
+      worker = observer(work, job, thread, turn, now)
     },
     use(params) {
       assert(worker && !complete)
@@ -39,33 +42,41 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
       complete = true
       done.resolve(t.status)
     },
-  }).catch(async error => { await local.stop(); throw error })
+  }).catch(async error => { await local?.stop(); throw error })
   const ended = server.closed.then(() => 'closed')
   let attempt = '', authorized: CodexGrant | undefined
   let guard: ReturnType<typeof guardTurn> | undefined
   let calls = 0, status = '', exit: Awaited<ReturnType<typeof server.close>>
   try {
-    const scope = await newThread(server, work)
+    const plan = live ? await readPlan(server, 30_000, job.deadlineMs) : undefined
+    if (plan) {
+      job.account = 'dedicated-plan'
+      job.route = 'codex-subscription'
+      job.limitRef = 'included-only'
+      job.model = plan.model
+    }
+    const scope = await newThread(server, work, plan?.model)
+    const current = () => !plan || plan.current()
     thread = scope.threadId
-    if (scenario === 'deadline') job.deadlineMs = Date.now() + 2500
+    if (scenario === 'deadline') job.deadlineMs = now() + 2500
     const host: CodexHost = {
-      key: job.key, ...state, access: () => 'result', read: unexpected, observe: unexpected,
+      key: job.key, ...state, now, access: () => 'result', read: unexpected, observe: unexpected,
       grant(id) {
-        if (Date.now() >= job.deadlineMs) return
-        // Entirely synthetic. No subscription, credential, paid route or model is in this process.
+        if (!current() || now() >= job.deadlineMs) return
         return authorized = { ...admission(state.reservations, id, job), ...scope, promptDigest,
           tools: ['run:trim', 'write:report.txt'], callsPerTurn: 2, authorized: true, fresh: true,
           durable: true, exclusive: true, historyMode: 'legacy', billing: 'subscription', included: true, paidFallback: false }
       },
       start(method, params) {
-        assert(authorized && !issued && params.threadId === thread && Date.now() < job.deadlineMs)
+        assert(current() && authorized && !issued && params.threadId === thread && now() < job.deadlineMs)
         issued++
         const id = authorized.binding.attempt
         guard = guardTurn(job.deadlineMs, async () => {
           assert(turn && !complete)
           await client.recovery.cancel(id)
-        }, server.stop)
-        const response = server.call(method, params)
+        }, server.stop, now)
+        assert(!guard.requested)
+        const response = server.call(method, { ...params, environments: [] })
         return response.then(() => {
           lost = true
           throw Error('Drop the start reply at the transport boundary')
@@ -82,7 +93,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
     attempt = result.attempt
     if (scenario === 'cancelled') {
       assert.equal(await Promise.race([waiting.promise, ended]), undefined)
-      assert(guard && !guard.requested && Date.now() < job.deadlineMs)
+      assert(guard && !guard.requested && now() < job.deadlineMs)
       await guard.cancel()
     }
     status = await Promise.race([done.promise, ended])
@@ -93,12 +104,15 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
   } finally {
     guard?.disarm()
     state.reservations.close()
-    try { exit = await server.close() } finally { calls = await local.stop() }
+    try {
+      exit = await server.close()
+      exit.finishedMs = Math.max(exit.finishedMs, now())
+    } finally { if (local) calls = await local.stop() }
   }
   assert(worker && authorized && authorized.binding.attempt === attempt)
   const { binding, inputHash, revision, deadlineMs, limitRef } = authorized
   const report = worker.publication()
-  assert.equal(calls, scenario === 'finished' ? 3 : 1)
+  if (local) assert.equal(calls, scenario === 'finished' ? 3 : 1)
   assert.equal(worker.count(), scenario === 'finished' ? 2 : 0)
   if (scenario === 'deadline') assert(exit.finishedMs > deadlineMs)
   else assert(exit.finishedMs <= deadlineMs)
@@ -109,14 +123,16 @@ async function submit(root: string, scenario: Scenario, runner: Runner) {
     ...(report && { answerRef: 'local-report', outputDigest: report.digest }),
   }
   writeFileSync(join(root, 'proof'), JSON.stringify({ job, witness, report } satisfies Record), { flag: 'wx', mode: 0o600, flush: true })
-  return { submissions: issued, status, exchanges: calls, actions: worker.count(), exits: 1, publications: report ? 1 : 0 }
+  return { submissions: issued, status, ...(local && { exchanges: calls }), actions: worker.count(),
+    exits: 1, publications: report ? 1 : 0, sourceDigest: revision,
+    ...(report && { reportDigest: report.digest, testExit: report.subjectExit }) }
 }
 
-async function recover(root: string, runner: Runner, scenario: Scenario) {
+async function recover(root: string, runner: Runner, scenario: Scenario, live?: Subscription) {
   const { job, witness, report }: Record = JSON.parse(readFileSync(join(root, 'proof'), 'utf8'))
   const attempt = witness.binding.attempt
-  const state = stores(root, true), local = await responder()
-  const server = await connection(root, local.url).catch(async error => { await local.stop(); throw error })
+  const state = stores(root, true), local = live ? undefined : await responder()
+  const server = await connection(root, live ?? local!.url).catch(async error => { await local?.stop(); throw error })
   let reads = 0, missing = 0
   try {
     assert.equal(state.reservations.prepare('SELECT COUNT(*) AS n FROM attempts').get()?.n, 1)
@@ -184,12 +200,12 @@ async function recover(root: string, runner: Runner, scenario: Scenario) {
       toolItemsInHistory: turns[0].items.filter(i => i.type === 'dynamicToolCall').length }
   } finally {
     state.reservations.close()
-    try { await server.close() } finally { assert.equal(await local.stop(), 0) }
+    try { await server.close() } finally { if (local) assert.equal(await local.stop(), 0) }
   }
 }
 
 /** Called only in the temporary installed project. A reader has no start callback or writable database. */
-export async function client(runner: Runner, root: string, scenario: Scenario, action: 'start' | 'read') {
-  const answer = action === 'start' ? await submit(root, scenario, runner) : await recover(root, runner, scenario)
+export async function client(runner: Runner, root: string, scenario: Scenario, action: 'start' | 'read', live?: Subscription) {
+  const answer = action === 'start' ? await submit(root, scenario, runner, live) : await recover(root, runner, scenario, live)
   console.log(JSON.stringify(answer))
 }

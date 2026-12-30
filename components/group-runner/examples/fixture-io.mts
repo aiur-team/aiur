@@ -26,10 +26,10 @@ export function fixture(dir: string) {
 export type Job = ReturnType<typeof fixture>
 type Proof = { test: string, subjectExit: number, digest: string }
 
-function subject(work: string, deadlineMs: number) {
+function subject(work: string, deadlineMs: number, now: () => number) {
   const file = join(work, 'trim.test.mjs')
   assert(lstatSync(file).isFile() && readFileSync(file, 'utf8') === source)
-  const timeout = Math.min(5000, deadlineMs - Date.now())
+  const timeout = Math.min(5000, deadlineMs - now())
   assert(timeout > 0)
   const result = spawnSync(process.execPath, ['--test', '--test-isolation=none', '--test-reporter=tap', file],
     { cwd: work, env: {}, timeout, encoding: 'utf8', maxBuffer: 8192 })
@@ -42,9 +42,9 @@ function subject(work: string, deadlineMs: number) {
 }
 
 /** Accept exactly two ordered tool calls bound to this thread and turn. Never run model-provided commands. */
-export function observer(work: string, job: Job, threadId: string, turnId: string) {
+export function observer(work: string, job: Job, threadId: string, turnId: string, now = Date.now) {
   let observation: ReturnType<typeof subject> | undefined, proof: Proof | undefined
-  const timely = () => assert(Date.now() < job.deadlineMs)
+  const timely = () => assert(now() < job.deadlineMs)
   return {
     count: () => proof ? 2 : observation ? 1 : 0,
     publication: () => proof,
@@ -53,7 +53,7 @@ export function observer(work: string, job: Job, threadId: string, turnId: strin
       assert(threadId && turnId && !proof)
       if (!observation) {
         assert.deepEqual(params, { threadId, turnId, tool: 'run_trim', arguments: {} })
-        observation = subject(work, job.deadlineMs)
+        observation = subject(work, job.deadlineMs, now)
         timely()
         return observation.test + ': failed'
       }
