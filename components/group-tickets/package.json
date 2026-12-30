@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "files": [
+    "dist/acceptance.js", "dist/acceptance.d.ts",
     "dist/branch.js", "dist/branch.d.ts",
     "dist/decide.js", "dist/decide.d.ts",
     "dist/deferral.js", "dist/deferral.d.ts",
@@ -15,6 +16,7 @@
     "NOTICE"
   ],
   "exports": {
+    "./acceptance": { "types": "./dist/acceptance.d.ts", "import": "./dist/acceptance.js" },
     "./branch": { "types": "./dist/branch.d.ts", "import": "./dist/branch.js" },
     "./reconcile": { "types": "./dist/reconcile.d.ts", "import": "./dist/reconcile.js" },
     "./close": { "types": "./dist/close.d.ts", "import": "./dist/close.js" },
