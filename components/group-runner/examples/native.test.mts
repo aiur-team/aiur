@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import fs, { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { connection, guardTurn } from './app-server.mts'
+import { approvedClient, connection, guardTurn } from './app-server.mts'
 import { fixture, observer } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
 import { availableProfile, claimRun, privateProfile, readPlan, TrialHold } from './supervised.mts'
@@ -47,34 +49,42 @@ const entry = `
   import * as recovery from '@aiur/group-runner/recovery'
   import * as codex from '@aiur/group-runner/codex'
   import { client } from './native.mts'
-  const profile = process.env.AIUR_RUNNER_PROFILE
-  await client({ ...attempt, ...session, ...recovery, ...codex }, ...process.argv.slice(1), profile ? { profile } : undefined)
+  const { AIUR_RUNNER_PROFILE: profile, AIUR_CODEX_EXECUTABLE: path, AIUR_CODEX_SHA256: sha256 } = process.env
+  await client({ ...attempt, ...session, ...recovery, ...codex }, { path, sha256 }, ...process.argv.slice(1), profile ? { profile } : undefined)
 `
 
-function runtime(root: string) {
-  const env = { PATH: process.env.PATH, HOME: root, CODEX_HOME: join(root, 'version'), TMPDIR: root }
-  const version = spawnSync('codex', ['--version'], { cwd: root, env, encoding: 'utf8', timeout: 3000 })
-  if (version.status !== 0 || !['codex-cli 0.172.0-alpha.2', 'codex-cli 0.180.0'].includes(version.stdout.trim()))
-    throw new TrialHold('untested App Server version')
-  return { env, version: version.stdout.trim() }
+// The operator selects the client. There is no default and no search on PATH.
+const selected = { path: process.env.AIUR_CODEX_EXECUTABLE, sha256: process.env.AIUR_CODEX_SHA256 }
+
+function clientVersion() {
+  const program = approvedClient(selected)
+  const root = mkdtempSync(join(tmpdir(), 'aiur-version-'))
+  try {
+    const env = { PATH: process.env.PATH, HOME: root, CODEX_HOME: join(root, 'version'), TMPDIR: root }
+    const version = spawnSync(program, ['--version'], { cwd: root, env, encoding: 'utf8', timeout: 3000 })
+    if (version.status !== 0 || !['codex-cli 0.172.0-alpha.2', 'codex-cli 0.180.0'].includes(version.stdout.trim()))
+      throw new TrialHold('untested App Server version')
+    return version.stdout.trim()
+  } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
 async function probe(profile: string) {
+  clientVersion()
   const dir = mkdtempSync(join(tmpdir(), 'aiur-plan-'))
   try {
-    runtime(dir)
     mkdirSync(join(dir, 'work'), { mode: 0o700 })
-    const server = await connection(dir, { profile })
+    const server = await connection(dir, { profile }, selected)
     try { await readPlan(server, 30_000) } finally { await server.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 async function main(live?: { profile: string, directory: string }) {
+  const version = clientVersion()
   const { pack } = await import('../../../scripts/packages/pack.mts')
   const { consumerRoot, install } = await import('../../../scripts/packages/isolated.mts')
   const root = consumerRoot()
   try {
-    const { env, version } = runtime(root)
+    const env = { PATH: process.env.PATH, HOME: root, TMPDIR: root, AIUR_CODEX_EXECUTABLE: selected.path, AIUR_CODEX_SHA256: selected.sha256 }
     const packages = pack(mkdtempSync(join(root, 'pack-')), ['group-runner'])
     assert.deepEqual(packages.map(b => b.owner.manifest.name), ['@aiur/group-runner'])
     const app = install(root, packages)
@@ -148,6 +158,118 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     assert.equal(call.status, 2)
     assert.deepEqual(JSON.parse(call.stdout), { kind: 'held', reason: 'private profile required', submissions: 0 })
   })
+  const sha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex')
+  // Node is the harmless native stand-in for an approved client. The other names on PATH only record that somebody ran them.
+  const node = { path: realpathSync(process.execPath), sha256: sha256(process.execPath) }
+  const hold = 'approved native Codex executable required'
+  function trap(t: TestContext, mode = 0o755) {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'client-test-')), bin = join(dir, 'bin'), touched = join(dir, 'touched')
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    mkdirSync(bin)
+    // Only this folder is searched. If a stand-in cannot run, for example on a noexec mount, no real program may take its place.
+    for (const name of ['codex', 'npx', 'npm', 'mise']) {
+      writeFileSync(join(bin, name), '#!/bin/sh\necho ran >> "' + touched + '"\n', { mode })
+      const control = spawnSync(name, ['--version'], { env: { PATH: bin }, timeout: 3000 })
+      assert(control.status === 0 && existsSync(touched), 'stand-in cannot run')
+      rmSync(touched)
+    }
+    return { dir, bin, PATH: bin, touched: () => existsSync(touched) }
+  }
+  function unusable(dir: string, bin: string) {
+    const file = (name: string, text: string, mode = 0o755) => { const path = join(dir, name); writeFileSync(path, text, { mode }); return { path, sha256: sha256(path) } }
+    const native = file('native', '\x7fELF one'), link = join(dir, 'link')
+    symlinkSync(native.path, link)
+    return {
+      native,
+      cases: {
+        'nothing selected': {}, 'no digest': { path: native.path }, 'no path': { sha256: native.sha256 }, 'only a name': { path: 'codex', sha256: sha256(join(bin, 'codex')) },
+        'relative path': { path: relative(process.cwd(), native.path), sha256: native.sha256 }, 'not normalized': { path: dir + '/bin/../native', sha256: native.sha256 },
+        'a link': { path: link, sha256: native.sha256 }, 'a missing file': { ...native, path: join(dir, 'missing') }, 'a directory': { ...native, path: dir },
+        'a launcher script': { path: join(bin, 'codex'), sha256: sha256(join(bin, 'codex')) }, 'a script without a first line': file('plain', 'echo ran\n'),
+        'not executable': file('data', '\x7fELF data', 0o644), 'other bytes': { ...native, sha256: '0'.repeat(64) },
+        'part of a digest': { ...native, sha256: native.sha256.slice(0, 12) }, 'two digests': { ...native, sha256: native.sha256 + ' ' + node.sha256 },
+      } as Record<string, { path?: string, sha256?: string }>,
+    }
+  }
+  const settings = ({ path, sha256 }: { path?: string, sha256?: string }) => ({ ...(path !== undefined && { AIUR_CODEX_EXECUTABLE: path }), ...(sha256 !== undefined && { AIUR_CODEX_SHA256: sha256 }) })
+
+  test('a stand-in that cannot run stops the test and never starts a program from the inherited PATH', t => {
+    const { bin, touched } = trap(t), before = process.env.PATH
+    t.after(() => { process.env.PATH = before })
+    process.env.PATH = bin
+    assert.throws(() => trap(t, 0o644), /stand-in cannot run/)
+    assert.equal(touched(), false)
+  })
+
+  test('a malformed digest or a path that is not a regular file is refused without reading any content', t => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'client-test-')))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const path = join(dir, 'native')
+    writeFileSync(path, '\x7fELF one', { mode: 0o755 })
+    const digest = sha256(path), read = t.mock.method(fs, 'readFileSync')
+    syncBuiltinESMExports()
+    t.after(() => { read.mock.restore(); syncBuiltinESMExports() })
+    for (const client of [{ path: dir, sha256: digest }, ...[undefined, '', digest.slice(1), digest + '0', digest.toUpperCase(), digest + '\n', 'g'.repeat(64)]
+      .map(sha256 => ({ path, sha256 }))]) assert.throws(() => approvedClient(client), TrialHold)
+    assert.equal(read.mock.callCount(), 0)
+    assert.equal(approvedClient({ path, sha256: digest }), path)
+    assert.equal(read.mock.callCount(), 1)
+  })
+
+  test('a missing, ambiguous or unapproved client holds before anything starts', async t => {
+    const { dir, bin, PATH, touched } = trap(t), { native, cases } = unusable(dir, bin)
+    mkdirSync(join(dir, 'work'))
+    assert.equal(approvedClient(native), native.path)
+    for (const [name, chosen] of Object.entries(cases)) {
+      assert.throws(() => approvedClient(chosen), new TrialHold(hold), name)
+      await assert.rejects(() => connection(dir, 'http://127.0.0.1:1/a/v1', chosen), new TrialHold(hold), name)
+      const call = spawnSync(process.execPath, [import.meta.filename, '--offline'], { encoding: 'utf8', timeout: 5000, env: { PATH, ...settings(chosen) } })
+      assert.notEqual(call.status, 0, name)
+      assert.match(call.stderr, new RegExp(hold), name)
+      assert.equal(call.stdout, '', name)
+    }
+    // The approved file changes after the writer. A reader must not start it.
+    writeFileSync(native.path, '\x7fELF two')
+    assert.throws(() => approvedClient(native), TrialHold)
+    assert.equal(touched(), false)
+  })
+
+  test('the subscription check holds without an approved client and reserves no attempt', t => {
+    const { dir, PATH, touched } = trap(t), trial = join(dir, 'trial'), profile = join(trial, 'codex')
+    mkdirSync(trial, { mode: 0o700 })
+    mkdirSync(profile, { mode: 0o700 })
+    for (const args of [['--check-subscription'], ['--supervised-once', '--no-paid-fallback']]) {
+      const call = spawnSync(process.execPath, [import.meta.filename, ...args], { encoding: 'utf8', timeout: 5000, env: { PATH, AIUR_RUNNER_PROFILE: profile } })
+      assert.equal(call.status, 2)
+      assert.deepEqual(JSON.parse(call.stdout), { kind: 'held', reason: hold, submissions: 0 })
+    }
+    assert.deepEqual([touched(), existsSync(join(trial, 'qualification'))], [false, false])
+  })
+
+  test('the version step runs the approved file and still refuses an untested version without a compiler', t => {
+    const { PATH, touched } = trap(t)
+    // No AIUR_TYPESCRIPT here. The version step must refuse before the package tools ask for a compiler.
+    const call = spawnSync(process.execPath, [import.meta.filename, '--offline'], { encoding: 'utf8', timeout: 20_000, env: { PATH, ...settings(node) } })
+    assert.notEqual(call.status, 0)
+    assert.match(call.stderr, /untested App Server version/)
+    assert.equal(touched(), false)
+  })
+
+  test('a writer and two readers start the approved file from another folder and never a name on PATH', async t => {
+    const { dir, PATH, touched } = trap(t), log = join(dir, 'starts'), before = process.env.PATH
+    mkdirSync(join(dir, 'work'))
+    // Node opens this file for the argument "app-server", so the stand-in answers like a server.
+    writeFileSync(join(dir, 'work', 'app-server'), `require('node:fs').appendFileSync(${JSON.stringify(log)}, process.execPath + '\\n')
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => { const { id } = JSON.parse(line); if (id) console.log(JSON.stringify({ id, result: {} })) })`)
+    process.env.PATH = PATH
+    t.after(() => { process.env.PATH = before })
+    const unused = () => { throw Error('unexpected') }
+    for (const handler of [{ started: unused, completed: unused, use: unused }, undefined, undefined])
+      assert.equal((await (await connection(dir, 'http://127.0.0.1:1/a/v1', node, handler)).close()).exit, 0)
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), Array(3).fill(node.path))
+    assert.equal(touched(), false)
+  })
+
   test('one isolated profile cannot start twice or inherit a repository', t => {
     const dir = mkdtempSync(join(tmpdir(), 'operator-check-'))
     t.after(() => rmSync(dir, { recursive: true, force: true }))

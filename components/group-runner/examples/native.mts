@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CodexGrant, CodexHost, CodexObservation } from '../src/codex.ts'
-import { connection, guardTurn, newThread } from './app-server.mts'
+import { connection, guardTurn, newThread, type Client } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
 import { admission, fixture, observer, stores, type Job } from './fixture-io.mts'
 import { responder } from './local-responses.mts'
@@ -18,7 +18,7 @@ type Record = {
 const promptDigest = '366446716bcef5222b598d8b742f75a57e8e951b50682c085f10641a5712ab22'
 const unexpected = () => { throw Error('Unexpected host call') }
 
-async function submit(root: string, scenario: Scenario, runner: Runner, live?: Subscription) {
+async function submit(root: string, scenario: Scenario, runner: Runner, codex: Client, live?: Subscription) {
   if (live) assert.equal(scenario, 'finished')
   const now = boundedClock()
   const job = fixture(root)
@@ -27,7 +27,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
   const local = live ? undefined : await responder(scenario === 'finished' ? undefined : waiting.resolve)
   let issued = 0, turn = '', thread = '', lost = false, complete = false
   let worker: ReturnType<typeof observer> | undefined
-  const server = await connection(root, live ?? local!.url, {
+  const server = await connection(root, live ?? local!.url, codex, {
     started({ threadId, turn: t }) {
       assert(issued === 1 && !worker && threadId === thread && t.id && t.status === 'inProgress')
       turn = t.id
@@ -128,11 +128,11 @@ async function submit(root: string, scenario: Scenario, runner: Runner, live?: S
     ...(report && { reportDigest: report.digest, testExit: report.subjectExit }) }
 }
 
-async function recover(root: string, runner: Runner, scenario: Scenario, live?: Subscription) {
+async function recover(root: string, runner: Runner, scenario: Scenario, codex: Client, live?: Subscription) {
   const { job, witness, report }: Record = JSON.parse(readFileSync(join(root, 'proof'), 'utf8'))
   const attempt = witness.binding.attempt
   const state = stores(root, true), local = live ? undefined : await responder()
-  const server = await connection(root, live ?? local!.url).catch(async error => { await local?.stop(); throw error })
+  const server = await connection(root, live ?? local!.url, codex).catch(async error => { await local?.stop(); throw error })
   let reads = 0, missing = 0
   try {
     assert.equal(state.reservations.prepare('SELECT COUNT(*) AS n FROM attempts').get()?.n, 1)
@@ -205,7 +205,7 @@ async function recover(root: string, runner: Runner, scenario: Scenario, live?: 
 }
 
 /** Called only in the temporary installed project. A reader has no start callback or writable database. */
-export async function client(runner: Runner, root: string, scenario: Scenario, action: 'start' | 'read', live?: Subscription) {
-  const answer = action === 'start' ? await submit(root, scenario, runner, live) : await recover(root, runner, scenario, live)
+export async function client(runner: Runner, codex: Client, root: string, scenario: Scenario, action: 'start' | 'read', live?: Subscription) {
+  const answer = action === 'start' ? await submit(root, scenario, runner, codex, live) : await recover(root, runner, scenario, codex, live)
   console.log(JSON.stringify(answer))
 }
