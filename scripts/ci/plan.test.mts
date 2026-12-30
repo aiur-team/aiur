@@ -531,19 +531,19 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select('scripts/packages/cases/workspace.test.mjs').packages, workspace)
   assert.deepEqual(select(owner('workspace-manager', 'recovery.ts')).packages, workspace)
   assert.deepEqual(select(owner('workspace-manager', 'test/worktree.test.ts')).packages, [])
-  const replay = ['event-journal','repository-mirror']
   const recovery = ['event-journal','github-access','repository-mirror']
   assert.deepEqual(select('scripts/packages/cases/hook-recovery.handoff.test.mjs').packages, recovery)
   assert.deepEqual(select(owner('repository-mirror', 'recovery.ts')).packages, recovery)
   const resume = ['group-queue','group-runner','group-tickets','group-workflow']
-  assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, replay)
+  assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, ['event-journal','repository-mirror'])
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
+  assert.deepEqual(select('scripts/packages/cases/interrupted-promises.handoff.test.mjs').packages, ['group-tickets','message-delivery'])
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
     [...new Set([...recovery, ...admission, 'project-setup', 'web-api-host'])].sort())
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, [...new Set([...recovery, ...workflowReviews])].sort())
   assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
-    [...new Set([...resume, ...admission, 'group-delivery', ...landing, 'pr-evidence-check'])].sort())
+    [...new Set([...resume, ...admission, 'group-delivery', ...landing, 'message-delivery', 'pr-evidence-check'])].sort())
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
   assert.deepEqual(select(runner('src/progress.ts')).packages, [...session, 'spend-limits'])
   assert.deepEqual(select('scripts/packages/cases/restart-peers.handoff.test.mjs').packages, restart)
