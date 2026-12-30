@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { findPackageJSON } from 'node:module'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { dirname, join, sep } from 'node:path'
@@ -25,6 +26,11 @@ function installedFiles(cwd: string, bundles: Bundle[], reference?: string) {
   for (const { owner, contents } of bundles) {
     const dir = realpathSync(join(modules, owner.manifest.name))
     assert(dir.startsWith(modules + sep))
+    for (const name of Object.keys(owner.manifest.dependencies ?? {})) {
+      const resolved = findPackageJSON(name, join(dir, 'package.json'))
+      assert(resolved, 'Unresolved local dependency ' + name)
+      assert.equal(realpathSync(resolved), realpathSync(join(modules, name, 'package.json')))
+    }
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter(e => !e.isDirectory()).map(e => {
         assert(e.isFile())
@@ -69,10 +75,31 @@ function verified(cwd: string, bundles: Bundle[]) {
   return cwd
 }
 
+function requiredPins(bundles: Bundle[]) {
+  const byName = new Map(bundles.map(({ owner }) => [owner.manifest.name, owner]))
+  assert.equal(byName.size, bundles.length, 'Ambiguous local package')
+  const pins = new Map<string, string>()
+  for (const { owner } of bundles) {
+    for (const [name, version] of Object.entries(owner.manifest.dependencies ?? {})) {
+      const target = byName.get(name)
+      assert(target && target.manifest.version === version, 'Missing exact local dependency ' + name)
+      pins.set(name, 'file:./' + target.slug + '.tgz')
+    }
+  }
+  return Object.fromEntries(pins)
+}
+
 /** Compare an independent pnpm or Yarn installation with the verified npm bytes. */
 export function alternate(work: string, manager: 'pnpm' | 'yarn', reference: string, bundles: Bundle[]) {
+  const pins = requiredPins(bundles)
+  const needsPins = Object.keys(pins).length > 0
+  const yarn = manager === 'yarn'
   const cwd = mkdtempSync(join(work, manager + '-'))
-  writeFileSync(join(cwd, 'package.json'), '{"name":"viewer","private":true,"type":"module"}')
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({
+    name: 'viewer', private: true, type: 'module', resolutions: yarn && needsPins ? pins : undefined,
+  }))
+  // pnpm 11 reads overrides from workspace settings. Only this disposable consumer belongs to it.
+  if (!yarn && needsPins) writeFileSync(join(cwd, 'pnpm-workspace.yaml'), JSON.stringify({ overrides: pins }))
   const tarballs = bundles.map(({ file, owner, integrity }) => {
     const target = './' + owner.slug + '.tgz'
     copyFileSync(file, join(cwd, target))
@@ -82,9 +109,9 @@ export function alternate(work: string, manager: 'pnpm' | 'yarn', reference: str
   })
   const compiler = process.env.AIUR_TYPESCRIPT
   assert(compiler, 'Use the isolated CI tools')
-  const yarn = manager === 'yarn'
   const cli = join(dirname(compiler), '../..', yarn ? 'yarn/bin/yarn.js' : 'pnpm/bin/pnpm.mjs')
-  const opts = yarn ? ['--non-interactive', '--no-default-rc'] : ['--ignore-pnpmfile', '--ignore-workspace']
+  const opts = yarn ? ['--non-interactive', '--no-default-rc'] : ['--ignore-pnpmfile']
+  if (!yarn && !needsPins) opts.push('--ignore-workspace')
   execFileSync(process.execPath, [cli, 'add', '--offline', '--ignore-scripts', ...opts, ...tarballs], {
     cwd, env: { HOME: cwd, TMPDIR: cwd, PATH: dirname(process.execPath), COREPACK_ENABLE_NETWORK: '0',
       YARN_IGNORE_PATH: '1', npm_config_offline: 'true', npm_config_update_notifier: 'false',

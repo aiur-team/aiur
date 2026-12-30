@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { checkConsumers, waitForInstall } from '../scripts/packages/installs.mts'
 
@@ -65,6 +66,26 @@ test('named handoffs keep the same archive across selections and masks while --a
   owner('widget', { '@aiur/core': '0.0.1' })
   assert.throws(() => pack(0o022, 'widget'), /Unknown dependency @aiur\/core/)
   assert.deepEqual(readFileSync(first.file), first.bytes)
+})
+
+test('an offline override cannot hide a missing, ambiguous or incompatible local dependency', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aiur archive-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  copyFileSync(join(import.meta.dirname, '../scripts/packages/isolated.mts'), join(root, 'isolated.mts'))
+  writeFileSync(join(root, 'pack.mts'), 'export const npm = null, npmAsync = null')
+  const { alternate } = await import(pathToFileURL(join(root, 'isolated.mts')).href)
+  const bundle = (slug, version, dependencies) => ({ owner: {
+    slug, manifest: { name: '@aiur/' + slug, version, dependencies },
+  } })
+  const viewer = bundle('viewer', '1', { '@aiur/source': '2' })
+  const source = bundle('source', '2')
+  for (const manager of ['pnpm', 'yarn']) {
+    const attempt = (...deps) => alternate(root, manager, root, [viewer, ...deps])
+    assert.throws(() => attempt(), /Missing exact local dependency @aiur\/source/)
+    assert.throws(() => attempt(bundle('source', '1')), /Missing exact local dependency @aiur\/source/)
+    assert.throws(() => attempt(source, source), /Ambiguous local package/)
+  }
+  assert.deepEqual(readdirSync(root).sort(), ['isolated.mts', 'pack.mts'])
 })
 
 test('a child that handles termination and exits zero still fails after close', async () => {

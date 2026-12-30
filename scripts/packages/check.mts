@@ -119,6 +119,10 @@ try {
       if (cold && slug === 'group-runner') use(cold, scenarios.runner)
       const keys = Object.keys(manifest.exports).filter(key => typeof manifest.exports[key] !== 'string')
       consume(cwd, pkg, keys)
+      if (slug === 'run-snapshots') {
+        for (const manager of ['pnpm', 'yarn'] as const)
+          consume(alternate(work, manager, cwd, direct), pkg, keys)
+      }
       if (slug === 'verify') {
         paired(cwd)
         for (const manager of ['pnpm','yarn'] as const) {
