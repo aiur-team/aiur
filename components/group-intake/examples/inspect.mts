@@ -174,7 +174,8 @@ function example(): Reader {
   }
 }
 
-function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLocal: boolean) {
+/** @internal Format a preview for the terminal. Keep local detail private. */
+export function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLocal: boolean) {
   const { mode, kind, scope, evidence, trace, next, reason } = report
   const lines = [[mode, scope, kind, reason].filter(Boolean).join(' · ')]
   if (evidence) {
@@ -182,6 +183,7 @@ function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLo
     const supplied = (value: string) => value === 'caller' ? 'from caller' : value
     const status = (source: string, coverage: string) => source === 'caller' ? coverage + ' (caller)' : coverage
     const signals = Object.entries({ ...related.signals, weak: related.weakOnly }).filter(([, n]) => n).map(([name, n]) => n + ' ' + name)
+    const empty = evidence.snapshotReason ? 'Overlap check incomplete' : 'No match in selected evidence'
     if (evidence.snapshotReason) lines.push('Snapshot skipped · ' + evidence.snapshotReason)
     lines.push(
       [tracker.lifecycle, 'revision ' + tracker.revision, 'labels ' + tracker.coverage.labels,
@@ -191,7 +193,7 @@ function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLo
       'Native links · parent ' + supplied(tracker.native.parent) + ' · blockers ' + tracker.native.blockers,
       ['Owner hint ' + supplied(ownerHint), 'claim ' + supplied(claim), 'skill ' + skill,
         typeof intake === 'string' ? 'comparison ' + intake : 'Caller review (' + intake.action + ') ' + intake.verdict].join(' · '),
-      [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : evidence.snapshotReason ? 'Overlap check incomplete' : 'No match in selected evidence',
+      [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : empty,
         related.examined + ' cached rows', 'coverage ' + related.coverage, related.missingPrPaths && related.missingPrPaths + ' PRs missing paths',
         related.partialPaths && 'incomplete paths', related.omitted && related.omitted + ' more hits'].filter(Boolean).join(' · '),
     )

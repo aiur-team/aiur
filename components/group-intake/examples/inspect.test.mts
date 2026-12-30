@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { proposalDigest, type Proposal } from '../src/intake-policy.ts'
 import { limits, type Reader } from './github.mts'
-import { inspect } from './inspect.mts'
+import { describe, inspect } from './inspect.mts'
 
 const now = 1_800_000_000_000, ticket = 'o/r#7', etag = 'W/"private-etag"'
 const issue = {
@@ -503,6 +503,22 @@ test('explain a discarded caller snapshot without losing the issue or disclosing
   assert.equal(report.evidence?.snapshotReason, undefined)
   assert.equal(report.evidence?.related.signals.path, 1)
   assert.equal(f.calls.length, 2)
+})
+
+test('zero hits after skipping paths cannot look like a clean comparison', async () => {
+  const file = 'src/bridge.ts'
+  const row = { ticket: 'o/r#14', kind: 'pr', title: 'Page', paths: [file] }
+  const cache = { observedAtMs: now, rows: [row] }
+  const check = (revision: string, path: string) => withBody('Add navigation').run({
+    snapshot: { ticket, revision, observedAtMs: now, paths: [path] }, cache,
+  })
+  const missing = await check('"other"', file)
+  assert.equal(missing.report.evidence?.related.matches, 0)
+  const text = describe(missing, false)
+  assert.match(text, /Overlap check incomplete/)
+  assert.doesNotMatch(text, /No match|bridge|Page|#14/)
+  assert.match(describe(await check(etag, file), false), /Possible overlaps \(1 path\)/)
+  assert.match(describe(await check(etag, 'src/other.ts'), false), /No match in selected evidence/)
 })
 
 test('both CLI views explain an ETag mismatch without printing either tag', () => {
