@@ -7,10 +7,12 @@
   "files": [
     "dist/plan.js", "dist/plan.d.ts",
     "dist/windows.js", "dist/windows.d.ts",
+    "dist/audit.js", "dist/audit.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./plan": { "types": "./dist/plan.d.ts", "import": "./dist/plan.js" },
-    "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" }
+    "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" },
+    "./audit": { "types": "./dist/audit.d.ts", "import": "./dist/audit.js" }
   }
 }
