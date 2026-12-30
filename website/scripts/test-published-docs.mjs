@@ -16,6 +16,7 @@ const build = step('Build docs');
 const gate = step('Post-deploy docs smoke check');
 const visual = step('Test visual regressions');
 assert.match(build, /^        working-directory: website\/docs-app$/m);
+assert.doesNotMatch(build, /^        (if|continue-on-error):/m, 'the host docs build must run and succeed');
 assert.match(build, /^        run: .*bun run build$/m);
 assert.match(visual, /^          npm run test:visual:docker$/m);
 assert.ok(steps.indexOf(build) < steps.indexOf(gate) && steps.indexOf(gate) < steps.indexOf(visual),
