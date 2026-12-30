@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome } from '@aiur/group-intake/outcomes'
+import { findRepeat } from '@aiur/group-intake/repeat'
 import { acceptance, checkEarned } from '@aiur/group-tickets/acceptance'
 import { closeIfCurrent } from '@aiur/group-tickets/close'
+import { repair } from '@aiur/group-tickets/repair'
 import { intakeTracker } from '@aiur/group-tracker/submission'
 import { claim } from '@aiur/work-claims/claim'
 import { commitEffect } from '@aiur/work-claims/commit'
@@ -15,12 +17,13 @@ const live = { kind: 'live', branch: 'main', target: 'editor', cohort: 'players'
 // One isolated project. The fixture owns the clock, storage and grants. Intake and Tracker own the links.
 function intake() {
   let serial = 0
+  const clock = { ms: 10 }
   const next = () => String(++serial)
   const ledger = { messages: new Map(), outcomes: new Map() }
   const data = { tickets: new Map(), keys: new Map(), effects: new Map(), notices: new Map(),
     claims: { leases: new Map(), receipts: new Map() } }
   const outcomes = { transact: (scope, apply) => apply(ledger, {
-    ms: 10, access: scope === project ? 'publish' : 'denied', wording: false, release: true, next,
+    ms: clock.ms, access: scope === project ? 'publish' : 'denied', wording: false, release: true, next,
   }) }
   const tickets = { transact: (scope, apply) => apply(data, {
     ms: 20, access: scope === project ? 'publish' : 'denied', grant: '1', next,
@@ -36,11 +39,11 @@ function intake() {
     grant: (name, scope) => name === actor && scope === project ? 1 : undefined,
     approve: async () => true, covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
   }
-  return { outcomes, desk, tickets: data.tickets }
+  return { outcomes, desk, clock, tickets: data.tickets }
 }
 
 async function sharedTicket() {
-  const { outcomes, desk, tickets: stored } = intake()
+  const { outcomes, desk, clock, tickets: stored } = intake()
   const questions = [
     ['change', 'Add saving to the editor.', 'Save code', 'Lands on main', start],
     ['feature', 'Let players reopen saved levels.', 'Player saves', 'Players can reopen', live],
@@ -78,7 +81,7 @@ async function sharedTicket() {
     const changed = { ...message, revision: 2, atMs: 4, pieces: [pieces[0], feature], text: pieces[0].quote + ' ' + feature.quote }
     assert.equal(recordOutcomes(changed, outcomes).kind, 'saved')
   }
-  return { ticket, revision, links, agreements, read, edit, cover, ids, original, tracker: desk.tracker }
+  return { ticket, revision, links, agreements, read, edit, cover, ids, original, tracker: desk.tracker, outcomes, clock }
 }
 
 function release(at, enabled) {
@@ -203,8 +206,98 @@ async function racedClosure() {
   assert.equal(state.writes, 1)
 }
 
+const phone = { target: 'app', cohort: 'phone players' }
+
+// The facts of the phone app, and a probe that says when it started. The probe is simulated.
+function onPhone(at, ranMs, readMs) {
+  const target = { target: phone.target, at }, build = 'app-' + at, receipt = 'phone-' + ranMs
+  return {
+    row: { ...phone, observedMs: readMs, facts: { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c1'] },
+      serving: { ...target, build, changes: ['c1'] }, exposure: { ...target, cohort: phone.cohort, enabled: true },
+      use: { ...target, build, cohort: phone.cohort, independent: true, passed: true, check: live.check, receipt } } },
+    run: { ...phone, at, check: live.check, receipt, ranMs },
+  }
+}
+
+// One lock for the saved rows, the reservation and the raise. Every reader uses the same record.
+function openRepairs(pair, state) {
+  const saved = { history: { original: state.earned[0], failures: [], restored: [], reserved: [] }, tickets: new Map(), raises: [] }
+  function look(login, { failure, checks = [], runs = [], lose = false } = {}) {
+    if (!state.permitted || login.ended) return 'denied'
+    const { history } = saved, { set, evidence } = inspect(pair, state)
+    if (failure && !history.failures.some(row => row.source === failure.source && row.receipt === failure.receipt)) history.failures.push(structuredClone(failure))
+    const answer = repair(history, set, { evidence, elsewhere: checks.map(c => c.row), runs: [...runs, ...checks.map(c => c.run)] })
+    if (answer.state === 'open' && answer.start) {
+      history.reserved.push(answer.key)
+      saved.tickets.set(answer.key, { open: true })
+      saved.raises.push(answer.key)
+    }
+    if (answer.state === 'restored') history.restored.push({ earned: answer.earned, covers: answer.covers })
+    if (lose) throw Error('lost reply')
+    return answer.state
+  }
+  return { saved, look }
+}
+
+// A phone failure after a desktop proof gets one repair, and only a later phone check can finish it.
+async function repairedOnPhone() {
+  const pair = await sharedTicket(), { state, close } = openTracker(pair)
+  state.rollout = release(2, true)
+  assert.equal(close().status, 'Done')
+  const [proof] = state.earned, step = pair.links[1], { saved, look } = openRepairs(pair, state)
+  const first = {}, second = {}
+
+  // The creator reports it in a message of its own. Intake confirms the repeat and names the same key.
+  pair.clock.ms = 100
+  const message = { project, source: 'phone-report', revision: 1, by: 'creator', atMs: 90, text: 'My levels do not reopen on my phone.',
+    pieces: [{ part: 'phone', quote: 'My levels do not reopen on my phone.', summary: 'Phone saves', check: 'Reopens on a phone', kind: 'outcome', steps: [{ workKey: 'phone', needs: ['phone saves'] }] }] }
+  const [report] = recordOutcomes(message, pair.outcomes).outcomes
+  const repeat = findRepeat({ project, original: { project, ref: step.outcome, version: step.version, workKey: step.workKey },
+    judged: { kind: 'same fault', report: { project, ref: report.ref, version: report.version }, missed: phone, proof } }, {
+    transact: (scope, apply) => pair.outcomes.transact(scope, (ledger, now) => apply(ledger, { ...now, proof: () => proof, supported: () => true, priority: () => 'open' })),
+  })
+  assert.equal(repeat.kind, 'repeat')
+  // The host's own evidence for this report gives the time and the revision. The message was sent at 90.
+  const failure = { ...step, ...repeat.signal.missed, source: 'intake', receipt: repeat.signal.report.ref, at: 8, failedMs: 80 }
+
+  assert.throws(() => look(first, { failure, lose: true }), /lost reply/)
+  first.ended = true
+  assert.equal(look(first, { failure }), 'denied')
+  assert.equal(look(second, { failure }), 'open')
+  assert.deepEqual([[...saved.tickets.keys()], saved.raises], [[repeat.signal.key], [repeat.signal.key]])
+
+  // The repair ticket closes early, and the desktop passes again.
+  saved.tickets.get(repeat.signal.key).open = false
+  state.ms = 120
+  state.rollout = release(3, true)
+  const desktop = { target: live.target, cohort: live.cohort, at: 3, check: live.check, receipt: 'play-3', ranMs: 110 }
+  assert.equal(look(second, { runs: [desktop] }), 'open')
+  for (const [at, ranMs] of [[8, 70], [8, 80], [7, 110]]) assert.equal(look(second, { runs: [desktop], checks: [onPhone(at, ranMs, 120)] }), 'open')
+  const good = onPhone(8, 110, 120)
+  assert.equal(look(second, { runs: [desktop], checks: [{ ...good, run: { ...good.run, ranMs: null } }] }), 'open')
+  state.permitted = false
+  assert.equal(look(second, { runs: [desktop], checks: [good] }), 'denied')
+  state.permitted = true
+  assert.equal(saved.history.restored.length, 0)
+  assert.throws(() => look(second, { runs: [desktop], checks: [good], lose: true }), /lost reply/)
+  const third = {}
+  assert.equal(look(third, { failure }), 'settled')
+  assert.equal(look(third, { failure: { ...failure, receipt: 'late', failedMs: 75 } }), 'settled')
+  assert.equal(look(third, { failure: { ...failure, receipt: 'unknown', at: null } }), 'unresolved')
+  assert.deepEqual([saved.raises.length, saved.tickets.size, saved.history.restored.length], [1, 1, 1])
+  assert.deepEqual([saved.history.original, saved.history.failures.length], [proof, 3])
+
+  // Its owner supplies the missing revision. A true later failure is a second occurrence.
+  saved.history.failures[2].at = 8
+  assert.equal(look(third, { failure: { ...failure, receipt: 'again', failedMs: 130 } }), 'open')
+  assert.equal(look(second, { failure: { ...failure, receipt: 'again too', failedMs: 131 } }), 'open')
+  assert.deepEqual([saved.raises.length, new Set(saved.raises).size, saved.tickets.size], [2, 2, 2])
+  assert.equal(state.writes, 1)
+}
+
 test('a merged save feature and a usable one share a ticket but earn different proof', async () => {
   await racedClosure()
+  await repairedOnPhone()
   const pair = await sharedTicket()
   const host = openTracker(pair)
   const { state, close, see } = host

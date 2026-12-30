@@ -66,9 +66,32 @@ Call `checkEarned` with the saved proof when a rollout event arrives and at your
 | `ended` | Nothing. The outcome was corrected or withdrawn |
 | `regressed` | Save the regression once under its `key`, show this step as open again, and ask Intake for one repair with `key` as the work key |
 
-The key is the same for every delivery and caller until the promise is earned again. The ticket stays closed, and its proof and the other promises stay as they are. After the repair, run `acceptance` with fresh facts and save the new `earned` proof beside the old one. A later loss then has a new key. A successful rollback can restore the service and still break the promise.
+The key is the same for every delivery and caller until the promise is earned again. The ticket stays closed, and its proof and the other promises stay as they are. Finish the repair with [`repair`](#finish-a-repair), which gives a new proof. A later loss then has a new key. A successful rollback can restore the service and still break the promise.
+
+## Finish a repair
+
+A check can start before a failure and arrive after it. A desktop check can pass while the phone is still broken. `repair` from `@aiur/group-tickets/repair` compares every saved failure with every saved proof and the facts of now. The order in which reports arrive plays no part.
+
+1. **Save each failure as its own row** with its source and receipt, for a loss that `checkEarned` found and for a [confirmed repeat](../../group-intake/examples/REPEATS.md) from Intake. The owner of the evidence supplies `failedMs` and the target revision `at`. Intake's signal has neither. Use `null` for a fact that nobody recorded, never the time of the message or of your read.
+2. **Read the facts now.** Pass the ordinary evidence, the same facts for each other place that failed, and one `Run` for each check. The independent ordinary-user probe that Release Manager (BO-57) names supplies `ranMs`, the time when the check **started**. A finish or read time is no substitute.
+3. **Call `repair` in one transaction** with the saved rows, after you checked the reader's right. Save what the answer asks for before the transaction ends.
+
+| State | What the host does |
+| --- | --- |
+| `open` with `start: true` | Save `key` in `reserved`, and start one repair and one raise with it |
+| `open` with `start: false` | Nothing new, also if that repair ticket is closed. `waiting` names the places without a proof |
+| `restored` | Save `earned` and `covers` together in `restored`. Then complete the repair |
+| `settled` | Nothing. A saved proof covers every failure |
+| `unresolved` | Start nothing and keep the proof. A time or revision is missing, contradicts the proof or cannot be ordered. Ask its owner or run a new check in the `waiting` places. If that check fails, save it as a new failure |
+| `unknown`, `ended` | Nothing. The links or saved rows cannot be used, or the promise is no longer owed |
+
+A check counts for its own target and audience only. It must have started after the last failure there, on at least the highest failed revision, and still be the current passing check. The agreed place needs a current check too, because the new proof is about it. An equal time proves nothing. A failure after the start of a good check is a new occurrence. An older one joins the history.
 
 ## Limits
+
+- `repair` trusts the clock, the probe and the owner of each failure. All times must be on one clock. A wrong start time looks like a real one.
+- Every place uses the same agreed check by name. The code cannot see if that check suits a phone.
+- A failure in a place that no repair has proven, seen before the last proof but reported after it, is `unresolved`. A new check there settles it or gives a failure that starts a repair.
 
 - The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
 - Read the landing once for each ticket and branch, with every change of the ticket, and use that same answer for each step. The code does not compare the landing facts of two steps.
@@ -84,8 +107,8 @@ The key is the same for every delivery and caller until the promise is earned ag
 
 From the V1 root, run `node scripts/packages/check.mts group-intake group-tickets group-tracker work-claims`.
 
-The [installed example](../../../scripts/packages/cases/creator-delivery.handoff.test.mjs) links two promises to one ticket. Landing the save code meets the first. Players must reopen a level to meet the second. A lost reply still gives the next authorized reader one closure. A later rollback calls for one repair of the second promise.
+The [installed example](../../../scripts/packages/cases/creator-delivery.handoff.test.mjs) links two promises to one ticket. Landing the save code meets the first. Players must reopen a level to meet the second. A lost reply still gives the next authorized reader one closure. A later rollback calls for one repair of the second promise. In a second run the creator reports the fault on a phone. The repair stays open through an early closure, a desktop pass and phone checks that started too early or ran on a lower revision.
 
 The example uses Intake, Tracker, Work Claims and Tickets through their package exports. It reads the generation from Tracker's stored ticket. A second caller can close first. Both callers then see the same closed revision in Tracker.
 
-The fixture simulates storage for one message in one project, permissions, the closing grant, clock, release, player check and repair list. It neither files a repair nor checks a live game. See the [decision tests](../src/acceptance.test.ts) for other kinds of evidence.
+The fixture simulates storage for one message in one project, permissions, the closing grant, clock, release, player check, phone probe and repair list. It neither files a repair nor checks a live game. See the [decision tests](../src/acceptance.test.ts) for other kinds of evidence.

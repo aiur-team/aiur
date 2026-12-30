@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { acceptance, checkEarned, type Earned, type Evidence, type Facts, type PromiseSet } from './acceptance.ts'
+import { repair, type CurrentChecks, type Failure, type Place, type RepairHistory, type Run } from './repair.ts'
+
+// Simulated: the saved history, the owners of landing, release and exposure, the ordinary-user probe with its clock, and Intake's failure facts.
+const ticket = { scope: 'game', ref: 'T', generation: '1' }, step = { ...ticket, outcome: 'O1', version: 1, workKey: 'red-door' }
+const desktop = { target: 'web', cohort: 'desktop' }, phone = { target: 'app', cohort: 'phone' }, tablet = { target: 'app', cohort: 'tablet' }
+const end = { kind: 'live', branch: 'main', ...desktop, check: 'door is red' } as const
+const original: Earned = { ...step, end, at: 7, observedMs: 20, receipt: 'first' }
+const set = (change: Partial<PromiseSet> = {}): PromiseSet => ({ ...ticket, version: 'links-1', complete: true,
+  steps: [{ ...step, status: 'active' }], agreements: [{ ...step, end, agreedMs: 10 }], ...change })
+const oldKey = (proof: Earned = original) => JSON.stringify(['regression', JSON.stringify(Object.values(step)), proof.at, proof.observedMs])
+
+const failed = (place: Place, at: number | null, failedMs: number | null, source = 'report', receipt = `${source}-${failedMs}-${at}`): Failure =>
+  ({ ...step, ...place, source, receipt, at, failedMs })
+type Pass = Place & { at: number, ranMs: number, readMs: number }
+const pass = (place: Place, at: number, ranMs: number, readMs = ranMs): Pass => ({ ...place, at, ranMs, readMs })
+const receipt = ({ cohort, at, ranMs }: Pass) => `probe-${cohort}-${at}-${ranMs}`
+const live = (p: Pass): Facts & { kind: 'live' } => {
+  const { target, cohort, at } = p, build = 'b' + at
+  return { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c1'] }, serving: { target, build, changes: ['c1'], at }, exposure: { target, cohort, enabled: true, at },
+    use: { check: end.check, passed: true, independent: true, receipt: receipt(p), target, build, cohort, at } }
+}
+/** What the host reads now: the newest pass of each place. */
+function reads(...passes: Pass[]): { evidence: Evidence[], elsewhere: (Place & { observedMs: number, facts: Facts })[], runs: Run[] } {
+  const rows = passes.map(p => ({ target: p.target, cohort: p.cohort, observedMs: p.readMs, facts: live(p) as Facts })), base = (p: Place) => p.target === end.target && p.cohort === end.cohort
+  return { evidence: rows.filter(base).map(({ observedMs, facts }) => ({ ...step, observedMs, facts })), elsewhere: rows.filter(p => !base(p)),
+    runs: passes.map(p => ({ target: p.target, cohort: p.cohort, at: p.at, ranMs: p.ranMs, check: end.check, receipt: receipt(p) })) }
+}
+const history = (failures: Failure[], change: Partial<RepairHistory> = {}): RepairHistory => ({ original, failures, restored: [], reserved: [], ...change })
+const say = (h: RepairHistory, checks: CurrentChecks = reads(), links = set()) => repair(h, links, checks).state
+
+test('a check that started before the failure and was read after it keeps the repair open', () => {
+  const failures = [failed(desktop, 8, 50)]
+  for (const ranMs of [40, 50]) {
+    const now = reads(pass(desktop, 8, ranMs, 60))
+    // The ordinary answer has no start time, so it cannot see this.
+    assert.equal(acceptance(ticket, set(), now.evidence).accepted, true)
+    assert.deepEqual(repair(history(failures), set(), now), { state: 'open', key: oldKey(), start: true, waiting: [{ ...desktop, why: 'no fresh proof' }] })
+  }
+  const answer = repair(history(failures), set(), reads(pass(desktop, 8, 51, 60)))
+  assert.ok(answer.state === 'restored')
+  assert.deepEqual([answer.key, answer.earned.at, answer.earned.observedMs, answer.covers.map(c => c.ranMs)], [oldKey(), 8, 60, [51]])
+})
+
+test('equal times do not replace the revision, the place or the binding of the check', () => {
+  const failures = [failed(desktop, 7, 20.5e3), failed(phone, 8, 50)], h = history([failures[1]]), base = pass(desktop, 7, 60)
+  assert.equal(say(h, reads(base, pass(phone, 8, 60))), 'restored')
+  assert.equal(say(h, reads(base, pass(phone, 9, 60))), 'restored')
+  assert.equal(say(h, reads(base, pass(phone, 7, 60))), 'open')
+  assert.equal(say(h, reads(base)), 'open')
+  assert.equal(say(h, reads(pass(phone, 8, 60))), 'open')
+  assert.equal(say(h, reads(base, pass(tablet, 8, 60))), 'open')
+  // A revision of one target says nothing about another one.
+  assert.equal(say(history([failed(phone, 80, 50)]), reads(pass(desktop, 8, 60), pass(phone, 80, 60))), 'restored')
+  for (const change of [{ receipt: 'other' }, { check: 'other' }, { target: 'other' }, { cohort: 'tablet' }, { at: 9 }, { ranMs: null }, { ranMs: 61 }, { ranMs: Number.NaN }]) {
+    const now = reads(base, pass(phone, 8, 60))
+    now.runs[1] = { ...now.runs[1], ...change }
+    assert.equal(say(h, now), 'open', JSON.stringify(change))
+  }
+  const now = reads(base, pass(phone, 8, 60))
+  assert.equal(say(h, { ...now, runs: [...now.runs, now.runs[1]] }), 'restored')
+  assert.equal(say(h, { ...now, runs: [...now.runs, { ...now.runs[1], ranMs: 59 }] }), 'open')
+  assert.equal(say(h, { ...now, runs: [] }), 'open')
+})
+
+test('a missing or bad fact, another generation or cohort and a failed check settle nothing', () => {
+  const h = history([failed(phone, 8, 50)]), good = () => reads(pass(desktop, 7, 60), pass(phone, 8, 60))
+  const spoil: ((facts: Facts & { kind: 'live' }) => unknown)[] = [f => f.use = null, f => f.serving = null, f => f.exposure!.enabled = false, f => f.use!.passed = false,
+    f => f.use!.independent = false, f => f.use!.cohort = 'staff', f => f.serving!.changes = [], f => f.landing!.landed = false]
+  for (const change of spoil) for (const list of ['evidence', 'elsewhere'] as const) {
+    const now = good()
+    change(now[list][0].facts as Facts & { kind: 'live' })
+    assert.equal(say(h, now), 'open', `${list} ${change}`)
+  }
+  const other = good()
+  other.evidence[0] = { ...other.evidence[0], generation: '2' }
+  assert.equal(say(h, other), 'open')
+  // Two audiences of one target must describe one state of it.
+  const pair = history([failed(phone, 8, 50), failed(tablet, 8, 50)])
+  assert.equal(say(pair, reads(pass(desktop, 7, 60), pass(phone, 8, 60), pass(tablet, 8, 60))), 'restored')
+  assert.equal(say(pair, reads(pass(desktop, 7, 60), pass(phone, 8, 60), pass(tablet, 9, 60))), 'open')
+  assert.equal(say(pair, reads(pass(desktop, 7, 60), pass(phone, 8, 60))), 'open')
+})
+
+test('an unknown failure time or revision holds its place until the owner supplies it', () => {
+  for (const row of [failed(phone, null, 50, 'intake', 'r'), failed(phone, 8, null, 'intake', 'r')]) {
+    const now = reads(pass(desktop, 7, 60), pass(phone, 8, 60)), h = history([row])
+    assert.deepEqual(repair(h, set(), now), { state: 'unresolved', waiting: [{ ...phone, why: 'unknown failure' }] })
+    assert.equal(say({ ...h, failures: [row, failed(desktop, 7, 30)] }, now), 'open')
+    const known = failed(phone, 8, 50, 'intake', 'r')
+    assert.equal(say({ ...h, failures: [row, known] }, now), 'restored')
+    assert.equal(say({ ...h, failures: [known, row] }, now), 'restored')
+    // One receipt with two stories is not known either.
+    assert.equal(say({ ...h, failures: [known, { ...known, failedMs: 40 }] }, now), 'unresolved')
+  }
+})
+
+test('the saved step, proof and agreement must still fit', () => {
+  const h = history([failed(phone, 8, 50)])
+  for (const status of ['replaced', 'withdrawn'] as const) assert.equal(say(h, reads(), set({ steps: [{ ...step, status }] })), 'ended')
+  const changes: PromiseSet[] = [set({ complete: false }), set({ generation: '2' }), set({ agreements: [] }), set({ steps: [{ ...step, status: 'unsettled' }] }), set({ steps: [] }),
+    set({ agreements: [{ ...step, end: { ...end, cohort: 'phone' }, agreedMs: 10 }] }), set({ agreements: [{ ...step, end, agreedMs: 21 }] })]
+  for (const links of changes) assert.equal(say(h, reads(), links), 'unknown')
+  const later = { ...original, observedMs: 60, receipt: 'second' }, cover = { ...desktop, check: end.check, receipt: 'second', at: 7, ranMs: 55 }
+  const wrong: Partial<RepairHistory>[] = [{ failures: [{ ...h.failures[0], generation: '2' }] }, { failures: [{ ...h.failures[0], version: 2 }] }, { failures: [{ ...h.failures[0], source: '' }] },
+    { failures: [{ ...h.failures[0], receipt: ' ' }] }, { failures: [{ ...h.failures[0], cohort: '' }] }, { failures: [{ ...h.failures[0], at: -1 }] }, { failures: [{ ...h.failures[0], failedMs: Number.NaN }] },
+    { failures: Array(1) }, { original: { ...original, at: 1.5 } }, { original: { ...original, receipt: '' } },
+    ...[{ generation: '2' }, { observedMs: 20 }, { at: -1 }, { observedMs: 60.5 }, { end: { ...end, check: 'other' } }].map(change => ({ restored: [{ earned: { ...later, ...change }, covers: [cover] }] })),
+    ...[[], [{ ...cover, cohort: 'phone' }], [cover, { ...cover, ranMs: null }], [{ ...cover, at: -1 }]].map(covers => ({ restored: [{ earned: later, covers }] }))]
+  assert.equal(say({ ...h, restored: [{ earned: later, covers: [cover] }] }), 'unresolved')
+  // Every earlier proof counts, not only the last one.
+  const newest = { earned: { ...later, observedMs: 90 }, covers: [{ ...cover, ranMs: 80 }] }
+  assert.equal(say({ ...h, restored: [{ earned: later, covers: [cover] }, newest] }), 'unresolved')
+  for (const change of [{ generation: '2' }, { end: { ...end, check: 'other' } }]) assert.equal(say({ ...h, restored: [{ earned: { ...later, ...change }, covers: [cover] }, newest] }), 'unknown')
+  for (const change of wrong) assert.equal(say({ ...h, ...change }), 'unknown', JSON.stringify(change))
+})
+
+test('the agreed place needs a current check of its own, and the first proof covers no failure', () => {
+  const h = history([failed(phone, 8, 50)]), away = pass(phone, 8, 60), now = reads(pass(desktop, 7, 40, 60), away)
+  assert.equal(say(h, now), 'restored')
+  assert.equal(say(h, { ...now, runs: [{ ...now.runs[0], ranMs: null }, now.runs[1]] }), 'open')
+  assert.equal(say(h, reads(pass(desktop, 6, 60), away)), 'open')
+  assert.equal(say(h, reads(pass(desktop, 7, 15, 20), away)), 'open')
+  assert.equal(say(history([failed(desktop, 7, 15)])), 'unresolved')
+  // Each audience has its own latest failure.
+  const both = history([failed(phone, 8, 50), failed(tablet, 8, 70)])
+  assert.equal(say(both, reads(pass(desktop, 7, 90), pass(phone, 8, 60, 90), pass(tablet, 8, 80, 90))), 'restored')
+  assert.equal(say(both, reads(pass(desktop, 7, 90), pass(phone, 8, 80, 90), pass(tablet, 8, 60, 90))), 'open')
+})
+
+test('a reserved repair stays open when its failure becomes unclear or cannot be read', () => {
+  for (const failures of [[], [failed(phone, null, 50)]]) {
+    const answer = repair(history(failures, { reserved: [oldKey()] }), set(), reads())
+    assert.ok(answer.state === 'open')
+    assert.deepEqual([answer.key, answer.start], [oldKey(), false])
+  }
+})
+
+test('the key is the one that Intake and checkEarned use', () => {
+  const off = live(pass(desktop, 8, 30))
+  const lost = checkEarned(original, set(), [{ ...step, observedMs: 30, facts: { ...off, exposure: { ...off.exposure!, enabled: false }, use: null } }])
+  const answer = repair(history([failed(desktop, 8, 30)]), set(), reads())
+  assert.ok(lost.state === 'regressed' && answer.state === 'open')
+  assert.equal(answer.key, lost.key)
+})
+
+/** One lock around the saved rows. `reply` can be lost after the commit. */
+function host() {
+  const saved: RepairHistory & { failures: Failure[], restored: { earned: Earned, covers: Run[] }[], reserved: string[] } = { original, failures: [], restored: [], reserved: [] }
+  const w = { saved, repairs: [] as string[], raises: [] as string[], granted: new Set(['a', 'b']), loseReply: false, look }
+  function look(actor: string, checks: CurrentChecks = reads(), ...facts: Failure[]) {
+    if (!w.granted.has(actor)) return 'denied'
+    for (const row of facts) if (!saved.failures.some(old => JSON.stringify(old) === JSON.stringify(row))) saved.failures.push(row)
+    const answer = repair(saved, set(), checks)
+    if (answer.state === 'open' && answer.start) { saved.reserved.push(answer.key); w.repairs.push(answer.key); w.raises.push(answer.key) }
+    if (answer.state === 'restored') saved.restored.push({ earned: answer.earned, covers: [...answer.covers] })
+    if (w.loseReply) throw Error('lost reply')
+    return answer.state
+  }
+  return w
+}
+
+test('two readers, lost replies and an ended right give one repair and one raise for each true occurrence', () => {
+  const w = host(), a = failed(desktop, 7, 30, 'A'), b = failed(desktop, 7, 31, 'B')
+  w.loseReply = true
+  assert.throws(() => w.look('a', reads(), a), /lost/)
+  w.loseReply = false
+  // The check at 25 and the other report at 31 change nothing.
+  assert.equal(w.look('b', reads(pass(desktop, 7, 25, 40)), a, b), 'open')
+  w.granted.delete('a')
+  assert.equal(w.look('a', reads(pass(desktop, 7, 50))), 'denied')
+  // The repair ticket can close before this proof. Its reservation stays.
+  assert.equal(w.look('b', reads()), 'open')
+  assert.deepEqual([w.repairs, w.raises, w.saved.restored.length], [[oldKey()], [oldKey()], 0])
+  w.loseReply = true
+  assert.throws(() => w.look('b', reads(pass(desktop, 7, 50))), /lost/)
+  w.loseReply = false
+  assert.equal(w.look('b', reads(pass(desktop, 7, 50))), 'settled')
+  assert.equal(w.saved.restored.length, 1)
+  // A late older report is history. A failure after the start of the good check is a second occurrence.
+  assert.equal(w.look('b', reads(), failed(desktop, 7, 35, 'C')), 'settled')
+  assert.equal(w.look('b', reads(), a), 'settled')
+  assert.equal(w.repairs.length, 1)
+  assert.equal(w.look('b', reads(), failed(desktop, 7, 60, 'A')), 'open')
+  assert.equal(w.look('b', reads(pass(desktop, 7, 50, 70)), failed(desktop, 7, 61, 'B')), 'open')
+  assert.deepEqual([w.repairs, w.raises], [[oldKey(), oldKey(w.saved.restored[0].earned)], w.repairs])
+  assert.equal(new Set(w.repairs).size, 2)
+  assert.deepEqual([w.saved.original, w.saved.failures.length], [original, 5])
+})
+
+test('a late report on a higher revision stays unresolved and keeps the proof', () => {
+  const w = host()
+  w.look('a', reads(), failed(desktop, 8, 50))
+  assert.equal(w.look('a', reads(pass(desktop, 8, 60))), 'restored')
+  const proofs = structuredClone(w.saved.restored)
+  assert.equal(w.look('b', reads(pass(desktop, 8, 60, 70)), failed(desktop, 9, 30)), 'unresolved')
+  assert.equal(w.look('b', reads(), failed(desktop, 7, 90)), 'unresolved')
+  // The same revision and moment cannot be ordered.
+  assert.equal(w.look('b', reads(), failed(desktop, 8, 60)), 'unresolved')
+  assert.deepEqual([w.saved.restored, w.repairs.length], [proofs, 1])
+  // Only a check after all of them, on at least the highest revision, ends it.
+  assert.equal(w.look('b', reads(pass(desktop, 8, 95))), 'unresolved')
+  assert.equal(w.look('b', reads(pass(desktop, 9, 95))), 'restored')
+  assert.equal(w.repairs.length, 1)
+})
+
+test('a place that only an earlier repair proved stays proven, and a new place is judged after the last proof', () => {
+  const w = host()
+  w.look('a', reads(), failed(phone, 8, 50))
+  assert.equal(w.look('a', reads(pass(desktop, 7, 40, 60))), 'open')
+  assert.equal(w.look('a', reads(pass(desktop, 7, 40, 65), pass(phone, 8, 60, 65))), 'restored')
+  w.look('a', reads(), failed(desktop, 7, 70))
+  assert.equal(w.look('a', reads(pass(desktop, 7, 80))), 'restored')
+  assert.equal(w.look('a', reads(), failed(phone, 8, 55, 'late')), 'settled')
+  assert.equal(w.look('a', reads(), failed(tablet, 8, 75, 'late')), 'unresolved')
+  assert.equal(w.look('a', reads(), failed(tablet, 7, 90, 'backward')), 'unresolved')
+  assert.equal(w.repairs.length, 2)
+  assert.equal(w.look('a', reads(), failed(tablet, 8, 90, 'new')), 'open')
+  assert.equal(w.repairs.length, 3)
+})
+
+const orders = <T>(list: readonly T[]): T[][] => list.length < 2 ? [[...list]] : list.flatMap((x, i) => orders(list.toSpliced(i, 1)).map(rest => [x, ...rest]))
+type Receipt = { fail: Failure } | { pass: Pass }
+
+test('every arrival order of a whole set of receipts ends as a direct reading of that set', () => {
+  const fail = (at: number | null, ms: number | null, place: Place = desktop): Receipt => ({ fail: failed(place, at, ms) }), ok = (at: number, start: number, read = start, place: Place = desktop): Receipt => ({ pass: pass(place, at, start, read) })
+  const pool = [fail(8, 30), fail(8, 50), fail(8, 35), fail(9, 30), fail(null, 50), fail(7, 60), fail(8, 50, phone), ok(8, 40), ok(8, 40, 60), ok(8, 50, 60), ok(7, 60), ok(8, 60), ok(9, 60), ok(8, 60, 60, phone)]
+  const sets = pool.flatMap((a, i) => pool.slice(i + 1).flatMap((b, j) => pool.slice(i + j + 2).flatMap((c, k) => [[a, b, c], ...pool.slice(i + j + k + 3).map(d => [a, b, c, d])])))
+  let replays = 0, twice = 0, clock = 100
+  for (const receipts of sets) for (const order of orders(receipts)) {
+    const w = host(), seen: Receipt[] = []
+    for (const next of [...order, order[0]]) {
+      seen.push(next)
+      const passes = seen.flatMap(r => 'pass' in r ? [r.pass] : []), fails = seen.flatMap(r => 'fail' in r ? [r.fail] : [])
+      // One target has one state at each read, so each saved pass is offered alone. A phone pass comes with each desktop pass.
+      const [own, away] = [desktop, phone].map(p => passes.filter(row => row.target === p.target))
+      let last = ''
+      for (const main of own.length ? own : [undefined]) {
+        const now = ++clock, offer = [...(main ? [main] : []), ...away].map(p => ({ ...p, readMs: now }))
+        last = w.look(w.repairs.length % 2 ? 'a' : 'b', reads(...offer), ...fails)
+      }
+      // Written from the full set and never from the saved state or an answer of `repair`.
+      const proves = (place: Place) => { const bad = fails.filter(f => f.target === place.target); return !bad.length ||
+        passes.some(p => p.target === place.target && bad.every(f => f.at !== null && f.failedMs !== null && p.ranMs > f.failedMs && p.at >= f.at)) }
+      const sound = fails.length === 0 || (own.length > 0 && proves(desktop) && proves(phone))
+      assert.equal(last === 'settled' || last === 'restored', sound, JSON.stringify([seen, last]))
+      assert.ok(w.repairs.length <= 1 + w.saved.restored.length && new Set(w.repairs).size === w.repairs.length)
+      if (fails.every(f => f.at === null)) assert.equal(w.repairs.length, 0)
+      replays++
+    }
+    if (w.repairs.length > 1) twice++
+    const rows = new Set(order.flatMap(r => 'fail' in r ? [JSON.stringify(r.fail)] : []))
+    assert.equal(w.saved.failures.length, rows.size)
+  }
+  assert.ok(twice > 0)
+  assert.deepEqual([sets.length, replays], [1_365, 128_856])
+})
