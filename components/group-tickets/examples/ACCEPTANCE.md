@@ -71,7 +71,10 @@ The key is the same for every delivery and caller until the promise is earned ag
 ## Limits
 
 - The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
+- Read the landing once for each ticket and branch, with every change of the ticket, and use that same answer for each step. The code does not compare the landing facts of two steps.
+- Read the facts of a target fresh and together, and use that one read for each step on it.
 - All facts for one step must be from one target revision. Pass the user's check only if it was made at the present `at`, and `null` otherwise. An older check beside a switch that is off now gives `unknown`, not a regression.
+- The same evidence can arrive twice. Copies must have the same `observedMs` and `facts`. Your own fields beside them do not matter, but a field inside `facts` does.
 - Use one name for one target in every agreement and fact. The code cannot see that two names mean the same place, or that two targets belong together.
 - `checkEarned` reads the evidence for its own step only. It does not compare it with the other steps on that target.
 - `at` must advance on every change of the build or its exposure. Without such a revision, a switch that went off and on again between two looks stays invisible.

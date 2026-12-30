@@ -121,6 +121,23 @@ const rings = (at = 5, build = 'b1', change: Partial<Live> = {}, target = 'prod'
   use: { ...seen, check: 'bell rings', target, build, cohort, at }, ...change })
 const bellNow = (facts: Facts, observedMs = 20): Evidence => ({ ...bell, observedMs, facts })
 
+test('a repeated delivery counts once whatever the host adds to it, and other facts or times stay in conflict', () => {
+  const notes = [{ met: true }, { met: false, delivery: 2 }], twice = (one: Evidence, two = one) => [{ ...one, ...notes[0] }, { ...two, ...notes[1] }]
+  const { w, close } = host()
+  w.evidence = [...twice(doorNow(live()), structuredClone(doorNow(live()))), guideNow()]
+  assert.deepEqual([close().status, w.writes], ['Done', 1])
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-1' }
+  assert.equal(checkEarned(earned, both(), twice(doorNow(off(8), 50))).state, 'regressed')
+  assert.equal(checkEarned(earned, both(), twice(doorNow(live(8), 50))).state, 'holds')
+  // Each pair passes or fails alone. The third delivery is compared too.
+  for (const other of [doorNow(live(), 21), doorNow(live(6)), doorNow(live(5, { use: { ...live().use!, receipt: 'player-2' } }))]) {
+    const pairs = twice(doorNow(live()), other)
+    assert.deepEqual(answer(one(), pairs[1]), [true, 'met'])
+    for (const evidence of [pairs, pairs.toReversed(), [pairs[0], ...pairs]]) assert.deepEqual(answer(one(), ...evidence), [null, 'conflicting evidence'])
+  }
+  for (const other of [doorNow(off(8), 51), doorNow(off(9), 50)]) assert.equal(checkEarned(earned, both(), twice(doorNow(off(8), 50), other)).state, 'unknown')
+})
+
 test('two live promises on one target are accepted only from the same revision, build and exposure', () => {
   const split = 'conflicting evidence', staff = { ...forBell, cohort: 'staff' }
   const says = (enabled: boolean) => ({ target: 'prod', cohort: 'players', enabled, at: 5 })
@@ -218,6 +235,12 @@ test('only a newer known loss breaks a proof', () => {
   // The behavior broke without a rollout. A copy from the moment of the proof contradicts it and proves nothing.
   const broken = live(5, { use: { ...live().use!, passed: false } })
   assert.deepEqual([state(broken), state(broken, 20)], ['check failed', 'unknown'])
+  // A failed check at a newer revision is newer, even in the same millisecond. An older read or revision is not.
+  const failed = (at: number) => live(at, { use: { ...live(at).use!, passed: false } })
+  assert.deepEqual([[6, 20], [6, 21], [6, 19], [5, 21], [5, 20], [5, 19], [4, 20], [4, 21]].map(([at, ms]) => state(failed(at), ms)),
+    ['check failed', 'check failed', 'unknown', 'check failed', 'unknown', 'unknown', 'unknown', 'unknown'])
+  // A switch that is off needs a newer revision, not only a later read.
+  assert.deepEqual([[6, 20], [6, 19], [5, 21], [4, 21]].map(([at, ms]) => state(off(at), ms)), ['not switched on', 'unknown', 'unknown', 'unknown'])
   // Missing facts, older facts, and a switch that was on and off at one revision.
   for (const facts of [live(8, { exposure: null }), live(8, { serving: null }), live(8, { use: null }), off(4), off(5), live(4), pdf,
     live(8, { landing: { ...landed, landed: false } }), live(8, { exposure: { target: 'prod', cohort: 'staff', enabled: false, at: 8 }, use: null })])

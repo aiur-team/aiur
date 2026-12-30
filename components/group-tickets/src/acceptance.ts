@@ -133,11 +133,11 @@ function agreement(step: OutcomeStep, { agreements }: PromiseSet) {
   return first && !rest.length && testable(first.end) && count(first.agreedMs) ? first : undefined
 }
 
-/** The verdict on the one piece of evidence for a step. The same evidence delivered again counts once. Fields that a host adds to it mean nothing. */
+/** The verdict on the one piece of evidence for a step. The same facts of the same time count once. Fields that a host adds beside them mean nothing. */
 function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: readonly Evidence[]): { verdict: Verdict, observedMs?: number, facts?: Facts } {
   const [first, ...rest] = evidence.filter(row => key(row) === key(step))
   if (!first) return { verdict: unknown('no evidence') }
-  if (!rest.every(row => same(row, first))) return { verdict: unknown('conflicting evidence') }
+  if (!rest.every(row => row.observedMs === first.observedMs && same(row.facts, first.facts))) return { verdict: unknown('conflicting evidence') }
   const { observedMs, facts } = first
   if (!count(observedMs) || observedMs < agreedMs) return { verdict: unknown('evidence before agreement') }
   return { verdict: judge(end, facts), observedMs, facts }
@@ -234,8 +234,8 @@ export function checkEarned(earned: Earned, set: PromiseSet, evidence: readonly 
   if (observedMs === undefined || observedMs < earned.observedMs) return { state: 'unknown' }
   if (verdict.met === null || verdict.at === undefined || verdict.at < earned.at) return { state: 'unknown' }
   if (verdict.met) return { state: 'holds' }
-  // The same target revision cannot be on in the proof and off now. A failed check can come later at that revision.
-  const later = verdict.reason === 'check failed' ? observedMs > earned.observedMs : verdict.at > earned.at
+  // The same target revision cannot be on in the proof and off now. Only a check can fail later at that revision.
+  const later = verdict.at > earned.at || (verdict.reason === 'check failed' && observedMs > earned.observedMs)
   if (!later) return { state: 'unknown' }
   return { state: 'regressed', key: JSON.stringify(['regression', key(earned), earned.at, earned.observedMs]), reason: verdict.reason, at: verdict.at }
 }
