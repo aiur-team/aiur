@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, mkdirSync, readSync, rmSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { resolveSettings } from '@aiur/configuration/resolve'
@@ -17,83 +20,14 @@ import { projectAction } from '@aiur/project-runtime/context'
 import { changeGeneration } from '@aiur/project-runtime/generation'
 import { bindAttempt } from '@aiur/project-runtime/launch'
 
+if (process.argv[2] === 'control') {
+  controlClient(process.argv[3], process.argv[4])
+  process.exit(0)
+}
+
 test('replacing a paused client under load preserves both workers until confirmed exit and a fresh sample', async t => {
-  const host = machine(t)
-  const b = host.connect('B'), a = host.connect('A')
-  const runningB = await b.run(0)
-  const runningA = await a.run(0)
-  assert.equal(runningB.kind, 'running')
-  assert.equal(runningA.kind, 'running')
-  assert.notEqual(runningA.attempt, runningB.attempt)
-  assert.notEqual(runningA.history, runningB.history)
-  const peer = host.workers.get(runningB.attempt), worker = host.workers.get(runningA.attempt)
-  const slots = [a.grantReceipt(), b.grantReceipt()]
-  assert.notEqual(slots[0].grant, slots[1].grant)
-  const before = b.inspect()
-  assert.deepEqual(before.queue.order, ['B/42', 'B/43'])
-  assert.deepEqual(before.settings.effective, { worker: { turns: 3 } })
-  assert.equal(worker.mark(10), true)
-  const initial = await a.read(0)
-  assert.deepEqual(initial.events.map(e => [e.cursor, e.percent]), [[1, 10]])
-  assert.equal(await b.run(1), 'wait')
-  assert.deepEqual(host.holds, [{ hold: 'full', resource: 'workers', open: 2, limit: 2 }])
-
-  const blocked = Promise.withResolvers(), entered = Promise.withResolvers()
-  const old = a.run(0, async () => { entered.resolve(); return blocked.promise })
-  await entered.promise
-  assert.equal(a.change('reload', '1', 'bad').kind, 'invalid-settings')
-  assert.equal(a.change('pause', '1').generation, '2')
-  a.close()
-  const replacement = host.connect('A')
-  assert.equal(replacement.change('resume', '1'), 'stale')
-  const current = replacement.inspect()
-  assert.deepEqual([current.control.paused, current.control.pending, current.settings.effective.worker.turns], [true, 'bad', 1])
-  assert.equal(await replacement.run(1), 'held')
-  const unknown = { ...runningA, kind: 'unknown' }
-  assert.deepEqual(await replacement.run(0, async () => undefined), unknown)
-  assert.equal(await b.run(1), 'wait')
-  assert.deepEqual(host.releases, [])
-  assert.deepEqual([replacement.grantReceipt(), b.grantReceipt()], slots)
-  assert.equal(peer.mark(65), true)
-  const progress = await b.read(0)
-  assert.deepEqual(progress.events.map(e => [e.attempt, e.cursor, e.percent]), [[runningB.attempt, 1, 65]])
-  assert.deepEqual(b.inspect(), before)
-  assert.deepEqual(await b.run(0), runningB)
-
-  blocked.resolve(worker.receipt)
-  assert.equal(await old, 'stale')
-  assert.deepEqual(await replacement.run(0, async () => peer.receipt), unknown)
-  assert.equal(worker.mark(55), true)
-  const replay = await replacement.read(1)
-  assert.deepEqual(replay.events.map(e => [e.attempt, e.cursor, e.percent]), [[runningA.attempt, 2, 55]])
-  assert.deepEqual((await replacement.read(2)).events, [])
-  assert.deepEqual(await replacement.run(0), runningA)
-  assert.deepEqual([replacement.grantReceipt(), b.grantReceipt()], slots)
-  assert.equal(replacement.inspect().control.paused, true)
-  assert.deepEqual(host.starts, [runningB.attempt, runningA.attempt])
-  assert.deepEqual(host.releases, [])
-  assert.equal(await b.run(1), 'wait')
-
-  worker.receipt = { ...worker.receipt, disposition: 'Terminal', exit: 0 }
-  host.fenced.add(slots[0].binding)
-  host.seal(slots[0])
-  assert.deepEqual(await replacement.run(0), { ...runningA, kind: 'stopped' })
-  assert.deepEqual(host.releases, [[runningA.attempt, 'released']])
-  assert.equal(worker.mark(90), false)
-  assert.equal(await b.run(1), 'wait')
-  assert.deepEqual(host.holds, [{ hold: 'unknown', resource: 'diskBytes', reason: 'refresh disk sample after release' }])
-  host.refresh()
-  const next = await b.run(1)
-  assert.equal(next.kind, 'running')
-  assert.deepEqual(host.starts, [runningB.attempt, runningA.attempt, next.attempt])
-  assert.equal(new Set(host.starts).size, 3)
-  assert.equal(peer.mark(80), true)
-  assert.deepEqual(b.grantReceipt(), slots[1])
-  assert.deepEqual((await b.read(1)).events.map(e => [e.cursor, e.percent]), [[2, 80]])
-  assert.deepEqual(await b.run(0), runningB)
-  assert.deepEqual(b.inspect(), before)
-  assert.deepEqual(host.cancelled, [])
-
+  await replaceClient(t)
+  for (const mode of ['invalid', 'throw', 'uncommitted']) await replaceClient(t, mode)
   for (const cut of ['grant', 'launch', 'admission', 'start']) await interruptAndReopen(t, cut)
   await badOrders(t)
   await pauseWhilePreparing(t)
@@ -106,6 +40,203 @@ test('replacing a paused client under load preserves both workers until confirme
   await queueChangesWhilePreparing(t)
   await reloadWhileRunning(t)
 })
+
+async function replaceClient(t, mode) {
+  const host = machine(t)
+  const b = host.connect('B'), a = host.connect('A')
+  const runningB = await b.run(0)
+  const runningA = await a.run(0)
+  assert.equal(runningB.kind, 'running')
+  assert.equal(runningA.kind, 'running')
+  assert.notEqual(runningA.attempt, runningB.attempt)
+  assert.notEqual(runningA.history, runningB.history)
+  const peer = host.workers.get(runningB.attempt), worker = host.workers.get(runningA.attempt)
+  const slots = [a.grantReceipt(), b.grantReceipt()]
+  assert.notEqual(slots[0].grant, slots[1].grant)
+  const before = b.inspect(), accepted = a.inspect()
+  const launches = [a.record(), b.record()]
+  let cursor = 0
+  async function progress(percent) {
+    assert.equal(peer.mark(percent), true)
+    const events = (await b.read(cursor)).events
+    cursor++
+    assert.deepEqual(events.map(e => [e.attempt, e.cursor, e.percent]), [[runningB.attempt, cursor, percent]])
+    assert.deepEqual(b.inspect(), before)
+    assert.deepEqual(b.grantReceipt(), slots[1])
+    assert.deepEqual(await b.run(0), runningB)
+  }
+  assert.deepEqual(before.queue.order, ['B/42', 'B/43'])
+  assert.deepEqual(before.settings.effective, { worker: { turns: 3 } })
+  assert.equal(worker.mark(10), true)
+  const initial = await a.read(0)
+  assert.deepEqual(initial.events.map(e => [e.cursor, e.percent]), [[1, 10]])
+  assert.equal(await b.run(1), 'wait')
+  assert.deepEqual(host.holds, [{ hold: 'full', resource: 'workers', open: 2, limit: 2 }])
+
+  const blocked = Promise.withResolvers(), entered = Promise.withResolvers()
+  const old = a.run(0, async () => { entered.resolve(); return blocked.promise })
+  await entered.promise
+  if (!mode) {
+    assert.equal(a.change('reload', '1', 'bad').kind, 'invalid-settings')
+    assert.equal(a.change('pause', '1').generation, '2')
+    a.close()
+  } else {
+    if (mode === 'invalid') {
+      const failure = Error('parent interrupted during validation')
+      let closed
+      await assert.rejects(interruptClient(a.file, mode, child => {
+        child.once('close', (...status) => { closed = status })
+        throw failure
+      }), error => error === failure)
+      assert.deepEqual(closed, [null, 'SIGKILL'])
+      assert.deepEqual(a.inspect(), accepted)
+    }
+    await interruptClient(a.file, mode, () => progress(25), () => {
+      const { control } = a.inspect()
+      assert.deepEqual([control.generation, control.paused], mode === 'uncommitted' ? ['1', false] : ['2', true])
+      assert.equal(control.pending, 'bad')
+    })
+    a.close()
+    await progress(40)
+    assert.equal(await b.run(1), 'wait')
+    assert.deepEqual(host.holds, [{ hold: 'full', resource: 'workers', open: 2, limit: 2 }])
+    const fresh = spawnSync(process.execPath, [import.meta.filename, 'control', a.file, 'resume'],
+      { env: {}, encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' })
+    assert.equal(fresh.status, 0, fresh.stderr)
+    const resume = JSON.parse(fresh.stdout)
+    if (mode === 'uncommitted') {
+      assert.equal(resume.kind, 'applied', 'without a committed pause, generation 1 still accepts a resume')
+      blocked.resolve(worker.receipt)
+      assert.equal(await old, 'stale')
+      return
+    }
+    assert.equal(resume, 'stale')
+    host.reconcile('A')
+  }
+  const replacement = host.connect('A')
+  assert.equal(replacement.change('resume', '1'), 'stale')
+  assert.equal(replacement.change('pause', '1').kind, 'receipt')
+  const current = replacement.inspect()
+  assert.deepEqual([current.control.generation, current.control.applied], ['2', 'base'])
+  assert.deepEqual(current.settings, accepted.settings)
+  assert.deepEqual(current.queue, accepted.queue)
+  assert.deepEqual([replacement.record(), b.record()], launches)
+  assert.deepEqual([current.control.paused, current.control.pending, current.settings.effective.worker.turns], [true, 'bad', 1])
+  assert.equal(await replacement.run(1), 'held')
+  const unknown = { ...runningA, kind: 'unknown' }
+  assert.deepEqual(await replacement.run(0, async () => undefined), unknown)
+  assert.equal(await b.run(1), 'wait')
+  assert.deepEqual(host.releases, [])
+  assert.deepEqual([replacement.grantReceipt(), b.grantReceipt()], slots)
+  await progress(65)
+
+  blocked.resolve(worker.receipt)
+  assert.equal(await old, 'stale')
+  assert.deepEqual(await replacement.run(0, async () => peer.receipt), unknown)
+  assert.equal(worker.mark(55), true)
+  const replay = await replacement.read(1)
+  assert.deepEqual(replay.events.map(e => [e.attempt, e.cursor, e.percent]), [[runningA.attempt, 2, 55]])
+  assert.deepEqual((await replacement.read(2)).events, [])
+  assert.deepEqual(await replacement.run(0), runningA)
+  assert.deepEqual([replacement.grantReceipt(), b.grantReceipt()], slots)
+  assert.deepEqual(replacement.inspect(), current)
+  assert.deepEqual(host.starts, [runningB.attempt, runningA.attempt])
+  assert.deepEqual(host.releases, [])
+  assert.equal(await b.run(1), 'wait')
+
+  worker.receipt = { ...worker.receipt, disposition: 'Terminal' }
+  host.fenced.add(slots[0].binding)
+  host.seal(slots[0])
+  assert.deepEqual(await replacement.run(0), unknown, 'a terminal label without exit or stop is insufficient')
+  assert.deepEqual(host.releases, [])
+  assert.deepEqual([replacement.grantReceipt(), b.grantReceipt()], slots)
+  worker.receipt = { ...worker.receipt, exit: 0 }
+  assert.deepEqual(await replacement.run(0), { ...runningA, kind: 'stopped' })
+  assert.deepEqual(host.releases, [[runningA.attempt, 'released']])
+  assert.equal(worker.mark(90), false)
+  assert.equal(await b.run(1), 'wait')
+  assert.deepEqual(host.holds, [{ hold: 'unknown', resource: 'diskBytes', reason: 'refresh disk sample after release' }])
+  host.refresh()
+  const next = await b.run(1)
+  assert.equal(next.kind, 'running')
+  assert.deepEqual(host.starts, [runningB.attempt, runningA.attempt, next.attempt])
+  assert.equal(new Set(host.starts).size, 3)
+  await progress(80)
+  assert.deepEqual(host.cancelled, [])
+}
+
+// A has one admitted worker and no unused preparation. The parent owns the worker and shared ledger.
+function controlClient(file, mode) {
+  const { db, read, save } = journal(file, [])
+  const target = { host: 'H', project: 'A', instance: 'local' }
+  let validation
+  function barrier(stage) {
+    writeSync(1, stage + '\n')
+    assert.equal(readSync(0, Buffer.alloc(1)), 1)
+  }
+  function change(action, settingsRevision) {
+    return changeGeneration({ ...target, action, key: action, expectedGeneration: '1', settingsRevision }, {
+      transact(_, decide) {
+        db.exec('BEGIN IMMEDIATE')
+        const control = read('control')
+        const result = decide({
+          actor: 'operator', read: () => control,
+          registry: () => ({ grantRevision: 'g1', projects: ['A'], entries: [read('control')] }),
+          nextGeneration: row => String(Number(row.generation) + 1),
+          releaseUnused(scope) { assert.equal(scope.generation, '1') },
+          validate(_, revision) {
+            barrier('validating')
+            if (mode === 'throw') {
+              validation = 'threw'
+              throw Error('settings parser failed')
+            }
+            validation = settings('A', revision).error ? 'rejected' : 'accepted'
+            return validation === 'accepted'
+          },
+        })
+        save('control', control)
+        // The weaker client signals after the write but before SQLite commits it.
+        if (action !== 'pause' || mode !== 'uncommitted') db.exec('COMMIT')
+        if (action === 'pause') {
+          assert.equal(result.kind, 'applied')
+          barrier('pause written')
+        }
+        return result
+      },
+    })
+  }
+  try {
+    if (mode === 'resume') return writeSync(1, JSON.stringify(change('resume')))
+    assert.equal(change('reload', 'bad').kind, 'invalid-settings')
+    assert.equal(validation, mode === 'throw' ? 'threw' : 'rejected')
+    change('pause')
+    assert.fail('pause returned to the first client')
+  } finally { db.close() }
+}
+
+async function interruptClient(file, mode, advancePeer, checkSaved) {
+  const child = spawn(process.execPath, [import.meta.filename, 'control', file, mode],
+    { env: {}, stdio: ['pipe', 'pipe', 'inherit'], timeout: 5000, killSignal: 'SIGKILL' })
+  const closed = new Promise(resolve => child.once('close', (...status) => resolve(status)))
+  let problem
+  const failed = error => { problem ??= error }
+  try {
+    child.on('error', failed)
+    child.stdin?.on('error', failed)
+    const events = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+    assert.equal((await events.next()).value, 'validating')
+    await advancePeer(child)
+    child.stdin.write('1')
+    assert.equal((await events.next()).value, 'pause written')
+    checkSaved()
+  } finally {
+    const killed = child.pid && child.exitCode === null && child.signalCode === null && child.kill('SIGKILL')
+    const status = await Promise.race([closed, delay(1000, 'close timeout', { ref: false })])
+    if (problem) throw problem
+    assert.equal(killed, true)
+    assert.deepEqual(status, [null, 'SIGKILL'])
+  }
+}
 
 async function interruptAndReopen(t, cut) {
   const host = machine(t), first = host.connect('A')
@@ -546,7 +677,7 @@ async function openWorker(job, sessions, turns, host) {
   }
 }
 
-// Local stores are real. The provider, gates, workspace, process tree and clock are simulated.
+// The parent owns both workers. The provider, gates, workspace, worker tree and clock are simulated.
 function machine(t, fault) {
   const root = mkdtempSync(join(tmpdir(), 'peers-')), handles = []
   t.after(() => {
