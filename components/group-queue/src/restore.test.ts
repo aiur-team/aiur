@@ -245,6 +245,31 @@ test('two holds that reload by their keys return the ticket once, also after a l
   assert.deepEqual([await b.check(), b.rank()], [undefined, 0])
 })
 
+test('a hold whose receipt got lost keeps its check and its evidence, moves nothing, and returns once after repair', async t => {
+  const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
+  a.defer('z', release5)
+  a.move(6)
+  const lost = a.change(({ ticket }) => {
+    const receipt = ticket.deferralReceipts.get('z')!
+    ticket.deferralReceipts.delete('z')
+    return receipt
+  })
+  w.live.add(JSON.stringify(release5))
+  w.clock = 5 * minute
+  const { queue } = a.state(), restore = { version: 'r1', rank: 3, decision: 'p1' }
+  assert.deepEqual([await a.check(), a.state().checkAtMs, a.state().ticket.deferrals, b.next()], [undefined, 10 * minute, [], 'start'])
+  assert.deepEqual([b.restore(restore), a.state().queue, a.state().receipts.size - 1], ['stale', queue, 0])
+  b.change(({ ticket }) => {
+    const [[key, { ended }]] = ticket.deferralReceipts
+    ticket.deferralReceipts = new Map([['z', { ...lost, ended }]])
+    assert.notEqual(key, 'z')
+  })
+  assert.deepEqual(await b.check(), restore)
+  assert.ok(typeof b.restore(restore) === 'object')
+  a.move(6)
+  assert.deepEqual([await b.check(), a.state().checkAtMs, a.rank()], [undefined, undefined, 6])
+})
+
 test('two readers and a lost reply give one move and one receipt, also after the queue moved on', async t => {
   const { w, a, b, restore } = await missed(t)
   assert.deepEqual(await b.check(), restore)

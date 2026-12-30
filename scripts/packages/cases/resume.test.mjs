@@ -304,6 +304,21 @@ async function returnOnceAfterReload() {
   const { nextCheckAtMs, ...open } = await check()
   assert.deepEqual([open, nextCheckAtMs], [{ status: 'checked', ended: [], waiting: [], unclear: [versions[0]] }, 300_000])
   assert.deepEqual([hold('new'), ask({ ...restore, version: versions[0] }), queue.order.join('')], [{ status: 'uncertain' }, 'stale', 'ABCDEFT'])
+
+  // A person decides, so the old question is over. The receipt of the next hold gets lost while it is held.
+  ticket.priority = { ...ticket.priority, rank: 6, decision: 'p2' }
+  const { version } = hold('next'), receipt = ticket.deferralReceipts.get('next'), own = { version, rank: 6, decision: 'p2' }
+  ticket.deferralReceipts.delete('next')
+  const ended = await check()
+  assert.deepEqual([ended.ended, ended.unclear, ended.restore, ticket.deferrals, currentProposal(ticket)], [[version], [version], undefined, [], undefined])
+  assert.equal(ask(own), 'stale')
+  // The owner of the record puts the original request back, with the end that the check saved.
+  const [key, saved] = [...ticket.deferralReceipts].find(([, { rebuilt }]) => rebuilt)
+  ticket.deferralReceipts.delete(key)
+  ticket.deferralReceipts.set('next', { ...receipt, ended: saved.ended })
+  assert.deepEqual((await check()).restore, own)
+  assert.equal(ask(own).restored.outcome, 'applied')
+  assert.deepEqual(await check(), { status: 'checked', ended: [], waiting: [] })
 }
 
 // Installed Tickets and Queue. The journal, release source and writer lock are simulated.
