@@ -153,9 +153,9 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   await main()
 } else {
   test('only a matching withheld start reply can save the observed proof, in either arrival order', async t => {
-    const start = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded',
+    const first = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded',
       status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null }
-    for (const before of [true, false]) {
+    for (const start of [first, { ...first, clientTurnId: null }]) for (const before of [true, false]) {
       const { dir, job } = fresh(t)
       const { account, model, role, route, revision, deadlineMs, limitRef } = job
       const witness = { binding: { attempt: 'first', account, model, role, route }, inputHash: revision,
@@ -173,7 +173,12 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
       assert.equal(reply.dropped, true)
       if (!before) reject(reply)
       witness.turnId = 'turn'
-      for (const wrong of [null, {}, { turn: null }, { turn: {} },
+      const { error, ...withoutError } = start
+      for (const wrong of [null, {}, { turn: null }, { turn: {} }, { turn: withoutError },
+        { turn: start, clientTurnId: null }, { turn: { ...start, extra: null } },
+        { turn: { ...start, id: null } }, { turn: { ...start, rootTurnId: null } },
+        ...['turn', '', false, 0, {}, undefined].map(clientTurnId => ({ turn: { ...start, clientTurnId } })),
+        { turn: { ...start, items: [{}] } }, { turn: { ...start, itemsView: 'full' } }, { turn: { ...start, durationMs: 0 } },
         { turn: { ...start, id: 'another' } }, { turn: { ...start, id: 'another', rootTurnId: 'another' } },
         { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
         { turn: { ...start, error: 'rejected' } }]) {
@@ -181,6 +186,13 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
         assert.throws(() => other.drop(wrong), /^Error: Drop the start reply/)
         reject(other)
       }
+      for (const id of ['', ' ', 'bad\0id', '\ud800']) {
+        witness.turnId = id
+        const other = lostStart()
+        assert.throws(() => other.drop({ turn: { ...start, id, rootTurnId: id } }), /^Error: Drop the start reply/)
+        reject(other)
+      }
+      witness.turnId = 'turn'
       reply.save(dir, { job, witness })
       assert.deepEqual(JSON.parse(readFileSync(proof, 'utf8')), { job, witness })
     }

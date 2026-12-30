@@ -45,7 +45,11 @@ Each row identifies the CLI version and synthetic source digest, with elapsed ti
 2. **Observe.** The host runs one fixed failing test and accepts only its exact report. The subject must fail. The writer must exit cleanly. No command from a response is executed. The host saves the attempt, turn, exit, deadline and publication evidence separately from the native history.
 3. **Recover.** Each new client starts its own App Server, opens the original attempt store read-only and calls `thread/read`. The caller checks the report bytes and unchanged source. For completion and cancellation, require the original terminal receipt, attempt and exit. Only completion has an answer. A wrong client or partial turn must lose that receipt. A writer exiting past its deadline instead returns an uncertain lookup. It cannot prove recovery. Removing the exit or output digest separately leaves the completed turn without a verified outcome.
 
-**Check the lost reply.** The writer keeps the acknowledgement in memory until the App Server exits. The reply and start event can arrive in either order. The reply must describe the first turn in progress, with the same turn and root IDs as the observed turn. A mismatch or malformed reply prevents saving proof. Neither Runner nor the readers receive the reply.
+**Check the lost reply.** The writer observes the first `turn/started` event on the expected thread. It keeps the withheld acknowledgement in memory until the App Server exits. Either can arrive first. Runner and the recovery readers never receive the reply.
+
+Before saving proof, the writer checks the entire result. Its only field is `turn`. Both `turn.id` and `turn.rootTurnId` must equal the ID from the observed event. The status must be `inProgress`, `items` empty and `itemsView` equal to `notLoaded`. The fields `error`, `startedAt`, `completedAt` and `durationMs` must each be present and null.
+
+This caller supplies no `clientTurnId`. Version `0.172.0-alpha.2` omits `turn.clientTurnId` and `0.180.0` returns it as null. Any other value, missing required field, extra field or mismatched ID prevents saving proof. This check covers only the withheld reply in this exercise.
 
 The offline exercise removes its temporary store even on failure. In a [supervised trial](./SUPERVISED.md), keep the reservation and reconcile without retrying.
 
