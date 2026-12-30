@@ -9,6 +9,7 @@
     "dist/commit.js", "dist/commit.d.ts",
     "dist/replica.js", "dist/replica.d.ts",
     "dist/restore.js", "dist/restore.d.ts",
+    "dist/raise.js", "dist/raise.d.ts",
     "dist/coverage.js", "dist/coverage.d.ts",
     "NOTICE"
   ],
@@ -17,6 +18,7 @@
     "./commit": { "types": "./dist/commit.d.ts", "import": "./dist/commit.js" },
     "./replica": { "types": "./dist/replica.d.ts", "import": "./dist/replica.js" },
     "./restore": { "types": "./dist/restore.d.ts", "import": "./dist/restore.js" },
+    "./raise": { "types": "./dist/raise.d.ts", "import": "./dist/raise.js" },
     "./coverage": { "types": "./dist/coverage.d.ts", "import": "./dist/coverage.js" }
   }
 }
