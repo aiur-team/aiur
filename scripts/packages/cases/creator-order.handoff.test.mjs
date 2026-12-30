@@ -8,7 +8,9 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   const viewer = { ...pin, readable: ['10', '11'], asOfMs: 100, maxAgeMs: 10 }
   // The host supplies this synthetic tracker page and checks its revision.
   const target = { provider: 'fixture', instance: 'offline', project: pin.project, nativeId: '11', fields: [] }
-  const fetchPage = t.mock.fn(async request => ({ ...request, revision: 'r2', state: 'closed', values: {} }))
+  const fetchPage = t.mock.fn(async request => ({
+    ...request, revision: 'r2', generation: '42', state: 'closed', values: {},
+  }))
   const page = await read(target, fetchPage)
   assert.equal(page.kind, 'ok')
   assert.equal(page.revision, pin.revision)
@@ -27,7 +29,7 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   const result = show(true, host)
   assert.equal(result.kind, 'compared')
   assert.deepEqual(result.counts, { input: 2, output: 2 })
-  assert.deepEqual(result.rows.map(row => row.id), ['10', '11'])
+  assert.deepEqual(result.rows.map(({ id, rank }) => [id, rank]), [['10', 1], ['11', 2]])
   assert.deepEqual(result.waves, [['11'], ['10']])
   assert.deepEqual(result.conflicts, [{ ticket: '10', on: '11', reason: 'prerequisite ranked later' }])
   assert.deepEqual(result.holds, [{ ticket: '10', on: '11', reason: 'closed without landing evidence' }])
@@ -42,17 +44,46 @@ test('creator order preserves rank while the tracker and delivery evidence disag
   assert.equal(compare.mock.callCount(), 2)
   assert.deepEqual(host, before)
 
-  const evidence = { ...pin, observedMs: 95, landed: ['11'], live: [] }
-  const landed = compareOrder({ ...snapshot, evidence }, viewer)
-  assert.equal(landed.rows[1].delivery, 'landed')
-  assert.deepEqual(landed.holds, [])
-  assert.deepEqual(landed.conflicts, result.conflicts)
-  const published = { ...snapshot, evidence: { ...evidence, live: ['11'] } }
-  assert.equal(compareOrder(published, viewer).rows[1].delivery, 'live')
-  const stale = compareOrder(published, { ...viewer, asOfMs: 106 })
+  // Simulated host proofs for this issue on main. PR 21 landed as A and shipped before reopening event 42.
+  const previous = { ...pin, revision: 'r0', observedMs: 90, landed: ['11'], live: ['11'] }
+  const proofs = new Map([['created', previous]])
+  const published = { ...snapshot, revision: 'r0', evidence: proofs.get('created') }
+  const earlier = { ...viewer, revision: 'r0' }
+  assert.equal(compareOrder(published, earlier).rows[1].delivery, 'live')
+  const stale = compareOrder(published, { ...earlier, asOfMs: 106 })
   assert.equal(stale.stale, true)
   assert.equal(stale.rows[1].delivery, 'unknown')
-  assert.deepEqual(compareOrder(published, { ...viewer, grant: 'g2' }), { kind: 'denied' })
+  assert.deepEqual(compareOrder(published, { ...earlier, grant: 'g2' }), { kind: 'denied' })
+  assert.deepEqual(compareOrder({ ...snapshot, evidence: previous }, viewer), { kind: 'denied' })
+
+  assert.equal(page.generation, '42')
+  const open = { ...snapshot, revision: 'r1', rows: [{ ...eleven, closed: false }, ten],
+    evidence: proofs.get(page.generation) }
+  const reopened = compareOrder(open, { ...viewer, revision: 'r1' })
+  assert.equal(reopened.rows[1].delivery, 'unknown')
+  assert.deepEqual(reopened.holds, [{ ticket: '10', on: '11', reason: 'unverified' }])
+  assert.equal(summarizePrerequisites(reopened).groups[0].kind, 'open')
+
+  const manual = compareOrder({ ...snapshot, evidence: proofs.get(page.generation) }, viewer)
+  assert.deepEqual(manual, result)
+  assert.equal(summarizePrerequisites(manual).groups[0].kind, 'unconfirmed')
+
+  // Missing or ambiguous history, or a different target, gives the host no verified IDs.
+  const unconfirmed = { ...pin, observedMs: 95, landed: [], live: [] }
+  assert.deepEqual(compareOrder({ ...snapshot, evidence: unconfirmed }, viewer), { ...result, evidenceObservedMs: 95 })
+  // Negative control. Counting any linked merge at manual close loses the hold.
+  const shortcut = compareOrder({ ...snapshot, evidence: { ...unconfirmed, landed: previous.landed } }, viewer)
+  assert.equal(shortcut.rows[1].delivery, 'landed')
+  assert.deepEqual(shortcut.holds, [])
+
+  // Alternative close after event 42. PR 22 landed as B on main, with no deployment proof for B.
+  proofs.set('42', { ...unconfirmed, landed: ['11'] })
+  const evidence = proofs.get(page.generation)
+  const landed = compareOrder({ ...snapshot, evidence }, viewer)
+  assert.deepEqual(landed.rows[1], { ...result.rows[1], delivery: 'landed' })
+  assert.deepEqual(landed.holds, [])
+  assert.deepEqual(landed.conflicts, result.conflicts)
+
   const missing = compareOrder({ ...snapshot, rows: [ten] }, viewer)
   assert.deepEqual(missing.holds, [{ ticket: '10', on: '11', reason: 'missing prerequisite' }])
   assert.equal(missing.waves, null)

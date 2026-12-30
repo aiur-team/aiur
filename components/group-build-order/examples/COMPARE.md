@@ -102,6 +102,32 @@ comparison and clear both results on revocation.
   Waves describe graph structure only. This comparison grants
   no permission, computes no eligibility and starts no work.
 
+## Which landing counts after a reopening?
+
+Put `11` in `evidence.landed` only when the host has verified the change for
+the [current ticket generation](../../group-tickets/src/close.ts) from Ticket Handling.
+On GitHub, [Tracker](../../group-tracker/src/github.ts) reports `created` or
+the latest reopening event ID when it can establish the generation. Each
+reopening clears both landing and deployment evidence for that ticket.
+A link, a fresh fetch or a manual close cannot renew old proof.
+
+For GitHub issue `studio/game#11`, the last two rows show alternative outcomes
+after the same reopening.
+
+| Host observation | `landed` | `live` | What ticket 10 shows |
+| --- | --- | --- | --- |
+| PR #21 closed #11. Commit A reached `main` and was deployed. | `['11']` | `['11']` | No hold |
+| Event 42 reopened #11. | `[]` | `[]` | Open prerequisite |
+| Someone closed #11 manually. PR #21 is still linked. | `[]` | `[]` | Landing unconfirmed |
+| PR #22 closed #11 after event 42. Commit B reached `main`. | `['11']` | `[]` | No hold, deployment unknown |
+
+Verify the exact closing PR, its head and the [resulting commit on the target
+branch](../../merge-queue/src/observe-landing.ts). Use stable source ordering
+to prove the landing followed the latest reopening. Tied timestamps alone
+cannot establish that order. If history is incomplete or ambiguous, or the
+target differs, leave `11` out of both lists. Build Order trusts the authorized
+ID lists. Keep history and verification on the host.
+
 ## Pin the build and keep rollback local
 
 Pack only a clean tree (`git status --porcelain` is empty) whose `git rev-parse HEAD`
