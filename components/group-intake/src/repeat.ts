@@ -6,7 +6,7 @@ type Step = Seen & { workKey: string }
 /** The proof that Tickets saved when one step met its live promise. It has the shape of `Earned` in `@aiur/group-tickets/acceptance`. */
 export type Proof = {
   scope: string, ref: string, generation: string, outcome: string, version: number, workKey: string
-  at: number, observedMs: number, receipt: string, end: Place & { kind: 'live', check: string }
+  at: number, observedMs: number, receipt: string, end: Place & { kind: 'live', branch: string, check: string }
 }
 
 /** What an agent or a person decided after reading both reports and the old check. Similar words alone are `unsure`. */
@@ -21,7 +21,7 @@ export type Judgement = { kind: 'reminder' } | { kind: 'new ask' } | { kind: 'un
  * One repeat, in references only. `key` names the proof that turned out too narrow. `checkEarned` of Tickets makes the same key for the same proof,
  * so every report, reader, retry and both checks share one. The agreed check and its receipt can be private, so Tickets finds them by the key.
  *
- * Each owner saves the `key` once and keeps the first signal. It also saves for which key a report counted, and never counts that report for another.
+ * Each owner saves the `key` once and keeps the first signal. Tickets also saves the time of the failure, and refuses a proof that was observed before the latest one.
  */
 export type Signal = {
   key: string, project: string
@@ -64,7 +64,7 @@ const held = (why: Reason) => ({ kind: 'held', why }) as const
 /** Is the proof whole, and about exactly this step on its ticket? */
 function fits({ scope, ref, generation, outcome, version, workKey, at, observedMs, receipt, end }: Proof, project: string, original: Step, ticket: string, ms: number) {
   return scope === project && ref === ticket && outcome === original.ref && version === original.version && workKey === original.workKey &&
-    count(at) && count(observedMs) && observedMs <= ms && end?.kind === 'live' && [generation, receipt, end.check, end.target, end.cohort].every(text)
+    count(at) && count(observedMs) && observedMs <= ms && end?.kind === 'live' && [generation, receipt, end.branch, end.check, end.target, end.cohort].every(text)
 }
 
 /**

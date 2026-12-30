@@ -214,7 +214,7 @@ test('stale, foreign, contradictory or incomplete evidence is held with its reas
     ['no proof', w => { w.proof = null }], ['proof unknown', w => { w.proof = 'unknown' }], ['proof unknown', w => { w.proof = undefined as never }],
     ...[{ scope: 'other' }, { ref: 'T2' }, { outcome: 'O2' }, { version: 2 }, { workKey: 'blue' }, { generation: ' ' }, { receipt: '' }, { at: -1 }, { at: 1.5 }, { observedMs: NaN }, { observedMs: -1 }, { observedMs: 41 }, { end: undefined }]
       .map((change): [string, (w: World) => unknown] => ['proof does not match', proof(change)]),
-    ...[{ kind: 'landing' }, { check: ' ' }, { target: '' }, { cohort: undefined }].map((change): [string, (w: World) => unknown] => ['proof does not match', end(change)]),
+    ...[{ kind: 'landing' }, { check: ' ' }, { target: '' }, { cohort: undefined }, { branch: ' ' }, { branch: undefined }].map((change): [string, (w: World) => unknown] => ['proof does not match', end(change)]),
     ['report before proof', w => { w.ledger.outcomes.get('O2')!.versions[0].atMs = 20 }],
     ['report before proof', w => { w.ledger.outcomes.get('O2')!.versions[0].atMs = 41 }],
     ['place not supported', w => { w.now.supported = () => false }], ['support unknown', w => { w.now.supported = () => null }], ['support unknown', w => { w.now.supported = () => 'yes' as never }],

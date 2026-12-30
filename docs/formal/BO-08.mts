@@ -16,7 +16,7 @@ export const contract = {
     'A tracker with keyed creation keeps one ticket for a project and work key, and checks grant, revision and claim in the step of the edit.',
     'For a separate body write all hosts resolve the durable reservation. The destination retains the approved text independently from the current ticket body.',
     'The tracker keeps an item written twice under one row key once. The merged checklist does not require this yet.',
-    'For a repeat, someone decided that both reports show the same fault. Tickets and Build Queue save its key, and for which key a report counted, in the step of the decision.',
+    'For a repeat, someone decided that both reports show the same fault. Tickets and Build Queue save its key in the step of the decision, and Tickets refuses a proof that was observed before the latest failure it knows.',
     'The message sink keeps one message for one key. An expired grant is an ended grant. A grant is for one project.',
     'A pause, a hold or any other edit of a ticket by a person changes its revision. Source and survivor of a transfer are in one project.',
   ],
@@ -32,7 +32,7 @@ export const contract = {
     'Every look, read and edit needs a current grant for that project. An edit lands only on the reviewed revision and owner generation. Its owner gets one message.',
     'A non-atomic create stays unresolved until the same target has a complete matching body for the approved request. A lost reply never frees the key.',
     'The source closes only after every requirement, decision and link was read back from the survivor. A dependent never waits for nothing.',
-    'One proof is opened again at most once and raised at most once, whatever report, reader, retry or check of Tickets comes. A report counts for one proof, and only for the one it was compared with. A reminder, an unclear match or a report from before the proof changes nothing.',
+    'One proof is opened again at most once and raised at most once, whatever report, reader, retry or check of Tickets comes. A report counts only for the proof that it was compared with. A proof from before a known failure opens nothing again, also not for another report. A reminder, an unclear match or a report from before the proof changes nothing.',
     'A repeat never raises work with a hold, an explicit place or an unknown rank. A right that ended opens and raises nothing.',
     'A cycle, a missing decision or a changed ticket stops the transfer and leaves the source open.',
   ],
@@ -688,36 +688,36 @@ test('BO-08 negative control: each weaker transfer loses something', () => {
 })
 
 // One step passed its check. Later reports either show the same fault in another place, only ask for news, or are unclear.
-// A second proof comes from a repair, or it was observed before the reports and is only saved late. Tickets checks the proven place itself.
+// A second proof comes from a repair, or it was observed before the reports and is only saved late. Tickets checks the proven place itself,
+// and it refuses a late proof once it knows a failure.
 const letters = ['same A', 'same B', 'reminder', 'unclear'] as const
 type Letter = typeof letters[number]
 type Rank = 'open' | 'held' | 'ordered' | 'unknown'
 type Effect = { key: string, proof: number }
-type Fault = { proof: 1 | 2, late: boolean, said: Partial<Record<Letter, 1 | 2>>, used: Partial<Record<Letter, number>>, rank: Rank, granted: boolean, opened: readonly Effect[], raised: readonly Effect[] }
+type Fault = { proof: 1 | 2, late: boolean, said: Partial<Record<Letter, 1 | 2>>, rank: Rank, granted: boolean, opened: readonly Effect[], raised: readonly Effect[] }
 type Event = { do: 'say', letter: Letter } | { do: 'find', letter: Letter, compared: 1 | 2 } | { do: 'repair' | 'late proof' | 'tickets check' | 'grant ends' | 'grant returns' } | { do: 'rank', to: Rank }
 type WeakerFind = 'the report is the key' | 'words are enough' | 'a reminder is a failure' | 'an old report counts' | 'a hold can be passed' | 'an unknown rank is open' | 'an old grant is enough' | 'each find raises' |
-  'any proof will do' | 'a report counts for each proof' | 'each check has its key'
-const passed: Fault = { proof: 1, late: false, said: {}, used: {}, rank: 'open', granted: true, opened: [], raised: [] }
+  'any proof will do' | 'a late proof is taken' | 'each check has its key'
+const passed: Fault = { proof: 1, late: false, said: {}, rank: 'open', granted: true, opened: [], raised: [] }
 
 // A find can come at any time and again: the reply before it may be lost. `said` is the proof that was current when the person wrote.
 function hear(s: Fault, e: Event, weaker?: WeakerFind): Fault | undefined {
   if (e.do === 'say') return s.said[e.letter] ? undefined : { ...s, said: { ...s.said, [e.letter]: s.proof } }
-  if (e.do === 'repair' || e.do === 'late proof') return s.proof === 1 && (e.do === 'late proof' || s.opened.length) ? { ...s, proof: 2, late: e.do === 'late proof' } : undefined
+  if (e.do === 'repair') return s.proof === 1 && s.opened.length ? { ...s, proof: 2 } : undefined
+  if (e.do === 'late proof') return s.proof === 1 ? !s.opened.length || weaker === 'a late proof is taken' ? { ...s, proof: 2, late: true } : s : undefined
   if (e.do === 'rank') return s.rank === e.to ? undefined : { ...s, rank: e.to }
   if (e.do === 'grant ends' || e.do === 'grant returns') return s.granted === (e.do === 'grant returns') ? undefined : { ...s, granted: !s.granted }
   if (!s.granted && weaker !== 'an old grant is enough') return s
-  let key = String(s.proof), { used } = s
+  let key = String(s.proof)
   if (e.do === 'find') {
     const { letter, compared } = e, said = s.said[letter]
     const match = letter.startsWith('same') || (letter === 'unclear' && weaker === 'words are enough') || (letter === 'reminder' && weaker === 'a reminder is a failure')
     if (!said || !match || (compared !== s.proof && weaker !== 'any proof will do') || (said !== s.proof && !s.late && weaker !== 'an old report counts')) return s
-    if ((used[letter] ?? s.proof) !== s.proof && weaker !== 'a report counts for each proof') return s
-    used = { ...used, [letter]: used[letter] ?? s.proof }
     if (weaker === 'the report is the key') key += letter
   } else if (weaker === 'each check has its key') key += 'tickets'
   const free = s.rank === 'open' || weaker === 'a hold can be passed' || (s.rank === 'unknown' && weaker === 'an unknown rank is open')
   const add = (list: readonly Effect[], again = false) => list.some(effect => effect.key === key) && !again ? list : [...list, { key, proof: s.proof }]
-  return { ...s, used, opened: add(s.opened), raised: free ? add(s.raised, weaker === 'each find raises') : s.raised }
+  return { ...s, opened: add(s.opened), raised: free ? add(s.raised, weaker === 'each find raises') : s.raised }
 }
 
 // Written from the promises. It only compares what the owners saved before and after one event. A total would hide a second raise of one proof behind a held one.
@@ -731,8 +731,8 @@ function wrongEffect(before: Fault, e: Event, after: Fault) {
     if (e.letter === 'reminder' || e.letter === 'unclear') return 'no confirmed failure'
     if (e.compared !== before.proof) return 'proof was not compared'
     if (before.said[e.letter] !== before.proof && !before.late) return 'settled fault opened'
-    if (before.used[e.letter] && before.used[e.letter] !== before.proof) return 'report used twice'
   }
+  if (before.late && after.opened.length > 1) return 'one fault opened for two proofs'
   if (raised && before.rank !== 'open') return 'rank overruled'
   if (twice(after.opened)) return 'opened twice'
   if (twice(after.raised)) return 'raised twice'
@@ -741,7 +741,9 @@ function wrongEffect(before: Fault, e: Event, after: Fault) {
 const events: Event[] = [...letters.flatMap((letter): Event[] => [{ do: 'say', letter }, { do: 'find', letter, compared: 1 }, { do: 'find', letter, compared: 2 }]), { do: 'repair' }, { do: 'late proof' }, { do: 'tickets check' },
   { do: 'grant ends' }, { do: 'grant returns' }, ...(['open', 'held', 'ordered', 'unknown'] as const).map((to): Event => ({ do: 'rank', to }))]
 function exploreRepeats(weaker?: WeakerFind, stopAt?: string) {
-  const seen = new Set([JSON.stringify(passed)]), queue = [passed], found = new Set<string>()
+  /** One text for one state, also for the first one. */
+  const name = (state: Fault) => JSON.stringify({ ...state, said: letters.map(letter => state.said[letter] ?? 0) })
+  const seen = new Set([name(passed)]), queue = [passed], found = new Set<string>()
   let steps = 0, both = 0
   for (const state of queue) for (const event of events) {
     const next = hear(state, event, weaker)
@@ -751,7 +753,7 @@ function exploreRepeats(weaker?: WeakerFind, stopAt?: string) {
     if (fault) found.add(fault)
     if (stopAt && fault === stopAt) return { found, steps, both, states: seen.size }
     if (fault) continue
-    const id = JSON.stringify({ ...next, said: letters.map(letter => next.said[letter] ?? 0), used: letters.map(letter => next.used[letter] ?? 0) })
+    const id = name(next)
     if (seen.has(id)) continue
     seen.add(id)
     queue.push(next)
@@ -776,8 +778,10 @@ const says = (letter: Letter): Event => ({ do: 'say', letter }), finds = (letter
 test('BO-08 repeat: a second report and a lost reply open once, a hold keeps the rank, and a new proof can fail again', () => {
   follow([[says('same A'), 0, 0], [rank('held'), 0, 0], [finds('same A'), 1, 0], [finds('same A'), 1, 0], [rank('open'), 1, 0], [finds('same A'), 1, 1], [{ do: 'tickets check' }, 1, 1],
     [{ do: 'repair' }, 1, 1], [finds('same A'), 1, 1], [finds('same A', 2), 1, 1], [says('same B'), 1, 1], [finds('same B', 2), 2, 2], [{ do: 'tickets check' }, 2, 2]])
-  // The reply is lost, and a proof from before the report is saved before the retry.
-  follow([[says('same A'), 0, 0], [finds('same A'), 1, 1], [{ do: 'late proof' }, 1, 1], [finds('same A'), 1, 1], [finds('same A', 2), 1, 1]])
+  // The reply is lost, and a proof from before the report is saved before the retry. Another person reports the same fault. Only the repair allows a second one.
+  const late: [Event, number, number][] = [[says('same A'), 0, 0], [finds('same A'), 1, 1], [{ do: 'late proof' }, 1, 1], [finds('same A'), 1, 1], [says('same B'), 1, 1]]
+  follow([...late, [finds('same B'), 1, 1], [{ do: 'repair' }, 1, 1], [finds('same B', 2), 1, 1], [{ do: 'tickets check' }, 2, 2]])
+  assert.equal(follow([...late, [finds('same B', 2), 2, 2]], 'a late proof is taken'), 'one fault opened for two proofs')
 })
 
 test('BO-08 repeat: one raise too many is seen for its proof, also if another proof was held', () => {
@@ -791,12 +795,12 @@ test('BO-08 bounded: every order of two repeats, a reminder, an unclear report, 
   const { found, both, states, steps } = exploreRepeats()
   assert.deepEqual([...found], [])
   assert.ok(both > 0)
-  assert.deepEqual([states, steps], [27_129, 383_306])
+  assert.deepEqual([states, steps], [6_216, 89_992])
 })
 
 test('BO-08 negative control: each weaker repeat breaks its promise', () => {
   const expected: Record<WeakerFind, string> = { 'the report is the key': 'opened twice', 'words are enough': 'no confirmed failure', 'a reminder is a failure': 'no confirmed failure', 'an old report counts': 'settled fault opened',
     'a hold can be passed': 'rank overruled', 'an unknown rank is open': 'rank overruled', 'an old grant is enough': 'effect without a right', 'each find raises': 'raised twice',
-    'any proof will do': 'proof was not compared', 'a report counts for each proof': 'report used twice', 'each check has its key': 'opened twice' }
+    'any proof will do': 'proof was not compared', 'a late proof is taken': 'one fault opened for two proofs', 'each check has its key': 'opened twice' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreRepeats(weaker as WeakerFind, fault).found.has(fault), weaker)
 })

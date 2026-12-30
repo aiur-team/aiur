@@ -40,10 +40,11 @@ const answer = findRepeat({
 | --- | --- |
 | Tickets | Save the signal by its `key` and show this step as open again. Keep the closed ticket and its proof |
 | Build Queue | Only if `raise` is true: save the `key` and apply one increase within its own policy |
-| Intake | [Cover the new report](OUTCOMES.md#steps). It joins work that exists or gets one linked repair |
+| Intake | [Cover the new report](OUTCOMES.md#steps). It joins the one repair of this `key` |
 
 - **One key for one proof.** Every report, login and retry gets the same `key` until Tickets has a newer proof. [`checkEarned`](../../group-tickets/examples/ACCEPTANCE.md#after-the-closure) makes the same key for the same proof, so save both under it. A second report has another `report` under the same key, so the first saved signal stays.
-- **One key for one report.** Save for which key each `report.ref` counted, also if that key was already open. If it counted for another key, do nothing. Otherwise a proof that is saved late could raise the same report again.
+- **Refuse a late proof.** With the key, Tickets saves each source and when it failed: the newest `atMs` of the report in the records of Intake, or the `observedMs` of its own check. It refuses every new proof that was observed at or before the latest of these times. For example, a check passes at 20, a report from 30 opens the step, and a proof from 25 arrives. If Tickets takes it, another report from 31 opens and raises the same fault again. A proof from 50 is a real repair, and a report from 60 can open the step again.
+- **One repair for one key.** Submit the repair with the `key` as its work key and as its need. Then cover each report with a `covers` that accepts only the ticket with this need. The report joins by the key and not by similar words, and the ticket keeps every source as a consumer.
 - **Act under the same lock.** Save the key before the transaction of `findRepeat` ends. If an owner acts later, it asks again there.
 - **After a lost reply** ask again. The saved key shows that it was done.
 - **The rank stays** if `raise` is false. `why` says `held`, `ordered` for an explicit place by the operator, or `unknown`. The outcome is still open again. Ask again when the hold ends. The same key can then raise it once.
@@ -51,6 +52,7 @@ const answer = findRepeat({
 ## What the host supplies
 
 - The records of Intake and the rights of this login as they are now. Only `publish` gets a signal. `history` can ask for the status.
+- Every read of a record or a proof happens after the right of this login was read, under the same lock. A private proof never helps to decide about access.
 - `proof`: the newest `earned` proof from [Tickets](../../group-tickets/examples/ACCEPTANCE.md) for this step, also while it is open again. Null means that there is none.
 - `supported`: whether the project promises this result in that place. Null if nobody knows.
 - `priority`: the present state of the ticket in Build Queue and its holds.
@@ -61,7 +63,7 @@ const answer = findRepeat({
 - The proof exists only for live results. A repeat after a file, an answer or a landing alone is held.
 - A fault in the place that passed is `same place`. `checkEarned` compares that place again.
 - All words of the new report must be later than the proof. A corrected older report is held, so record what the person says now as a new one.
-- If a proof from before the reports is saved late, a report that never counted can open it, although the older proof is open already. It has its own key.
-- The code cannot see if an owner forgets a key or for which key a report counted.
+- The code sees no saved failures. It cannot notice that an owner forgot a key or took a late proof. The signal has no time of the report, because only a login that may read the words may see it.
+- If the repair is Done and its proof is not saved yet, another report under the same key finds no open repair and gets a second ticket. Save the proof first.
 - The names of places appear in the signal. Do not put private details in them.
 - Nothing here changes a ticket or a rank. The [tests](../src/repeat.test.ts) and the [installed case](../test/packed-repeat.test.mts) simulate both owners, the places, the order and the logins. No live tracker, queue or message was used.
