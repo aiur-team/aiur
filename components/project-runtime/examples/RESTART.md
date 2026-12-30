@@ -72,6 +72,30 @@ When A disconnects, preserve its grants even if its control is unknown. B can us
 capacity with its own current control and a trusted shared ledger. The fixture keeps an old
 SQLite read at generation 1 open while another client observes pause at 2 and resumes at 3.
 
+## Lose a control client before the pause reply
+
+Both projects run ticket 42 under a shared ceiling of two workers. Keep the original
+in-process check and compare it with two runs using separate Node processes for A's
+control clients. In one run Configuration rejects a negative turn limit. In the other
+the validator throws. In both runs the rejected revision stays pending.
+
+1. A child opens A's SQLite file and calls `changeGeneration`. It signals from inside
+   validation and waits while B records 25% on its original attempt.
+2. The child commits the pause at generation 2 and signals before `transact`
+   returns. The parent checks that pause on another connection, kills the
+   child and waits for it to close. B reaches 40%. Both worker slots remain occupied.
+3. A fresh child attempts to resume generation 1. Expect `stale`. The parent recovers
+   the pause receipt, last accepted settings, queue and worker identity. B reaches 65%.
+   A delayed lookup from generation 1 also returns `stale` and cannot undo the pause.
+4. A terminal label alone leaves A's grant open. Supply the exit report, fence and empty
+   sealed tree. Only after release and a fresh disk sample can B start ticket 43.
+   Its original worker reaches 80% with the same grant, settings and queue.
+
+The negative control signals after writing the pause but **before commit**. SQLite
+rolls it back on exit. The fresh client can apply the old resume, exposing the lost pause.
+Pipe messages determine the order of events. Each child has a five-second timeout.
+If a check fails, the parent stops any blocked child and waits for it to close.
+
 ## Resolve uncertainty
 
 Keep the original identifiers and stop retries. Ask the machine owner to verify the live
@@ -86,21 +110,24 @@ new dispatches and retain outstanding records and holds through settlement.
 
 On a trusted V1 checkout with its offline tools, run
 `node scripts/packages/check.mts configuration group-queue group-runner host-capacity project-runtime`.
+Look for `handoff passed restart-peers.handoff.test.mjs`. This includes the original
+control, both client exits and the uncommitted pause.
 The case also checks concurrent retries, a paused project with a running peer, a settings reload,
 a queue change during preparation, the stale copy, damaged records, a helper and a refused release.
 Across nine delayed sends, only the unchanged one starts. The other eight encounter a pause,
 reload, revoked permission, queue change, uncertain store, closed grant, fence or seal.
 The duplicate-delivery check repeats a send before and after client replacement and during
 session setup. Two distinct bindings in the same project each start exactly once.
-Two deliberately wrong variants show the failures. Admission first loses the launch.
+Two other deliberately wrong variants show the failures. Admission first loses the launch.
 An owner that trusts the queued grant and falsely reports a seal allows a start after release.
 
-SQLite, the installed package calls and the client reconnects are real. The interruptions
-throw at the named steps. One event loop simulates serialization. The worker's start record
-is an in-memory set that survives client replacement. Store witnesses, worker responses,
-fencing, process counts, workspace preparation and the clock are simulated.
-The example does not test atomic commit across stores, operating-system crashes, live providers
-or billing.
+The control clients, SQLite commits and installed package calls are real. The parent
+stays alive with the worker handles, start records and shared capacity store. A has no
+unused preparation in the child cases. The other launch interruptions throw at the named
+steps. One event loop simulates the host gate. Store witnesses, worker responses, fencing,
+worker counts, workspace preparation and the clock are simulated. Atomic commit across
+stores, host crashes, service supervision, live providers and billing remain untested.
+The live exercises in #9202 and #9064 remain on hold.
 
 `node components/verify/tools/check.mts 9201` checks [BO-37](../../../docs/formal/BO-37.mts).
 The separate restart table covers 360 combinations for one attempt, including both stores,
