@@ -73,15 +73,47 @@ function add(line: Uint8Array, store: Pick<Store, 'get' | 'set'>) {
   return status
 }
 
+type FileKey = Pick<Trace, 'file' | 'fileEpoch'>
+
+function fileKey({ file, fileEpoch }: FileKey) {
+  for (const value of [file, fileEpoch]) {
+    if (typeof value !== 'string' || !value.trim() || !value.isWellFormed()) throw new TypeError('missing file identity')
+  }
+  return Object.freeze({ file, fileEpoch })
+}
+
+/**
+ * Read the committed byte offset and rejected line count together after a lost reply.
+ * @param db - Supply a complete, committed view of the original journal. Deny reads instead of filtering rows or masking columns.
+ * @param permits - Authorize this entire file generation before and after the read.
+ * @returns Null if no page was committed. A zero count covers only this prefix, never other files.
+ * @throws If access ends or the store cannot supply a consistent prefix.
+ */
+export function importSummary(source: FileKey, db: DatabaseSync, permits: (key: Readonly<FileKey>) => boolean) {
+  const key = fileKey(source)
+  const authorize = () => {
+    try { if (permits(key) === true) return } catch { /* Unavailable grant. */ }
+    throw new Error('not authorized')
+  }
+  authorize()
+  const row = query(db, `SELECT i.offset, COUNT(r.file) AS matched, COUNT(r.offset) AS rejected,
+    MIN(r.offset) AS first, MAX(r.offset) AS last
+    FROM imports i LEFT JOIN rejected r ON i.file=r.file AND i.epoch=r.epoch
+    WHERE i.file=? AND i.epoch=? GROUP BY i.offset`).get(key.file, key.fileEpoch)
+  authorize()
+  if (!row) return null
+  const offset = Number(row.offset), rejected = Number(row.rejected)
+  if (!validPosition(offset) || offset === 0 || !validPosition(rejected) || row.matched !== row.rejected ||
+      (rejected && (Number(row.first) < 0 || Number(row.last) >= offset))) throw new Error('unusable position')
+  return { offset, rejected }
+}
+
 /**
  * Import one page of complete JSON lines, committing observations, rejections and the offset together.
  * An unterminated line stays unread. Increase `most` if a single line fills the page without a newline.
  */
 export async function importTrace(trace: Trace, db: DatabaseSync, most: number) {
-  const { file, fileEpoch } = trace
-  for (const value of [file, fileEpoch]) {
-    if (typeof value !== 'string' || !value.trim() || !value.isWellFormed()) throw new TypeError('missing file identity')
-  }
+  const { file, fileEpoch } = fileKey(trace)
   if (!Number.isSafeInteger(most) || most < 1) throw new TypeError('invalid page size')
 
   // A damaged position could skip lines, so stop instead of guessing.
