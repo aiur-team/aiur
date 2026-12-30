@@ -85,6 +85,21 @@ function binding(repo: string, path: string, body: Record<string, unknown>, etag
   }
 }
 
+function callerSnapshot(input: Reader, revision: string) {
+  const raw = object(input.evidence)?.snapshot
+  if (raw === undefined) return {}
+  const snapshot = object(raw)
+  if (!snapshot) return { skipped: 'invalid snapshot' }
+  if (snapshot.ticket !== input.ticket) return { skipped: 'ticket differs' }
+  if (snapshot.revision !== revision) return { skipped: 'revision differs' }
+  const at = snapshot.observedAtMs, now = input.now()
+  if (!recent(at, now)) {
+    const expired = typeof at === 'number' && Number.isSafeInteger(at) && at >= 0 && at < now
+    return { skipped: expired ? 'observation expired' : 'invalid observation time' }
+  }
+  return { snapshot }
+}
+
 /** Read one issue, reject inaccessible or moved evidence, and check the ETag again before use. */
 export async function readIssue(input: Reader, log: Log) {
   const target = ticketRef(input.ticket)
@@ -145,9 +160,7 @@ export async function readIssue(input: Reader, log: Log) {
 
   const first = await request()
   if (first.kind !== 'page') return first.kind === 'conditional' ? failed('missing issue') : first
-  const supplied = object(object(input.evidence)?.snapshot)
-  const snapshot = supplied?.ticket === input.ticket && supplied.revision === first.etag &&
-    recent(supplied.observedAtMs, input.now()) ? supplied : undefined
+  const { snapshot, skipped } = callerSnapshot(input, first.etag)
   const tracker = githubTracker(binding(repo, path, first.body, first.etag, snapshot))
   const ticket = await log.call({ key: 'tracker.read', via, trigger }, () => read({
     provider: 'github', instance: 'github.com', project: repo, nativeId: number, fields: ['title', 'body', 'prerequisites'],
@@ -169,6 +182,7 @@ export async function readIssue(input: Reader, log: Log) {
   const observed = ticket.prerequisites && object(accepted?.prerequisites)?.items
   return {
     kind: changed ? 'stale' as const : 'preview' as const, current, repo, snapshot: accepted, native,
+    snapshotReason: snapshot && changed ? 'issue changed during recheck' : skipped,
     // Only the tracker's generation-checked list counts as observed prerequisites.
     dependencies: links(observed, repo, input.ticket),
     ticket: changed ? { ...ticket, prerequisites: undefined, generation: undefined, history: undefined, next: undefined,

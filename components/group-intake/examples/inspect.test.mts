@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { proposalDigest, type Proposal } from '../src/intake-policy.ts'
 import { limits, type Reader } from './github.mts'
-import { inspect } from './inspect.mts'
+import { describe, inspect } from './inspect.mts'
 
 const now = 1_800_000_000_000, ticket = 'o/r#7', etag = 'W/"private-etag"'
 const issue = {
@@ -463,6 +463,79 @@ test('ambiguous ordering prose stays a private manual question. No cross-reposit
   assert.equal(plain.report.evidence?.order, 'unknown')
 })
 
+test('explain a discarded caller snapshot without losing the issue or disclosing its contents', async () => {
+  const file = 'src/private-page.ts'
+  const snapshot = { ...saved(), paths: [file] }
+  const cache = { observedAtMs: now, rows: [{ ticket: 'o/r#21', title: 'Page', kind: 'pr', paths: [file] }] }
+  const changes = [
+    [{ ticket: 'another/project#4' }, 'ticket differs'],
+    [{ revision: '"signed-in"' }, 'revision differs'],
+    [{ revision: '"private-etag"' }, 'revision differs'],
+    [{ observedAtMs: now - 300_001 }, 'observation expired'],
+    [{ observedAtMs: now + 1 }, 'invalid observation time'],
+  ] as const
+  for (const [change, reason] of changes) {
+    const f = fixture()
+    const { report, local } = await f.run({ snapshot: { ...snapshot, ...change }, cache })
+    assert.equal(report.evidence?.snapshotReason, reason)
+    assert.equal(report.evidence?.snapshot, 'stale or mismatched')
+    assert.equal(report.kind, 'preview')
+    assert.equal(report.evidence?.tracker.revision, 'rechecked')
+    assert.equal(report.evidence?.related.signals.path, 0)
+    assert.equal(report.dispatch, 'never')
+    assert.equal(f.calls.length, 2)
+    assert.doesNotMatch(JSON.stringify(report), /signed-in|private|o\/r|another|#21/)
+    assert.doesNotMatch(JSON.stringify(local), /private-page|signed-in|another|#21/)
+  }
+  const revoked = fixture(), respond = revoked.reply
+  revoked.reply = n => {
+    if (n === 2) revoked.permit = null
+    return respond(n)
+  }
+  const denied = await revoked.run({ snapshot: { ...snapshot, revision: '"signed-in"' }, cache })
+  assert.equal(denied.report.kind, 'denied')
+  assert.equal(denied.report.evidence, undefined)
+  assert.equal(denied.local, undefined)
+
+  const f = fixture(), reply = f.reply
+  f.reply = n => n === 1 ? reply(n) : new Response(null, { status: 304, headers: { etag: '"private-etag"' } })
+  const { report } = await f.run({ snapshot, cache })
+  assert.equal(report.evidence?.snapshotReason, undefined)
+  assert.equal(report.evidence?.related.signals.path, 1)
+  assert.equal(f.calls.length, 2)
+})
+
+test('zero hits after skipping paths cannot look like a clean comparison', async () => {
+  const file = 'src/bridge.ts'
+  const row = { ticket: 'o/r#14', kind: 'pr', title: 'Page', paths: [file] }
+  const cache = { observedAtMs: now, rows: [row] }
+  const check = (revision: string, path: string) => withBody('Add navigation').run({
+    snapshot: { ticket, revision, observedAtMs: now, paths: [path] }, cache,
+  })
+  const missing = await check('"other"', file)
+  assert.equal(missing.report.evidence?.related.matches, 0)
+  const text = describe(missing, false)
+  assert.match(text, /Overlap check incomplete/)
+  assert.doesNotMatch(text, /No match|bridge|Page|#14/)
+  assert.match(describe(await check(etag, file), false), /Possible overlaps \(1 path\)/)
+  assert.match(describe(await check(etag, 'src/other.ts'), false), /No match in selected evidence/)
+})
+
+test('both CLI views explain an ETag mismatch without printing either tag', () => {
+  const input = JSON.stringify({
+    snapshot: { ticket: 'example/editor#7', revision: '"r7"', observedAtMs: now, paths: ['src/private-page.ts'] },
+    cache: { observedAtMs: now, rows: [{ ticket: 'example/editor#55', kind: 'pr', title: 'Page', paths: ['src/private-page.ts'] }] },
+  })
+  for (const format of [[], ['--agent', '--json']]) {
+    const run = cli(['--evidence', ...format], input)
+    assert.equal(run.status, 0, run.stderr)
+    assert.doesNotMatch(run.stdout, /example\/editor|private-page|r7|#55/)
+    if (!format.length) assert.match(run.stdout, /snapshot skipped · revision differs/i)
+    else assert.equal(JSON.parse(run.stdout).evidence.snapshotReason, 'revision differs')
+    assert.match(run.stdout, /exact ETag/)
+  }
+})
+
 test('only the exact issue snapshot supplies native links and likely files. A stale PR cache is a lead only', async () => {
   const file = 'src/private-bridge.ts'
   const fresh = { ...saved(), paths: [file], parent: 'o/r#5', blockers: ['o/r#15'] }
@@ -488,6 +561,7 @@ test('only the exact issue snapshot supplies native links and likely files. A st
   f.reply = n => n === 1 ? reply(n) : new Response(null, { status: 304, headers: { etag: '"other"' } })
   const stale = await f.run({ snapshot: fresh, cache })
   assert.equal(stale.report.kind, 'stale')
+  assert.equal(stale.report.evidence?.snapshotReason, 'issue changed during recheck')
   assert.equal(stale.report.evidence?.related.signals.path, 0)
   assert.equal(stale.report.evidence?.order, 'unknown')
   assert.doesNotMatch(JSON.stringify(stale.local), /#5|#15|private-bridge/)

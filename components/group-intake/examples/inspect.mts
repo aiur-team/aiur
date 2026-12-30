@@ -87,7 +87,8 @@ async function summarize(input: Reader, result: Observation, log: Log) {
         prerequisitesSource: prerequisites ? 'caller' : 'unknown', orderingHint,
         native: { parent: native.parent ? 'caller' : 'unknown', blockers: native.blockers?.length ?? 'unknown' },
       },
-      snapshot: snapshot ? 'caller' : evidence?.snapshot ? 'stale or mismatched' : 'unknown',
+      snapshot: snapshot ? 'caller' : result.snapshotReason ? 'stale or mismatched' : 'unknown',
+      snapshotReason: result.snapshotReason,
       ownerHint, claim: claim === 'unknown' ? 'unknown' : 'caller', related: relatedWork,
       order: order?.ok ? { outstanding: order.holds.length } : order ? 'invalid' : 'unknown',
       skill: plan ? plan.error ?? 'caller bytes matched' : evidence?.skill ? 'invalid' : 'missing',
@@ -120,6 +121,7 @@ export async function inspect(reader: Reader) {
   const kind = revoked ? 'denied' : observation.kind, evidence = revoked ? undefined : findings?.evidence
   const next = kind === 'stale' ? 'Repeat the comparison on the new revision.'
     : !evidence ? 'Check the read permit and retry with current evidence.'
+    : evidence.snapshotReason === 'revision differs' ? 'Refresh the snapshot using the exact ETag from the same issue reader.'
     : evidence.tracker.orderingHint ? 'Check the ordering mentioned in the ticket with its owner.'
     : evidence.snapshot === 'stale or mismatched' || evidence.related.coverage === 'stale' ||
       (typeof evidence.intake === 'object' && evidence.intake.verdict === 'stale') ? 'Refresh the evidence and compare outcomes again.'
@@ -172,7 +174,8 @@ function example(): Reader {
   }
 }
 
-function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLocal: boolean) {
+/** @internal Format a preview for the terminal. Keep local detail private. */
+export function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLocal: boolean) {
   const { mode, kind, scope, evidence, trace, next, reason } = report
   const lines = [[mode, scope, kind, reason].filter(Boolean).join(' · ')]
   if (evidence) {
@@ -180,6 +183,8 @@ function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLo
     const supplied = (value: string) => value === 'caller' ? 'from caller' : value
     const status = (source: string, coverage: string) => source === 'caller' ? coverage + ' (caller)' : coverage
     const signals = Object.entries({ ...related.signals, weak: related.weakOnly }).filter(([, n]) => n).map(([name, n]) => n + ' ' + name)
+    const empty = evidence.snapshotReason ? 'Overlap check incomplete' : 'No match in selected evidence'
+    if (evidence.snapshotReason) lines.push('Snapshot skipped · ' + evidence.snapshotReason)
     lines.push(
       [tracker.lifecycle, 'revision ' + tracker.revision, 'labels ' + tracker.coverage.labels,
         'history ' + status(tracker.historySource, tracker.coverage.history),
@@ -188,7 +193,7 @@ function describe({ report, local }: Awaited<ReturnType<typeof inspect>>, showLo
       'Native links · parent ' + supplied(tracker.native.parent) + ' · blockers ' + tracker.native.blockers,
       ['Owner hint ' + supplied(ownerHint), 'claim ' + supplied(claim), 'skill ' + skill,
         typeof intake === 'string' ? 'comparison ' + intake : 'Caller review (' + intake.action + ') ' + intake.verdict].join(' · '),
-      [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : 'No match in selected evidence',
+      [related.matches ? 'Possible overlaps (' + signals.join(', ') + ')' : empty,
         related.examined + ' cached rows', 'coverage ' + related.coverage, related.missingPrPaths && related.missingPrPaths + ' PRs missing paths',
         related.partialPaths && 'incomplete paths', related.omitted && related.omitted + ' more hits'].filter(Boolean).join(' · '),
     )
