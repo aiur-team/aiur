@@ -273,10 +273,16 @@ async function restoreSiblings() {
         before: key => key === revision ? before : undefined,
         ticket(work, version) {
           const t = tickets.get(work)
-          const ended = [...t.deferralReceipts.values()].find(record => record.version === version)?.ended?.restore
+          if (!t) return
+          const records = [...t.deferralReceipts.values()].filter(record => record.version === version)
+          const ended = records[0]?.ended?.restore
+          const active = t.deferrals.some(hold => hold.version === version)
+          const known = records.length === 1 && active !== Boolean(ended)
           const { decision, applied } = t.priority
           const state = applied?.version === version && applied.decision === decision ? 'applied' : 'pending'
-          return { ...ids.get(work), decision, ended, proposal: currentProposal(t), batch: { revision, state } }
+          const { scope, ref, generation } = t
+          return { scope, ref, generation, decision, ended, proposal: currentProposal(t),
+            batch: known ? { revision, state } : null }
         },
         save(key, next, receipt) { head = { ...head, ...next }; save(key, receipt) }, note: save,
       })
@@ -295,7 +301,12 @@ async function restoreSiblings() {
       priority: { rank: 0, decision: 'owner' } })
     const end = { kind: 'release', target: 'prod', release: '5' }
     const ask = { ...target(work), key: work, revision: 'v1', reason: 'wait for release', reviewAtMs: 1000, end }
-    assert.equal(deferTicket(ask, authority).status, 'held')
+    const hold = deferTicket(ask, authority)
+    assert.equal(hold.status, 'held')
+    writer(actor).transact(queue, tx => {
+      assert.equal(tx.ticket(work, hold.version).batch.state, 'pending')
+      assert.equal(tx.ticket(work, 'missing').batch, null)
+    })
     demote(work)
   }
   // Membership and the original order come from the locked host. Tickets contribute only their hold evidence.
@@ -317,10 +328,12 @@ async function restoreSiblings() {
   assert.equal(head.order.join(''), 'AEFCDB')
   const prior = before.members.find(m => m.work === 'B')
   const correct = prior.restore
-  prior.restore = { ...correct, decision: 'different' }
   const unchanged = structuredClone({ head, receipts })
-  assert.equal(ask('C', 'new'), 'unavailable')
-  assert.deepEqual({ head, receipts }, unchanged)
+  for (const change of [{ decision: 'different' }, { version: 'missing' }]) {
+    prior.restore = { ...correct, ...change }
+    assert.equal(ask('C', 'new'), 'unavailable', JSON.stringify(change))
+    assert.deepEqual({ head, receipts }, unchanged)
+  }
   prior.restore = correct
   for (const work of ['C', 'D']) assert.equal(ask(work, 'new').restored.outcome, 'applied')
   assert.deepEqual(head.order, order)
