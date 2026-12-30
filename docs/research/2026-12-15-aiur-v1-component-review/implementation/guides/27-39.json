@@ -221,7 +221,7 @@
     "rules": ["Check access before showing a case","Assign only one current responder","Preserve unread status during preview"],
     "config": {"section": "attention_inbox", "entries": [
       ["default_filter","cases","Start with unresolved Requests and incidents."],
-      ["sort_order","oldest_first","Show the oldest open cases first."]
+      ["sort_order","oldest_first","For `blocking_first`, pass `order: 'blocking-first'` to put owner-confirmed blockers first. Omit `order` to restore oldest first."]
     ]},
     "example": ["Try to take the same design Request as another reviewer while the creator is offline.","Only one reviewer gets the case and the Request stays open for an authorized answer."],
     "recovery": ["One channel requires marking messages as read","Leave that channel out of the preview and show the gap. Open it at the source when you are ready to read it."]

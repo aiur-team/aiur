@@ -30,7 +30,7 @@ const sourceGap = { kind: 'source', project: 'P', source: 'incidents' }
 test('Scope, limit and clock are checked before calling a reader', () => {
   let calls = 0
   for (const change of [
-    { projects: [] }, { sources: [] }, { projects: [' '] }, { sources: ['unknown'] },
+    { projects: [] }, { sources: [] }, { projects: [' '] }, { sources: ['unknown'] }, { order: 'age-guess' },
     ...[0, -1, 1.5, Infinity, NaN, 2 ** 53].map(limit => ({ limit })), { nowMs: NaN }, { nowMs: -1 },
   ]) {
     assert.equal(inbox({ ...requests, ...change } as Parameters<typeof inbox>[0], {
@@ -78,6 +78,78 @@ test('Unknown creation time sorts last. Same-time R1 precedes R2 before either p
     assert.deepEqual(inbox({ ...requests, limit: 1 }, readers), { rows: [rows[0]], gaps: [{ kind: 'more' }] })
     assert.deepEqual(inbox({ ...requests, limit: 5 }, readers), { rows, gaps: [] })
   }
+})
+
+test('One slot shows the oldest case unless the owner confirms a blocking decision and the caller opts in', () => {
+  const one = { ...query, limit: 1 }
+  const first = { ...one, order: 'blocking-first' } as const
+  const decision = { ...open, blocking: true, createdMs: 80 }
+  const older = { rows: [{ link: I, ageMs: 90 }], gaps: [{ kind: 'more' }] }
+  const blocker = { rows: [{ link: R, ageMs: 20 }], gaps: [{ kind: 'more' }] }
+  const copy = { ...decision, proven: true, blocking: false }
+  const readers = { requests: () => page(decision, decision), incidents: () => page(copy, incident) }
+  assert.deepEqual(inbox(one, readers), older)
+  assert.deepEqual(inbox(first, readers), blocker)
+  assert.deepEqual(inbox({ ...one, order: 'oldest-first' }, readers), older)
+  assert.deepEqual(inbox(first, { requests: () => page(), incidents: () => page(incident, { ...copy, blocking: true }) }), older)
+  assert.deepEqual(inbox(first, {
+    requests: () => page({ ...decision, blocking: undefined }), incidents: () => page(incident, decision),
+  }), { ...older, gaps: [sourceGap, ...older.gaps] })
+})
+
+test('Disputed or superseded blockers keep their conflict gap even below the limit', () => {
+  const decision = { ...open, blocking: true, createdMs: 80 }
+  const newer = { ...decision, revision: 4, blocking: false }
+  const rows = [{ link: I, ageMs: 90 }]
+  const gaps = [{ kind: 'conflict', link: R }, { kind: 'more' }]
+  for (const other of [
+    { ...decision, open: false }, { ...decision, blocking: false }, newer, { ...newer, open: false },
+  ]) {
+    for (const items of [[decision, other], [other, decision]]) {
+      const readers = { requests: () => page(...items), incidents: () => page(incident) }
+      assert.deepEqual(inbox({ ...query, order: 'blocking-first', limit: 1 }, readers), { rows, gaps })
+    }
+  }
+  const readers = { requests: () => page(decision, { ...decision, blocking: false }), incidents: () => page(incident) }
+  assert.deepEqual(inbox({ ...query, limit: 1 }, readers), { rows, gaps: [{ kind: 'more' }] })
+})
+
+test('A partial or damaged owner page cannot confirm priority, even when the damage follows a blocker', () => {
+  const decision = { ...open, blocking: true, createdMs: 80 }
+  const bad = { ...decision, object: '' }
+  const malformed = { ...decision, blocking: 'yes' } as unknown as Item
+  for (const owner of [{ ...page(decision), complete: false }, page(decision, bad), page(bad, decision), page(decision, malformed)]) {
+    assert.deepEqual(inbox({ ...query, order: 'blocking-first' }, { requests: () => owner, incidents: () => page(incident) }), {
+      rows: [{ link: I, ageMs: 90 }, { link: R, ageMs: 20 }],
+      gaps: [{ kind: 'source', project: 'P', source: 'requests' }],
+    })
+  }
+})
+
+test('Blocking cases keep oldest, tied and unknown ages in the same order across input permutations', () => {
+  const a = { ...open, object: 'A', blocking: true, createdMs: 60 }
+  const b = { ...a, object: 'B' }, c = { ...a, object: 'C', createdMs: null }
+  const d = { ...a, object: 'D', createdMs: 101 }, e = { ...a, object: 'E', createdMs: 50 }
+  const rows = ['E', 'A', 'B', 'C', 'D', 'R'].map((object, i) =>
+    ({ link: { ...R, object }, ageMs: [50, 40, 40, null, null, 90][i] }))
+  for (const items of [[open, d, b, e, c, a], [a, c, e, b, d, open]]) {
+    const readers = { requests: () => page(...items) }
+    assert.deepEqual(inbox({ ...requests, order: 'blocking-first' }, readers), { rows, gaps: [] })
+    assert.deepEqual(inbox({ ...requests, order: 'blocking-first', limit: 1 }, readers),
+      { rows: [rows[0]], gaps: [{ kind: 'more' }] })
+  }
+})
+
+test('A revoked game loses its priority, row and count, including a forwarded copy of the same ID', () => {
+  const one = { ...query, projects: ['Q', 'P'], limit: 1, order: 'blocking-first' } as const
+  const decision = { ...open, blocking: true, createdMs: 80 }
+  const read = (allowed: boolean) => inbox(one, {
+    requests: project => project === 'Q' ? page({ ...open, project }) : allowed ? page(decision) : 'forbidden',
+    incidents: project => project === 'Q' ? page() : page({ ...decision, proven: true }),
+  })
+  assert.deepEqual(read(true), { rows: [{ link: R, ageMs: 20 }], gaps: [{ kind: 'more' }] })
+  assert.deepEqual(read(false), { rows: [{ link: { ...R, project: 'Q' }, ageMs: 90 }], gaps: [] })
+  assert.equal(inbox({ ...one, sources: ['requests'] }, { requests: () => 'forbidden' }), 'denied')
 })
 
 test('A malformed open origin, an incomplete page or a failed read leaves one scoped gap', () => {
@@ -156,6 +228,12 @@ test('INT-23 and LAND-02: Request survives parent closure and restart until its 
   const owner = request.read(caller, link.object, link.revision)
   assert.ok(typeof owner === 'object' && !owner.command)
   assert.equal(owner.question, 'Review private evidence?')
+  const slot = inbox({ ...query, order: 'blocking-first', limit: 1 }, {
+    requests: () => page({ ...link, open: true, createdMs: 30, blocking: owner.blocking }),
+    incidents: () => page(incident),
+  })
+  assert.deepEqual(slot, { rows: [row('B', 2)], gaps: [{ kind: 'more' }] })
+  assert.deepEqual(state, before)
   authorized = false
   assert.equal(view(), 'denied')
   assert.equal(request.read(caller, link.object, link.revision), 'forbidden')
