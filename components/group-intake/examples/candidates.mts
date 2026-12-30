@@ -79,26 +79,26 @@ type Row = {
   revision: string, claim: Claim
 }
 
-function siblingMerges(raw: unknown, parent: string | undefined, repo: string, seen: Set<string>, at: number) {
+function recentMerges(raw: unknown, parent: string | undefined, repo: string, seen: Set<string>, at: number, nowMs: number) {
   const history: { ticket: string, paths: string[] }[] = []
-  if (!Array.isArray(raw) || !parent || ticketRef(parent)?.repo !== repo) return history
-  const unique = new Set<string>()
-  for (const item of raw.slice(0, 60)) {
+  const merged = new Set<string>()
+  let repeated = false
+  for (const item of Array.isArray(raw) ? raw.slice(0, 60) : []) {
     const row = object(item), ref = ticketRef(row?.ticket)
-    if (!row || ref?.repo !== repo) continue
+    if (!row || ref?.repo.toLowerCase() !== repo.toLowerCase()) continue
     const ticket = repo + '#' + ref.number
-    if (unique.has(ticket)) return []
-    unique.add(ticket)
-    if (row.parent !== parent || ticket === parent || seen.has(ticket)) continue
+    repeated ||= merged.has(ticket)
+    merged.add(ticket)
+    if (!parent || ticketRef(parent)?.repo !== repo || row.parent !== parent || ticket === parent || seen.has(ticket)) continue
     const { mergedAtMs, paths } = row
     if (typeof mergedAtMs !== 'number' || !Number.isSafeInteger(mergedAtMs) || mergedAtMs < 0 ||
-        mergedAtMs > at || at - mergedAtMs > window.closedDays * 86_400_000 ||
+        mergedAtMs > at || nowMs - mergedAtMs > window.closedDays * 86_400_000 ||
         !Array.isArray(paths) || paths.length > window.maxPaths) continue
     const files = paths.map(fileName)
     if (!files.every(file => file !== undefined)) continue
     history.push({ ticket, paths: files })
   }
-  return history
+  return { merged, history: repeated ? [] : history }
 }
 
 // A phrase is a question for the lead. Only an observation of that exact reference answers it.
@@ -200,11 +200,13 @@ export function related(subject: Subject, cache: unknown, nowMs: number) {
     omitted: Math.max(0, found.length - window.maxHits),
     signals: Object.fromEntries(priority.map(signal => [signal, found.filter(hit => hit.signals.includes(signal)).length])),
   }
+  const observedAtMs = typeof data?.observedAtMs === 'number' ? data.observedAtMs : -1
+  const { merged, history } = recentMerges(data?.merged, subject.parent, repo, seen, observedAtMs, nowMs)
   const suggestions = coverage !== 'partial' || repeated || partialPaths || skipped.overLimit ? [] : suggestFiles(
     { title: subject.title, identifiers: source.identifiers, exact: source.files },
-    indexed.filter(({ row }) => row.kind === 'pr').map(({ row, other }) => ({
+    indexed.filter(({ row }) => row.kind === 'pr' && !merged.has(row.ticket)).map(({ row, other }) => ({
       ticket: row.ticket, paths: [...other.files].filter(([, origin]) => origin === 'list').map(([file]) => file),
     })),
-    siblingMerges(data?.merged, subject.parent, repo, seen, Number(data?.observedAtMs)), common)
+    history, common)
   return { summary, suggestions, hits: found.slice(0, window.maxHits), rows, ...ordering(text, repo, subject.observed) }
 }

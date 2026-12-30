@@ -74,7 +74,7 @@ Here #12 shares the supplied file and #13 shares a path named in the ticket. #15
 
 Use a fresh cache of open PR paths. The preview can flag `src/AudioMixer.tsx` for “Reorder the audio mixer” or a mention of `AudioMixer`. A name needs two distinct, specific words and a single matching file in this window. A filename alone, an ambiguous name or a name seen only in a cached title is insufficient.
 
-If your tracker already records merged PR paths, include up to 60 recent changes in `cache.merged`. Use the observed parent of the work each PR closed. Omit unknown links. Two distinct merges in the last 30 days under the ticket’s observed `snapshot.parent` put a shared open path first. No additional query runs.
+If your tracker already records merged PR paths, include up to 60 recent changes in `cache.merged`. Use the observed parent of the work each PR closed. Omit unknown links. Two distinct merges in the 30 days before preview under the ticket’s observed `snapshot.parent` put a shared open path first. A PR also listed as merged cannot be suggested as open. No additional query runs.
 
 Check `local.suggestions` privately for up to three files and the first three open PRs per file. Only the count (`evidence.suggestedFiles`) is shared. These leads never count toward matches, coverage, routing or approvals. Stale evidence, a rejected snapshot or truncated inputs can suppress them. An empty list cannot rule out conflict.
 

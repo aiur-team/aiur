@@ -746,3 +746,33 @@ test('suggest a shared file from two different recent merges under the observed 
     assert.deepEqual((await read([past, { ...another, ...change }])).local?.suggestions, [])
   }
 })
+
+test('suggestions exclude a PR that also appears as merged, with or without a shared parent', async () => {
+  const pr = pull(12, mixer), other = pull(13, mixer)
+  const merged = [{ ...pr, parent: 'o/r#2', mergedAtMs: now - 1 }]
+  const cache = { observedAtMs: now, rows: [pr, other], merged }
+  for (const parent of ['o/r#2', 'o/r#3', undefined]) {
+    const snapshot = { ...saved(), parent }
+    const possible = await named('Audio mixer').run({ cache, snapshot })
+    assert.deepEqual(possible.local?.suggestions.map(s => s.pulls), [['o/r#13']])
+    const alone = await named('Audio mixer').run({ cache: { ...cache, rows: [pr] }, snapshot })
+    assert.deepEqual(alone.local?.suggestions, [])
+    const direct = await named('Audio mixer', mixer).run({ cache, snapshot })
+    assert.equal(direct.report.evidence?.related.signals.path, 2)
+    assert.deepEqual(direct.local?.suggestions, [])
+  }
+})
+
+test('measure the suggestion history window at preview time, rejecting merges newer than the cache', async () => {
+  const paths = ['src/routes.ts'], parent = 'o/r#2', snapshot = { ...saved(), parent }
+  const observedAtMs = now - 240_000, boundary = now - 30 * 86_400_000
+  const read = (at: number) => named('Open preferences').run({ snapshot, cache: {
+    observedAtMs, rows: [pull(12, ...paths)], merged: [
+      { ticket: 'o/r#15', parent, paths, mergedAtMs: observedAtMs },
+      { ticket: 'o/r#16', parent, paths, mergedAtMs: at },
+    ],
+  } })
+  assert.equal((await read(boundary)).local?.suggestions.length, 1)
+  assert.equal((await read(boundary - 1)).local?.suggestions.length, 0)
+  assert.equal((await read(observedAtMs + 1)).local?.suggestions.length, 0)
+})
