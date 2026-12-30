@@ -25,8 +25,14 @@ const saved = {
     steps: [{ id: 'paint', prerequisiteCoverage: 'complete', prerequisites: [] }], children: [], prs: [], proof: null },
 }
 
-// Only the ticket facts, grants, clock and endpoint are simulated. SQLite retains the issue and issuance across logins.
-function login(file, actor, nowMs, reads = []) {
+// Simulated host grants. The same actor can read independently or through one authenticated route.
+const readers = new Map([
+  ['first', { actor: 'first', via: null }],
+  ['second', { actor: 'second', via: null }],
+  ['second-via-inbox', { actor: 'second', via: { ...direction } }],
+])
+
+function login(file, loginId, nowMs, reads) {
   const db = new DatabaseSync(file)
   const load = key => {
     reads.push(key)
@@ -37,11 +43,13 @@ function login(file, actor, nowMs, reads = []) {
   const session = { read, offer, close: () => db.close(), access: true, route: direction, notify: true, nowMs }
   function read() {
     const { nowMs } = session
-    if (session.access !== true || !['first', 'second'].includes(actor) ||
+    const reader = readers.get(loginId)
+    if (session.access !== true || !reader ||
         !Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs >= expiry) return []
+    if (reader.via !== null && !isDeepStrictEqual(reader.via, session.route)) return []
     const record = load('ticket')
     return record.promises.flatMap(({ scope, ref, generation, outcome, version, workKey, attempt }) => {
-      const request = { scope, ref, generation, outcome, version, workKey, attempt, actor }
+      const request = { scope, ref, generation, outcome, version, workKey, attempt, actor: reader.actor }
       const grant = { ...request, ...audience, revision: record.revision, expiresAtMs: expiry, notify: session.notify }
       const result = recoverPromise(request, { ...record, atMs: nowMs }, grant)
       return result.status === 'withheld' ? [] : [{ outcome, ...result }]
@@ -174,14 +182,30 @@ test('a second login recovers two promises after one lost reply without sending 
   client.notify = true
   assert.equal(client.offer({ ...first.notice, destination: 'D2' }), 'locked')
   assert.equal(client.offer({ ...first.notice, recipient: 'other' }), 'locked')
-  for (const change of [{ account: 'other' }, { session: 'other' }, { targetAttempt: 'new' }, { route: 'other' }]) {
+  const changes = [{ account: 'other' }, { channel: 'other' }, { session: 'other' },
+    { targetAttempt: 'new' }, { route: 'other' }, { recipient: 'other' }]
+  for (const change of changes) {
     client.route = { ...direction, ...change }
+    assert.equal(client.read()[0].work, 'pull')
     reads.length = 0
     assert.equal(client.offer(first.notice), 'locked')
     assert.deepEqual(reads, ['ticket', audience.destination])
   }
   client.route = direction
   assert.equal(client.offer(first.notice).receipt, 'delivered')
+  client.close()
+
+  client = login(file, 'second-via-inbox', stoppedAt + 3, reads)
+  assert.equal(client.read()[0].work, 'pull')
+  for (const change of changes) {
+    client.route = { ...direction, ...change }
+    reads.length = 0
+    assert.equal(client.read().length, 0)
+    assert.equal(client.offer(first.notice, proof), 'locked')
+    assert.deepEqual(reads, [])
+  }
+  client.route = direction
+  assert.equal(client.read()[0].work, 'pull')
   client.nowMs = expiry
   reads.length = 0
   assert.deepEqual(client.read(), [])
