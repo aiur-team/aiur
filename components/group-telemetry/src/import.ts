@@ -48,13 +48,15 @@ function journal(db: DatabaseSync): Pick<Store, 'get' | 'set'> {
     return [JSON.stringify(parts), seq] as const
   }
   const rows = (key: string) => query(db,
-    'SELECT position, entry FROM observations WHERE stream=? AND seq=? ORDER BY revision').all(...split(key))
+    'SELECT entry FROM observations WHERE stream=? AND seq=? ORDER BY revision').all(...split(key))
   return {
     get: key => rows(key).map(row => JSON.parse(String(row.entry))),
     set(key, history) {
-      const entry = history.at(-1)!, corrects = rows(key).at(-1)?.position ?? null
+      const entry = history.at(-1)!, identity = split(key)
+      const prior = query(db, `SELECT position FROM observations WHERE stream=? AND seq=? AND revision<?
+        ORDER BY revision DESC LIMIT 1`).get(...identity, entry.revision)
       db.prepare('INSERT INTO observations (stream, seq, revision, entry, corrects) VALUES (?, ?, ?, ?, ?)')
-        .run(...split(key), entry.revision, JSON.stringify(entry), corrects)
+        .run(...identity, entry.revision, JSON.stringify(entry), prior?.position ?? null)
       return this as Store
     },
   }

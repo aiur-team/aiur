@@ -86,12 +86,41 @@ test('1,3 then 2,3 twice closes the gap with three observations', async t => {
   const after = saved(db)
   assert.deepEqual(after.slice(0, 3), before)
   assert.deepEqual([after[3].position, after[3].revision, after[3].corrects], [4, 2, 2])
-  // The next correction points to this one, and a late older one is refused.
   const more = [event(3, { revision: 4, data: 'again' }), event(3, { revision: 3, data: 'late' })]
-  assert.deepEqual(await importTrace(trace('e', lines(...more)), db, 4096), { ...none, state: 'imported', offset: lines(...more).length, superseded: 1, rejected: 1 })
-  assert.deepEqual([saved(db)[4].revision, saved(db)[4].corrects], [4, 4])
+  assert.deepEqual(await importTrace(trace('e', lines(...more)), db, 4096), { ...none, state: 'imported', offset: lines(...more).length, superseded: 2 })
+  assert.deepEqual(saved(db).slice(4).map(r => [r.revision, r.corrects]), [[4, 4], [3, 4]])
   assert.equal(coverage(stream, db)?.events, 3)
   assert.equal(coverage({ ...stream, scope: { ...stream.scope, project: 'other' } }, db), null)
+})
+
+test('each correction points to the highest lower revision already on file', async t => {
+  const db = memory(t)
+  const rows = [3, 1, 4, 2].map(revision => event(1, { revision, data: 'v' + revision }))
+  const expected = [[3, null], [1, null], [4, 1], [2, 2]]
+  for (const [i, row] of rows.entries()) {
+    const page = trace('part-' + i, lines(row))
+    await importTrace(page, db, 4096)
+    assert.equal((await importTrace(page, db, 4096)).state, 'waiting')
+    assert.deepEqual(saved(db).map(r => [r.revision, r.corrects]), expected.slice(0, i + 1))
+  }
+  const replay = rows.map(row => ({ ...row, dataRef: 'mirror/' + row.revision }))
+  const mirror = lines(...replay, { ...rows[1], data: 'disputed' })
+  assert.deepEqual(await importTrace(trace('copy', mirror), db, 4096),
+    { ...none, state: 'imported', offset: mirror.length, duplicate: 4, rejected: 1 })
+  assert.deepEqual(saved(db).map(r => [r.revision, r.corrects]), expected)
+})
+
+test('a committed refusal from an older writer remains even if a mirror fills the gap', async t => {
+  const db = memory(t)
+  await importTrace(trace('newer', lines(event(1, { revision: 2 }))), db, 4096)
+  const bytes = lines(event(1)), prior = trace('original', bytes)
+  db.prepare('INSERT INTO imports VALUES (?, ?, ?)').run(prior.file, prior.fileEpoch, bytes.length)
+  db.prepare('INSERT INTO rejected VALUES (?, ?, 0, ?)').run(prior.file, prior.fileEpoch, 'conflict')
+  assert.equal((await importTrace(prior, db, 4096)).state, 'waiting')
+  assert.deepEqual(saved(db).map(r => r.revision), [2])
+  assert.equal((await importTrace(trace('mirror', bytes), db, 4096)).superseded, 1)
+  assert.deepEqual(importSummary(prior, db, () => true), { offset: bytes.length, rejected: 1 })
+  assert.deepEqual(saved(db).map(r => r.revision), [2, 1])
 })
 
 test('a line over the limit stops the import before it, and a replaced file starts over', async t => {
@@ -314,8 +343,6 @@ async function checkImports(run: typeof importTrace) {
       for (const line of file) {
         const known = kept.filter(({ seq }) => seq === line.seq)
         if (known.includes(line)) expected.duplicate++
-        // An older version that arrives after its correction is not accepted.
-        else if (known.some(({ revision }) => revision > line.revision)) expected.rejected++
         else { expected[known.length ? 'superseded' : 'inserted']++; kept.push(line) }
       }
       const { state, offset, ...counts } = await run(trace('file ' + index, lines(...file)), db, 4096)
