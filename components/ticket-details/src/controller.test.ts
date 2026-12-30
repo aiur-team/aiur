@@ -15,14 +15,18 @@ const settle = () => new Promise(resolve => { setImmediate(resolve) })
 /** A simulated host. Its reads ignore cancellation, and the test decides when and in which order they end. */
 function open(first: TicketKey | null = A, changed?: (state: DetailState, controller: TicketDetailController) => void) {
   type Call = { key: TicketKey, asked?: string, anchor?: HistoryAnchor, signal: AbortSignal, end(answer: unknown): Promise<unknown>, fail(): Promise<unknown> }
-  const reads: Call[] = [], pages: Call[] = [], streams: { key: TicketKey, notice(event: Notice): void, ended: number }[] = [], states: DetailState[] = []
+  const reads: Call[] = [], pages: Call[] = [], streams: { key: TicketKey, notice(event: Notice): void, ended: number, onStop?(): void }[] = [], states: DetailState[] = []
   const wait = <T>(list: Call[], key: TicketKey, signal: AbortSignal, asked?: string, anchor?: HistoryAnchor) => new Promise<T>((resolve, reject) => {
     list.push({ key, asked, signal, anchor, end(answer) { resolve(answer as T); return settle() }, fail() { reject(Error('offline')); return settle() } })
   })
   const reader: DetailReader = {
     read: (key, signal, anchor) => wait(reads, key, signal, undefined, anchor),
     earlier: (key, source, cursor, signal) => wait(pages, key, signal, source + ' ' + cursor),
-    subscribe(key, notice) { const stream = { key, notice, ended: 0 }; streams.push(stream); return () => { stream.ended++ } },
+    subscribe(key, notice) {
+      const stream: typeof streams[number] = { key, notice, ended: 0 }
+      streams.push(stream)
+      return () => { stream.ended++; stream.onStop?.() }
+    },
   }
   const controller: TicketDetailController = new TicketDetailController(reader, state => { states.push(state); changed?.(state, controller) })
   if (first) assert.equal(controller.open(first), true)
@@ -141,6 +145,85 @@ test('access loss during cancellation of an old page clears the replacement too'
   await reads[1].end(chat(4, past(['new']), 'renewed'))
   await pages[1].end({ status: 'unavailable' })
   assert.deepEqual([await load, status(), controller.reconnect(), ids('chat')], [false, 'denied', false, undefined])
+})
+
+test('denial closes the selection before any stop or abort handler can reconnect', async () => {
+  const { controller, reads, streams, pages, ids, status } = await readingEarlier()
+  const load = controller.loadEarlier('chat')
+  streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  const seen: unknown[] = []
+  const retry = () => seen.push([status(), ids('chat'), reads[1].anchor?.('chat', grant, 'one'), controller.reconnect()])
+  streams[0].onStop = retry
+  pages[1].signal.onabort = retry
+  reads[1].signal.onabort = retry
+  streams[0].notice({ status: 'denied' })
+  await pages[1].end({ status: 'denied' })
+  for (const call of reads.slice(1)) await call.end(chat(4, past(['withdrawn'])))
+  assert.deepEqual(seen, Array(3).fill(['denied', undefined, undefined, false]))
+  assert.deepEqual([await load, reads.length, streams.length, status(), ids('chat')], [false, 2, 1, 'denied', undefined])
+})
+
+test('a new selection from a cleanup callback wins over the old selection', async () => {
+  for (const when of ['stop', 'page', 'request']) {
+    const { controller, reads, pages, streams, status, ids } = await readingEarlier()
+    const load = controller.loadEarlier('chat')
+    streams[0].notice({ status: 'changed', key: A, revision: 4 })
+    const select = () => controller.open(B)
+    if (when === 'stop') {
+      streams[0].onStop = select
+      reads[1].signal.onabort = () => controller.reconnect()
+    }
+    if (when === 'page') pages[1].signal.onabort = select
+    if (when === 'request') reads[1].signal.onabort = select
+    streams[0].notice({ status: 'denied' })
+    assert.deepEqual([controller.state.key, status(), reads[2].signal.aborted], [B, 'loading', false], when)
+    await reads[2].end(snapshot(B, 1))
+    await pages[1].end({ status: 'denied' })
+    await reads[1].end(chat(4))
+    streams[0].notice({ status: 'denied' })
+    assert.deepEqual([await load, status(), ids('chat'), reads.length], [false, 'ready', ['c8'], 3])
+  }
+})
+
+test('a damaged scoped replacement retires all old pages even if another source is broken', async () => {
+  const { controller, reads, pages, streams, ids, status } = await readingEarlier()
+  const load = controller.loadEarlier('chat')
+  streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  await reads[1].end(snapshot(A, 4, { historyGrant: grant, history: { chat: past(['c3']), sibling: past([], '') } }))
+  assert.deepEqual([status(), ids('chat'), pages[1].signal.aborted], ['unavailable', undefined, true])
+  await pages[1].end(page(A, { source: 'chat', asked: 'before-2', revision: 3, historyGrant: grant, ...past(['c1']) }))
+  assert.equal(await load, false)
+  controller.reconnect()
+  assert.equal(reads[2].anchor, undefined)
+  await reads[2].end(chat(3, past(['c2', 'c3'])))
+  assert.equal(ids('chat'), undefined)
+  controller.reconnect()
+  await reads[3].end(chat(4))
+  assert.deepEqual([status(), ids('chat')], ['ready', ['c3']])
+})
+
+test('a transport failure keeps dated scoped rows and permits a fresh authorized read', async () => {
+  const { controller, reads, streams, ids, status } = await readingEarlier()
+  streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  await reads[1].fail()
+  assert.deepEqual([status(), ids('chat')], ['unavailable', ['c2', 'c3']])
+  controller.reconnect()
+  assert.equal(reads[2].anchor?.('chat', grant, 'one'), 'c2')
+  await reads[2].end(chat(4))
+  assert.deepEqual(ids('chat'), ['c3'])
+})
+
+test('a gapped earlier page cannot append rows, but a fresh authorized window may show them', async () => {
+  const { controller, reads, pages, streams, ids } = await readingEarlier()
+  streams[0].notice({ status: 'changed', key: A, revision: 4 })
+  await reads[1].end(chat(4, past(['c4'], 'current', true)))
+  const load = controller.loadEarlier('chat')
+  await pages[1].end(page(A, { source: 'chat', asked: 'current', revision: 4, historyGrant: grant, ...past(['c3'], 'older', true) }))
+  assert.deepEqual([await load, ids('chat'), reads.length], [false, ['c4'], 2])
+  controller.reconnect()
+  assert.equal(reads[2].anchor, undefined)
+  await reads[2].end(chat(4, past(['c1', 'c3', 'c4'], 'back', true)))
+  assert.deepEqual([ids('chat'), controller.state.history.chat.gap, reads.length, pages.length], [['c1', 'c3', 'c4'], true, 3, 2])
 })
 
 test('a corrected entry uses only the new words and cursor, then a withdrawal removes its anchor', async () => {

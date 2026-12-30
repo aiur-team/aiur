@@ -25,15 +25,23 @@ journal and the public Conversations and Ticket Details readers. It exercises da
    It returns at most one ID per source, limited to 256 UTF-16 code units. It carries no text or cursor.
 4. Use the current authorized journal to return one fresh page through that ID, capped at 200 entries in
    the example. Use the normal newest page when no ID is available. If the ID disappeared, is hidden or is
-   out of reach, show only current rows and mark a gap. Use the new cursor for any manual reload.
+   out of reach, show only current rows and mark a gap. Use the new cursor for earlier pages.
    Refresh needs no second conversation copy, remote call or automatic page request.
+
+When an earlier page has a gap, the controller refuses to append it. Offer a manual reload.
+In the example the host requests up to three visible rows on the next authorized `read` and calls
+`controller.reconnect()` once. At revision 6 Conversations hides line 254 and marks every page incomplete.
+The earlier page contains line 255. The fresh snapshot restores lines 253, 255 and 256 with the gap still
+visible. Line 254 stays hidden. A malformed replacement retires the old scoped history. A connection
+failure alone leaves the dated evidence available.
 
 ## Compare and roll back
 
 Run `node scripts/packages/check.mts conversations ticket-details`. In the 256-entry fixture each reader opens
 revision 3, loads one earlier entry and receives ten notices for revision 4. Each makes three held journal reads.
 The ordinary reader shows one entry after refresh. The scoped reader shows two, then observes an edit,
-a withdrawal and a refusal. The expired cursor is rejected before loading rows.
+a withdrawal, the manual recovery and a refusal. Those steps bring the combined count to ten journal loads.
+The expired cursor and the refusal require no journal load.
 
 To roll back, reopen with the original two-argument `read` and omit `historyGrant` from snapshots and pages.
 The controller keeps earlier pages at the same revision and starts from the newest page on a new revision.

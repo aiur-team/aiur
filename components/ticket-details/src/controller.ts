@@ -71,8 +71,11 @@ export class TicketDetailController {
   #status: DetailState['status'] = 'closed'
   #snapshot: Pick<Snapshot, 'revision' | 'sources' | 'historyGrant'> | null = null
   #history = new Map<string, Held>()
+  /** A damaged replacement can retire older rows without supplying a usable snapshot. */
+  #historyFloor = 0
   #pages = new Map<string, AbortController>()
   #request: AbortController | null = null
+  #cleaning = false
   /** The highest announced revision. */
   #wanted = 0
   #stream: { stop?(): void } | null = null
@@ -100,27 +103,21 @@ export class TicketDetailController {
   /** Show another ticket, or the same one from the start. Returns false for a key without a full identity. */
   open(key: TicketKey): boolean {
     if (!names.every(name => text(key[name]))) return false
-    this.#end('loading')
-    this.#key = copyKey(key)
-    this.#connect()
+    this.#select(copyKey(key), 'loading')
     return true
   }
 
-  /** Replace a lost stream and read once, because changes can be missing. The evidence stays, with its age. Returns false without an open ticket or access. */
+  /** Replace a lost stream and read once. Dated evidence stays. Returns false during cleanup or without an open, authorized ticket. */
   reconnect(): boolean {
-    if (!this.#key || this.#status === 'denied') return false
-    this.#disconnect()
-    this.#stop()
-    this.#connect()
+    if (!this.#key || this.#status === 'denied' || this.#cleaning) return false
+    this.#select(this.#key, 'loading')
     return true
   }
 
   /** Forget the ticket. Answers that are still on their way change nothing. */
   close(): void {
     if (this.#status === 'closed') return
-    this.#end('closed')
-    this.#key = null
-    this.#tell()
+    this.#select(null, 'closed')
   }
 
   /** Load what came before in one source. Returns true only when the page belongs here and was added. */
@@ -160,21 +157,28 @@ export class TicketDetailController {
     try { stream?.stop?.() } catch { /* It is not listened to any more. */ }
   }
 
-  /** End the visit and drop everything that it showed. */
-  #end(status: DetailState['status']) {
-    this.#disconnect()
-    this.#dropPages()
-    this.#snapshot = null
-    this.#history.clear()
-    this.#stop()
-    this.#wanted = 0
+  /** Detach the old visit before calling the host. Only a reconnect keeps the same key object and history. */
+  #select(key: TicketKey | null, status: 'loading' | 'denied' | 'closed') {
+    const request = this.#request, pages = status === 'loading' && key === this.#key ? null : this.#pages
+    this.#key = key
     this.#status = status
-  }
-
-  #stop() {
-    const request = this.#request
     this.#request = null
-    request?.abort()
+    if (pages) {
+      this.#pages = new Map()
+      this.#snapshot = null
+      this.#history.clear()
+      this.#historyFloor = this.#wanted = 0
+    }
+    const cleaning = this.#cleaning
+    this.#cleaning = true
+    try {
+      this.#disconnect()
+      request?.abort()
+      if (pages) for (const page of pages.values()) page.abort()
+    } finally { this.#cleaning = cleaning }
+    if (this.#key !== key || this.#status !== status) return
+    if (status === 'loading') this.#connect()
+    else this.#tell()
   }
 
   #dropPages() {
@@ -184,8 +188,7 @@ export class TicketDetailController {
   }
 
   #deny() {
-    this.#end('denied')
-    this.#tell()
+    this.#select(this.#key, 'denied')
   }
 
   #connect() {
@@ -259,14 +262,17 @@ export class TicketDetailController {
       const { revision } = answer, before = this.#snapshot?.revision
       if (!sameKey(answer.key, key)) return 'stale' as const
       const historyGrant = text(answer.historyGrant) ? answer.historyGrant : undefined
-      const previous = this.#snapshot?.historyGrant, history = new Map<string, Held>()
-      // A changed grant ends the old window even if the replacement is damaged or behind.
-      if (previous !== historyGrant) this.#history = new Map()
+      const previous = this.#snapshot?.historyGrant, prior = this.#history
+      const stale = !count(revision) || revision < Math.max(before ?? 0, this.#historyFloor)
+      // Withdraw the old window before validating any sibling source. A changed grant also invalidates a lagging page.
+      if (previous !== historyGrant || (historyGrant && !stale)) this.#history = new Map()
+      if (stale) return 'stale' as const
+      if (historyGrant || previous) this.#historyFloor = revision
       if (!answer.sources || typeof answer.sources !== 'object') return 'unavailable' as const
-      if (!count(revision) || (before !== undefined && revision < before)) return 'stale' as const
+      const history = new Map<string, Held>()
       for (const [source, rows] of Object.entries(answer.history)) {
         const fresh: Held = copyHistory(rows, !!historyGrant)
-        const anchor = this.#history.get(source)?.anchor
+        const anchor = previous === historyGrant ? prior.get(source)?.anchor : undefined
         if (anchor && !fresh.gap && fresh.entries.some(row => row.id === anchor.id && row.attempt === anchor.attempt))
           fresh.anchor = anchor
         history.set(source, fresh)

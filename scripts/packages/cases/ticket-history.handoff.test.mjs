@@ -23,8 +23,8 @@ test('a busy ticket can reopen the visible range from current Conversations rows
   }
 
   function client(scoped) {
-    let notify
-    const calls = []
+    let notify, windowSize = 1
+    const calls = [], gappedPages = []
     function exchange(limit, before, anchor) {
       calls.push([revision, limit])
       const page = readExchange({ source, limit, before }, journal)
@@ -43,18 +43,23 @@ test('a busy ticket can reopen the visible range from current Conversations rows
         const scope = journal.grant()
         const anchor = scope && prior?.('chat', scope.grant, scope.source.attempt)
         const start = anchor === undefined ? -1 : rows.findIndex(row => row.visibility === 'visible' && row.recorded === anchor)
-        const page = exchange(start < 0 ? 1 : Math.min(200, rows.length - start), undefined, anchor)
+        const limit = start < 0 ? windowSize : Math.min(200, rows.length - start)
+        windowSize = 1
+        const page = exchange(limit, undefined, anchor)
         if (page.status !== 'read') return page
         const { entries, cursor, gap, ...head } = page
         return { ...head, sources: {}, history: { chat: { entries, cursor, gap } } }
       },
       async earlier(selected, name, cursor, signal) {
         if (signal.aborted || name !== 'chat' || !isDeepStrictEqual(selected, key)) return { status: 'denied' }
-        return { ...exchange(1, JSON.parse(cursor)), source: name, asked: cursor }
+        const page = exchange(1, JSON.parse(cursor))
+        if (page.gap) gappedPages.push(page.entries.map(row => row.id))
+        return { ...page, source: name, asked: cursor }
       },
     })
     controller.open(key)
-    return { controller, calls, chat: () => controller.state.history.chat,
+    return { controller, calls, gappedPages, chat: () => controller.state.history.chat,
+      reload() { windowSize = 3; return controller.reconnect() },
       refresh: () => notify({ status: 'changed', key, revision }) }
   }
 
@@ -87,7 +92,15 @@ test('a busy ticket can reopen the visible range from current Conversations rows
   scoped.refresh()
   await settle()
   assert.equal(scoped.chat().gap, true)
-  assert.doesNotMatch(JSON.stringify(scoped.chat()), /Correction|Version one 254/)
+  assert.equal(await scoped.controller.loadEarlier('chat'), false)
+  assert.deepEqual(scoped.gappedPages, [['line-255']])
+  assert.deepEqual(scoped.chat().entries.map(row => row.id), ['line-256'])
+  assert.equal(scoped.reload(), true)
+  await settle()
+  assert.deepEqual(scoped.calls.slice(-3), [[6, 1], [6, 1], [6, 3]])
+  assert.deepEqual(scoped.chat().entries.map(row => row.id), ['line-253', 'line-255', 'line-256'])
+  assert.equal(scoped.chat().gap, true)
+  assert.doesNotMatch(JSON.stringify(scoped.chat()), /Correction|Version one 254|line-254/)
   revision = 7
   grant = undefined
   scoped.refresh()
@@ -95,6 +108,6 @@ test('a busy ticket can reopen the visible range from current Conversations rows
   assert.equal(scoped.controller.state.status, 'denied')
   assert.equal(scoped.chat(), undefined)
   assert.equal(scoped.controller.reconnect(), false)
-  assert.equal(loads, 8)
+  assert.equal(loads, 10)
   scoped.controller.close()
 })
