@@ -91,6 +91,7 @@ test('missing, partial, stale, foreign and torn facts and a failed read are neve
     ...[NaN, Infinity, String(monday + HOUR), new Date(monday + HOUR), null, undefined].map((readMs): [string, Reading[], string[]] => ['no time ' + readMs, [good('requests'), { ...good('holds'), readMs: readMs as never }], ['holds']]),
     ['half a millisecond', [good('requests'), { ...good('holds'), readMs: monday + HOUR + 0.5 }], ['holds']], ['other project', [good('requests'), { ...good('holds'), project: 'harbor' }], ['holds']],
     ['twice', [good('requests'), good('holds'), good('holds')], ['holds']], ['torn', [good('requests'), { ...good('holds'), items: [item('a', '1'), item('a', '2')] }], ['holds']], ['nothing', [], ['holds', 'requests']],
+    ['a hole', [good('requests'), { ...good('holds'), items: Array(1) }], ['holds']], ['a hole beside an item', [good('requests'), { ...good('holds'), items: Object.assign(Array(2), { 1: item('a') }) }], ['holds']],
     ['no item', [good('requests'), { ...good('holds'), items: [null as never] }], ['holds']], ['no reading', [good('requests'), null as never], ['holds']],
   ]
   for (const [name, readings, gap] of cases) {
@@ -109,6 +110,22 @@ test('missing, partial, stale, foreign and torn facts and a failed read are neve
   assert.deepEqual([v.saved().checks.get(check)!.runs.length, result(await v.run('executor', { run: 'bad' })), v.reads], [1, 'already saved failed', 0])
   assert.equal(result(await v.run('timer')), 'saved unchanged')
   assert.deepEqual(v.at(0, 6).rows()[0].runs.map(({ result }) => result), ['failed', 'unchanged'])
+})
+
+test('the reader cannot take a source off the promise', async () => {
+  for (const change of [(names: string[]) => names.pop(), (names: string[]) => names.fill('requests'), (names: string[]) => names.splice(0)]) {
+    const w = world(), answer = await runCheck({ project, check, windowUtcMs: monday, run: 'r' }, w.store('timer'), async names => {
+      change(names as string[])
+      return [{ project, name: 'requests', readMs: w.ms, items: [] }]
+    })
+    assert.ok(answer.kind === 'saved')
+    assert.deepEqual([answer.receipt.result, answer.receipt.gap, w.saved().checks.get(check)!.sources], ['incomplete', ['holds'], ['requests', 'holds']])
+  }
+  // The host hands out its own records. The promise of the save counts, and the reader still cannot change it.
+  const w = world(), live = w.saved(), store: AuditStore = { transact: (_, decide) => decide(live, { ms: w.ms, access: 'write', caller: 'timer', grant: '1', independent: false }) }
+  const answer = await runCheck({ project, check, windowUtcMs: monday, run: 'r' }, store, async names => { (names as string[]).pop(); return [{ project, name: 'requests', readMs: w.ms, items: [] }] })
+  assert.ok(answer.kind === 'saved')
+  assert.deepEqual([answer.receipt.gap, live.checks.get(check)!.sources], [['holds'], ['requests', 'holds']])
 })
 
 test('a lost reply gives the first receipt to another login, and a race saves one run', async () => {
@@ -249,7 +266,7 @@ test('a check starts and ends on its windows, and an unusable promise or request
   assert.equal(result(await w.at(2).run('timer')), 'saved unchanged')
   assert.equal(result(await w.at(3).run('timer')), 'not due')
   assert.deepEqual(w.at(30).rows().map(({ windowUtcMs, result }) => [(windowUtcMs - monday) / DAY, result]), [[1, 'missed'], [2, 'unchanged']])
-  for (const change of [{ firstUtcMs: -DAY }, { firstUtcMs: monday + 1 }, { firstUtcMs: NaN }, { withinMs: 0 }, { withinMs: DAY + 1 }, { withinMs: 1.5 }, { sources: [] }, { sources: ['a', 'a'] }, { sources: [' '] }, { sources: 'ab' }, { sources: undefined }, { untilMs: NaN }, { untilMs: monday }, { untilMs: monday - DAY }, { untilMs: null }, { firstUtcMs: String(monday) }, { firstUtcMs: Infinity }, { withinMs: String(HOUR) }, { untilMs: monday + 1 }, { period: 'yearly' }, { period: 'constructor' }, { period: undefined }]) {
+  for (const change of [{ firstUtcMs: -DAY }, { firstUtcMs: monday + 1 }, { firstUtcMs: NaN }, { withinMs: 0 }, { withinMs: DAY + 1 }, { withinMs: 1.5 }, { sources: [] }, { sources: ['a', 'a'] }, { sources: [' '] }, { sources: 'ab' }, { sources: Object.assign(Array(2), { 1: 'requests' }) }, { sources: Array(1) }, { sources: ['requests', undefined] }, { sources: undefined }, { untilMs: NaN }, { untilMs: monday }, { untilMs: monday - DAY }, { untilMs: null }, { firstUtcMs: String(monday) }, { firstUtcMs: Infinity }, { withinMs: String(HOUR) }, { untilMs: monday + 1 }, { period: 'yearly' }, { period: 'constructor' }, { period: undefined }]) {
     const v = world(change)
     assert.deepEqual([await v.run('timer'), v.audit(), v.reads], [{ kind: 'invalid' }, { kind: 'invalid' }, 0], JSON.stringify(change))
   }

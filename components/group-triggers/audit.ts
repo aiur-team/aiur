@@ -51,7 +51,7 @@ export type Audit = Stop | { kind: 'audit', windows: CheckedWindow[], more: bool
 function usable({ period, firstUtcMs, untilMs, withinMs, sources }: CheckPromise) {
   const start = (ms: number) => count(ms) && windowStart(period, ms) === ms
   return start(firstUtcMs) && (untilMs === undefined || (start(untilMs) && untilMs > firstUtcMs)) &&
-    count(withinMs) && withinMs > 0 && withinMs <= lengths[period] && Array.isArray(sources) && sources.length > 0 && sources.every(text) && new Set(sources).size === sources.length
+    count(withinMs) && withinMs > 0 && withinMs <= lengths[period] && Array.isArray(sources) && sources.length > 0 && Array.from(sources).every(text) && new Set(sources).size === sources.length
 }
 
 function enter<T>(store: AuditStore, project: string, check: string, rights: readonly Now['access'][], step: (saved: SavedCheck, now: Now) => T): T | Stop {
@@ -74,7 +74,7 @@ const complete = ({ result }: Receipt) => result === 'changed' || result === 'un
  * Run a check for one window. The right is checked before `read` and again with the save. A run that is late saves nothing.
  * The next one still finds what changed, because it is compared with the last complete run.
  * @param windowUtcMs - The window that this run is for: `windowStart` of the wakeup. Keep it for a retry. The answer is always about this window.
- * @param run - The name of this try. After a lost reply the same name gives the same receipt. After a failed or incomplete run use a new one.
+ * @param run - The name of this try. The same name always gives its own receipt again, also a failed one. A new name gets the complete receipt of the window, or a new try.
  * @param read - Reads the named sources. A throw is saved as a failed run, without its message.
  */
 export async function runCheck({ project, check, windowUtcMs, run }: { project: string, check: string, windowUtcMs: number, run: string }, store: AuditStore, read: (sources: readonly string[]) => Promise<readonly Reading[]>): Promise<Ran> {
@@ -87,13 +87,13 @@ export async function runCheck({ project, check, windowUtcMs, run }: { project: 
     if (windowUtcMs < firstUtcMs || windowUtcMs >= untilMs || now.ms < windowUtcMs) return { kind: 'not due' }
     if (now.ms >= windowUtcMs + withinMs) return { kind: 'late' }
   }
-  type Start = { kind: 'open', sources: string[], startMs: number, caller: string, grant: string }
+  type Start = { kind: 'open', sources: readonly string[], startMs: number, caller: string, grant: string }
   const first = enter<Start | Ran>(store, project, check, ['write'], (saved, now) =>
-    settled(saved, now) ?? { kind: 'open', sources: [...saved.sources], startMs: now.ms, caller: now.caller, grant: now.grant })
+    settled(saved, now) ?? { kind: 'open', sources: saved.sources, startMs: now.ms, caller: now.caller, grant: now.grant })
   if (first.kind !== 'open') return first
-  const { sources, startMs, caller, grant } = first
+  const { startMs, caller, grant } = first
   let readings: readonly Reading[] | undefined
-  try { readings = await read(sources) } catch { /* The error can have private text. */ }
+  try { readings = await read(first.sources) } catch { /* The error can have private text. */ }
 
   return enter<Ran>(store, project, check, ['write'], (saved, now) => {
     if (now.caller !== caller || now.grant !== grant) return { kind: 'denied' }
@@ -105,10 +105,11 @@ export async function runCheck({ project, check, windowUtcMs, run }: { project: 
       return { kind: 'saved', receipt }
     }
     if (!Array.isArray(readings)) return save({ result: 'failed' })
-    const facts = sources.map((name): Source => {
+    // The saved promise says what is needed. The reader had only a copy of the names.
+    const facts = saved.sources.map((name): Source => {
       const [own, other] = readings.filter(reading => reading?.name === name)
       const fresh = own && !other && own.project === project && count(own.readMs) && own.readMs >= startMs && own.readMs <= now.ms
-      return { name, items: fresh && Array.isArray(own.items) && own.items.every(Boolean) ? own.items : null }
+      return { name, items: fresh && Array.isArray(own.items) && Array.from(own.items).every(Boolean) ? own.items : null }
     })
     const last = saved.runs.findLast(item => item.evidence !== undefined), { period } = saved
     const due = dueWindow({ enabled: true, period, nowMs: now.ms, sources: facts, ignoreBy: new Set(), ...(last && { checkpoint: { windowUtcMs: last.windowUtcMs, evidence: last.evidence! } }) })

@@ -25,7 +25,7 @@ test('a second host tells Incident Alerts once about each lost or changed daily 
     journal = serialize(state)
     return answer
   } })
-  const allowed = login => Object.hasOwn(logins, login)
+  const allowed = login => ['read', 'write'].includes(logins[login]?.access)
   /** The alerts of the project. Each step reads the right before the bytes. */
   const owner = login => ({ transact(decide) {
     if (!allowed(login)) throw Error('denied')
@@ -54,7 +54,7 @@ test('a second host tells Incident Alerts once about each lost or changed daily 
       calls.push(login + ' send')
       sent.push(notice)
       receipts.set(notice.noticeKey, 'page-' + sent.length)
-      if (loseReply === notice.code) { loseReply = ''; throw Error('reply lost') }
+      if (loseReply === notice.code) { loseReply = ''; delete logins[login]; throw Error('reply lost') }
       return { noticeKey: notice.noticeKey, receipt: receipts.get(notice.noticeKey) }
     },
     async lookup({ noticeKey }) {
@@ -91,7 +91,8 @@ test('a second host tells Incident Alerts once about each lost or changed daily 
       if (!allowed(login)) return 'denied'
       await commitNotice({ noticeKey }, claim(login, noticeKey), delivery(login))
     }
-    return stopped
+    // The right can end during the last notice, too.
+    return allowed(login) ? stopped : 'denied'
   }
   const told = () => sent.map(({ code }) => code)
   const open = () => readOpen({ projects: [project], after: null, limit: 50 }, { read: select => select(deserialize(alerts)), allowed: asked => asked === project }).rows.map(({ code, affectedRuns }) => [code, affectedRuns])
@@ -103,11 +104,21 @@ test('a second host tells Incident Alerts once about each lost or changed daily 
   assert.equal(await run('executor'), 'denied')
   at(1, 7)
   loseReply = 'check-missed'
-  assert.equal(await watch('watch-1'), 'end')
+  // The right ends with the lost reply of the last notice, so the answer is not "end".
+  assert.equal(await watch('watch-1'), 'denied')
   assert.deepEqual([told(), [...deserialize(alerts).notices.values()].map(({ status }) => status)], [['findings-changed', 'check-missed'], ['confirmed', 'pending']])
-  delete logins['watch-1']
-  const before = [alerts, calls.length]
-  assert.deepEqual([await watch('watch-1'), alerts, calls.length], ['denied', ...before])
+  // A removed login and one that is listed as denied get nothing. They read no alert, and they look for no receipt if the right ends after the claim.
+  const ends = [() => { delete logins['watch-1'] }, () => { logins['watch-1'] = { access: 'denied', independent: true } }]
+  const endAfterClaim = end => { let steps = 0; afterStep = () => { if (++steps === 2) end() } }
+  for (const end of ends) {
+    end()
+    const before = [alerts, calls.length]
+    assert.deepEqual([await watch('watch-1'), alerts, calls.length], ['denied', ...before])
+    logins['watch-1'] = { access: 'read', independent: true }
+    endAfterClaim(end)
+    assert.deepEqual([await watch('watch-1'), calls.length, [...deserialize(alerts).notices.values()].at(-1).status], ['denied', before[1], 'pending'])
+    afterStep = () => {}
+  }
   // Another host finds the same receipt and sends nothing again.
   assert.equal(await watch('watch-2'), 'end')
   assert.deepEqual([sent.length, [...deserialize(alerts).notices.values()].map(({ receipt }) => receipt)], [2, ['page-1', 'page-2']])
@@ -124,11 +135,12 @@ test('a second host tells Incident Alerts once about each lost or changed daily 
   assert.equal(await run('timer'), 'changed')
   at(5, 7)
   // The first host loses its right after it claimed a notice and before the send. It sends nothing, and the notice waits.
-  logins['watch-1'] = { access: 'read', independent: true }
-  let steps = 0
-  afterStep = () => { if (++steps === 2) delete logins['watch-1'] }
-  assert.deepEqual([await watch('watch-1'), sent.length, [...deserialize(alerts).notices.values()].map(({ status }) => status)], ['denied', 2, ['confirmed', 'confirmed', 'saved', 'saved', 'saved']])
-  afterStep = () => {}
+  for (const end of ends) {
+    logins['watch-1'] = { access: 'read', independent: true }
+    endAfterClaim(end)
+    assert.deepEqual([await watch('watch-1'), sent.length, [...deserialize(alerts).notices.values()].map(({ status }) => status)], ['denied', 2, ['confirmed', 'confirmed', 'saved', 'saved', 'saved']])
+    afterStep = () => {}
+  }
   // Two other hosts resume at the same time, and one of them again.
   logins['watch-3'] = { access: 'read', independent: true }
   assert.deepEqual(await Promise.all([watch('watch-3'), watch('watch-2')]), ['end', 'end'])
@@ -139,9 +151,19 @@ test('a second host tells Incident Alerts once about each lost or changed daily 
   at(6, 7)
   assert.equal(await watch('watch-3'), 'end')
   assert.deepEqual([told(), open()], [wanted, [['findings-changed', 1], ['check-missed', 2], ['check-incomplete', 1], ['check-failed', 1], ['findings-changed', 1]]])
+  // One single notice waits, and the right ends after its claim. The host answers "denied", and the next one sends it once.
+  at(7)
+  items = [...items, { id: 'Ann waits', digest: 'secret-3', by: 'Mia' }]
+  assert.equal(await run('timer'), 'changed')
+  at(7, 7)
+  endAfterClaim(() => { delete logins['watch-3'] })
+  assert.deepEqual([await watch('watch-3'), sent.length, [...deserialize(alerts).notices.values()].at(-1).status], ['denied', 5, 'saved'])
+  afterStep = () => {}
+  wanted.push('findings-changed')
+  assert.deepEqual([await watch('watch-2'), await watch('watch-2'), told(), [...deserialize(alerts).notices.values()].at(-1).status], ['end', 'end', wanted, 'confirmed'])
   const audit = auditChecks({ project, check }, checks('watch-2'))
-  assert.deepEqual(audit.windows.map(({ result }) => result), ['changed', 'missed', 'unchanged', 'incomplete', 'failed', 'changed', 'missed'])
-  assert.doesNotMatch(Buffer.concat([journal, alerts]).toString('latin1') + JSON.stringify([sent, audit]), /Tim|Lee|Mia|secret/)
+  assert.deepEqual(audit.windows.map(({ result }) => result), ['changed', 'missed', 'unchanged', 'incomplete', 'failed', 'changed', 'missed', 'changed'])
+  assert.doesNotMatch(Buffer.concat([journal, alerts]).toString('latin1') + JSON.stringify([sent, audit]), /Tim|Lee|Ann|Mia|secret/)
 
   // Without a right nobody reads the journal or the alerts. Both are broken here, so a read would throw another error.
   const kept = [journal, alerts]

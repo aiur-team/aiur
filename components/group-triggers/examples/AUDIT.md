@@ -42,8 +42,9 @@ The right of the login is checked before `read` and again with the save. Each so
 | `incomplete` | `gap` names each source that was missing, partial, stale, torn or from another project |
 | `failed` | The read threw an error. Its message is not saved |
 
-- After `incomplete` or `failed`, try again with a new `run` before the deadline. The bad run stays visible.
-- After a lost reply, call again with the same window and `run`, also days later. Any login that may write gets the first receipt, and nothing is read again. If the window has a complete run, every other `run` name gets that receipt, too.
+- The same window and `run` always give the receipt that this name saved first, also days later and to any login that may write. Nothing is read again. So a lost reply is safe, and a failed name gives its `failed` receipt again, even if another run was complete after it.
+- After `incomplete` or `failed`, try again with an unused `run` before the deadline. The bad run stays visible. Only an unused name gets the complete receipt of the window, if there is one.
+- `read` gets a copy of the source names. The saved promise decides what is missing.
 - `late` saves nothing. The next run still finds what changed, because it is compared with the last complete run.
 
 ## Look at it from another host
@@ -76,7 +77,7 @@ Read each row as one event with its `key` as the event ID. The [installed case](
 - `missed`, `failed` and `incomplete` open one incident for each kind. Further days join it, and the list of open incidents shows how many there are.
 - `changed` with items opens one incident for each digest. An empty list opens none.
 - `unchanged` and `unmonitored` send nothing and wake no agent.
-- Check the right of the login before you read a saved notice, and again at the claim, the send and the lookup. If the right ends between the claim and the send, nothing is sent. The host still releases that one claim, so the next login can send it.
+- Check the right of the login before you read a saved notice, and again at the claim, the send and the lookup. If the right ends between the claim and the send, nothing is sent. The host still releases that one claim, so the next login can send it. If the right ends with an unclear send, the notice stays pending, and the next login only looks for its receipt. Answer `denied` then, also after the last notice.
 - Incident Alerts keeps the place, the notice and its receipt. A second host, a race or a lost reply sends no second page.
 - Do not send a recovery because a later day is fine. The missed day was not checked. A person closes it after they looked.
 
