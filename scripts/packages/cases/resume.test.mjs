@@ -315,6 +315,13 @@ async function restoreSiblings() {
   allowed = true
   assert.equal(ask('B', 'new').actor, actor)
   assert.equal(head.order.join(''), 'AEFCDB')
+  const prior = before.members.find(m => m.work === 'B')
+  const correct = prior.restore
+  prior.restore = { ...correct, decision: 'different' }
+  const unchanged = structuredClone({ head, receipts })
+  assert.equal(ask('C', 'new'), 'unavailable')
+  assert.deepEqual({ head, receipts }, unchanged)
+  prior.restore = correct
   for (const work of ['C', 'D']) assert.equal(ask(work, 'new').restored.outcome, 'applied')
   assert.deepEqual(head.order, order)
   assert.deepEqual(head.holds, ['E'])

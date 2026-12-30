@@ -138,6 +138,20 @@ test('a newer decision wins, and other changes keep their relative order', () =>
   assert.equal(receipts.size, 3)
 })
 
+test('an intact superseded receipt leaves the new priority in place on later returns', () => {
+  const { host, head, rows } = group()
+  const b = rows.get('B')!
+  b.decision = 'later'
+  delete b.proposal
+  head.order = [...'AEFCDB']
+  const receipt = host.return('B')
+  assert.equal(typeof receipt === 'object' && receipt.restored?.outcome, 'superseded')
+  assert.equal(typeof host.return('C'), 'object')
+  assert.equal(typeof host.return('D'), 'object')
+  assert.equal(head.order.join(''), 'AECDFB')
+  assert.deepEqual(host.return('B'), receipt)
+})
+
 test('renewed, removed and reopened tickets stay outside their old return', () => {
   for (const reason of ['renewed', 'removed', 'reopened']) {
     const { host, head, rows } = group()
@@ -172,6 +186,10 @@ test('a batch does not erase, infer or manufacture missing history', () => {
     ({ before }) => { before.members = before.members.filter(m => m.work !== 'C') },
     ({ before }) => { before.members.push(before.members[0]) },
     ({ before }) => { before.members[0].restore.rank++ },
+    ({ before }) => { before.members[0].restore.decision = 'other' },
+    ({ before }) => { before.members[2].restore.decision = 'other' },
+    ({ before, rows }) => { before.members[0].ticket.scope = 'other'; rows.get('B')!.decision = 'new' },
+    ({ receipts, rows }) => { receipts.clear(); rows.get('B')!.decision = 'new' },
     ({ before }) => { before.members[0].ticket = before.members[2].ticket },
     ({ before }) => { before.queue = 'elsewhere' },
     ({ before }) => { before.revision = 'wrong' },

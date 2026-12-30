@@ -68,23 +68,26 @@ function sibling(queue: string, original: Member, revision: string, tx: Transact
   const live = tx.ticket(work, restore.version)
   if (!allowed()) return 'denied'
   if (!live || !named(live.decision) || !live.batch || live.batch === 'single' || live.batch.revision !== revision) return 'unavailable'
-  if (live.batch.state === 'retired' || live.decision !== restore.decision) return 'leave'
+  if (live.batch.state === 'retired') return 'leave'
   if (!sameTicket(live, ticket)) return 'unavailable'
+  // A different decision is only meaningful after checking the original one against its evidence.
+  if (live.ended && (live.ended.rank !== restore.rank || live.ended.decision !== restore.decision)) return 'unavailable'
+  if (live.proposal && (!live.ended || !isDeepStrictEqual(live.proposal, restore))) return 'unavailable'
   const { id, key, digest } = identity(queue, original)
   const saved = tx.receipt(id)
   if (!allowed()) return 'denied'
-  if (live.batch.state === 'pending') {
-    if (saved || (live.proposal && !isDeepStrictEqual(live.proposal, restore))) return 'unavailable'
-    if (live.proposal && !live.ended) return 'unavailable'
-    if (live.ended && (live.ended.rank !== restore.rank || live.ended.decision !== restore.decision)) return 'unavailable'
-    return 'pending'
-  }
   const effect = saved?.restored
-  if (live.batch.state !== 'applied' || live.proposal || live.ended?.rank !== restore.rank || live.ended.decision !== restore.decision ||
-    !saved || saved.digest !== digest || saved.queue !== queue || saved.key !== key || !named(saved.actor) || !named(saved.revision) ||
-    effect?.outcome !== 'applied' || effect.work !== work || !sameTicket(effect, ticket) ||
-    effect.version !== restore.version || effect.decision !== restore.decision) return 'unavailable'
-  return 'place'
+  if (saved && (!live.ended || saved.digest !== digest || saved.queue !== queue || saved.key !== key ||
+    !named(saved.actor) || !named(saved.revision) || !effect || !['applied', 'superseded'].includes(effect.outcome) ||
+    effect.work !== work || !sameTicket(effect, ticket) || effect.version !== restore.version ||
+    effect.decision !== restore.decision)) return 'unavailable'
+  const newer = live.decision !== restore.decision
+  if (live.batch.state === 'pending') {
+    if (newer) return 'leave'
+    return saved ? 'unavailable' : 'pending'
+  }
+  if (live.batch.state !== 'applied' || live.proposal || effect?.outcome !== 'applied') return 'unavailable'
+  return newer ? 'leave' : 'place'
 }
 
 // Fill the saved positions once, keeping all other work in its current relative order.

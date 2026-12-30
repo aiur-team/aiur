@@ -68,6 +68,8 @@ Start with `A B C D E F`. Hold B, C and D for the same release. If each moves do
 | `retired` | The owner confirmed removal, closure, replacement, renewal or a new incarnation. Keep the old link as evidence. Do not move the replacement. |
 | `'single'` | This hold has no related returns. Older single-ticket hosts can omit both `batch` and `before`. |
 
+If a decision changed, check the original link against the ticket, saved hold and any receipt first. A mismatch returns `unavailable` without writing. A verified change leaves the newer priority in place.
+
 A missing link, partial history or unknown state must yield `null` for the batch or no snapshot. Return `unavailable` and retry after recovery. Never silently switch a related hold to single mode. Keep the origin available until all related returns and retries are settled.
 
 A fresh return puts all still eligible earlier returns back in their original positions too. If B moved down again, a retry of B only reads its receipt. A new return of C restores B and C. D completes `A B C D E F`. Other keys keep their current relative order. A shorter queue packs late returns at the end in original order. A newer owner decision takes precedence. Work still needs separate admission.
