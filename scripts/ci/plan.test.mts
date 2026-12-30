@@ -427,7 +427,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
     ['group-intake','group-tickets','repository-mirror'])
   assert.deepEqual(select(owner('group-tickets','src/branch.ts')).packages, ['group-tickets'])
   assert.deepEqual(select('scripts/packages/cases/ticket-branch.handoff.test.mjs').packages, ['group-tickets','work-claims'])
-  assert.deepEqual(select('components/work-claims/src/claim.ts').packages, [...publication,'group-runner'].sort())
+  assert.deepEqual(select('components/work-claims/src/claim.ts').packages, [...publication,'attention-inbox','group-runner','group-tracker','incident-alerts'].sort())
   assert.deepEqual(select(runner('src/session.ts')).packages, [...session, 'spend-limits'])
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)
@@ -472,7 +472,7 @@ test('usage attribution selects the installed ledger and tracker only where need
   assert.deepEqual(select('scripts/packages/cases/tracker-recovery.handoff.test.mjs').packages, history)
   assert.deepEqual(select(owner('group-tracker', 'src/linear.ts')).packages, history)
   assert.deepEqual(select(owner('group-tracker', 'src/recovery.ts')).packages, ['github-access', ...admission])
-  assert.deepEqual(select(owner('group-tracker', 'src/submission.ts')).packages, ['group-tracker'])
+  assert.deepEqual(select(owner('group-tracker', 'src/submission.ts')).packages, ['attention-inbox','group-intake','group-tickets','group-tracker','incident-alerts','work-claims'])
   assert.deepEqual(select('scripts/packages/cases/accounting.test.mjs').packages, accounting)
   assert.deepEqual(select(owner('group-tracker', 'src/tracker.ts')).packages,
     [...new Set([...accounting, ...admission, ...history])].sort())
