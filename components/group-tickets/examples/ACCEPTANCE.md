@@ -55,12 +55,12 @@ A withdrawn step no longer counts. A corrected outcome has a new version and nee
 
 ## After the closure
 
-Call `checkEarned` with the saved proof when a rollout event arrives and at your usual catch-up. An event only starts the check. Pass the facts that the owners give now.
+Call `checkEarned` with the saved proof when a rollout event arrives and at your usual catch-up. An event only starts the check. Read the facts from their owners after it arrives, and never build them from the event. The switch can be on again when a late event comes.
 
 | State | What the host does |
 | --- | --- |
 | `holds` | Nothing |
-| `unknown` | Nothing is reopened. Check again later |
+| `unknown` | Nothing is reopened. A fact or the agreement is missing, older or contradictory. Check again later |
 | `ended` | Nothing. The outcome was corrected or withdrawn |
 | `regressed` | Save the regression once under its `key`, show this step as open again, and ask Intake for one repair with `key` as the work key |
 
@@ -69,6 +69,7 @@ The key is the same for every delivery and caller until the promise is earned ag
 ## Limits
 
 - The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
+- All facts for one step must be from one target revision. Pass the user's check only if it was made at the present `at`, and `null` otherwise. An older check beside a switch that is off now gives `unknown`, not a regression.
 - `at` must advance on every change of the build or its exposure. Without such a revision, a switch that went off and on again between two looks stays invisible.
 - The list of links must be complete. Its reader joins the tickets of [Intake's outcomes](../../group-intake/examples/OUTCOMES.md), including requests that are not settled.
 - The [tests](../src/acceptance.test.ts) use the real closure with a simulated tracker, release, audience and user. No live target was checked, and no test installs this entry together with Intake yet.

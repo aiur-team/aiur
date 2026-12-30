@@ -44,7 +44,10 @@ export type Facts =
       exposure: { target: string, cohort: string, enabled: boolean, at: number } | null
       use: Check & { target: string, build: string, cohort: string, at: number } | null }
 
-/** Authenticated facts for one step. `observedMs` is the time of the earliest read, on the same clock as `agreedMs`. */
+/**
+ * Authenticated facts for one step. The host vouches for their shape and source, and that they are current. Give `use` only if it was made
+ * at the present `at`, and null otherwise. `observedMs` is the time of the earliest read, on the same clock as `agreedMs`.
+ */
 export type Evidence = OutcomeStep & { observedMs: number, facts: Facts }
 
 /** The evidence that met a live promise. Save it with the closure and never replace it with a later failure. */
@@ -76,11 +79,14 @@ function testable(end: AgreedEnd | undefined): end is AgreedEnd {
     fields.includes(name) && (name === 'revision' ? count(value) : text(value)))
 }
 
+/** A list of change names. `includes` on a text, or `every` on a list with holes, would accept too much. */
+const names = (value: unknown): value is readonly string[] => Array.isArray(value) && Array.from(value).every(text)
+
 function landing(branch: string, fact: Landing | null): Verdict {
   if (!fact) return unknown('no evidence')
-  if (fact.branch !== branch) return mismatch
-  if (fact.landed === false) return { met: false, reason: 'not landed' }
-  return fact.landed === true && fact.changes.length && fact.changes.every(text) ? { met: true } : mismatch
+  if (fact.branch !== branch || typeof fact.landed !== 'boolean' || !names(fact.changes)) return mismatch
+  if (!fact.landed) return { met: false, reason: 'not landed' }
+  return fact.changes.length ? { met: true } : mismatch
 }
 
 function checked(name: string, use: Check): Verdict {
@@ -89,19 +95,20 @@ function checked(name: string, use: Check): Verdict {
 }
 
 function live(end: AgreedEnd & { kind: 'live' }, { landing: change, serving, exposure, use }: Facts & { kind: 'live' }): Verdict {
-  const merged = landing(end.branch, change)
-  if (merged.met === false) return merged
-  // Facts about another target, audience or moment say nothing about this promise.
-  if ([serving, exposure, use].some(fact => fact && (fact.target !== end.target || !count(fact.at)))) return mismatch
+  // First all present facts must be readable and tell one story. Facts about another target, audience or moment say nothing about this promise.
+  const merged = landing(end.branch, change), result = use && checked(end.check, use)
+  if ((change && merged.met === null) || result?.met === null) return mismatch
+  const at = (serving ?? exposure ?? use)?.at
+  if ([serving, exposure, use].some(fact => fact && (fact.target !== end.target || !count(fact.at) || fact.at !== at))) return mismatch
   if ([exposure, use].some(fact => fact && fact.cohort !== end.cohort)) return mismatch
-  if (serving && exposure && serving.at !== exposure.at) return mismatch
-  if (exposure?.enabled === false) return { met: false, reason: 'not switched on', at: exposure.at }
-  if (!merged.met) return merged
-  if (serving && !change!.changes.every(id => serving.changes.includes(id))) return { met: false, reason: 'not served', at: serving.at }
-  if (!serving || !exposure || !use) return unknown('no evidence')
-  if (exposure.enabled !== true || !text(serving.build) || use.build !== serving.build || use.at !== serving.at) return mismatch
-  const result = checked(end.check, use)
-  return result.met === null ? result : { ...result, at: serving.at }
+  if ((exposure && typeof exposure.enabled !== 'boolean') || (serving && (!text(serving.build) || !names(serving.changes)))) return mismatch
+  if (serving && use && use.build !== serving.build) return mismatch
+
+  const missing = serving && merged.met && !change!.changes.every(id => serving.changes.includes(id))
+  const unmet: Unmet | undefined = merged.met === false ? 'not landed' : exposure?.enabled === false ? 'not switched on' : missing ? 'not served' : undefined
+  // A player who passes contradicts a change that is missing or switched off.
+  if (unmet) return result?.met ? mismatch : { met: false, reason: unmet, at: unmet === 'not landed' ? undefined : at }
+  return change && serving && exposure && result ? { ...result, at } : unknown('no evidence')
 }
 
 function judge(end: AgreedEnd, facts: Facts): Verdict {
@@ -120,11 +127,20 @@ function judge(end: AgreedEnd, facts: Facts): Verdict {
   return mismatch
 }
 
-/** The one piece of evidence for a step. A repeated delivery of the same evidence counts once. */
-function single(step: OutcomeStep, evidence: readonly Evidence[]) {
+/** The one agreement for a step, if it can be tested. */
+function agreement(step: OutcomeStep, { agreements }: PromiseSet) {
+  const [first, ...rest] = agreements.filter(row => key(row) === key(step))
+  return first && !rest.length && testable(first.end) && count(first.agreedMs) ? first : undefined
+}
+
+/** The verdict on the one piece of evidence for a step. The same evidence delivered again counts once. Fields that a host adds to it mean nothing. */
+function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: readonly Evidence[]): { verdict: Verdict, observedMs?: number } {
   const [first, ...rest] = evidence.filter(row => key(row) === key(step))
-  if (!first) return unknown('no evidence')
-  return rest.every(row => same(row, first)) ? first : unknown('conflicting evidence')
+  if (!first) return { verdict: unknown('no evidence') }
+  if (!rest.every(row => same(row, first))) return { verdict: unknown('conflicting evidence') }
+  const { observedMs, facts } = first
+  if (!count(observedMs) || observedMs < agreedMs) return { verdict: unknown('evidence before agreement') }
+  return { verdict: judge(end, facts), observedMs }
 }
 
 /** The set for exactly this ticket, with each step once and one current version of each outcome. */
@@ -152,20 +168,16 @@ export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly E
   if (!usable(ticket, set)) return { accepted: null, steps: [] }
   const steps = set.steps.flatMap((row): StepResult[] => {
     if (row.status === 'replaced' || row.status === 'withdrawn') return []
-    const step = identity(row), agreed = set.agreements.filter(item => key(item) === key(step)), [{ end, agreedMs } = {} as Partial<Agreement>] = agreed
+    const step = identity(row), agreed = agreement(step, set)
     if (row.status === 'unsettled') return [{ ...step, ...unknown('link not settled') }]
-    if (agreed.length !== 1 || !testable(end) || !count(agreedMs)) return [{ ...step, ...unknown('no agreed end') }]
-    const found = single(step, evidence)
-    if ('met' in found) return [{ ...step, ...found }]
-    const { observedMs, facts } = found
-    if (!count(observedMs) || observedMs < agreedMs) return [{ ...step, ...unknown('evidence before agreement') }]
-    const verdict = judge(end, facts)
-    if (verdict.met === null) return [{ ...step, ...verdict }]
+    if (!agreed) return [{ ...step, ...unknown('no agreed end') }]
+    const { end } = agreed, { verdict, observedMs } = assess(step, agreed, evidence)
+    if (verdict.met === null) return [{ ...step, met: null, reason: verdict.reason }]
     if (!verdict.met) return [{ ...step, met: false, reason: verdict.reason }]
     if (end.kind !== 'live') return [{ ...step, met: true }]
-    return [{ ...step, met: true, earned: { ...step, end: { ...end }, at: verdict.at!, observedMs, receipt: verdict.receipt! } }]
+    return [{ ...step, met: true, earned: { ...step, end: { ...end }, at: verdict.at!, observedMs: observedMs!, receipt: verdict.receipt! } }]
   })
-  const accepted = steps.some(({ met }) => met === false) ? false : steps.length && steps.every(({ met }) => met) ? true : null
+  const accepted = steps.some(({ met }) => met === false) ? false : steps.length && steps.every(({ met }) => met === true) ? true : null
   return { accepted, steps }
 }
 
@@ -177,20 +189,24 @@ export type EarnedState = { state: 'holds' | 'unknown' | 'ended' } | { state: 'r
 
 /**
  * Compare a saved proof with the facts of now. The ticket, its closure and the proof stay as they are.
- * Only a change after the proof can break it. Missing, older or contradictory facts give `unknown`.
+ * Only a change after the proof can break it. Missing, older or contradictory facts give `unknown`. An event is only a reason to read:
+ * pass what the owners say now, never the content of the event, because the switch can be on again.
  * @returns `ended` if the outcome was corrected or withdrawn, so this promise is no longer owed.
  */
 export function checkEarned(earned: Earned, set: PromiseSet, evidence: readonly Evidence[]): EarnedState {
   if (!usable(earned, set)) return { state: 'unknown' }
   const row = set.steps.find(step => key(step) === key(earned))
   if (row?.status === 'replaced' || row?.status === 'withdrawn') return { state: 'ended' }
-  const found = row?.status === 'active' ? single(earned, evidence) : undefined
-  if (!found || 'met' in found || !count(found.observedMs) || found.observedMs < earned.observedMs) return { state: 'unknown' }
-  const verdict = judge(earned.end, found.facts)
+  const agreed = row?.status === 'active' ? agreement(earned, set) : undefined
+  // The proof must be whole, and the agreement that it met must still be the current one.
+  if (!agreed || !same(agreed.end, earned.end) || !count(earned.at) || !text(earned.receipt)) return { state: 'unknown' }
+  if (!count(earned.observedMs) || earned.observedMs < agreed.agreedMs) return { state: 'unknown' }
+  const { verdict, observedMs } = assess(earned, agreed, evidence)
+  if (observedMs === undefined || observedMs < earned.observedMs) return { state: 'unknown' }
   if (verdict.met === null || verdict.at === undefined || verdict.at < earned.at) return { state: 'unknown' }
   if (verdict.met) return { state: 'holds' }
   // The same target revision cannot be on in the proof and off now. A failed check can come later at that revision.
-  const later = verdict.reason === 'check failed' ? found.observedMs > earned.observedMs : verdict.at > earned.at
+  const later = verdict.reason === 'check failed' ? observedMs > earned.observedMs : verdict.at > earned.at
   if (!later) return { state: 'unknown' }
   return { state: 'regressed', key: JSON.stringify(['regression', key(earned), earned.at, earned.observedMs]), reason: verdict.reason, at: verdict.at }
 }

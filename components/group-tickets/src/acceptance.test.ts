@@ -98,6 +98,19 @@ test('negative control: a host that accepts at the landing closes the same ticke
   assert.deepEqual([close().status, w.writes], ['Done', 1])
 })
 
+test('a field that a host adds to its rows cannot stand for the checks', () => {
+  // TypeScript accepts such a joined row, for example with the state of an earlier read.
+  for (const [facts, observedMs, reason] of [[off(5), 20, 'not switched on'], [live(), 9, 'evidence before agreement']] as const) {
+    const { w, close } = host(), joined = { ...doorNow(facts, observedMs), met: true, reason: 'joined', earned: 'joined' }
+    w.evidence = [joined, guideNow()]
+    assert.deepEqual([close(), w.writes], [{ status: 'withheld', delivered: null }, 0])
+    const [step] = acceptance(ticket, w.set, w.evidence).steps
+    assert.deepEqual(step, { ...door, met: reason === 'not switched on' ? false : null, reason })
+  }
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-1' }, joined = { ...doorNow(off(8), 50), met: true }
+  assert.equal(checkEarned(earned, both(), [joined]).state, 'regressed')
+})
+
 test('two days later the switch goes off: one regression for this promise, and the ticket, its proof and the other promise stay', () => {
   const { w, close } = host()
   w.evidence = [doorNow(live()), guideNow()]
@@ -146,6 +159,16 @@ test('only a newer known loss breaks a proof', () => {
     live(8, { landing: { ...landed, landed: false } }), live(8, { exposure: { target: 'prod', cohort: 'staff', enabled: false, at: 8 }, use: null })])
     assert.equal(state(facts), 'unknown', JSON.stringify(facts))
   assert.equal(state(off(8), 19), 'unknown')
+  // Facts from two moments, or a player who passes while the switch is off or the change is missing.
+  const gone = { ...serving!, build: 'b0', changes: [] }, disabled = { target: 'prod', cohort: 'players', enabled: false, at: 8 }
+  for (const facts of [live(8, { exposure: disabled, use: { ...use!, at: 9 } }), live(8, { serving: gone, use: { ...use!, build: 'b0', at: 9 } }),
+    live(8, { serving: null, exposure: disabled, use: { ...use!, at: 5 } }), live(8, { exposure: disabled }), live(8, { serving: gone, use: { ...use!, build: 'b0' } }),
+    live(8, { exposure: disabled, use: { ...use!, passed: false, build: 'b9' } }), live(8, { exposure: disabled, use: { ...use!, passed: false, independent: false } }),
+    live(8, { landing: { ...landed, landed: false }, use: null }), live(8, { landing: { ...landed, branch: 'next' }, exposure: disabled, use: null })])
+    assert.equal(state(facts), 'unknown', JSON.stringify(facts))
+  // Nobody has to check a switch that is off. A failed check at the same moment agrees with it.
+  assert.equal(state(live(8, { landing: null, serving: null, exposure: disabled, use: null })), 'not switched on')
+  assert.equal(state(live(8, { exposure: disabled, use: { ...use!, passed: false } })), 'not switched on')
   assert.equal(checkEarned(earned, both(), []).state, 'unknown')
   assert.equal(checkEarned(earned, both(), [doorNow(off(8), 50), doorNow(live(8), 50)]).state, 'unknown')
   // Nobody is owed a promise that was withdrawn or corrected. A list that was not read completely says nothing.
@@ -156,6 +179,12 @@ test('only a newer known loss breaks a proof', () => {
   }
   assert.equal(state(off(8), 50, { ...both(), complete: false }), 'unknown')
   assert.equal(state(off(8), 50, { ...both(), steps: [{ ...guide, status: 'active' }] }), 'unknown')
+  // The agreement must still be there, once and unchanged, and the proof must be whole and newer than it.
+  const set = both(), [agreed, other] = set.agreements
+  for (const agreements of [[], [other], [agreed, agreed], [{ ...agreed, end: { ...forPlayers, cohort: 'beta' } }], [{ ...agreed, end: asFile }], [{ ...agreed, end: { ...forPlayers, check: 'door is blue' } }], [{ ...agreed, agreedMs: 21 }], [{ ...agreed, agreedMs: NaN }]])
+    for (const facts of [off(8), live(8)]) assert.equal(state(facts, 50, { ...set, agreements }), 'unknown', JSON.stringify(agreements))
+  for (const wrong of [{ at: -1 }, { at: NaN }, { observedMs: NaN }, { receipt: ' ' }, { end: { ...forPlayers, target: '' } }])
+    for (const facts of [off(8), live(8)]) assert.equal(checkEarned({ ...earned, ...wrong }, { ...set, agreements: [{ ...agreed, end: wrong.end ?? agreed.end }] }, [doorNow(facts, 50)]).state, 'unknown', JSON.stringify(wrong))
 })
 
 test('a live promise needs every fact for the exact change, target, audience, build and moment', () => {
@@ -163,11 +192,16 @@ test('a live promise needs every fact for the exact change, target, audience, bu
   assert.deepEqual(answer(set, doorNow(live())), [true, 'met'])
   const cases: [Partial<Live>, boolean | null, string][] = [
     [{ landing: null }, null, 'no evidence'],
-    [{ landing: { ...landed, landed: false, changes: [] } }, false, 'not landed'],
+    [{ landing: { ...landed, landed: false, changes: [] }, use: null }, false, 'not landed'],
+    [{ landing: { ...landed, landed: false, changes: [] } }, null, 'evidence does not match'],
     [{ landing: { ...landed, branch: 'next' } }, null, 'evidence does not match'],
     [{ landing: { ...landed, changes: [] } }, null, 'evidence does not match'],
     // The build has the first change of the ticket and not the second one.
-    [{ landing: { ...landed, changes: ['c1', 'c2'] } }, false, 'not served'],
+    [{ landing: { ...landed, changes: ['c1', 'c2'] }, use: null }, false, 'not served'],
+    // A list that is a text, has a hole or an empty name is not readable. A text could contain the name of a change by chance.
+    ...['c1', [, 'c1'], ['c1', ''], undefined].flatMap(list => [[{ landing: { ...landed, changes: list as string[] } }, null, 'evidence does not match'],
+      [{ serving: { ...serving!, changes: list as string[] } }, null, 'evidence does not match']] as [Partial<Live>, null, string][]),
+    [{ landing: { ...landed, landed: 'yes' as unknown as boolean } }, null, 'evidence does not match'],
     [{ serving: null }, null, 'no evidence'],
     [{ serving: { ...serving!, target: 'staging' } }, null, 'evidence does not match'],
     [{ serving: { ...serving!, build: ' ' }, use: { ...use!, build: ' ' } }, null, 'evidence does not match'],

@@ -19,7 +19,7 @@ export { decide } from './BO-09/next-action.mts'
 // Domain of the controls alone: also a second block with its own unblock, and the first key on ticket U.
 // Domain of the end: one pause and one block with their releases, generations 1 and 2, pull requests a and b for the first and c for the second, one saved proof for each, every order.
 // Domain of the promises: one closed or open ticket with a live promise and a file, one more link that a partial list hides, a switch that changes up to four times,
-// a check by a player or by staff, a withdrawal, one saved event of the last loss, and looks and closures at any time and any number of times.
+// a check by a player or by staff, a withdrawal, one saved event of the last loss that can arrive at any later time, and looks and closures at any time and any number of times.
 export const contract = {
   owner: 'BO-09',
   scope: 'What may happen next to one ticket, which holds stop it, and when it is finished and delivered.',
@@ -43,7 +43,7 @@ export const contract = {
     'Delivered means that each linked pull request of this generation landed, or that a verified check found nothing to change. A cancelled ticket is closed and not delivered, and releases nobody.',
     'An unknown owner, attempt, child or ticket state, or a listing with a gap, stops every effect on the ticket. It never hides a known hold.',
     'A ticket with saved promises is accepted only while each active promise is met, on a complete list. A landing, a check for another audience or an older check meets no live promise.',
-    'After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing.',
+    'After the closure, a loss that is newer than the proof opens that promise once, however often it is reported. The ticket stays closed, a repeated closure keeps its answer, and a missing or older fact opens nothing. An event is only a reason to read the present facts, so a late one opens nothing if the switch is on again.',
   ],
   progress:
     'If no hold is on, the grant is live and nothing was launched, one look and one request start one worker. After all pull requests land, one proof, one close and one read back confirm it.',
@@ -313,7 +313,7 @@ type Promises = { landed: boolean, on: boolean, at: number, check: { at: number,
 type Move = { do: 'land' | 'switch' | 'write guide' | 'withdraw door' | 'link more' | 'close again' | 'earn again' } | { do: 'check', by: 'player' | 'staff' } |
   { do: 'close', list: 'complete' | 'partial' } | { do: 'look', at: 'now' | 'event' | 'nothing' }
 type WeakerPromise = 'accept at the landing' | 'one promise is enough' | 'any audience' | 'an older check' | 'trust a partial list' |
-  'open on each report' | 'silence is a loss' | 'an older event is a loss' | 'a loss reopens the ticket' | 'later facts change the closure'
+  'open on each report' | 'silence is a loss' | 'trust a late event' | 'an older loss counts' | 'a loss reopens the ticket' | 'later facts change the closure'
 const promised: Promises = { landed: false, on: false, at: 0, check: null, guide: false, door: 'active', hidden: false, closed: false, earned: null, event: null, open: false, opened: 0, lost: false }
 
 function promise(s: Promises, a: Move, weaker?: WeakerPromise): { state: Promises, answer: string } | undefined {
@@ -341,9 +341,12 @@ function promise(s: Promises, a: Move, weaker?: WeakerPromise): { state: Promise
     case 'look': {
       if (s.earned === null) return
       if (s.door === 'withdrawn') return to('ended')
-      const at = a.at === 'event' ? s.event : a.at === 'now' ? s.on ? null : s.at : weaker === 'silence is a loss' ? s.at + 1 : null
-      if (at === null) return to(a.at === 'now' && s.on ? 'holds' : 'unknown')
-      if (at <= s.earned && weaker !== 'an older event is a loss') return to('unknown')
+      if (a.at === 'event' && s.event === null) return
+      // The event itself is no fact. It asks for the same read as a look at any other time.
+      const trusted = a.at === 'event' && (weaker === 'trust a late event' || weaker === 'an older loss counts')
+      const at = trusted ? s.event : a.at === 'nothing' ? weaker === 'silence is a loss' ? s.at + 1 : null : s.on ? null : s.at
+      if (at === null) return to(a.at !== 'nothing' && live ? 'holds' : 'unknown')
+      if (at <= s.earned && weaker !== 'an older loss counts') return to('unknown')
       if (s.open && weaker !== 'open on each report') return to('already open')
       return to('opened', { open: true, opened: s.opened + 1, ...(weaker === 'a loss reopens the ticket' && { closed: false }) })
     }
@@ -362,6 +365,7 @@ function wrong(before: Promises, a: Move, after: Promises, answer: string) {
   if (a.do === 'close again' && answer !== 'closed') return 'the closure changed its answer'
   if (after.opened > before.opened && before.open) return 'opened twice'
   if (after.opened > before.opened && !before.lost) return 'opened without a loss'
+  if (after.opened > before.opened && before.on) return 'opened after the switch was on again'
   if (a.do === 'look' && (after.guide !== before.guide || after.landed !== before.landed)) return 'another promise changed'
 }
 const moves: Move[] = [...(['land', 'switch', 'write guide', 'withdraw door', 'link more', 'close again', 'earn again'] as const).map(name => ({ do: name })),
@@ -385,9 +389,13 @@ function explorePromises(weaker?: WeakerPromise) {
 test('BO-09 bounded: every order of landing, switch, check, file, closure and later loss keeps each promise', () => {
   const { states, steps, answers, found, all } = explorePromises()
   assert.deepEqual([...found], [])
-  assert.deepEqual([states, steps], [266, 1_715])
+  assert.deepEqual([states, steps], [266, 1_713])
   for (const outcome of ['close closed', 'close withheld', 'close again closed', 'look opened', 'look already open', 'look holds', 'look unknown', 'look ended', 'earn again earned', 'earn again unmet'])
     assert.ok(answers.has(outcome), outcome)
+  // Off at 2 and on again at 3 with a fresh check. The event of 2 arrives after that.
+  const path: Move[] = [{ do: 'land' }, { do: 'write guide' }, { do: 'switch' }, { do: 'check', by: 'player' }, { do: 'close', list: 'complete' }, { do: 'switch' }, { do: 'switch' }, { do: 'check', by: 'player' }, { do: 'look', at: 'event' }]
+  const late = (weaker?: WeakerPromise) => path.reduce((last, move) => promise(last.state, move, weaker)!, { state: promised, answer: '' }).answer
+  assert.deepEqual([late(), late('trust a late event')], ['holds', 'opened'])
   // A loss that is still there opens the promise at the next look. Nothing else is needed.
   const lost = all.filter(state => state.earned !== null && state.door === 'active' && !state.on && !state.open)
   assert.ok(lost.length > 0)
@@ -397,7 +405,7 @@ test('BO-09 bounded: every order of landing, switch, check, file, closure and la
 test('BO-09 negative control: each weaker promise is caught', () => {
   const expected: Record<WeakerPromise, string> = { 'accept at the landing': 'closed while switched off', 'one promise is enough': 'closed without the file',
     'any audience': 'closed without a check by a player', 'an older check': 'closed without a check by a player', 'trust a partial list': 'closed over a promise that nobody read',
-    'open on each report': 'opened twice', 'silence is a loss': 'opened without a loss', 'an older event is a loss': 'opened without a loss',
+    'open on each report': 'opened twice', 'silence is a loss': 'opened without a loss', 'trust a late event': 'opened after the switch was on again', 'an older loss counts': 'opened without a loss',
     'a loss reopens the ticket': 'earned Done was lost', 'later facts change the closure': 'the closure changed its answer' }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(explorePromises(weaker as WeakerPromise).found.has(fault), weaker)
 })
