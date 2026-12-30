@@ -15,6 +15,7 @@ export const contract = {
   scope: 'Which project instance a command means, how its pause and settings change, and when it may start a worker or bind a local dashboard on a shared machine.',
   assumptions: [
     'Controls, receipts and reservations are saved per instance, each in one step. They survive a restart. The intent to start is saved before the worker starts.',
+    'For #10307 the host serializes preparation and release decisions. Independent owners attest both stores, the old preparer, the original worker and its complete tree. Loss of continuity is an input.',
     'The machine (BO-28) counts slots for all instances. An exit report is true and names instance and attempt.',
     'The claim (BO-03), the outside hold and the grant are read in the same step that starts a worker.',
     'The OS allocates a free loopback port exclusively. Each successful bind has a distinct handle.',
@@ -27,8 +28,8 @@ export const contract = {
     'Only a new authorized resume ends a pause. It does not end an outside hold, and a late report ends nothing.',
     'A start names its reservation. A late start of an older one changes nothing.',
     'A worker starts only when, at that moment, there is a grant, no pause, no outside hold, a live claim, a free slot and an unchanged generation.',
-    'A slot is freed only by a proven exit of that attempt or when a reservation ends without a saved intent to start. Silence stays unknown.',
-    'A pause, a changed setting, a restart or a failed preparation frees an unused reservation at once.',
+    'Release requires an unused reservation, a final refusal that prevents future starts or a terminal worker report. Silence stays unknown.',
+    'The control model retires unused reservations atomically. The restart check requires a stopped preparer, an exact sealed empty tree and confirmed release. Only unused attempts may prepare again with a new dispatch and binding.',
     'Dashboard binding requires a current instance and host permission. A collision preserves existing endpoints. Only the matching handle can close a listener.',
   ],
   progress: 'With a grant, a claim and no worker in the slot, an instance that is not paused can start one worker, also after a restart, with a fresh reservation.',
@@ -37,6 +38,7 @@ export const contract = {
     'A worker that died without a report still says runs. That word means the last report, not a new observation.',
     'A silent worker that never reports keeps its slot until an operator proves that it ended.',
     'Process supervision, preparation of the checkout (BO-26), isolation (BO-13) and edits after the target branch moved.',
+    'The #10307 table uses one attempt, four interruptions and a single decision per row. It abstracts the SQLite commits, real fencing, the capacity sample and races between callers.',
     'Work without a ticket has no claim. Here Y is such an instance.',
     'The same check before a pull request is opened, and several workers in one instance. Both need the live runner of #9201.',
     'Socket behavior, viewer authorization and rendering are outside the two-port model.',
@@ -44,7 +46,7 @@ export const contract = {
   tickets: {
     'V1-37-A': 'target: a pause without an instance is ambiguous, also inside its folder. One visible project can be inspected by default.',
     'V1-37-B': 'step control: broken r9 leaves r7. A pause at 3 gives 4, its repeat gives 4 again, and a resume that expects 3 is stale.',
-    'V1-37-C': 'step reserve and start: a second instance waits for the slot. A pause frees the unused slot at once. A hold or a lost claim frees it at the next start or when the reservation ends.',
+    'V1-37-C': 'step reserve and start: a second instance waits for the slot. Pause retires a proven unused reservation. After interruption (#10307), recover the original grant and launch before considering another preparation.',
     'V1-37-D': 'step restart: X keeps its pause, an old report cannot resume it, and Y keeps its worker, settings and slot. API-15: a busy port leaves both instances independent.',
   },
 } as const
@@ -92,4 +94,72 @@ test('BO-37 API-15 counterexample: a delayed cleanup by port would close the rep
   const next = new Map(retire(retry, 1)).set(1, 'replacement')
   assert.deepEqual([...retire(next, 1)], [[0, 'X'], [1, 'replacement']])
   assert.equal(retire(next, 1, true).has(1), false)
+})
+
+// #10307. Each event commits separately. The observer reopens immediately after the named event.
+type Cut = 'grant' | 'launch' | 'admission' | 'start'
+type Event = 'plan' | Cut
+const cuts: Cut[] = ['grant', 'launch', 'admission', 'start']
+
+function missing(order: Event[]) {
+  return cuts.filter(cut => {
+    const saved = order.slice(0, order.indexOf(cut) + 1)
+    return !saved.includes('plan') || (saved.includes('admission') && !saved.includes('launch'))
+  })
+}
+
+test('BO-37 restart: the grant request and launch must survive the effects that need them', () => {
+  assert.deepEqual(missing(['plan', ...cuts]), [])
+  assert.deepEqual(missing(['grant', 'plan', 'launch', 'admission', 'start']), ['grant'])
+  assert.deepEqual(missing(['plan', 'grant', 'admission', 'launch', 'start']), ['admission'])
+})
+
+type End = 'unused' | 'silent' | 'fenced refusal' | 'terminal'
+type Recovery = {
+  view: 'current' | 'project copy' | 'capacity copy' | 'mismatch' | 'unknown admission'
+  end: End, preparerStopped: boolean, tree: 'empty once' | 'helper' | 'sealed empty', released: boolean
+}
+type Fault = 'trust a copy' | 'ignore preparer' | 'count once' | 'ignore helper' | 'ignore release' | 'retry admitted'
+
+function recover(facts: Recovery, fault?: Fault) {
+  const { view, end, preparerStopped, tree, released } = facts
+  if (view !== 'current' && !(view.endsWith('copy') && fault === 'trust a copy')) return 'hold'
+  if (!preparerStopped && fault !== 'ignore preparer') return 'hold'
+  if (tree === 'helper' && fault !== 'ignore helper') return 'hold'
+  if ((tree === 'empty once' || end === 'silent') && fault !== 'count once') return 'hold'
+  if (!released && fault !== 'ignore release') return 'hold'
+  return end === 'unused' || fault === 'retry admitted' ? 'fresh preparation' : 'settled'
+}
+
+function checkRestart(fault?: Fault) {
+  const observations: Record<Cut, End[]> = {
+    grant: ['unused'], launch: ['unused'], admission: ['silent', 'fenced refusal'], start: ['silent', 'terminal'],
+  }
+  const counts = { cases: 0, fresh: 0, settled: 0, wrong: 0 }
+  for (const cut of cuts) for (const end of observations[cut]) {
+    for (const view of ['current', 'project copy', 'capacity copy', 'mismatch', 'unknown admission'] as const) {
+      for (const preparerStopped of [false, true]) for (const tree of ['empty once', 'helper', 'sealed empty'] as const) {
+        for (const released of [false, true]) {
+          const result = recover({ view, preparerStopped, tree, end, released }, fault)
+          const safe = view === 'current' && preparerStopped && tree === 'sealed empty' && released
+          const expected = !safe || end === 'silent' ? 'hold'
+            : cut === 'grant' || cut === 'launch' ? 'fresh preparation' : 'settled'
+          counts.cases++
+          if (result === 'fresh preparation') counts.fresh++
+          if (result === 'settled') counts.settled++
+          if (result !== expected) counts.wrong++
+        }
+      }
+    }
+  }
+  return counts
+}
+
+test('BO-37 restart: only an unused attempt can prepare again after confirmed release', () => {
+  assert.deepEqual(checkRestart(), { cases: 360, fresh: 2, settled: 2, wrong: 0 })
+  for (const fault of ['trust a copy', 'ignore preparer', 'count once', 'ignore helper', 'ignore release', 'retry admitted'] as const)
+    assert.ok(checkRestart(fault).wrong > 0, fault)
+  const pending = { view: 'current', end: 'silent', preparerStopped: true, tree: 'empty once', released: true } as const
+  assert.equal(recover(pending), 'hold')
+  assert.equal(recover(pending, 'count once'), 'settled') // A queued send can still arrive.
 })

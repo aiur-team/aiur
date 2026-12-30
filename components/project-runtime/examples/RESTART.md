@@ -1,0 +1,76 @@
+# Recover one launch after a client disappears
+
+Use [`bindAttempt`](../src/launch.ts) with one stable project dispatch key. The
+[installed example](../../../scripts/packages/cases/restart-peers.handoff.test.mjs)
+reopens the project journal and the machine's shared capacity store through a second client.
+It uses the existing host ports. No additional service or storage product is required.
+
+## What the host must save
+
+1. Serialize each decision with other callers, pause, replacement and grant changes. Recheck
+   permission, the current generation, claims, holds, target and workspace before submission.
+   Verify continuity of **both** stores with an independent owner. If the machine store is
+   suspect, block new grants for every project on that machine.
+2. Reserve the logical attempt through Runner. Before asking Host Capacity, persist the
+   preparation owner and exact reservation request, including host, boot, project, attempt,
+   dispatch, binding, digest and resource needs. Use a fresh dispatch and tree binding on
+   each preparation. Only `granted` permits new preparation. An exact `receipt` identifies
+   the original grant. An `ended` grant stays closed. When replaying a saved request,
+   the example supplies `sample: null` so an absent dispatch cannot allocate a grant.
+3. Prepare a private checkout for that grant. Before calling Runner with a payload, commit
+   the entire launch, including the original intent, grant, binding, path, revision, snapshot
+   and exact payload. Only `admitted: true` permits the one submission under the gate.
+   Recover existing work by its original scoped key, even after a settings change.
+
+## What a replacement can do
+
+Use `inspectAdmission(intent, db, { attempt, payload })` from `@aiur/group-runner/attempt`
+under the same lock, outside a SQLite transaction. Never submit the payload to learn its
+status. An open read transaction, a missing record, a changed identity or an unknown result
+leaves the slot occupied until reconciled.
+
+| Interruption in the example | Evidence on reopening | Starts for that logical attempt |
+| --- | --- | --- |
+| Capacity granted before the reply | Exact request yields the grant receipt. Runner reports `reserved`. | One after safe retirement and fresh preparation |
+| Launch saved before admission | The saved launch still matches an unbound reservation. | One after safe retirement and fresh preparation |
+| Admitted before submission | Query the original worker. The fixture obtains a durable refusal covering every future send. | Zero |
+| Worker started before reply | Recover the original session. Wait for its terminal report and fence later sends. | One in total |
+
+In every row, first prove that the original preparer cannot act again. Require a seal that
+prevents new members and a count of zero for the **exact** tree, including helpers. For
+admitted work also require terminal or fenced non-start evidence from the original owner.
+Release that grant through Host Capacity and confirm the result. Use `release` on the same
+boot. A client restart cannot justify `settle` for a previous boot. Require a new disk
+sample taken strictly after release where storage overlaps.
+
+Only an unused reservation can prepare again on that attempt. A later request for new work
+needs its own authority. Other projects can use remaining verified capacity.
+
+## Resolve uncertainty
+
+Keep the original identifiers and stop retries. Ask the machine owner to verify the live
+store and boot, and the launch owner to reconcile the original attempt and any queued sends.
+A copy missing the latest SQLite WAL can report `reserved` after admission. A matching path,
+matching journal row or current grant cannot establish continuity. If continuity was lost,
+recover independent worker or final fence evidence and reconcile the capacity ledger before
+resuming. Keep the hold if any evidence is missing. To disable this example, stop issuing
+new dispatches and retain outstanding records and holds through settlement.
+
+## Reproduce the checks
+
+On a trusted V1 checkout with its offline tools, run
+`node scripts/packages/check.mts configuration group-queue group-runner host-capacity project-runtime`.
+The case also checks two callers retrying together, a paused project with a running peer,
+the stale copy, damaged records, a remaining helper and a refused release. In two deliberately
+wrong variants, admission first loses the launch and a false seal lets a delayed send start
+after release.
+
+SQLite, the installed package calls and the client reconnects are real. The interruptions
+throw at the named steps. One event loop simulates serialization. Store witnesses, worker
+responses, fencing, process counts, workspace preparation and the clock are simulated.
+This does not test operating-system crashes, live providers or billing.
+
+`node components/verify/tools/check.mts 9201` checks [BO-37](../../../docs/formal/BO-37.mts).
+The separate restart table covers 360 combinations for one attempt, including both stores,
+worker evidence, preparer state, tree state and release confirmation. It checks six weaker
+rules. Two additional controls reorder the writes. The model does not execute the host.
