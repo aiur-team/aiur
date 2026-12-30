@@ -46,7 +46,8 @@ function read(project: string, reader: Readers[Source]) {
 /**
  * List unresolved references oldest first, breaking ties by scoped origin. Viewing takes no case.
  * Before applying the limit, blocking-first puts current, undisputed blockers from complete owner
- * pages first. Each group keeps the default order. Forwarded copies cannot set or change priority.
+ * pages first. Each group keeps the default order. Ignore forwarded blocking flags.
+ * A verified closure or newer revision can still dispute a forwarded item or its original.
  * @param query - Requested projects and sources, current epoch milliseconds and a positive row limit.
  * @param readers - Trusted adapters check the caller on each read, including forwarded origins.
  * Revision work requires its own current assignment read and cannot be forwarded.
