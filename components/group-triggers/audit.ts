@@ -15,8 +15,10 @@ export type Receipt = {
   project: string, check: string, windowUtcMs: number, run: string, by: string, savedMs: number
   result: 'changed' | 'unchanged' | 'incomplete' | 'failed', gap?: string[], found?: number, evidence?: string
 }
-/** One check in the journal of the host. `looks` has the last look of each independent login. */
-export type SavedCheck = CheckPromise & { runs: Receipt[], looks: Map<string, number>, clockMs: number }
+/** Who looked at a window after its deadline, and when. It says nothing about who looks now. */
+export type Look = { by: string, atMs: number }
+/** One check in the journal of the host. `looks` has the first look of an independent login for each window start. */
+export type SavedCheck = CheckPromise & { runs: Receipt[], looks: Map<number, Look>, clockMs: number }
 /** The checks of one project by name. */
 export type AuditState = { checks: Map<string, SavedCheck> }
 
@@ -39,16 +41,17 @@ export type Ran = Stop | { kind: 'not due' | 'late' } | { kind: 'saved' | 'alrea
 /** One window after its deadline. Its `key` and its position never change, so a consumer can count each window once. */
 export type CheckedWindow = {
   key: string, position: number, windowUtcMs: number
-  /** `unmonitored` means that the run found nothing new, and no independent login looked yet. */
+  /** `unmonitored` means that the run found nothing new, and no independent login got this window yet. */
   result: Receipt['result'] | 'missed' | 'unmonitored'
-  watched: boolean, runs: Receipt[]
+  watched?: Look, runs: Receipt[]
 }
-/** One page of windows. `monitored` is about the latest window that is over, and `more` says that another page exists. */
-export type Audit = Stop | { kind: 'audit', monitored: boolean, windows: CheckedWindow[], more: boolean }
+/** One page of windows. `more` says that another page exists. */
+export type Audit = Stop | { kind: 'audit', windows: CheckedWindow[], more: boolean }
 
-function usable({ period, firstUtcMs, untilMs = firstUtcMs, withinMs, sources }: CheckPromise) {
-  return [firstUtcMs, untilMs].every(ms => count(ms) && windowStart(period, ms) === ms) &&
-    count(withinMs) && withinMs > 0 && withinMs <= lengths[period] && sources.length > 0 && sources.every(text) && new Set(sources).size === sources.length
+function usable({ period, firstUtcMs, untilMs, withinMs, sources }: CheckPromise) {
+  const start = (ms: number) => count(ms) && windowStart(period, ms) === ms
+  return start(firstUtcMs) && (untilMs === undefined || (start(untilMs) && untilMs > firstUtcMs)) &&
+    count(withinMs) && withinMs > 0 && withinMs <= lengths[period] && Array.isArray(sources) && sources.length > 0 && sources.every(text) && new Set(sources).size === sources.length
 }
 
 function enter<T>(store: AuditStore, project: string, check: string, rights: readonly Now['access'][], step: (saved: SavedCheck, now: Now) => T): T | Stop {
@@ -67,44 +70,35 @@ function enter<T>(store: AuditStore, project: string, check: string, rights: rea
 
 const complete = ({ result }: Receipt) => result === 'changed' || result === 'unchanged'
 
-/** The window that a run may still fill now, or why there is none. */
-function current({ period, firstUtcMs, untilMs = Infinity, withinMs }: CheckPromise, ms: number): number | 'not due' | 'late' {
-  const start = windowStart(period, ms)
-  if (start < firstUtcMs || start >= untilMs) return 'not due'
-  return ms < start + withinMs ? start : 'late'
-}
-
 /**
- * Run a check for the window of now. The right is checked before `read` and again with the save. Whoever calls it later under the same `run` gets the first receipt.
- * A run that is late saves nothing. The next one still finds what changed, because it is compared with the last complete run.
- * @param run - The name of this try. A retry after a failed or incomplete run needs a new one.
+ * Run a check for one window. The right is checked before `read` and again with the save. A run that is late saves nothing.
+ * The next one still finds what changed, because it is compared with the last complete run.
+ * @param windowUtcMs - The window that this run is for: `windowStart` of the wakeup. Keep it for a retry. The answer is always about this window.
+ * @param run - The name of this try. After a lost reply the same name gives the same receipt. After a failed or incomplete run use a new one.
  * @param read - Reads the named sources. A throw is saved as a failed run, without its message.
  */
-export async function runCheck({ project, check, run }: { project: string, check: string, run: string }, store: AuditStore, read: (sources: readonly string[]) => Promise<readonly Reading[]>): Promise<Ran> {
+export async function runCheck({ project, check, windowUtcMs, run }: { project: string, check: string, windowUtcMs: number, run: string }, store: AuditStore, read: (sources: readonly string[]) => Promise<readonly Reading[]>): Promise<Ran> {
   if (!text(run)) return { kind: 'invalid' }
-  function look(saved: SavedCheck, now: Now): { kind: 'already saved', receipt: Receipt } | { kind: 'not due' | 'late' } | { kind: 'open', windowUtcMs: number } {
-    const known = saved.runs.find(item => item.run === run)
-    if (known) return { kind: 'already saved', receipt: known }
-    const windowUtcMs = current(saved, now.ms)
-    if (typeof windowUtcMs === 'string') return { kind: windowUtcMs }
-    const done = saved.runs.find(item => item.windowUtcMs === windowUtcMs && complete(item))
-    return done ? { kind: 'already saved', receipt: done } : { kind: 'open', windowUtcMs }
+  /** The answer for this window without a read, if there is one. */
+  function settled({ period, firstUtcMs, untilMs = Infinity, withinMs, runs }: SavedCheck, now: Now): Ran | undefined {
+    if (windowStart(period, windowUtcMs) !== windowUtcMs) return { kind: 'invalid' }
+    const own = runs.filter(item => item.windowUtcMs === windowUtcMs), receipt = own.find(item => item.run === run) ?? own.find(complete)
+    if (receipt) return { kind: 'already saved', receipt }
+    if (windowUtcMs < firstUtcMs || windowUtcMs >= untilMs || now.ms < windowUtcMs) return { kind: 'not due' }
+    if (now.ms >= windowUtcMs + withinMs) return { kind: 'late' }
   }
-  type Start = { kind: 'open', windowUtcMs: number, sources: string[], startMs: number, caller: string, grant: string }
-  const first = enter<Start | Ran>(store, project, check, ['write'], (saved, now) => {
-    const found = look(saved, now)
-    return found.kind === 'open' ? { ...found, sources: [...saved.sources], startMs: now.ms, caller: now.caller, grant: now.grant } : found
-  })
+  type Start = { kind: 'open', sources: string[], startMs: number, caller: string, grant: string }
+  const first = enter<Start | Ran>(store, project, check, ['write'], (saved, now) =>
+    settled(saved, now) ?? { kind: 'open', sources: [...saved.sources], startMs: now.ms, caller: now.caller, grant: now.grant })
   if (first.kind !== 'open') return first
-  const { windowUtcMs, sources, startMs, caller, grant } = first
+  const { sources, startMs, caller, grant } = first
   let readings: readonly Reading[] | undefined
   try { readings = await read(sources) } catch { /* The error can have private text. */ }
 
   return enter<Ran>(store, project, check, ['write'], (saved, now) => {
     if (now.caller !== caller || now.grant !== grant) return { kind: 'denied' }
-    const found = look(saved, now)
-    if (found.kind !== 'open') return found
-    if (found.windowUtcMs !== windowUtcMs) return { kind: 'late' }
+    const found = settled(saved, now)
+    if (found) return found
     const save = (more: Pick<Receipt, 'result' | 'gap' | 'found' | 'evidence'>): Ran => {
       const receipt: Receipt = { project, check, windowUtcMs, run, by: caller, savedMs: now.ms, ...more }
       saved.runs.push(receipt)
@@ -113,7 +107,7 @@ export async function runCheck({ project, check, run }: { project: string, check
     if (!Array.isArray(readings)) return save({ result: 'failed' })
     const facts = sources.map((name): Source => {
       const [own, other] = readings.filter(reading => reading?.name === name)
-      const fresh = own && !other && own.project === project && own.readMs >= startMs && own.readMs <= now.ms
+      const fresh = own && !other && own.project === project && count(own.readMs) && own.readMs >= startMs && own.readMs <= now.ms
       return { name, items: fresh && Array.isArray(own.items) && own.items.every(Boolean) ? own.items : null }
     })
     const last = saved.runs.findLast(item => item.evidence !== undefined), { period } = saved
@@ -127,24 +121,24 @@ export async function runCheck({ project, check, run }: { project: string, check
 
 /**
  * Show every window whose deadline is over, in order, with the runs that were saved for it. It starts nothing. A later good run never changes an earlier window.
- * The look of an independent login is saved in the same step. It counts for the windows that this login did not run itself.
+ * The look of an independent login is saved in the same step, only for the windows that it gets here and did not run itself.
  * @param after - The position of the last window that the caller has.
  */
 export function auditChecks({ project, check, after = 0, limit = 100 }: { project: string, check: string, after?: number, limit?: number }, store: AuditStore): Audit {
   if (!count(after) || !count(limit) || limit < 1 || limit > 1000) return { kind: 'invalid' }
   return enter<Audit>(store, project, check, ['read', 'write'], (saved, now) => {
     const { period, firstUtcMs, untilMs = Infinity, withinMs, runs, looks } = saved, length = lengths[period]
-    if (now.independent === true) looks.set(now.caller, now.ms)
-    const closed = Math.max(0, Math.min(Math.floor((now.ms - withinMs - firstUtcMs) / length) + 1, (untilMs - firstUtcMs) / length))
+    const closed = Math.min(Math.floor((now.ms - withinMs - firstUtcMs) / length) + 1, (untilMs - firstUtcMs) / length)
     const windows: CheckedWindow[] = []
     function row(position: number): CheckedWindow {
       const windowUtcMs = firstUtcMs + (position - 1) * length, own = runs.filter(item => item.windowUtcMs === windowUtcMs)
-      const watched = [...looks].some(([login, ms]) => ms >= windowUtcMs + withinMs && !own.some(({ by }) => by === login))
+      if (now.independent === true && !looks.has(windowUtcMs) && !own.some(({ by }) => by === now.caller)) looks.set(windowUtcMs, { by: now.caller, atMs: now.ms })
+      const watched = looks.get(windowUtcMs)
       // Nothing is saved after a complete run, so the last run decides.
       const last = own.at(-1), quiet = last && complete(last) && (last.result === 'unchanged' || last.found === 0)
-      return { key: JSON.stringify([project, check, windowUtcMs]), position, windowUtcMs, result: !last ? 'missed' : quiet && !watched ? 'unmonitored' : last.result, watched, runs: own }
+      return { key: JSON.stringify([project, check, windowUtcMs]), position, windowUtcMs, result: !last ? 'missed' : quiet && !watched ? 'unmonitored' : last.result, ...(watched && { watched }), runs: own }
     }
     for (let position = after + 1; position <= closed && windows.length < limit; position++) windows.push(row(position))
-    return { kind: 'audit', monitored: closed ? row(closed).watched : looks.size > 0, windows, more: after + windows.length < closed }
+    return { kind: 'audit', windows, more: after + windows.length < closed }
   })
 }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
+import { windowStart } from './plan.ts'
 import { auditChecks, runCheck, type AuditState, type AuditStore, type Reading } from './audit.ts'
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, monday = Date.UTC(2026, 11, 21), project = 'orchard', check = 'daily review'
@@ -28,7 +29,7 @@ class World {
     } }
   }
   async read(): Promise<Reading[]> { this.reads++; return Object.entries(this.items).map(([name, items]) => ({ project, name, readMs: this.ms, items })) }
-  run(login: string, { run = 'run-' + ++this.serial, read = () => this.read() }: { run?: string, read?: () => Promise<Reading[]> } = {}) { return runCheck({ project, check, run }, this.store(login), read) }
+  run(login: string, { run = 'run-' + ++this.serial, windowUtcMs = windowStart('daily', this.ms), read = () => this.read() }: { run?: string, windowUtcMs?: number, read?: () => Promise<Reading[]> } = {}) { return runCheck({ project, check, windowUtcMs, run }, this.store(login), read) }
   audit(login = 'watcher', page = {}) { return auditChecks({ project, check, ...page }, this.store(login)) }
   rows(login = 'watcher') { const audit = this.audit(login); assert.ok(audit.kind === 'audit', audit.kind); return audit.windows }
   results(login?: string): string[] { return this.rows(login).map(({ result }) => result) }
@@ -47,8 +48,8 @@ test('the coordinating session ends, and another login shows each missed day onc
   w.items.requests = [item('ask-1')]
   assert.equal(result(await w.at(4).run('timer')), 'saved changed')
   const rows = w.at(4, 6).rows()
-  assert.deepEqual(rows.map(({ position, windowUtcMs, result, watched }) => [position, (windowUtcMs - monday) / DAY, result, watched]),
-    [[1, 0, 'changed', true], [2, 1, 'missed', true], [3, 2, 'missed', true], [4, 3, 'unchanged', true], [5, 4, 'changed', true]])
+  assert.deepEqual(rows.map(({ position, windowUtcMs, result, watched }) => [position, (windowUtcMs - monday) / DAY, result, watched?.by]),
+    [[1, 0, 'changed', 'watcher'], [2, 1, 'missed', 'watcher'], [3, 2, 'missed', 'watcher'], [4, 3, 'unchanged', 'watcher'], [5, 4, 'changed', 'watcher']])
   assert.equal(new Set(rows.map(({ key }) => key)).size, 5)
   assert.deepEqual(rows.map(({ runs }) => runs[0]?.found), [1, undefined, undefined, 1, 2])
   // Every reader gets the same rows, also after a restart. Pages have no gap and no double.
@@ -60,20 +61,19 @@ test('the coordinating session ends, and another login shows each missed day onc
 })
 
 test('nothing is clean until an independent login looked after the deadline', async () => {
-  const w = world(), monitored = (login: string) => { const audit = w.audit(login); assert.ok(audit.kind === 'audit'); return audit.monitored }
-  assert.equal(monitored('reader'), false)
+  const w = world()
   await w.run('timer')
-  assert.deepEqual([w.results(), monitored('reader')], [[], true])
+  assert.deepEqual(w.results(), [])
   // The look came before the deadline of this window.
   w.at(0, 6)
-  assert.deepEqual([w.results('reader'), w.results('timer'), monitored('reader')], [['unmonitored'], ['unmonitored'], false])
+  assert.deepEqual([w.results('reader'), w.results('timer')], [['unmonitored'], ['unmonitored']])
   // The login that ran the check cannot vouch for itself, whatever the host says.
   w.logins.timer.independent = true
   assert.deepEqual([w.results('timer'), w.results('watcher'), w.results('reader')], [['unmonitored'], ['unchanged'], ['unchanged']])
   // Bad news needs no second login.
   w.at(1).items.holds = null
   await w.run('timer')
-  assert.deepEqual([w.at(2, 6).rows('reader').map(({ result, watched }) => [result, watched])], [[['unchanged', true], ['incomplete', false], ['missed', false]]])
+  assert.deepEqual([w.at(2, 6).rows('reader').map(({ result, watched }) => [result, watched?.by])], [[['unchanged', 'watcher'], ['incomplete', undefined], ['missed', undefined]]])
   // A list that became empty is a change, and it is clean only with an independent look, too.
   const v = world()
   v.items.holds = [item('hold-1')]
@@ -88,7 +88,8 @@ test('missing, partial, stale, foreign and torn facts and a failed read are neve
   const cases: [string, Reading[], string[]][] = [
     ['missing', [good('requests')], ['holds']], ['partial', [good('requests'), { ...good('holds'), items: null }], ['holds']],
     ['stale', [good('requests'), { ...good('holds'), readMs: monday + HOUR - 1 }], ['holds']], ['from later', [good('requests'), { ...good('holds'), readMs: monday + HOUR + 1 }], ['holds']],
-    ['no time', [good('requests'), { ...good('holds'), readMs: NaN }], ['holds']], ['other project', [good('requests'), { ...good('holds'), project: 'harbor' }], ['holds']],
+    ...[NaN, Infinity, String(monday + HOUR), new Date(monday + HOUR), null, undefined].map((readMs): [string, Reading[], string[]] => ['no time ' + readMs, [good('requests'), { ...good('holds'), readMs: readMs as never }], ['holds']]),
+    ['half a millisecond', [good('requests'), { ...good('holds'), readMs: monday + HOUR + 0.5 }], ['holds']], ['other project', [good('requests'), { ...good('holds'), project: 'harbor' }], ['holds']],
     ['twice', [good('requests'), good('holds'), good('holds')], ['holds']], ['torn', [good('requests'), { ...good('holds'), items: [item('a', '1'), item('a', '2')] }], ['holds']], ['nothing', [], ['holds', 'requests']],
     ['no item', [good('requests'), { ...good('holds'), items: [null as never] }], ['holds']], ['no reading', [good('requests'), null as never], ['holds']],
   ]
@@ -104,7 +105,8 @@ test('missing, partial, stale, foreign and torn facts and a failed read are neve
   assert.deepEqual(w.at(0, 6).rows().map(({ result, runs }) => [result, runs.length]), [['failed', 3]])
   // A good retry before the deadline counts, and the failed runs stay visible.
   const v = world()
-  await v.run('timer', { read: async () => { throw Error() } })
+  for (const _ of [1, 2]) await v.run('timer', { run: 'bad', read: async () => { throw Error() } })
+  assert.deepEqual([v.saved().checks.get(check)!.runs.length, result(await v.run('executor', { run: 'bad' })), v.reads], [1, 'already saved failed', 0])
   assert.equal(result(await v.run('timer')), 'saved unchanged')
   assert.deepEqual(v.at(0, 6).rows()[0].runs.map(({ result }) => result), ['failed', 'unchanged'])
 })
@@ -114,13 +116,17 @@ test('a lost reply gives the first receipt to another login, and a race saves on
   w.items.holds = [item('hold-1')]
   const store = w.store('executor')
   let calls = 0
-  await assert.rejects(runCheck({ project, check, run: 'first' }, { transact: (asked, decide) => { w.lose = ++calls === 2; try { return store.transact(asked, decide) } finally { w.lose = false } } }, () => w.read()), /lost reply/)
+  await assert.rejects(runCheck({ project, check, windowUtcMs: monday, run: 'first' }, { transact: (asked, decide) => { w.lose = ++calls === 2; try { return store.transact(asked, decide) } finally { w.lose = false } } }, () => w.read()), /lost reply/)
   const [kept] = w.saved().checks.get(check)!.runs
   assert.equal(kept.found, 1)
   // The next login has other facts. It gets the saved receipt and reads nothing, also days later.
   w.items.holds = []
   for (const run of ['first', 'second']) assert.deepEqual(await w.run('timer', { run }), { kind: 'already saved', receipt: kept })
-  assert.deepEqual([await w.at(2).run('timer', { run: 'first' }), w.reads, kept.by], [{ kind: 'already saved', receipt: kept }, 1, 'executor'])
+  w.at(2)
+  for (const run of ['first', 'second']) assert.deepEqual(await w.run('timer', { run, windowUtcMs: monday }), { kind: 'already saved', receipt: kept })
+  assert.deepEqual([w.reads, kept.by], [1, 'executor'])
+  // The same name in another window is another run.
+  assert.equal(result(await w.run('timer', { run: 'first' })), 'saved changed')
 
   const v = world()
   let open = () => {}
@@ -130,6 +136,51 @@ test('a lost reply gives the first receipt to another login, and a race saves on
   const answers = await Promise.all(both)
   assert.deepEqual(answers.map(result).sort(), ['already saved unchanged', 'saved unchanged'])
   assert.equal(v.saved().checks.get(check)!.runs.length, 1)
+})
+
+test('a run answers for its own window only, also if a later window was saved while it was reading', async () => {
+  for (const mondayRun of [true, false]) {
+    const w = world()
+    const answer = await w.run('timer', { run: 'slow', read: async () => {
+      if (mondayRun) await w.run('executor', { run: 'monday' })
+      await w.at(1).run('executor', { run: 'tuesday' })
+      return w.read()
+    } })
+    // Monday has its own receipt, or none. The receipt of Tuesday is not an answer.
+    if (mondayRun) assert.ok(answer.kind === 'already saved' && answer.receipt.run === 'monday' && answer.receipt.windowUtcMs === monday)
+    else assert.deepEqual(answer, { kind: 'late' })
+    assert.deepEqual(w.saved().checks.get(check)!.runs.map(({ run }) => run), mondayRun ? ['monday', 'tuesday'] : ['tuesday'])
+  }
+  const w = world()
+  assert.deepEqual([await w.run('timer', { windowUtcMs: monday + DAY }), await w.run('timer', { windowUtcMs: monday + 1 }), await w.run('timer', { windowUtcMs: NaN }), w.reads], [{ kind: 'not due' }, { kind: 'invalid' }, { kind: 'invalid' }, 0])
+  assert.deepEqual([await w.at(1).run('timer', { windowUtcMs: monday }), w.reads], [{ kind: 'late' }, 0])
+})
+
+test('a look counts only for the windows on its page, and stays what it was: a look in the past', async () => {
+  const quiet = async () => { const w = world(); await w.run('timer'); await w.at(1).run('timer'); return w.at(1, 6) }
+  let w = await quiet()
+  w.audit('watcher', { limit: 1 })
+  assert.deepEqual(w.results('reader'), ['unchanged', 'unmonitored'])
+  // Pages without a window, a refused page and a look before the first deadline say nothing.
+  w = await quiet()
+  for (const page of [{ after: 2 }, { after: 99 }, { limit: 0 }]) w.audit('watcher', page)
+  auditChecks({ project, check: 'other' }, w.store('watcher'))
+  auditChecks({ project: 'harbor', check }, w.store('watcher'))
+  assert.deepEqual(w.results('reader'), ['unmonitored', 'unmonitored'])
+  w.audit('watcher', { after: 1 })
+  assert.deepEqual(w.results('reader'), ['unmonitored', 'unchanged'])
+  const early = world({ firstUtcMs: monday + DAY })
+  early.audit()
+  await early.at(1).run('timer')
+  assert.deepEqual(early.at(1, 6).results('reader'), ['unmonitored'])
+  // The watcher loses its right. Its past look stays with its time, and the next day has none.
+  w = await quiet()
+  w.audit()
+  delete w.logins.watcher
+  await w.at(2).run('timer')
+  assert.equal(w.at(2, 6).audit('watcher').kind, 'denied')
+  assert.deepEqual(w.rows('reader').map(({ result, watched }) => [result, watched]),
+    [...Array(2).fill(['unchanged', { by: 'watcher', atMs: monday + DAY + 6 * HOUR }]), ['unmonitored', undefined]])
 })
 
 test('a late or backdated run saves nothing, and the missed day stays', async () => {
@@ -156,12 +207,12 @@ test('without a right nothing is read or saved, and a right that ends during the
     assert.deepEqual([await w.run(login), w.reads, w.saved()], [{ kind: 'denied' }, 0, before], login)
   }
   const w = world(), before = w.saved()
-  assert.deepEqual([w.audit('nobody'), auditChecks({ project: 'harbor', check }, w.store('watcher')), await runCheck({ project: 'harbor', check, run: 'r' }, w.store('timer'), () => w.read())], Array(3).fill({ kind: 'denied' }))
+  assert.deepEqual([w.audit('nobody'), auditChecks({ project: 'harbor', check }, w.store('watcher')), await runCheck({ project: 'harbor', check, windowUtcMs: monday, run: 'r' }, w.store('timer'), () => w.read())], Array(3).fill({ kind: 'denied' }))
   assert.deepEqual([w.reads, w.saved()], [0, before])
   // The host answers for another login at the save.
   const u = world(), [one, two] = [u.store('timer'), u.store('executor')]
   let calls = 0
-  assert.deepEqual(await runCheck({ project, check, run: 'r' }, { transact: (asked, decide) => (++calls === 1 ? one : two).transact(asked, decide) }, () => u.read()), { kind: 'denied' })
+  assert.deepEqual(await runCheck({ project, check, windowUtcMs: monday, run: 'r' }, { transact: (asked, decide) => (++calls === 1 ? one : two).transact(asked, decide) }, () => u.read()), { kind: 'denied' })
   // A new grant for the same login does not continue the old run.
   for (const login of [{ access: 'denied' }, { access: 'read' }, { access: 'write', grant: '2' }] as Login[]) {
     const v = world()
@@ -172,7 +223,7 @@ test('without a right nothing is read or saved, and a right that ends during the
 
 test('an answer is a copy, so its reader cannot change the journal', async () => {
   const w = world().at(0), live = w.saved(), store: AuditStore = { transact: (_, decide) => decide(live, { ms: w.ms, access: 'write', caller: 'timer', grant: '1', independent: false }) }
-  const saved = await runCheck({ project, check, run: 'r' }, store, () => w.read()), kept = structuredClone(live)
+  const saved = await runCheck({ project, check, windowUtcMs: monday, run: 'r' }, store, () => w.read()), kept = structuredClone(live)
   assert.ok('receipt' in saved)
   saved.receipt.result = 'failed'
   w.at(0, 6)
@@ -198,23 +249,20 @@ test('a check starts and ends on its windows, and an unusable promise or request
   assert.equal(result(await w.at(2).run('timer')), 'saved unchanged')
   assert.equal(result(await w.at(3).run('timer')), 'not due')
   assert.deepEqual(w.at(30).rows().map(({ windowUtcMs, result }) => [(windowUtcMs - monday) / DAY, result]), [[1, 'missed'], [2, 'unchanged']])
-  for (const change of [{ firstUtcMs: -DAY }, { firstUtcMs: monday + 1 }, { firstUtcMs: NaN }, { withinMs: 0 }, { withinMs: DAY + 1 }, { withinMs: 1.5 }, { sources: [] }, { sources: ['a', 'a'] }, { sources: [' '] }, { untilMs: NaN }, { untilMs: monday + 1 }, { period: 'yearly' }]) {
+  for (const change of [{ firstUtcMs: -DAY }, { firstUtcMs: monday + 1 }, { firstUtcMs: NaN }, { withinMs: 0 }, { withinMs: DAY + 1 }, { withinMs: 1.5 }, { sources: [] }, { sources: ['a', 'a'] }, { sources: [' '] }, { sources: 'ab' }, { sources: undefined }, { untilMs: NaN }, { untilMs: monday }, { untilMs: monday - DAY }, { untilMs: null }, { firstUtcMs: String(monday) }, { firstUtcMs: Infinity }, { withinMs: String(HOUR) }, { untilMs: monday + 1 }, { period: 'yearly' }, { period: 'constructor' }, { period: undefined }]) {
     const v = world(change)
     assert.deepEqual([await v.run('timer'), v.audit(), v.reads], [{ kind: 'invalid' }, { kind: 'invalid' }, 0], JSON.stringify(change))
   }
   const v = world()
   for (const page of [{ after: -1 }, { after: 0.5 }, { limit: 0 }, { limit: 1001 }]) assert.deepEqual(v.audit('watcher', page), { kind: 'invalid' })
   assert.deepEqual(await v.run('timer', { run: ' ' }), { kind: 'invalid' })
-  assert.deepEqual([auditChecks({ project, check: 'other' }, v.store('watcher')), await runCheck({ project, check: 'other', run: 'r' }, v.store('timer'), () => v.read())], Array(2).fill({ kind: 'unknown check' }))
-  // Long before the first window nobody monitors anything, and a host without a login or a clock is refused.
-  const early = world({ firstUtcMs: monday + 9 * DAY })
-  assert.deepEqual([early.audit('reader'), early.audit('watcher')], [false, true].map(monitored => ({ kind: 'audit', monitored, windows: [], more: false })))
-  const later = early.at(2).audit('reader')
-  assert.ok(later.kind === 'audit' && later.monitored)
+  assert.deepEqual([auditChecks({ project, check: 'other' }, v.store('watcher')), await runCheck({ project, check: 'other', windowUtcMs: monday, run: 'r' }, v.store('timer'), () => v.read())], Array(2).fill({ kind: 'unknown check' }))
+  // Long before the first window there is no row, and a host without a login or a clock is refused.
+  assert.deepEqual(world({ firstUtcMs: monday + 9 * DAY }).audit(), { kind: 'audit', windows: [], more: false })
   const store = v.store('timer')
   for (const broken of [{ caller: ' ' }, { grant: '' }, { ms: NaN }]) {
     const host: AuditStore = { transact: (asked, decide) => store.transact(asked, (state, now) => decide(state, { ...now, ...broken })) }
-    assert.deepEqual([auditChecks({ project, check }, host), await runCheck({ project, check, run: 'r' }, host, () => v.read()), v.saved().checks.get(check)!.runs], [{ kind: 'invalid' }, { kind: 'invalid' }, []])
+    assert.deepEqual([auditChecks({ project, check }, host), await runCheck({ project, check, windowUtcMs: monday, run: 'r' }, host, () => v.read()), v.saved().checks.get(check)!.runs], [{ kind: 'invalid' }, { kind: 'invalid' }, []])
   }
   // Hours and weeks use the same windows as the other triggers.
   for (const [period, length] of [['hourly', HOUR], ['weekly', 7 * DAY]] as const) {

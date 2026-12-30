@@ -22,11 +22,16 @@ Every UTC day since December 21 now needs one complete check by 06:00. Windows a
 
 ```ts
 import { runCheck, type AuditStore, type Reading } from '@aiur/group-triggers/audit'
+import { windowStart } from '@aiur/group-triggers/plan'
 
 declare const store: AuditStore
 declare function read(sources: readonly string[]): Promise<Reading[]>
-const answer = await runCheck({ project: 'game', check: 'daily review', run: 'wake-17' }, store, read)
+declare const wokeAtMs: number
+const windowUtcMs = windowStart('daily', wokeAtMs)
+const answer = await runCheck({ project: 'game', check: 'daily review', windowUtcMs, run: 'wake-17' }, store, read)
 ```
+
+Save `windowUtcMs` with the wakeup and use the same one for each retry. The answer is always about this window. If the read ends after the deadline, it is the receipt that this window already has, or `late`. It is never the receipt of a later day.
 
 The right of the login is checked before `read` and again with the save. Each source gives its items with an ID, a digest and the login that wrote them, as for [`dueWindow`](../windows.ts), or null if it was not read completely. `readMs` is the time of the facts, also if they come from a cache. Facts from before the run started are refused.
 
@@ -38,7 +43,7 @@ The right of the login is checked before `read` and again with the save. Each so
 | `failed` | The read threw an error. Its message is not saved |
 
 - After `incomplete` or `failed`, try again with a new `run` before the deadline. The bad run stays visible.
-- After a lost reply, call again with the same `run`. Any login that may write gets the first receipt, and nothing is read again. A window with a complete run also returns that receipt.
+- After a lost reply, call again with the same window and `run`, also days later. Any login that may write gets the first receipt, and nothing is read again. If the window has a complete run, every other `run` name gets that receipt, too.
 - `late` saves nothing. The next run still finds what changed, because it is compared with the last complete run.
 
 ## Look at it from another host
@@ -57,10 +62,12 @@ Every window whose deadline is over has one row, one `position` and one `key`. T
 | `missed` | No run was saved in time |
 | `failed`, `incomplete` | There were runs, and none was complete |
 | `changed` | There is something to read |
-| `unchanged` | Complete, nothing new, and an independent login looked after the deadline |
-| `unmonitored` | Complete, nothing new, and no independent login looked yet. Show it as “manual, not monitored” and never as fine |
+| `unchanged` | Complete, nothing new, and an independent login got this row after the deadline |
+| `unmonitored` | Complete, nothing new, and no independent login got this row yet. Show it as “manual, not monitored” and never as fine |
 
-Only a login that the host marks as `independent` counts as a look, and never for a window that this login ran itself. `monitored` says whether the latest window has such a look.
+Only a login that the host marks as `independent` counts as a look, and never for a window that this login ran itself. It counts only for the rows on its page. An empty page, another page or a look before the deadline counts for nothing.
+
+`watched` says who got the row first and when. It is about the past. It stays when this login loses its right, and it does not say that anyone looks today. The next windows show that: without a new look they stay `unmonitored`.
 
 ## Tell it once
 
@@ -69,6 +76,7 @@ Read each row as one event with its `key` as the event ID. The [installed case](
 - `missed`, `failed` and `incomplete` open one incident for each kind. Further days join it, and the list of open incidents shows how many there are.
 - `changed` with items opens one incident for each digest. An empty list opens none.
 - `unchanged` and `unmonitored` send nothing and wake no agent.
+- Check the right of the login before you read a saved notice, and again at the claim, the send and the lookup. If the right ends between the claim and the send, nothing is sent. The host still releases that one claim, so the next login can send it.
 - Incident Alerts keeps the place, the notice and its receipt. A second host, a race or a lost reply sends no second page.
 - Do not send a recovery because a later day is fine. The missed day was not checked. A person closes it after they looked.
 
@@ -85,6 +93,7 @@ An unchanged result does not mean that the earlier findings are solved. Their in
 ## Limits
 
 - Nothing here runs by itself. No timer, service or schedule is installed. Who starts the runner and the look is still open, and a look that nobody starts shows nothing.
+- A look is saved with the answer. If this answer is lost, the look still counts. Missed and bad windows stay visible in any case.
 - The code believes the host about time, rights and independence, and a source about its own completeness.
 - The names of projects, checks, sources, runs and logins are saved and shown. Do not put private details in them.
 - The number of sources, items and runs is not limited here. Each look reads all runs of the check.
