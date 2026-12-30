@@ -1,0 +1,91 @@
+# See a check that did not run
+
+A daily check looks at the requests that are still open. Its coordinating session ends on Monday evening. On Tuesday nobody runs the check, and on Wednesday it runs again and finds nothing new. [`auditChecks`](../audit.ts) still shows Tuesday as `missed`. It starts nothing and sends nothing.
+
+## Promise a check
+
+The host saves the promise once, with empty `runs` and `looks` and `clockMs: 0`:
+
+```ts
+import type { SavedCheck } from '@aiur/group-triggers/audit'
+
+const daily: SavedCheck = {
+  period: 'daily', firstUtcMs: Date.UTC(2026, 11, 21), withinMs: 6 * 3_600_000,
+  sources: ['requests', 'holds', 'waits', 'promises', 'idle work', 'closed without proof'],
+  runs: [], looks: new Map(), clockMs: 0,
+}
+```
+
+Every UTC day since December 21 now needs one complete check by 06:00. Windows are the ones of [`windowStart`](../plan.ts), and weeks start on Monday. Never change a promise. To change a check, set `untilMs` to a window that did not start yet and save a new check under another name.
+
+## Run it
+
+```ts
+import { runCheck, type AuditStore, type Reading } from '@aiur/group-triggers/audit'
+
+declare const store: AuditStore
+declare function read(sources: readonly string[]): Promise<Reading[]>
+const answer = await runCheck({ project: 'game', check: 'daily review', run: 'wake-17' }, store, read)
+```
+
+The right of the login is checked before `read` and again with the save. Each source gives its items with an ID, a digest and the login that wrote them, as for [`dueWindow`](../windows.ts), or null if it was not read completely. `readMs` is the time of the facts, also if they come from a cache. Facts from before the run started are refused.
+
+| Saved result | Meaning |
+| --- | --- |
+| `changed` | The items differ from the last complete run. `found` is their number, and `evidence` their digest |
+| `unchanged` | All sources were read, and nothing differs |
+| `incomplete` | `gap` names each source that was missing, partial, stale, torn or from another project |
+| `failed` | The read threw an error. Its message is not saved |
+
+- After `incomplete` or `failed`, try again with a new `run` before the deadline. The bad run stays visible.
+- After a lost reply, call again with the same `run`. Any login that may write gets the first receipt, and nothing is read again. A window with a complete run also returns that receipt.
+- `late` saves nothing. The next run still finds what changed, because it is compared with the last complete run.
+
+## Look at it from another host
+
+```ts
+import { auditChecks, type AuditStore } from '@aiur/group-triggers/audit'
+
+declare const store: AuditStore
+const audit = auditChecks({ project: 'game', check: 'daily review', after: 0 }, store)
+```
+
+Every window whose deadline is over has one row, one `position` and one `key`. They never change. Ask with `after` for the next rows.
+
+| Row | Meaning |
+| --- | --- |
+| `missed` | No run was saved in time |
+| `failed`, `incomplete` | There were runs, and none was complete |
+| `changed` | There is something to read |
+| `unchanged` | Complete, nothing new, and an independent login looked after the deadline |
+| `unmonitored` | Complete, nothing new, and no independent login looked yet. Show it as “manual, not monitored” and never as fine |
+
+Only a login that the host marks as `independent` counts as a look, and never for a window that this login ran itself. `monitored` says whether the latest window has such a look.
+
+## Tell it once
+
+Read each row as one event with its `key` as the event ID. The [installed case](../../../scripts/packages/cases/creator-audit.handoff.test.mjs) gives the rows to `followStream` of Incident Alerts:
+
+- `missed`, `failed` and `incomplete` open one incident for each kind. Further days join it, and the list of open incidents shows how many there are.
+- `changed` with items opens one incident for each digest. An empty list opens none.
+- `unchanged` and `unmonitored` send nothing and wake no agent.
+- Incident Alerts keeps the place, the notice and its receipt. A second host, a race or a lost reply sends no second page.
+- Do not send a recovery because a later day is fine. The missed day was not checked. A person closes it after they looked.
+
+An unchanged result does not mean that the earlier findings are solved. Their incidents stay open with their owner.
+
+## What the host supplies
+
+- One journal for each project. `transact` reads the right of the login under the lock and before any record, saves everything together and rolls back on a throw.
+- `ms` from one trusted clock. A time before the last use is refused with `clock moved back`, so a missed window never opens again.
+- `grant`: another value after each change of the rights. A run that started under an old grant saves nothing.
+- `independent`: true only if this login goes on when the coordinating session and the runner stop.
+- All runs. A removed run turns its window into `missed`.
+
+## Limits
+
+- Nothing here runs by itself. No timer, service or schedule is installed. Who starts the runner and the look is still open, and a look that nobody starts shows nothing.
+- The code believes the host about time, rights and independence, and a source about its own completeness.
+- The names of projects, checks, sources, runs and logins are saved and shown. Do not put private details in them.
+- The number of sources, items and runs is not limited here. Each look reads all runs of the check.
+- The [tests](../audit.test.ts) and the installed case simulate the journal, clock, logins, sources and pages. The sources of [Intake](https://github.com/aiur-team/aiur/issues/10232), [Tickets](https://github.com/aiur-team/aiur/issues/10234) and the others are not connected yet.

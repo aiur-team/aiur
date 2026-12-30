@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { deserialize, serialize } from 'node:v8'
+import { auditChecks, runCheck } from '@aiur/group-triggers/audit'
+import { followStream } from '@aiur/incident-alerts/coverage'
+import { commitNotice } from '@aiur/incident-alerts/notices'
+import { readOpen } from '@aiur/incident-alerts/open'
+
+const HOUR = 3_600_000, DAY = 24 * HOUR, monday = Date.UTC(2026, 11, 21), project = 'orchard', check = 'daily review'
+const stream = { project, origin: 'triggers', topic: check }
+
+test('a second host tells Incident Alerts once about each lost or changed daily check after the coordinating session ended', async () => {
+  // Only these bytes survive a host. Time, logins, sources and the paging service are local fixtures.
+  let journal = serialize({ checks: new Map([[check, { period: 'daily', firstUtcMs: monday, withinMs: 6 * HOUR, sources: ['requests', 'holds'], runs: [], looks: new Map(), clockMs: 0 }]]) })
+  let alerts = serialize({ episodes: new Map(), seen: new Map(), notices: new Map(), deployments: new Map(), heard: new Map(), refused: new Map(), checkpoints: new Map() })
+  let ms = monday, items = [{ id: 'Tim waits', digest: 'secret-1', by: 'Mia' }], serial = 0, loseReply = false
+  const logins = { executor: { access: 'write' }, timer: { access: 'write' }, 'watch-1': { access: 'read', independent: true }, 'watch-2': { access: 'read', independent: true } }
+  const sent = [], receipts = new Map(), at = (day, hour = 1) => { ms = monday + day * DAY + hour * HOUR }
+  /** The right is read before the bytes. */
+  const checks = login => ({ transact(asked, decide) {
+    const { access, independent = false } = asked === project && logins[login] || { access: 'denied' }, now = { ms, access, caller: login, grant: '1', independent }
+    if (access === 'denied') return decide({ checks: new Map() }, now)
+    const state = deserialize(journal), answer = decide(state, now)
+    journal = serialize(state)
+    return answer
+  } })
+  const owner = login => ({ transact(decide) {
+    const state = deserialize(alerts), answer = decide(state, asked => asked === project && login in logins)
+    alerts = serialize(state)
+    return answer
+  } })
+  const delivery = {
+    allowed: notice => notice.project === project,
+    async send(notice) {
+      sent.push(notice)
+      receipts.set(notice.noticeKey, 'page-' + sent.length)
+      if (loseReply) { loseReply = false; throw Error('reply lost') }
+      return { noticeKey: notice.noticeKey, receipt: receipts.get(notice.noticeKey) }
+    },
+    async lookup({ noticeKey }) { return receipts.has(noticeKey) ? { noticeKey, receipt: receipts.get(noticeKey) } : null },
+  }
+  const read = async () => ['requests', 'holds'].map(name => ({ project, name, readMs: ms, items: name === 'holds' ? items : [] }))
+  const run = async (login, reader = read) => { const answer = await runCheck({ project, check, run: 'run-' + ++serial }, checks(login), reader); return answer.receipt?.result ?? answer.kind }
+
+  /** Each window after its deadline is one position of a stream. Incident Alerts keeps its place and every notice. */
+  async function watch(login) {
+    const rows = new Map()
+    const windows = { read({ after, limit }) {
+      const page = auditChecks({ project, check, after: after?.sequence ?? 0, limit }, checks(login))
+      if (page.kind !== 'audit') throw Error(page.kind)
+      for (const row of page.windows) rows.set(row.key, row)
+      return { streamGeneration: 'first', through: (after?.sequence ?? 0) + page.windows.length, events: page.windows.map(({ key }) => ({ eventId: key, ref: key })) }
+    } }
+    function incident(ref) {
+      const { result, runs, windowUtcMs } = rows.get(ref), last = runs.at(-1), changed = result === 'changed' && last.found > 0
+      if (!changed && !['missed', 'failed', 'incomplete'].includes(result)) return null
+      // Every changed list is its own incident. Lost checks of one kind join the open one.
+      return { kind: 'failure', resource: changed ? check + ' ' + last.evidence : check, code: changed ? 'findings-changed' : 'check-' + result, run: new Date(windowUtcMs).toISOString(),
+        owner: 'operator', nextAction: changed ? 'Read the findings' : 'Run the check and look for what it missed', evidenceRef: ref }
+    }
+    const store = owner(login)
+    for (const [noticeKey, { status }] of deserialize(alerts).notices) if (status !== 'confirmed') await commitNotice({ noticeKey }, { transact: decide => store.transact(state => decide(state, undefined)) }, delivery)
+    return (await followStream(stream, windows, incident, store, delivery)).stopped
+  }
+  const told = () => sent.map(({ code }) => code)
+  const open = () => readOpen({ projects: [project], after: null, limit: 50 }, { read: select => select(deserialize(alerts)), allowed: asked => asked === project }).rows.map(({ code, affectedRuns }) => [code, affectedRuns])
+
+  at(0)
+  assert.equal(await run('executor'), 'changed')
+  // The coordinating session ends. Tuesday has no run, and the reply of its page is lost with the first watcher.
+  delete logins.executor
+  assert.equal(await run('executor'), 'denied')
+  at(1, 7)
+  const { send } = delivery
+  delivery.send = async notice => { loseReply = notice.code === 'check-missed'; return send(notice) }
+  assert.equal(await watch('watch-1'), 'end')
+  assert.deepEqual([told(), [...deserialize(alerts).notices.values()].map(({ status }) => status)], [['findings-changed', 'check-missed'], ['confirmed', 'pending']])
+  delete logins['watch-1']
+  // Another host finds the same receipt and sends nothing again.
+  assert.equal(await watch('watch-2'), 'end')
+  assert.deepEqual([sent.length, [...deserialize(alerts).notices.values()].map(({ receipt }) => receipt)], [2, ['page-1', 'page-2']])
+
+  // Wednesday is unchanged. On Thursday a source is missing, on Friday the read fails, and on Saturday there is something new.
+  at(2)
+  assert.equal(await run('timer'), 'unchanged')
+  at(3)
+  assert.equal(await run('timer', async () => (await read()).slice(1)), 'incomplete')
+  at(4)
+  assert.equal(await run('timer', async () => { throw Error('Tim is private') }), 'failed')
+  at(5)
+  items = [...items, { id: 'Lee waits', digest: 'secret-2', by: 'Mia' }]
+  assert.equal(await run('timer'), 'changed')
+  at(5, 7)
+  // Two hosts at the same time, and one of them again.
+  logins['watch-1'] = { access: 'read', independent: true }
+  assert.deepEqual(await Promise.all([watch('watch-1'), watch('watch-2')]), ['end', 'end'])
+  assert.equal(await watch('watch-2'), 'end')
+  const wanted = ['findings-changed', 'check-missed', 'check-incomplete', 'check-failed', 'findings-changed']
+  assert.deepEqual(told(), wanted)
+  // Sunday is missed, too. It joins the open incident, and the first missed day is still in the list.
+  at(6, 7)
+  assert.equal(await watch('watch-1'), 'end')
+  assert.deepEqual([told(), open()], [wanted, [['findings-changed', 1], ['check-missed', 2], ['check-incomplete', 1], ['check-failed', 1], ['findings-changed', 1]]])
+  const audit = auditChecks({ project, check }, checks('watch-2'))
+  assert.deepEqual(audit.windows.map(({ result }) => result), ['changed', 'missed', 'unchanged', 'incomplete', 'failed', 'changed', 'missed'])
+  assert.doesNotMatch(Buffer.concat([journal, alerts]).toString('latin1') + JSON.stringify([sent, audit]), /Tim|Lee|Mia|secret/)
+
+  // Without a right nobody reads the journal. It is broken here, so a read would throw another error.
+  const kept = journal
+  journal = Buffer.from('broken')
+  delete logins['watch-1']
+  assert.equal(await watch('watch-1'), 'unavailable')
+  assert.deepEqual([auditChecks({ project, check }, checks('watch-1')), await run('watch-1')], [{ kind: 'denied' }, 'denied'])
+  assert.throws(() => auditChecks({ project, check }, checks('watch-2')))
+  journal = kept
+  assert.deepEqual(told(), wanted)
+})

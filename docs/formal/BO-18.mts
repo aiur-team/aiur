@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-18.md, integration/HANDOFFS.md, integration/reviews/14-26.md (V1-18-A to C),
-// components/group-triggers/plan.ts and windows.ts.
+// components/group-triggers/plan.ts, windows.ts and audit.ts.
 // Domain of the run: one cleanup rule that is on, watching or off, targets T and U, a timer and an event for T and a timer for U (its starts are never lost), two weekly windows,
 // two revisions of the work, a hold on T that comes and goes at any moment, a source that cannot be read, starts that are late or lost, an owner who settles a lost start, every order.
 // Domain of the plan: every changed or missing part of a signal, and every hour of three weeks. Domain of the evidence: up to three rows in every order.
+// Domain of the check: two windows with a deadline, one runner that can stop, lose its right or be late, a good, changed or bad read, looks of the runner and of an independent login, a publisher that repeats, every order.
 export const contract = {
   owner: 'BO-18',
   scope: 'Wakeups from timers and events about the same work, from the first signal to one start on each target.',
@@ -14,6 +15,7 @@ export const contract = {
     'The target checks the rule, every hold, the window and the revision again at the moment of the start.',
     'A refused start is proof that nothing ran. A start that disappeared is no proof. An owner settles it only with proof, and then it can no longer arrive.',
     'The clock of the target gives the current window in UTC.',
+    'The host saves the promise of a check and its runs in one journal, and knows which login goes on when the coordinator and the runner stop.',
   ],
   invariants: [
     'Signals of the same project, target, subject, revision and window name one operation. Each signal keeps its own identity.',
@@ -23,17 +25,20 @@ export const contract = {
     'A source that cannot be read is a gap. It is never the same as no change.',
     'A hold, a watching rule or a refused start does not use up the work. After a refusal it becomes due in the next window.',
     'A record that the trigger wrote itself is no new work.',
+    'A promised check without a complete run by its deadline stays missed or bad, whatever comes later. It is reported once.',
+    'A check is clean only with a complete run in time and a look of an independent login after the deadline.',
     'A late settlement closes the same operation. It creates no other one, and work that ran stays used up.',
   ],
   progress: 'If the rule is on, the source can be read and the last start on the target is settled, a new revision starts in the next window after the last run.',
   exclusions: [
     'How the owner proves what happened to a start that disappeared. Until then the target stays blocked and only lookups are allowed.',
     'How the target proves its state and how leases end (BO-03), and retries of a failed step (BO-19).',
+    'Who starts the runner and the independent look of a check, and who notices that nobody looks.',
     'Calendar rules other than UTC hours, days and weeks. A real timer that wakes a sleeping host needs a live check.',
   ],
   tickets: {
     'V1-18-A': 'plan: a timer on Monday 00:01 and an event in the same week give two occurrences and one operation. Another project gives another operation.',
-    'V1-18-B': 'evidence and step signal: missed windows without change start nothing, a change gives one start, a missing source is a gap, a hold keeps the work due.',
+    'V1-18-B': 'evidence and step signal: missed windows without change start nothing, a change gives one start, a missing source is a gap, a hold keeps the work due. shown and tell: a missed check stays, and is reported once.',
     'V1-18-C': 'step: one event twice, a timer and a restart give one start. Window 2 starts nothing on T while window 1 is unresolved. U can start.',
   },
 } as const
@@ -319,4 +324,99 @@ test('BO-18 bounded: evidence ignores row order and own records, and never hides
   }
   for (const part of ['id', 'digest', 'by']) assert.deepEqual(evidence([{ ...rows[0], [part]: '' }], 'trigger'), { gap: true }, part)
   assert.deepEqual([gaps, distinct.size, evidence(null, 'trigger')], [304, 9, { gap: true }])
+})
+
+// A promised check. `inTime` and `allowed` are what was true at the save, and `closed` what was over at the look. The rule under test never reads them.
+type Read = 'same' | 'changed' | 'bad'
+type Kept = { read: Read, inTime: boolean, allowed: boolean }
+type Look = { claimed: number, closed: number }
+type Checked = { day: Turn, over: boolean, right: boolean, open: 0 | Turn, kept: readonly [readonly Kept[], readonly Kept[]], looks: { runner: Look, other: Look }, told: readonly Turn[] }
+type CheckAction = { do: 'start' | 'stop' | 'deadline' | 'next day' | 'right' | 'tell' } | { do: 'save', read: Read } | { do: 'look', by: 'runner' | 'other' }
+type WeakerCheck = 'a later run answers' | 'a bad read is clean' | 'a late run counts' | 'the right is checked once' | 'the runner watches itself' | 'an early look counts' | 'each look tells again' | 'only the newest window'
+const unseen: Look = { claimed: 0, closed: 0 }
+const promised: Checked = { day: 1, over: false, right: true, open: 0, kept: [[], []], looks: { runner: unseen, other: unseen }, told: [] }
+const closedDays = ({ day, over }: Checked) => ([1, 2] as const).filter(d => d < day || (d === day && over))
+
+function shown(s: Checked, day: Turn, weaker?: WeakerCheck) {
+  const own = s.kept[day - 1], good = own.findLast(({ read }) => read !== 'bad' || weaker === 'a bad read is clean')
+  if (!good && weaker === 'a later run answers' && s.kept.slice(day).some(runs => runs.some(({ read }) => read !== 'bad'))) return 'clean'
+  if (!good) return own.length ? 'bad' : 'missed'
+  if (good.read === 'changed') return 'changed'
+  return s.looks.other.claimed >= day || (weaker === 'the runner watches itself' && s.looks.runner.claimed >= day) ? 'clean' : 'unmonitored'
+}
+
+function act(s: Checked, a: CheckAction, weaker?: WeakerCheck): Checked | undefined {
+  switch (a.do) {
+    case 'start': return s.open || !s.right || s.over || s.kept[s.day - 1].some(({ read }) => read !== 'bad') ? undefined : { ...s, open: s.day }
+    // The process is gone. Nobody hears about it.
+    case 'stop': return s.open ? { ...s, open: 0 } : undefined
+    case 'deadline': return s.over ? undefined : { ...s, over: true }
+    case 'next day': return s.day === 1 && s.over ? { ...s, day: 2, over: false } : undefined
+    case 'right': return { ...s, right: !s.right }
+    case 'save': {
+      if (!s.open || s.kept[s.open - 1].length > 1) return
+      const inTime = s.open === s.day && !s.over, kept: [readonly Kept[], readonly Kept[]] = [...s.kept]
+      if ((!inTime && weaker !== 'a late run counts') || (!s.right && weaker !== 'the right is checked once')) return { ...s, open: 0 }
+      kept[s.open - 1] = [...kept[s.open - 1], { read: a.read, inTime, allowed: s.right }]
+      return { ...s, open: 0, kept }
+    }
+    case 'look': {
+      const closed = closedDays(s).length
+      return { ...s, looks: { ...s.looks, [a.by]: { closed, claimed: weaker === 'an early look counts' ? s.day : closed } } }
+    }
+    case 'tell': {
+      const over = closedDays(s), news = (weaker === 'only the newest window' ? over.slice(-1) : over).filter(day => ['missed', 'bad', 'changed'].includes(shown(s, day, weaker)))
+      return { ...s, told: [...s.told, ...news.filter(day => weaker === 'each look tells again' || !s.told.includes(day))] }
+    }
+  }
+}
+
+/** Written from the promises, on what really happened. */
+function wrongCheck(a: CheckAction, after: Checked, weaker?: WeakerCheck) {
+  if (after.kept.flat().some(({ inTime }) => !inTime)) return 'late run saved'
+  if (after.kept.flat().some(({ allowed }) => !allowed)) return 'saved without a right'
+  if (new Set(after.told).size < after.told.length) return 'told twice'
+  for (const day of closedDays(after)) {
+    const answer = shown(after, day, weaker), lost = after.kept[day - 1].every(({ read }) => read === 'bad')
+    if (lost && !['missed', 'bad'].includes(answer)) return 'lost check looks fine'
+    if (answer === 'clean' && after.looks.other.closed < day) return 'clean without an independent look'
+    if (lost && a.do === 'tell' && !after.told.includes(day)) return 'lost check not told'
+  }
+}
+
+const checkActions: CheckAction[] = [...(['start', 'stop', 'deadline', 'next day', 'right', 'tell'] as const).map(name => ({ do: name })), ...(['same', 'changed', 'bad'] as const).map(read => ({ do: 'save' as const, read })),
+  { do: 'look', by: 'runner' }, { do: 'look', by: 'other' }]
+function exploreChecks(weaker?: WeakerCheck, stopAt?: string) {
+  const seen = new Set([JSON.stringify(promised)]), queue = [promised], found = new Set<string>(), answers = new Set<string>()
+  let steps = 0
+  for (const before of queue) for (const action of checkActions) {
+    const next = act(before, action, weaker)
+    if (!next) continue
+    steps++
+    const fault = wrongCheck(action, next, weaker), key = JSON.stringify(next)
+    if (fault) found.add(fault)
+    if (fault && fault === stopAt) break
+    for (const day of closedDays(next)) answers.add(shown(next, day, weaker))
+    if (!fault && !seen.has(key)) { seen.add(key); queue.push(next) }
+  }
+  return { found, steps, states: seen.size, answers }
+}
+
+test('BO-18 recovery: a missed check stays missed after a later good run and is told once', () => {
+  const path: CheckAction[] = [{ do: 'start' }, { do: 'stop' }, { do: 'deadline' }, { do: 'tell' }, { do: 'next day' }, { do: 'start' }, { do: 'save', read: 'same' }, { do: 'deadline' }, { do: 'tell' }, { do: 'tell' }]
+  const state = path.reduce<Checked>((s, a) => act(s, a)!, promised)
+  assert.deepEqual([shown(state, 1), shown(state, 2), state.told], ['missed', 'unmonitored', [1]])
+  assert.deepEqual([shown(act(state, { do: 'look', by: 'runner' })!, 2), shown(act(state, { do: 'look', by: 'other' })!, 2)], ['unmonitored', 'clean'])
+})
+
+test('BO-18 bounded: every order of two promised checks, their looks and reports', () => {
+  const { found, steps, states, answers } = exploreChecks()
+  assert.deepEqual([[...found], [...answers].sort()], [[], ['bad', 'changed', 'clean', 'missed', 'unmonitored']])
+  assert.deepEqual([states, steps], [8_592, 46_376])
+})
+
+test('BO-18 negative control: each weaker check breaks its promise', () => {
+  const expected: Record<WeakerCheck, string> = { 'a later run answers': 'lost check looks fine', 'a bad read is clean': 'lost check looks fine', 'a late run counts': 'late run saved', 'the right is checked once': 'saved without a right',
+    'the runner watches itself': 'clean without an independent look', 'an early look counts': 'clean without an independent look', 'each look tells again': 'told twice', 'only the newest window': 'lost check not told' }
+  for (const [weaker, fault] of Object.entries(expected)) assert.ok(exploreChecks(weaker as WeakerCheck, fault).found.has(fault), weaker)
 })
