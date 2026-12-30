@@ -332,6 +332,107 @@ test('a rank that an older version copied after it was used never returns throug
   }
 })
 
+/** Simulated: the older version ended every hold and settled each receipt up to the applied one, in the order of its map. */
+function olderCheck(ticket: State['ticket']) {
+  const past = [...ticket.deferralReceipts.values()], { applied } = ticket.priority
+  for (const { version, priority: { rank, decision } } of ticket.deferrals) {
+    past.find(receipt => receipt.version === version)!.ended = { atMs: 0, receipt: 'deploy', restore: { rank: rank!, decision } }
+  }
+  ticket.deferrals = []
+  for (const { ended } of past.slice(0, past.findIndex(({ version }) => version === applied?.version) + 1)) ended!.settled = true
+}
+
+test('a rank that an older version settled only by its map order stays visible, and later holds never hide it', async t => {
+  const later = { ...release5, release: '6' }
+  for (const turned of [true, false]) for (const way of ['at once', 'held', 'renewed', 'numbered'] as const) {
+    const w = world(t), a = w.reader('queue-a')
+    // Rank 3 of z returns. Then x saves rank 5.
+    a.defer('z', release5)
+    a.move(6)
+    w.live.add(JSON.stringify(release5))
+    w.clock = 5 * minute
+    assert.ok(typeof a.restore((await a.check())!) === 'object')
+    a.move(5)
+    a.defer('x', later)
+    a.move(6)
+    const x = a.state().ticket.deferrals[0].version
+    // Control: both holds are from after the update, so their positions prove that x is still owed.
+    const legacy = way !== 'numbered'
+    a.change(({ ticket }) => {
+      if (legacy) for (const receipt of ticket.deferralReceipts.values()) delete receipt.position
+      if (turned) ticket.deferralReceipts = new Map([...ticket.deferralReceipts].reverse())
+      olderCheck(ticket)
+    })
+    assert.equal(!!a.state().ticket.deferralReceipts.get('x')!.ended!.settled, turned)
+    w.live.add(JSON.stringify(later))
+    const last = { version: x, rank: 5, decision: 'p1' }
+    if (!legacy && !turned) {
+      assert.deepEqual(await a.check(), last)
+      assert.ok(typeof a.restore(last) === 'object')
+      a.move(6)
+      assert.deepEqual([await a.check(), a.rank()], [undefined, 6])
+      continue
+    }
+    if (way === 'held' || way === 'renewed') {
+      // The older version saved one more hold with the rank of now. It keeps the open question, also through a renewal.
+      a.change(({ ticket }) => {
+        const intent = { ...planner, key: 'y', revision: ticket.revision, reason: 'waits', reviewAtMs: 1e9, end: later }
+        ticket.deferrals = [{ version: 'old', actor: 'planner', reason: 'waits', reviewAtMs: 1e9, end: later, priority: { rank: 6, decision: 'p1' } }]
+        ticket.deferralReceipts.set('y', { intent, version: 'old' })
+      })
+      if (way === 'renewed') assert.equal(a.defer('b', later, { replaces: 'old' }).status, 'held')
+    }
+    const { queue } = a.state()
+    assert.deepEqual([await a.check(), a.state().checkAtMs, a.defer('new', release5), a.restore(last)], [undefined, 10 * minute, { status: 'uncertain' }, 'stale'], way)
+    assert.deepEqual(a.state().queue, queue)
+    // A person decides. Only a hold under that decision counts then, and its rank returns once.
+    a.change(({ ticket }) => { ticket.priority.decision = 'p2' })
+    assert.equal(a.defer('own', { kind: 'date', atMs: 6 * minute }).status, 'held')
+    a.move(1)
+    w.clock = 6 * minute
+    const own = await a.check()
+    assert.equal(own?.rank, 6, way)
+    assert.ok(typeof a.restore(own!) === 'object')
+    a.move(0)
+    assert.deepEqual([await a.check(), a.rank()], [undefined, 0])
+  }
+})
+
+test('a settled rank counts as used only with proof, whichever order the receipts load in', async () => {
+  const end = { atMs: 0, receipt: 'deploy', restore: { rank: 3, decision: 'p1' } }
+  const receipt = (key: string, revision: string, more = {}) =>
+    [key, { intent: { ...planner, key, revision, reason: 'waits', reviewAtMs: 1e9, end: release5 }, version: 'v-' + key, ended: { ...end, settled: true }, ...more }] as const
+  const look = async (rows: ReturnType<typeof receipt>[], applied: string | undefined, decision = 'p1') => {
+    let state = { ...id, revision: 'r', atMs: 1, deferrals: [], deferralReceipts: new Map(rows), evidence: { complete: true, closed: false },
+      priority: { rank: 6, decision, ...(applied && { applied: { ...id, version: 'v-' + applied, decision: 'p1' } }) } } as unknown as DeferralJournal
+    const result = await checkDeferrals(planner, { observe: async () => null }, { transact(_, apply) {
+      const draft = structuredClone(state), answer = apply(draft, { ...planner, actions: ['end'], expiresAtMs: 1e12 }, 'next')
+      state = draft
+      return answer
+    } })
+    assert.ok('ended' in result)
+    assert.ok(!result.restore)
+    return result.unclear?.toSorted()
+  }
+  const orders = <T>(rows: T[]): T[][] => rows.length < 2 ? [rows] : rows.flatMap((row, i) => orders(rows.toSpliced(i, 1)).map(rest => [row, ...rest]))
+  for (const rows of orders(['x', 'y', 'z'])) {
+    const all = (more: Record<string, object>, links: Record<string, string> = {}) => rows.map(key => receipt(key, links[key] ?? 'r-' + key, more[key]))
+    // Without positions or links, only the applied one is proven. A chain of links proves the ones before it, and no later one.
+    assert.deepEqual(await look(all({}), 'z'), ['v-x', 'v-y'], rows.join())
+    assert.equal(await look(all({}, { y: 'v-x', z: 'v-y' }), 'z'), undefined, rows.join())
+    assert.deepEqual(await look(all({}, { y: 'v-x', z: 'v-y' }), 'y'), ['v-z'], rows.join())
+    // Positions prove the same. A settled one after the applied one was settled wrongly, for example after going back.
+    const placed = { x: { position: 1 }, y: { position: 2 }, z: { position: 3 } }
+    assert.equal(await look(all(placed), 'z'), undefined, rows.join())
+    assert.deepEqual(await look(all(placed), 'y'), ['v-z'], rows.join())
+    // Without any mark, a receipt without a position is no proof that its rank was used.
+    assert.deepEqual(await look(all({ ...placed, z: {} }), undefined), ['v-z'], rows.join())
+    assert.equal(await look(all({}), 'z', 'p2'), undefined, rows.join())
+    // The applied version on a second receipt that never ended leaves even the applied one open.
+    assert.deepEqual(await look(all({ ...placed, x: { position: 1, version: 'v-z', ended: undefined } }), 'z'), ['v-z'], rows.join())
+  }
+})
+
 test('a hold whose receipt got lost keeps its check and its evidence, moves nothing, and returns once after repair', async t => {
   const w = world(t), a = w.reader('queue-a'), b = w.reader('queue-b')
   a.defer('z', release5)

@@ -15,6 +15,7 @@ export type DeferRequest = Target & {
 /**
  * The stored request, the version that it created and, later, what ended this version and the rank that it had saved.
  * `settled` means that the queue recorded this version or a newer one as applied, so its rank is never proposed or saved again.
+ * An older version could also set it on a newer hold, so without a position it needs proof from the applied one.
  * `position` counts the receipts of this ticket incarnation in the order in which they were saved, from 1. Older ones have none, and
  * neither has a hold that copied its rank from one without.
  * The order of the map means nothing, because a store can reload it by key.
@@ -159,18 +160,20 @@ type Returning = { restore?: Restore, unclear?: string[], settled: Ended[] }
 function restoring(current: DeferralJournal): Returning {
   const { applied, decision } = current.priority, receipts = receiptsOf(current)
   const relevant = ({ ended }: DeferralReceipt) => ended?.restore.decision === decision
-  const waiting = receipts.flatMap(receipt => receipt.ended && relevant(receipt) && !receipt.ended.settled ? [{ receipt, ended: receipt.ended }] : [])
   const mark = applied && sameTicket(applied, current) && applied.decision === decision ? applied : undefined
   const [match, ...more] = receipts.filter(({ version }) => version === mark?.version), last = match && !more.length && relevant(match) ? match : undefined
   // The queue records only a version that it read here, so without its one receipt a part of the history is lost.
   const lost = mark && !last ? [mark.version] : []
+  // An older version could settle a newer rank by the order of its map. So an applied version must prove each settled one again.
+  // Without one, only a position shows that this version settled it.
+  const waiting = receipts.flatMap(receipt => receipt.ended && relevant(receipt) && (last || !receipt.ended.settled || !place(receipt)) ? [{ receipt, ended: receipt.ended }] : [])
   if (!waiting.length && !lost.length) return { settled: [] }
   const { clash, older } = evidence(receipts, relevant)
   const done = waiting.filter(({ receipt }) => last && (receipt === last || (!clash && older(receipt, last)))), open = waiting.filter(row => !done.includes(row))
   const settled = done.map(({ ended }) => ended)
   if (!open.length && !lost.length) return { settled }
   const newest = open.length ? open.reduce((best, row) => older(best.receipt, row.receipt) ? row : best) : undefined
-  const clear = newest && !clash && !lost.length && open.every(row => !row.receipt.rebuilt && (row === newest || older(row.receipt, newest.receipt))) &&
+  const clear = newest && !clash && !lost.length && open.every(row => !row.receipt.rebuilt && !row.ended.settled && (row === newest || older(row.receipt, newest.receipt))) &&
     (!last || (place(newest.receipt) !== undefined && older(last, newest.receipt)))
   return clear ? { settled, restore: { version: newest.receipt.version, ...newest.ended.restore } }
     : { settled: [], unclear: [...new Set([...open.map(({ receipt }) => receipt.version), ...lost])] }

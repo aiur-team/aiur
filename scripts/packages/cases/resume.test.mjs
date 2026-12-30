@@ -359,6 +359,22 @@ async function returnOnceAfterReload() {
   const renewed = hold('renewed', { replaces: copied }).version, late = await check()
   assert.deepEqual([late.unclear, late.restore, ask({ version: renewed, rank: 3, decision: 'p5' })], [[renewed], undefined, 'stale'])
   assert.equal(queue.order.join(''), 'ABCDEFT')
+
+  // The key of a later hold loaded first, so the older version settled its rank together with the applied one. It is still owed.
+  ticket.priority = { ...ticket.priority, rank: 3, decision: 'p6' }
+  const { version: paid } = hold('q'), { restore: back } = await check()
+  assert.equal(ask(back).restored.version, paid)
+  demote()
+  const { version: owed } = hold('b')
+  await check()
+  for (const key of ['q', 'b']) {
+    const receipt = ticket.deferralReceipts.get(key)
+    delete receipt.position
+    receipt.ended.settled = true
+  }
+  const kept = await check()
+  assert.deepEqual([kept.unclear, kept.restore, hold('more'), ask({ version: owed, rank: 6, decision: 'p6' })], [[owed], undefined, { status: 'uncertain' }, 'stale'])
+  assert.equal(queue.order.join(''), 'ABCDEFT')
 }
 
 // Installed Tickets and Queue. The journal, release source and writer lock are simulated.

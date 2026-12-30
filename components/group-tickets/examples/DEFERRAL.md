@@ -98,6 +98,7 @@ A fresh return puts all still eligible earlier returns back in their original po
   | --- | --- |
   | The order of ended holds | Add the proven `position` to every receipt of this ticket |
   | Whether a hold from before positions still has a rank to return, beside an applied one | Decide the rank again. Do not add positions. An older version could apply the first of two overlapping holds, and that one return answered both |
+  | Whether an older version was right to mark a hold without a position as `settled` | Decide the rank again. That version settled everything before the applied hold in its map, also a newer one. Only the applied hold, and one that a link proves older, count as used |
   | Agreement: a position or version appears twice, or a link contradicts a position | Correct the wrong value from proof. Holds under a later `decision` go on without it |
   | The receipt of a version in `priority.applied` | Put the original receipt back |
   | The receipt of a hold that has ended since. The check kept its rank in a receipt with `rebuilt` | Replace that receipt with the original one, and keep its `ended` |
