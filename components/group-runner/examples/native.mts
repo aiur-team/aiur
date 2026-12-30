@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { CodexGrant, CodexHost, CodexObservation } from '../src/codex.ts'
 import { connection, guardTurn, newThread, type Client } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
@@ -18,6 +19,25 @@ type Record = {
 const promptDigest = '366446716bcef5222b598d8b742f75a57e8e951b50682c085f10641a5712ab22'
 const unexpected = () => { throw Error('Unexpected host call') }
 
+/** Keep the exercise's control private. Runner and the recovery readers never see the reply. */
+export function lostStart() {
+  let withheld: unknown
+  return {
+    drop(reply: unknown): never {
+      withheld = reply
+      throw Error('Drop the start reply at the transport boundary')
+    },
+    get dropped() { return withheld !== undefined },
+    matches(id: string) {
+      return typeof id === 'string' && !!id.trim() && id.isWellFormed() && !id.includes('\0') &&
+        isDeepStrictEqual(withheld, { turn: {
+          id, rootTurnId: id, status: 'inProgress', error: null, items: [], itemsView: 'notLoaded',
+          startedAt: null, completedAt: null, durationMs: null,
+        } })
+    },
+  }
+}
+
 async function submit(root: string, scenario: Scenario, runner: Runner, codex: Client, live?: Subscription) {
   if (live) assert.equal(scenario, 'finished')
   const now = boundedClock()
@@ -25,7 +45,8 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
   const state = stores(root, false), work = join(root, 'work')
   const waiting = Promise.withResolvers<void>(), done = Promise.withResolvers<string>()
   const local = live ? undefined : await responder(scenario === 'finished' ? undefined : waiting.resolve)
-  let issued = 0, turn = '', thread = '', lost = false, complete = false
+  const reply = lostStart()
+  let issued = 0, turn = '', thread = '', complete = false
   let worker: ReturnType<typeof observer> | undefined
   const server = await connection(root, live ?? local!.url, codex, {
     started({ threadId, turn: t }) {
@@ -77,10 +98,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
         }, server.stop, now)
         assert(!guard.requested)
         const response = server.call(method, { ...params, environments: [] })
-        return response.then(() => {
-          lost = true
-          throw Error('Drop the start reply at the transport boundary')
-        }, () => undefined)
+        return response.then(reply.drop, () => undefined)
       },
       async cancel(id) {
         assert(authorized && authorized.binding.attempt === id && turn && !complete)
@@ -89,7 +107,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     }
     const client = runner.codexTurn(host)
     const result = await reproduceFailure(runner, job, { kind: 'start', ...client })
-    assert(result.kind === 'recover' && lost && issued === 1, 'Missing first admission')
+    assert(result.kind === 'recover' && reply.dropped && issued === 1, 'Missing first admission')
     attempt = result.attempt
     if (scenario === 'cancelled') {
       assert.equal(await Promise.race([waiting.promise, ended]), undefined)
@@ -110,6 +128,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     } finally { if (local) calls = await local.stop() }
   }
   assert(worker && authorized && authorized.binding.attempt === attempt)
+  assert(reply.matches(turn), 'The withheld start reply did not confirm the observed turn')
   const { binding, inputHash, revision, deadlineMs, limitRef } = authorized
   const report = worker.publication()
   if (local) assert.equal(calls, scenario === 'finished' ? 3 : 1)

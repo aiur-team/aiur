@@ -9,6 +9,7 @@ import { test, type TestContext } from 'node:test'
 import { approvedClient, connection, guardTurn } from './app-server.mts'
 import { fixture, observer } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
+import { lostStart } from './native.mts'
 import { availableProfile, claimRun, privateProfile, readPlan, TrialHold } from './supervised.mts'
 
 function trialData() {
@@ -151,6 +152,31 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
+  test('a withheld start reply must identify the observed turn, in either arrival order', async () => {
+    const start = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded',
+      status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null }
+    for (const before of [true, false]) {
+      const reply = lostStart()
+      let observed = before ? 'turn' : ''
+      assert.equal(reply.dropped, false)
+      assert.equal(reply.matches(observed), false)
+      await assert.rejects(Promise.resolve({ turn: start }).then(reply.drop), /^Error: Drop the start reply/)
+      assert.equal(reply.dropped, true)
+      assert.equal(reply.matches(observed), before)
+      observed = 'turn'
+      assert.equal(reply.matches(observed), true)
+      assert.equal(reply.matches('different'), false)
+    }
+    for (const wrong of [null, {}, { turn: null }, { turn: {} },
+      { turn: { ...start, id: 'another', rootTurnId: 'another' } },
+      { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
+      { turn: { ...start, error: 'rejected' } }]) {
+      const reply = lostStart()
+      assert.throws(() => reply.drop(wrong), /^Error: Drop the start reply/)
+      assert.equal(reply.matches('turn'), false)
+    }
+  })
+
   test('an explicit subscription probe without a profile refuses instead of running tests', () => {
     const call = spawnSync(process.execPath, [import.meta.filename, '--check-subscription'], {
       encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH },
