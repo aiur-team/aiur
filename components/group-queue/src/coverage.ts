@@ -85,13 +85,30 @@ function compare(order: Order, tracked: Tracked, idleMs: number) {
   if (!bindings.size) return { waits, findings }
 }
 
+const defaultIdleMs = 48 * 3_600_000
+
+/**
+ * Pin one Triggers check name to the same question as its reader, including the resolved idle policy.
+ * @param registration - Stable, non-reused name of the host's schedule. Change it when the promise changes.
+ * @returns Nothing on invalid settings. The name identifies the question and never grants access.
+ */
+export function coverageCheck({ project, queue, idleMs = defaultIdleMs }: Scope & { idleMs?: number }, registration: string) {
+  if (![registration, project, queue].every(text) || !time(idleMs) || !idleMs) return
+  const fields = ['queue coverage', 1, registration, project, queue, idleMs]
+  const check = 'coverage-' + createHash('sha256').update(JSON.stringify(fields)).digest('hex')
+  return Object.freeze({
+    project, queue, idleMs, check,
+    read: (fromMs: number, reader: CoverageReader) => readWorkCoverage({ project, queue, idleMs, fromMs }, reader),
+  })
+}
+
 /**
  * Compare the two full project readings. No writes, notifications or eligibility decisions.
  * @param query - Earliest acceptable observation and optional positive idle limit, in milliseconds.
  * @returns Triggers reading with null items for uncertain coverage. Access loss withholds the entire result.
  */
 export function readWorkCoverage(query: Query, reader: CoverageReader) {
-  const { project, queue, fromMs, idleMs = 48 * 3_600_000 } = query
+  const { project, queue, fromMs, idleMs = defaultIdleMs } = query
   const scope = { project, queue }
   const first = authority(scope, reader)
   const denied = { kind: 'denied' } as const

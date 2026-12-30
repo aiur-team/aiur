@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readWorkCoverage, type CoverageReader, type TrackedWork } from './coverage.ts'
+import { coverageCheck, readWorkCoverage, type CoverageReader, type TrackedWork } from './coverage.ts'
 
 const hour = 3_600_000
 const scope = { queue: 'main', project: 'P' }
@@ -24,6 +24,45 @@ function fixture() {
   }
   return { stamp, order, tracked, reader, read, at, complete }
 }
+
+test('the check name and the reader stay bound to one registered promise', () => {
+  const identity = { ...scope, idleMs: 48 * hour }
+  const registered = coverageCheck(identity, 'daily')!
+  const { reader, stamp } = fixture()
+  identity.queue = 'elsewhere'
+  identity.idleMs++
+  assert.equal(registered.check, coverageCheck(scope, 'daily')!.check)
+  assert.equal(registered.read(stamp.nowMs, reader).kind, 'complete')
+  assert.equal(coverageCheck(identity, 'daily')!.read(stamp.nowMs, reader).kind, 'denied')
+  const slower = coverageCheck({ ...scope, idleMs: 48 * hour + 1 }, 'daily')!
+  const later = slower.read(stamp.nowMs, reader)
+  assert.equal(later.kind, 'complete')
+  assert.deepEqual(later.findings.map(x => x.kind), ['omitted'])
+  assert.notEqual(slower.check, registered.check)
+  assert.doesNotMatch(registered.check, /daily|main|orchard/)
+  for (const idleMs of [0, -1, 0.3, NaN, Infinity, 2 ** 53]) assert.equal(coverageCheck({ ...scope, idleMs }, 'a'), undefined)
+  for (const invalid of [' ', '\ud800']) {
+    assert.equal(coverageCheck(scope, invalid), undefined)
+    assert.equal(coverageCheck({ ...scope, queue: invalid }, 's'), undefined)
+    assert.equal(coverageCheck({ ...scope, project: invalid }, 's'), undefined)
+  }
+})
+
+test('retries share one name only for equal promises, even with delimiters in the names', () => {
+  const cases = ['a', 'a:b'].flatMap(project =>
+    ['b:c', 'c'].flatMap(queue =>
+      ['daily', 'weekly'].flatMap(name =>
+        [undefined, 48 * hour, 72 * hour].map(idleMs => ({
+          project, queue, name, limit: idleMs ?? 48 * hour, key: coverageCheck({ project, queue, idleMs }, name)!.check,
+        })))))
+  let crossed = 0
+  for (const a of cases) for (const b of cases) {
+    const same = a.project === b.project && a.queue === b.queue && a.limit === b.limit && a.name === b.name
+    if (!same && a.project === b.project && a.name === b.name) crossed++
+    assert.equal(a.key === b.key, same)
+  }
+  assert.equal(crossed, 104)
+})
 
 test('compare the full project before filtering, and never read a lost order page as empty', () => {
   const { read, order, tracked } = fixture()
