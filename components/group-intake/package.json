@@ -8,11 +8,13 @@
     "dist/intake-policy.js", "dist/intake-policy.d.ts",
     "dist/submit.js", "dist/submit.d.ts",
     "dist/outcomes.js", "dist/outcomes.d.ts",
+    "dist/repeat.js", "dist/repeat.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./intake-policy": { "types": "./dist/intake-policy.d.ts", "import": "./dist/intake-policy.js" },
     "./submit": { "types": "./dist/submit.d.ts", "import": "./dist/submit.js" },
-    "./outcomes": { "types": "./dist/outcomes.d.ts", "import": "./dist/outcomes.js" }
+    "./outcomes": { "types": "./dist/outcomes.d.ts", "import": "./dist/outcomes.js" },
+    "./repeat": { "types": "./dist/repeat.d.ts", "import": "./dist/repeat.js" }
   }
 }

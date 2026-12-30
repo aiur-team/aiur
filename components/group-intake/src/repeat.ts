@@ -1,0 +1,117 @@
+import { readOutcomes, type Ledger, type Outcome, type OutcomeStore, type Seen } from './outcomes.ts'
+
+/** Where people use a result, in the names of the agreed end in Tickets. */
+export type Place = { target: string, cohort: string }
+type Step = Seen & { workKey: string }
+/** The proof that Tickets saved when one step met its live promise. It has the shape of `Earned` in `@aiur/group-tickets/acceptance`. */
+export type Proof = {
+  scope: string, ref: string, generation: string, outcome: string, version: number, workKey: string
+  at: number, observedMs: number, receipt: string, end: Place & { kind: 'live', check: string }
+}
+
+/** What an agent or a person decided after reading both reports and the old check. Similar words alone are `unsure`. */
+export type Judgement = { kind: 'reminder' } | { kind: 'new ask' } | { kind: 'unsure' } |
+  /** The new report is saved as an outcome of its own, so its words and its check stay. `missed` is the place where the fault shows now. */
+  { kind: 'same fault', report: Seen & { project: string }, missed: Place }
+
+/**
+ * One repeat, in references only. `key` names the proof that turned out too narrow, so every report, reader and retry gets the same key
+ * until Tickets has a newer proof. Tickets and Build Queue each save it once by `key` and keep the first one.
+ */
+export type Signal = {
+  key: string, project: string
+  original: Step & { ticket: string, generation: string }
+  report: Seen
+  passed: Place & { check: string, receipt: string, at: number, observedMs: number }
+  missed: Place
+}
+
+type Reason = 'not confirmed' | 'other project' | 'same report' | 'original changed' | 'report changed' | 'not released' | 'not settled' | 'in conflict' |
+  'no proof' | 'proof unknown' | 'proof does not match' | 'report before proof' | 'same place' | 'place not supported' | 'support unknown'
+/** What the caller may do now. Only `repeat` lets an owner act. */
+export type Repeat = { kind: 'denied' | 'unavailable' } | { kind: 'new ask' } |
+  /** Answer the person with this. It is no failure. */
+  { kind: 'status', outcome: Outcome } |
+  /** Nothing may change. */
+  { kind: 'held', why: Reason } |
+  /** The outcome is open again. Raise it only if `raise` is true. The rank stays for a hold, an explicit order, or if nobody knows. */
+  { kind: 'repeat', signal: Signal, raise: true } | { kind: 'repeat', signal: Signal, raise: false, why: 'held' | 'ordered' | 'unknown' }
+
+/**
+ * The records of Intake and the facts of the other owners, read under one lock. An owner that acts on the answer saves its `key`
+ * before the same transaction ends, so no hold, right or proof can change in between. Roll back on a throw.
+ */
+export interface RepeatStore {
+  transact<T>(project: string, decide: (ledger: Ledger, now: Parameters<Parameters<OutcomeStore['transact']>[1]>[1] & {
+    /** The newest proof of this step, also while it is open again. Null means that Tickets has none. */
+    proof(step: { outcome: string, version: number, workKey: string }): Proof | null | 'unknown'
+    /** Does the project promise this result in that place? Null if nobody knows. */
+    supported(place: Place): boolean | null
+    /** `held` for a hold, and `ordered` if the operator placed this ticket. */
+    priority(ticket: { ref: string, generation: string }): 'open' | 'held' | 'ordered' | 'unknown'
+  }) => T): T
+}
+
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0
+const held = (why: Reason) => ({ kind: 'held', why }) as const
+
+/** Is the proof whole, and about exactly this step on its ticket? */
+function fits({ scope, ref, generation, outcome, version, workKey, at, observedMs, receipt, end }: Proof, project: string, original: Step, ticket: string, ms: number) {
+  return scope === project && ref === ticket && outcome === original.ref && version === original.version && workKey === original.workKey &&
+    count(at) && count(observedMs) && observedMs <= ms && end?.kind === 'live' && [generation, receipt, end.check, end.target, end.cohort].every(text)
+}
+
+/**
+ * Tell a confirmed repeat of a fixed fault from a reminder, a new ask and an unclear match. It writes nothing. Call it again at each effect.
+ * The meaning is decided before by an agent or a person. This only checks that the decision still fits the saved reports, the proof and the rights of now.
+ */
+export function findRepeat({ project, original, judged }: { project: string, original: Step & { project: string }, judged: Judgement }, store: RepeatStore): Repeat {
+  return store.transact<Repeat>(project, (ledger, now) => {
+    /** The current outcomes. The times of the reports need the right to read them, so they are only compared here and never returned. */
+    const read = (wording: boolean) => readOutcomes(project, { transact: (_, decide) => decide(ledger, { ...now, wording }) })
+    const shown = read(now.wording), all = read(true)
+    if (shown.kind !== 'outcomes') return shown
+    if (all.kind !== 'outcomes') return all
+    if (judged.kind === 'new ask') return { kind: 'new ask' }
+    if (judged.kind !== 'reminder' && judged.kind !== 'same fault') return held('not confirmed')
+    if (original.project !== project) return held('other project')
+    if (judged.kind === 'reminder') {
+      const outcome = shown.outcomes.find(({ ref }) => ref === original.ref)
+      return outcome ? { kind: 'status', outcome } : held('original changed')
+    }
+
+    if (now.access !== 'publish') return { kind: 'denied' }
+    const { report, missed } = judged
+    if (report.project !== project) return held('other project')
+    if (report.ref === original.ref) return held('same report')
+    const [old, fresh] = [original, report].map(seen => all.outcomes.find(({ ref, version }) => ref === seen.ref && version === seen.version))
+    const step = old?.steps.find(({ workKey }) => workKey === original.workKey)
+    if (!old || !step) return held('original changed')
+    if (!fresh) return held('report changed')
+    if (!old.released) return held('not released')
+    if (step.state === 'pending' || !step.ticket) return held('not settled')
+    if ([step, ...fresh.steps].some(({ disputed }) => disputed)) return held('in conflict')
+
+    const { ref, version, workKey } = original, proof = now.proof({ outcome: ref, version, workKey })
+    if (proof === null) return held('no proof')
+    if (!proof || proof === 'unknown') return held('proof unknown')
+    if (!fits(proof, project, original, step.ticket, now.ms)) return held('proof does not match')
+    const { generation, at, observedMs, receipt, end: { check, target, cohort } } = proof
+    // Words from before the proof can be about the fault that it settled.
+    if (!fresh.original!.every(({ atMs }) => atMs > observedMs && atMs <= now.ms)) return held('report before proof')
+    if (!missed || !text(missed.target) || !text(missed.cohort)) return held('support unknown')
+    // Tickets checks a proven place again by itself.
+    if (missed.target === target && missed.cohort === cohort) return held('same place')
+    const supported = now.supported({ target: missed.target, cohort: missed.cohort })
+    if (supported !== true) return held(supported === false ? 'place not supported' : 'support unknown')
+
+    const signal: Signal = {
+      key: JSON.stringify(['repeat', project, step.ticket, generation, ref, version, workKey, at, observedMs]), project,
+      original: { ref, version, workKey, ticket: step.ticket, generation }, report: { ref: report.ref, version: report.version },
+      passed: { check, receipt, at, observedMs, target, cohort }, missed: { target: missed.target, cohort: missed.cohort },
+    }
+    const rank = now.priority({ ref: step.ticket, generation })
+    return rank === 'open' ? { kind: 'repeat', signal, raise: true } : { kind: 'repeat', signal, raise: false, why: rank === 'held' || rank === 'ordered' ? rank : 'unknown' }
+  })
+}
