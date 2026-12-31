@@ -16,7 +16,9 @@ network, model or service is needed.
 
 1. Leave comments in draft by default. A reviewer can supply a finding.
    Only the trusted host has a separate grant for this project, repository,
-   ticket generation, PR, audience and publisher. Recheck the saved
+   ticket generation, PR, audience and publisher. Supply the publisher's stable
+   `repoId` to both the Tickets journal and the writer grant so Tickets can
+   bind its review notice to that repository. Recheck the saved
    `requestReview` notice with `reconcileTicket`, current open and ready PR,
    base B, head H1, path, line, finding revision and body.
 2. Use `claim` for the publisher and its sender. Under the repository lock,
@@ -26,8 +28,9 @@ network, model or service is needed.
    and its generation through restart.
 3. Send only after the caller's own synchronous write committed. A replay
    returns the same ID. Sending on every successful receipt produced two
-   requests in the weaker caller. The simulated endpoint independently
-   rechecks access, readiness, the finding and `ownsChild` at acceptance.
+   requests in the weaker caller. The simulated endpoint checks the entire
+   booked payload against the current round and rechecks the repository,
+   access, readiness, finding and `ownsChild` at acceptance.
    It accepts duplicates. A child exits after acceptance and before returning
    an answer. No network write occurs inside `commitEffect`.
 4. Another client with fresh read authority recovers the original operation
@@ -55,7 +58,7 @@ case counts one request for investigation per operation. No person intervenes.
 | Exact recovery and replay | 1 | 1 | 1 | 1 | 1 | 1 | 0 |
 | Edit after recovery | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
 | Two apparent matches | 1 | 2 | 1 | 0 | 0 | 1 | 1 |
-| Grant or lease ends before send | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| Grant, lease, repository or round changes before send | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | Recovery after H2 | 1 | 1 | 1 | 1 | 0 | 1 | 0 |
 
 The fixture assumes intact storage and a trusted host supplying current grants,

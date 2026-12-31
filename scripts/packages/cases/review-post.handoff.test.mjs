@@ -39,6 +39,7 @@ function lock(file, run) {
 
 function notify(state, finding) {
   const journal = { ...state.journal, atMs: state.now }
+  const grant = state.writerGrant?.repoId === route.repoId ? state.writerGrant : null
   const intent = { ...writer, kind: 'wake', pull, attempt: 'W1' }
   if (finding) {
     const rejection = { revision: finding.revision, head: pull.head, base: pull.base,
@@ -49,7 +50,7 @@ function notify(state, finding) {
     intent.wait = 'wait-1'
   }
   return reconcileTicket(intent, {
-    transact: (_, decide) => decide(journal, state.writerGrant, journal.revision + '+'),
+    transact: (_, decide) => decide(journal, grant, journal.revision + '+'),
   })
 }
 
@@ -59,9 +60,9 @@ function prepare(file) {
     receipts: new Map(), intents: new Map(), linked: new Map(), manual: new Set(),
     requests: 0, posts: [], reads: 0, complete: true, mode: 'draft',
     grant: { route, read: true, publish: true, until: 50 }, findings: [F1, F2],
-    writerGrant: { ...writer, actions: ['requestReview', 'repair'], expiresAtMs: 50 },
+    writerGrant: { ...writer, repoId: route.repoId, actions: ['requestReview', 'repair'], expiresAtMs: 50 },
     journal: {
-      ...ticket, revision: 'v1', attempt: 'W1', publishedHead: pull.head,
+      ...ticket, repoId: route.repoId, revision: 'v1', attempt: 'W1', publishedHead: pull.head,
       wait: { id: 'wait-1', attempt: 'W1', claimGeneration: writer.claimGeneration },
       holds: {}, receipts: new Map(), notifications: new Map(),
       evidence: {
@@ -90,7 +91,7 @@ function prepare(file) {
 function mayRead({ grant, now, journal, round }) {
   return same(grant?.route, route) && grant.read === true && now < grant.until &&
     same(round.route, route) && journal.scope === ticket.scope && journal.ref === ticket.ref &&
-    journal.generation === ticket.generation
+    journal.generation === ticket.generation && journal.repoId === route.repoId
 }
 
 function currentFinding(state, finding) {
@@ -136,7 +137,8 @@ function issue(file, finding, { beforeSend, disconnect } = {}) {
   const { order } = permit
   if (beforeSend) lock(file, beforeSend)
   const response = lock(file, state => {
-    if (!mayPublish(state, finding) || !ownsChild(permit.sender, leases(state))) return 'withheld'
+    if (!same(order.payload, { ...state.round, finding }) ||
+        !mayPublish(state, finding) || !ownsChild(permit.sender, leases(state))) return 'withheld'
     assert.deepEqual(state.intents.get(order.op), order.payload)
     assert.ok(state.receipts.has(order.op))
     const number = ++state.requests
@@ -307,7 +309,13 @@ function interruptedBeforeSend(file, beforeSend) {
   prepare(file)
   lock(file, s => { s.mode = 'publish' })
   assert.equal(issue(file, F1, { beforeSend }), 'withheld')
-  lock(file, s => { s.grant = { route, read: true, publish: true, until: 50 } })
+  // Restore the authorized inputs for the original operation. Keep the uncertain intent.
+  lock(file, s => {
+    s.grant = { route, read: true, publish: true, until: 50 }
+    s.journal.repoId = route.repoId
+    s.writerGrant.repoId = route.repoId
+    s.round.number = 1
+  })
   assert.equal(issue(file, F1), 'inspect')
   assert.equal(recover(file, F1), 'unresolved')
   assert.deepEqual(counts(file), { requests: 0, posts: 0, issued: 1, linked: 0, repairs: 0, manual: 1 })
@@ -319,6 +327,9 @@ test('recover an interrupted review comment and propose one repair for the waiti
   beforeRequest(join(dir, 'stale.sqlite'))
   interruptedBeforeSend(join(dir, 'revoked.sqlite'), s => { s.grant = null })
   interruptedBeforeSend(join(dir, 'expired.sqlite'), s => { s.now = 30 })
+  interruptedBeforeSend(join(dir, 'round.sqlite'), s => { s.round.number = 2 })
+  interruptedBeforeSend(join(dir, 'journal.sqlite'), s => { s.journal.repoId = 'fork' })
+  interruptedBeforeSend(join(dir, 'writer.sqlite'), s => { s.writerGrant.repoId = 'fork' })
   exact(join(dir, 'confirmed.sqlite'))
   ambiguous(join(dir, 'uncertain.sqlite'))
   superseded(join(dir, 'superseded.sqlite'))
