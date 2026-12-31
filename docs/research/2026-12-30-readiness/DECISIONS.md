@@ -33,7 +33,7 @@ When complexity changes, record the reason, old route, new route and limits chec
 
 | Situation | Expected behavior | Check |
 | --- | --- | --- |
-| Long step | Show a configurable percentage, short activity, authorized screenshot, time and source. Share the artifact reference by ticket and worker. Mark stale or unknown progress. | Compare an [in-turn reminder](../../../components/group-runner/src/agentProgress.ts) with an extended silent command. Start with existing observations. Measure time saved and extra calls before adding wall-clock polling. |
+| Long step | Show a configurable percentage, short activity, authorized screenshot, time and source. Share the artifact reference by ticket and worker. Mark stale or unknown progress. | The [progress request](../../../components/group-runner/src/session.ts) accompanies the next ordinary turn. Test a long silent command when no new turn starts. Start with existing observations. Measure time saved and extra calls before adding wall-clock polling. |
 | Decision | Show one summary, recommendation, alternatives, optional detail and images. Chat, inbox and the game wrapper read the same revision. | In [#10295](https://github.com/aiur-team/aiur/issues/10295) exercise thumbs up, thumbs down, notes, revise and reject all. Leave selection empty, then change options while a reply is in flight. Reconcile a lost receipt. The 132 synthetic responses do not prove the real UI. |
 | Preference | Let a person set interruption preferences by project and area, including opting out of routine prompts. Repeated feedback can suggest a rule. | Test delegated observation and response under [#10237](https://github.com/aiur-team/aiur/issues/10237). Require explicit standing authority. Keep protected approvals, spending and image choice with the authorized person. Silence grants nothing. |
 | Later answer | Permit a reversible default only by policy, leave the question visible and hold only the consequential step. | Race the changed answer with landing. Update current work. After merge, use one linked correction, reusing an existing one when possible. Preserve the original completion. Deliver the decision revision, prior context, shipped revision and new check to the next worker. Repeat the answer after a lost receipt. Check [#10234](https://github.com/aiur-team/aiur/issues/10234) and [#10238](https://github.com/aiur-team/aiur/issues/10238). |
@@ -46,7 +46,7 @@ Read arrivals, landings, checks per landing, oldest open PR and conflicts for th
 
 ## 7. Measure the outcome and the cost
 
-Use [#10248](https://github.com/aiur-team/aiur/issues/10248) to identify actual calls. Analytics records the observations. Experiments defines a comparable cohort. Optimize proposes changes. [The measurement plan](MEASUREMENT.md) keeps incomplete work, manual relays, cost, quality and playable delivery visible. A faster merge can still leave a creator waiting.
+Use [#10248](https://github.com/aiur-team/aiur/issues/10248) to identify actual calls. [Telemetry](../../../components/group-telemetry/examples/invocations.mts) records each observation. [Analytics](../../../components/group-delivery/examples/activity.mts) reads a fixed scope. Experiments defines a comparable cohort. Optimize proposes changes. [The measurement plan](MEASUREMENT.md) keeps incomplete work, manual relays, cost, quality and playable delivery visible. A faster merge can still leave a creator waiting.
 
 ## 8. Put consequences behind a checked transition
 
