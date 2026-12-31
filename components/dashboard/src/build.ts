@@ -45,7 +45,7 @@ export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
 type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
 type Restore = ReturnType<typeof rememberScroll>
-type Held = { life: AbortController, check?: () => number, wait?: (left: number) => void, restore?: Restore, focus?: string }
+type Held = { life: AbortController, check?: () => number, wait?: (left: number) => void, stop?: () => void, restore?: Restore, focus?: string }
 type Render = { stamp: BuildStamp, all: Board, generations: Map<string,string> }
 
 /**
@@ -235,7 +235,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   const state = controls(initial)
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
-  let selected: (Selection & {continuity:object}) | undefined, panel: AbortController | undefined
+  let selected: (Selection & { continuity: object, close(): void }) | undefined, panel: AbortController | undefined
   let footer: { slot: ExecutorSlot, life: AbortController, update?: ReturnType<ExecutorSlot>, show?: () => void } | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
@@ -254,7 +254,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   const seen = (stamp: BuildStamp, next: Clock) => { last = stamp; clock = next; madeMs = Infinity }
   let shown: Frozen | undefined
   let held: Held | undefined
-  let retiring = false
+  const ending = new Set<AbortController>()
   function retire() {
     // This can refresh Build while the notice still has its focus and reading place. Then the newer view stays.
     const notice = held
@@ -264,9 +264,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const old = active, dialog = panel
     active = panel = held = undefined
     frame.build.replaceChildren()
+    // End the ticket first. A board that ends can draw the next one, which opens the ticket again.
+    if (dialog) {
+      ending.add(dialog)
+      dialog.abort()
+      ending.delete(dialog)
+    }
     old?.abort()
-    retiring = true
-    try { dialog?.abort() } finally { retiring = false }
   }
 
   // An optional callback that cannot be read must not stop Build from clearing the page.
@@ -330,7 +334,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     }) }
     const offer = offers('reconnect'), holds = () => held === notice && live()
     if (!holds()) return false
-    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, onCheck:wait => { notice.wait = wait },
+    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, onCheck:wait => { notice.wait = wait }, onTry:stop => { notice.stop = stop },
       live:holds, refresh, reconnect:offer ? signal => {
         const run = host.reconnect
         // Reading the callback can end this session.
@@ -422,18 +426,23 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     panel?.abort()
     if (!current(owner)) return
     const opening = panel = new AbortController()
-    const choice = selected = { id: row.id, generation: row.identity.generation, opener, continuity }
     const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
     const valid = () => !opening.signal.aborted && current(owner)
     const close = () => {
       // Closing needs no access, and the check below can be what finds the loss. A panel that Build ends was not closed.
-      if (selected === choice && !retiring) selected = undefined
+      if (selected?.continuity === continuity && !ending.has(opening)) {
+        // A reader can refresh Build while it stops. That refresh opened this ticket again.
+        if (selected !== choice) return selected.close()
+        selected = undefined
+      }
       if (!valid()) return
       opening.abort()
-      if (!current(owner)) return
+      // The end of the panel can draw a newer board. The focus still goes back to this ticket's card there.
+      if (selected || !active || !current(active)) return
       if (origin && frame.build.contains(origin)) origin.focus({ preventScroll: true })
       else if (!restoreFocus(frame.build, opener)) frame.label.focus({ preventScroll: true })
     }
+    const choice = selected = { id: row.id, generation: row.identity.generation, opener, continuity, close }
     const area = node('div')
     frame.main.append(area)
     opening.signal.addEventListener('abort', () => area.remove(), { once: true })
@@ -581,14 +590,11 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const notice = held, turn = revision
       const live = () => attempt === attempts && turn === revision && held === notice && alive()
       try { checked = snapshot(host,binding,last,live,clock,seen) } catch { /* Still offline. */ }
+      // End a pending try first. Its host can refresh Build, and this notice must still be there for that.
+      if (checked) notice.stop?.()
       if (!live()) return false
       // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
-      if (notice.check && !notice.check() && held === notice) {
-        // Another paint is already replacing this notice, so nobody answered for it. Pass nothing on.
-        selected = notice.restore = notice.focus = undefined
-        state.filters.clear()
-        delete state.reopen
-      }
+      if (notice.check && !notice.check()) notice.restore = notice.focus = undefined
       if (!checked || attempt !== attempts) return false
     }
     const restored = held?.restore

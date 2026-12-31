@@ -20,16 +20,16 @@ window.start=(root,frames,theme,linked)=>{
     pin:({id,generation})=>id===frame.assigned.ticket&&generation===frame.assigned.generation?frame.assigned:null,
     read:()=>online?frame.evidence:null,
   }
-  const ticket=operatorTicket(()=>frame,signal)
+  const ticket=operatorTicket(()=>frame,signal), list=buildList(runs)
   const host={
-    path:'/build',binding:frame.binding,signal,theme,ticket,runs,view:'List',views:{List:buildList(runs)},
+    path:'/build',binding:frame.binding,signal,theme,ticket,runs,view:'List',views:{List(view){window.board=view.signal;return list(view)}},
     history:linked?buildLinks(window):undefined,
     now:()=>frame.now+shift, current:()=>stamp,
     read:filter=>online?frame.answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null:null,
     retain:stamp=>until?{stamp:{...stamp},untilMs:until}:null,
     reconnect(signal){
       const wait=Promise.withResolvers(), n=tries.push(wait)-1
-      signal.addEventListener('abort',()=>stopped.push(n))
+      signal.addEventListener('abort',()=>{stopped.push(n);window.onend?.()})
       return wait.promise
     },
   }
@@ -53,6 +53,14 @@ window.start=(root,frames,theme,linked)=>{
   }
 }`
 
+// The ticket's reader counts its subscriptions and can call the page while one stops.
+function observedStop(source) {
+  const add='listeners.add(listener)', stop='return ()=>listeners.delete(listener)'
+  assert(source.split(add).length===2&&source.split(stop).length===2,'The sample reader changed')
+  return source.replace(add,'{ listeners.add(listener); window.peak=Math.max(window.peak??0,listeners.size) }')
+    .replace(stop,'return ()=>{ if (listeners.delete(listener)) window.onstop5?.() }')
+}
+
 const [consumer,toolsRoot,captures]=process.argv.slice(2)
 assert(consumer&&toolsRoot,'Pass separate installed consumer and browser tools directories')
 const root=resolve(consumer), tools=createRequire(resolve(toolsRoot,'package.json')), packages=createRequire(resolve(root,'package.json'))
@@ -61,7 +69,7 @@ const made=await tools('esbuild').build({
   plugins:[{name:'sample',setup(build) {
     build.onResolve({filter:/^sample-ticket$/},()=>({path:'ticket',namespace:'sample'}))
     build.onLoad({filter:/./,namespace:'sample'},()=>({
-      contents:installedHost(resolve(import.meta.dirname,'operator-ticket.ts')),resolveDir:root,loader:'ts'}))
+      contents:observedStop(installedHost(resolve(import.meta.dirname,'operator-ticket.ts'))),resolveDir:root,loader:'ts'}))
   }}],
   format:'iife', target:'es2024', bundle:true, minify:true, write:false, metafile:true,
 })
@@ -265,6 +273,68 @@ async function check(width,theme) {
         await expect(words).toHaveValue('Kept by the host')
         await page.keyboard.press('Escape')
       }
+    }
+
+    // The reader of a ticket refreshes Build while it stops. The person's close still counts, and the focus returns.
+    for (const how of ['Escape','Close','refresh']) {
+      await run('a','again')
+      await card().click()
+      await expect($('a','dialog[open]')).toHaveCount(1)
+      await words.fill('Kept while closing')
+      await page.evaluate(()=>{
+        window.peak=0
+        window.onstop5=()=>{ window.onstop5=undefined; window.a.refresh() }
+      })
+      if (how==='Escape') await page.keyboard.press('Escape')
+      if (how==='Close') await close.click()
+      if (how==='refresh') await run('a','refresh')
+      assert.equal(await page.evaluate(()=>window.onstop5),undefined)
+      await expect($('a','dialog[open]')).toHaveCount(how==='refresh'?1:0)
+      if (how!=='refresh') {
+        await expect(card()).toBeFocused()
+        await run('a','refresh')
+        await expect($('a','dialog[open]')).toHaveCount(0)
+        await card().click()
+      }
+      await expect(words).toHaveValue('Kept while closing')
+      assert.equal(await page.evaluate(()=>window.peak),1,'One subscription at a time')
+      if (how!=='refresh') await page.keyboard.press('Escape')
+    }
+
+    // A board that ends refreshes Build. The old ticket has stopped its subscription by then.
+    await words.click()
+    await page.evaluate(()=>{
+      window.peak=0
+      window.board.addEventListener('abort',()=>window.a.refresh(),{once:true})
+      window.a.refresh()
+    })
+    await expect($('a','dialog[open]')).toHaveCount(1)
+    await expect(words).toHaveValue('Kept while closing')
+    assert.equal(await page.evaluate(()=>window.peak),1,'One subscription at a time')
+
+    // The connection fails again while a new reading ends the pending try. The same notice stays and draws nothing as live.
+    await run('a','allow',600_000)
+    await run('a','lose')
+    await again.press('Enter')
+    await again.evaluate(item=>{ window.button=item })
+    assert.equal(await page.evaluate(()=>{
+      window.onend=()=>{ window.onend=undefined; window.a.lose() }
+      return window.a.again()
+    }),false)
+    await frozen()
+    await expect(again).toHaveText('Reconnect')
+    await expect(again).toBeFocused()
+    assert(await again.evaluate(item=>item===window.button))
+    await expect(bar).toContainText('Could not reconnect. Read-only snapshot.')
+    // While the host still allows the snapshot, the next reading brings the ticket back. After a denial it does not.
+    for (const allowed of [true,false]) {
+      if (!allowed) {
+        await run('a','lose')
+        await run('a','allow',0)
+      }
+      assert.equal(await run('a','again'),true)
+      await expect($('a','dialog[open]')).toHaveCount(allowed?1:0)
+      if (allowed) await expect(words).toHaveValue('Kept while closing')
     }
 
     // The host shortens its decision. The snapshot ends by itself, long before the next five-second check.

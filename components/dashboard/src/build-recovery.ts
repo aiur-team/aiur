@@ -56,6 +56,8 @@ type Notice = {
   check?: () => number
   /** Get the milliseconds left after each check that still allows the snapshot. */
   onCheck(wait: (left: number) => void): void
+  /** Get the end of a pending try, and nothing once it settled. */
+  onTry(stop?: () => void): void
   frozen?: Frozen
   /** False once this notice or its session ended or was replaced. */
   live(): boolean
@@ -65,8 +67,9 @@ type Notice = {
 }
 
 /** One attempt. An answer after the limit or after this notice ended counts for nothing. */
-async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSignal) {
+async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSignal, onTry: Notice['onTry']) {
   const limit = new AbortController(), end = () => limit.abort()
+  onTry(end)
   const timer = setTimeout(end,attemptMs)
   signal.addEventListener('abort',end,{ once:true })
   // Listen first. The host can end the session inside this call.
@@ -75,13 +78,14 @@ async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSigna
     return await Promise.race([Promise.resolve(run(limit.signal)).then(() => !limit.signal.aborted), ended])
   } catch { return false }
   finally {
+    onTry()
     clearTimeout(timer)
     signal.removeEventListener('abort',end)
   }
 }
 
 /** @internal Say why the live board is gone. Show the frozen one only while the host still allows it. */
-export function recoveryNotice({ root, signal, check, onCheck, frozen, live, reconnect, refresh }: Notice) {
+export function recoveryNotice({ root, signal, check, onCheck, onTry, frozen, live, reconnect, refresh }: Notice) {
   if (!frozen && !reconnect) return void root.append(node('p','kb-unavailable','Build unavailable'))
   const bar = node('div','bd-offline'), words = node('p',frozen ? '' : 'kb-unavailable')
   words.setAttribute('role','status')
@@ -114,7 +118,7 @@ export function recoveryNotice({ root, signal, check, onCheck, frozen, live, rec
     pending = true
     control.textContent = 'Reconnecting…'
     control.setAttribute('aria-disabled','true')
-    const answered = await attempt(reconnect,signal)
+    const answered = await attempt(reconnect,signal,onTry)
     // A newer board can replace this notice before this line runs.
     if (!live() || answered && refresh()) return
     pending = false

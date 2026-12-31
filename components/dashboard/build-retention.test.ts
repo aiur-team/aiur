@@ -104,7 +104,7 @@ test('a snapshot that stays allowed is asked about once every five seconds', asy
   assert(h.cards() > 0)
 })
 
-test('a notice that is being replaced passes nothing on to a board drawn inside its end', async t => {
+test('a board drawn while a pending try ends gets the old selection only if the host still allows it', async t => {
   for (const withdrawn of [true,false]) for (const nested of [true,false]) {
     const h = await display(t), at = withdrawn+' · '+nested, all = h.size()
     let inner: boolean | undefined
@@ -132,7 +132,7 @@ test('a notice that is being replaced passes nothing on to a board drawn inside 
     h.newer()
     const first = h.stamp()!.generation
     h.views.length = 0
-    const kept = !withdrawn && !nested
+    const kept = !withdrawn
     assert.equal(h.build.refresh(),!nested,at)
     if (nested) assert.equal(inner,true,at)
     assert.equal(h.views.length,1,at+' draws one board')
@@ -245,4 +245,157 @@ test('a try without a snapshot that finds no reading says so in the same place',
   await h.settle()
   assert(h.cards() > 0)
   assert.equal(h.tries.length,4)
+})
+
+test('a newer refresh that finds nothing while a try ends leaves the notice in charge', async t => {
+  for (const kept of [true,false]) {
+    const h = await display(t)
+    let inner: boolean | undefined
+    h.host.reconnect = signal=>{
+      signal.addEventListener('abort',()=>{ h.cut(); inner = h.build.refresh() })
+      return new Promise(()=>{})
+    }
+    h.open()
+    const { ticket } = h.tickets.at(-1)!.key
+    if (kept) h.allow(60_000)
+    h.lose()
+    const button = h.button()
+    button.focus()
+    h.press()
+    h.again()
+    h.views.length = 0
+    assert.equal(h.build.refresh(),false)
+    assert.equal(inner,false)
+    await h.settle()
+    assert.equal(h.views.length,0,'draws nothing as live')
+    assert.equal(h.cards() > 0,kept)
+    assert.equal(h.openTickets().length,0)
+    assert.equal(h.button(),button)
+    assert.equal(button.textContent,'Reconnect')
+    assert.equal(document.activeElement,button as unknown as Element)
+    h.again()
+    assert.equal(h.build.refresh(),true)
+    assert.deepEqual(h.openTickets(),kept ? [ticket] : [])
+    h.build.dispose()
+  }
+})
+
+test('a try that succeeded is not ended by the refresh that follows it', async t => {
+  const h = await display(t)
+  let ended = 0
+  const { reconnect } = h.host
+  h.host.reconnect = signal=>{ signal.addEventListener('abort',()=>ended++); return reconnect!(signal) }
+  h.lose()
+  h.press()
+  h.newer()
+  h.tries.at(-1)!.resolve()
+  await h.settle()
+  assert(h.cards() > 0)
+  assert.equal(ended,0)
+})
+
+test('closing a ticket whose reader refreshes Build closes the ticket that this refresh opened again', async t => {
+  const h = await display(t), live = new Set<Ticket>()
+  let peak = 0, refreshes = 0, listen = true, always = false
+  // Like Ticket Details: the subscription ends first, then the close is reported.
+  h.host.ticket = item=>{
+    h.tickets.push(item)
+    live.add(item)
+    peak = Math.max(peak,live.size)
+    item.signal.addEventListener('abort',()=>stop(item))
+  }
+  const stop = (item: Ticket)=>{
+    if (!live.delete(item) || !listen) return
+    listen = always
+    refreshes++
+    assert.equal(h.build.refresh(),true)
+  }
+  const rows = Object.values(h.view().board.sections).flat(), row = rows[0]
+  const card = () => h.root.querySelectorAll('.bd-card').find(item=>item.dataset.focus === key)!
+  const key = h.root.querySelectorAll('.bd-card').find(item=>item.dataset.id === row.id)!.dataset.focus
+  h.view().open(row.id,row.identity.generation,card() as unknown as HTMLElement)
+  const first = h.tickets.at(-1)!
+  assert.equal(h.build.refresh(),false,'the reader drew a newer board')
+  assert.deepEqual(h.openTickets(),[first.key.ticket])
+  // Every stop from here on refreshes Build, also the one of the ticket that was opened again.
+  listen = always = true
+  const shown = h.tickets.at(-1)!
+  stop(shown)
+  assert.deepEqual(h.openTickets(),[first.key.ticket],'the refresh opened it again')
+  shown.close()
+  assert.deepEqual(h.openTickets(),[])
+  assert.equal(live.size,0)
+  assert.equal(document.activeElement,card() as unknown as Element,'the focus returns to the card')
+  listen = always = false
+  h.build.refresh()
+  assert.deepEqual(h.openTickets(),[])
+  h.open(1)
+  const other = h.tickets.at(-1)!.key.ticket
+  shown.close()
+  first.close()
+  assert.deepEqual(h.openTickets(),[other],'an older ticket closes nothing')
+  assert(refreshes >= 3)
+  assert.equal(peak,1)
+})
+
+test('a board that ends and refreshes Build never leaves two readers for one ticket', async t => {
+  const h = await display(t), live = new Set<Ticket>()
+  let peak = 0
+  h.host.ticket = item=>{
+    h.tickets.push(item)
+    live.add(item)
+    peak = Math.max(peak,live.size)
+    item.signal.addEventListener('abort',()=>live.delete(item))
+  }
+  h.open()
+  h.view().signal.addEventListener('abort',()=>h.build.refresh(),{ once:true })
+  h.build.refresh()
+  assert.equal(h.openTickets().length,1)
+  assert.deepEqual([live.size,peak],[1,1])
+})
+
+test('a refresh that finds nothing lets the pending try go on', async t => {
+  const h = await display(t)
+  let ended = 0
+  const { reconnect } = h.host
+  h.host.reconnect = signal=>{ signal.addEventListener('abort',()=>ended++); return reconnect!(signal) }
+  h.allow(60_000)
+  h.lose()
+  h.press()
+  assert.equal(h.build.refresh(),false)
+  assert.equal(ended,0)
+  h.newer()
+  h.tries.at(-1)!.resolve()
+  await h.settle()
+  assert.equal(h.view().current(),true)
+})
+
+test('a board drawn while an expired snapshot ends its try starts at its own place', async t => {
+  const h = await display(t)
+  let inner: boolean | undefined
+  h.host.reconnect = signal=>{
+    signal.addEventListener('abort',()=>{ h.newer(); inner = h.build.refresh() })
+    return new Promise(()=>{})
+  }
+  h.root.querySelector('.kb')!.scrollTop = 120
+  h.allow(2_000)
+  h.lose()
+  h.press()
+  h.advance(2_000)
+  assert.equal(inner,true)
+  assert(h.cards() > 0)
+  assert.equal(h.root.querySelector('.kb')!.scrollTop,0)
+})
+
+test('a ticket that opens while another one closes keeps the focus', async t => {
+  const h = await display(t), field = h.root.sibling()
+  h.host.ticket = item=>{
+    h.tickets.push(item)
+    if (h.tickets.length === 1) item.signal.addEventListener('abort',()=>h.open(1))
+    else field.focus()
+  }
+  h.open(0)
+  h.tickets[0].close()
+  assert.deepEqual(h.openTickets(),[h.tickets[1].key.ticket])
+  assert.equal(document.activeElement,field as unknown as Element)
 })

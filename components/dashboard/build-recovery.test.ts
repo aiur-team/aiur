@@ -488,7 +488,8 @@ test('a refresh inside the abort of a pending try keeps the newer board and star
     assert.equal(h.has('bd-offline').length + h.has('kb-unavailable').length,0,name)
     assert.equal(h.root.querySelectorAll('.bd-vp').length,1,name)
     assert.equal(calls,1,name)
-    assert.equal(h.tickets.length,0,name+' brings no ticket')
+    // The decision still allows the snapshot in the first case, so the newer board opens its ticket.
+    assert.equal(h.tickets.length,name === 'refresh' ? 1 : 0,name+' ticket')
     assert.equal(h.view.refresh(),true,name)
   }
 })

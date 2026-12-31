@@ -8,7 +8,7 @@ host.reconnect = signal => connection.sync(signal)
 ```
 
 - `retain(stamp)` decides whether this viewer may still see exactly that snapshot. Decide it apart from the failed reading. Return the same `stamp` and a finite `untilMs` on the host's `now()` clock. Return `null` when access is unknown, changed or revoked. Do not infer permission from an earlier success.
-- `reconnect(signal)` gets a new local reading. Build then calls `current` and `read` again. Stop on abort. Build stops waiting after 10 seconds, as V0 did, and offers another try. That limit never changes `untilMs`.
+- `reconnect(signal)` gets a new local reading. Build then calls `current` and `read` again. Stop on abort. Build also aborts a pending try when a new reading arrives. An abort listener may call `refresh`. Build then asks `retain` again: a current yes lets the newer board bring back the ticket, filters and place, and any other answer brings back none. If that refresh finds nothing, the notice stays as it was. Build stops waiting after 10 seconds, as V0 did, and offers another try. That limit never changes `untilMs`.
 
 Omit both to keep the plain **Build unavailable** page. Without `retain`, Reconnect appears beside that text.
 
@@ -22,9 +22,9 @@ An expired reading stays expired when the clock moves back, also if Build never 
 
 ## What comes back
 
-A new authorized reading restores the view, filters, reading place and focus. Until then a permitted snapshot still has the ticket keys on its cards. When it ends, or without one, the page holds no ticket or group key. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed. Its reader checks access again. With `buildLinks`, Back or Forward while offline changes only the address. The new reading then opens that view without the old ticket.
+A new authorized reading restores the view, filters, reading place and focus. Until then a permitted snapshot still has the ticket keys on its cards. When it ends, or without one, the page holds no ticket or group key. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed, also when its reader refreshes Build while it stops. Its reader checks access again. With `buildLinks`, Back or Forward while offline changes only the address. The new reading then opens that view without the old ticket.
 
-Build keeps no message text. An unsent message returns only from the `drafts` that the host already holds for the same thread and attempt. Reconnect sends nothing. Without a decision to retain, the filters and the open ticket are forgotten.
+Build keeps no message text. An unsent message returns only from the `drafts` that the host already holds for the same thread and attempt. Reconnect sends nothing. Build ends the old ticket panel before it opens the next one. A custom panel must end its own subscription before its abort listeners call `refresh`, because Build cannot order the listeners inside it. Otherwise two subscriptions overlap for that moment. Without a decision to retain, the filters and the open ticket are forgotten.
 
 ## Check it
 
