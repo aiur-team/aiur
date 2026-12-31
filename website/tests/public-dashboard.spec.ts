@@ -191,10 +191,23 @@ for (const width of [1280, 360]) {
 }
 
 test('public Dashboard shows which readings are simulated and closes the menu on focus exit', async ({ page }) => {
+  let release!: () => void
+  const waitForRelease = new Promise<void>(resolve => { release = resolve })
+  const pending = page.waitForRequest('**/build/snapshot.json')
+  await page.route('**/build/snapshot.json', async route => {
+    await waitForRelease
+    await route.continue()
+  })
   await page.goto('/dashboard/')
   const summary = page.locator('#public-header summary')
   const event = page.getByRole('button', { name: 'Next progress event' })
+  await pending
+  await expect(summary).toBeHidden()
+  release()
+  await expect(summary).toBeVisible()
   await summary.press('Enter')
+  await expect(summary).toBeFocused()
+  await expect(event).toBeVisible()
   await expect(page.locator('#public-header')).toContainText('progress and usage are simulated')
   await page.keyboard.press('Tab')
   await expect(event).toBeFocused()
