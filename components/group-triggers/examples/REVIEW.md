@@ -20,7 +20,7 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 | What the host observes | What survives restart |
 | --- | --- |
 | H1 ready event lost | A complete Repo Events sweep supplies the revision. The destination admits once. After a dropped reply, look up the same attempt. While lookup is unavailable, another ticket can proceed in the same store. |
-| Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. A changed generation prevents the turn. |
+| Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. Losing permission or readiness, even after guide delivery, prevents the turn. |
 | First actionable finding | Listeners issues one wake. Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. |
 | A replay and a second finding on that wait | The replay issues no second wake. The active writer gets F2 at its next turn boundary. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
 | Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
@@ -48,11 +48,15 @@ one durable ledger per authority across all its listeners.
   the reservation lock. Recheck holds, claims, limits, capacity and tool
   restrictions through dispatch. Use Workflow's approved run and
   `resumeStep` offer. Bind its key to Runner's reservation and coordinated
-  child. Keep the link from the operation to that intent and exact binding.
+  child using the approved claim generation. Keep the original signal,
+  operation, intent and exact binding together. Before delivering context or
+  starting the reviewer, use `mayDispatchReview(signal, receipt, view, ledger)`
+  on a fresh, consistent read. This synchronous check cannot launch a worker.
   The host must serialize competing admissions. A reviewer cannot publish,
   approve or merge. Only an authorized publisher can post a finding.
 - **Recovery** · `lookup` may inspect the exact original destination under
-  current authority. It cannot start a worker. Return `refused` from
+  current authority. Check that the intent and payload name the same operation
+  before accepting an admission. A lookup cannot start a worker. Return `refused` from
   `admit` only with proof that no effect occurred or can still occur.
   A crash between booking and dispatch can require an owner to reconcile
   the original intent. Do not clear it to force a retry.
@@ -70,8 +74,8 @@ checks, listener policy, guide delivery checks and controlled failures.
 A test driver supplies PR pages, current grants, profile content, clock,
 publication evidence, handbacks, human approvals and a simulated provider
 that reports a stop. Runner checks that report against a reopened
-reservation and session. The provider's actual exit remains unverified. It changes
-the observed head and calls each pass. It does not run a resident coordinator,
+reservation and session. The provider's actual exit remains unverified.
+The driver changes the observed head and calls each pass. It uses no resident coordinator,
 real writer, network webhook or live reviewer. The writer's disappearance
 is modeled by the absence of a callback after the push.
 

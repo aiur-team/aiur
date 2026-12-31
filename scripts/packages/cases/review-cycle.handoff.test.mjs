@@ -8,7 +8,7 @@ import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { checkpointSweep } from '@aiur/repository-mirror/sweep'
 import { deliver } from '@aiur/message-delivery/receipts'
-import { reviewPass } from '@aiur/group-triggers/review'
+import { mayDispatchReview, reviewPass } from '@aiur/group-triggers/review'
 import { reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
 import { resumeStep } from '@aiur/group-workflow/instance'
@@ -77,7 +77,9 @@ function initial() {
 }
 
 function notification(state, pr, finding) {
-  const event = { ...writer, ref: state.ticket.ref, kind: 'wake', pull: pr, attempt: state.ticket.attempt,
+  const event = {
+    ...writer, ref: state.ticket.ref, claimGeneration: state.writer.claimGeneration,
+    kind: 'wake', pull: pr, attempt: state.ticket.attempt,
     ...(finding && { finding: finding.revision, wait: state.ticket.wait.id }) }
   const result = reconcileTicket(event, {
     transact: (_, apply) => apply(state.ticket, state.writer, state.ticket.revision + '+'),
@@ -90,7 +92,7 @@ function prepareReview(state, head, history = []) {
   const pr = { ...pull(head), id: state.ticket.evidence.prs[0].id }
   const notice = notification(state, pr)
   const target = { ...project, ref: state.ticket.ref, pull: pr, writer: 'writer', reviewer: 'reader',
-    definition, step: 'check', round: history.length + 1, claimGeneration: writer.claimGeneration, notification: notice }
+    definition, step: 'check', round: history.length + 1, claimGeneration: state.writer.claimGeneration, notification: notice }
   const approved = { target, feedback: hash(JSON.stringify(history)), change: 'patch-' + head }
   state.review = {
     steps, available, receipts: [{ step: 'make', definition, by: 'writer' }],
@@ -161,6 +163,13 @@ async function offer(d, order, recheck, view) {
   return result
 }
 
+function intentFor(d, key) {
+  const entry = d.get('intent/' + key)
+  const digest = hash(key)
+  if (entry?.intent?.intentDigest !== digest || entry.binding?.payload?.inputHash !== digest) return null
+  return entry
+}
+
 // The host serializes these local calls. It never invents a receipt when the destination is unreachable.
 async function pass(root, signal, options = {}) {
   using db = new DatabaseSync(join(root, 'host.sqlite'))
@@ -178,13 +187,14 @@ async function pass(root, signal, options = {}) {
         if (options.change) d.change(view, null, options.change)
         if (!recheck(d.get(view))) return 'refused'
         const start = await offer(d, order, recheck, view)
-        const coordinated = { work: signal.ref, generation: writer.claimGeneration, child: start.key }
+        const { claimGeneration: generation } = order.work.kind === 'review' ? order.work.handoff : order.work
+        const coordinated = { work: signal.ref, generation, child: start.key }
         const intent = { key: start.key, coordinated, intentDigest: hash(order.key) }
         const { attempt } = reserveAttempt(intent, runner)
         assert.ok(attempt)
         const payload = { inputHash: hash(order.key), revision: signal.pull.head, deadlineMs: start.deadlineMs, limitRef: 'offline' }
         const binding = { attempt, payload }
-        d.save('intent/' + order.key, { intent, binding })
+        d.save('intent/' + order.key, { intent, binding, signal })
         const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear: recheck(d.get(view)) }
         assert.deepEqual(reserveAttempt(intent, runner, { ...binding, grant }), { attempt, admitted: true })
         d.change('admissions', [], events => events.push({ key: order.key, attempt, kind: signal.kind, head: signal.pull.head, ref: signal.ref }))
@@ -194,7 +204,7 @@ async function pass(root, signal, options = {}) {
     },
     async lookup(key) {
       if (options.unavailable) return null
-      const entry = d.get('intent/' + key)
+      const entry = intentFor(d, key)
       if (!entry || inspectAdmission(entry.intent, runner, entry.binding) !== 'admitted') return null
       return { key, attempt: entry.binding.attempt }
     },
@@ -217,7 +227,9 @@ async function reviewerStop(root, receipt, proof) {
   using client = new DatabaseSync(join(root, 'host.sqlite'))
   using reservations = new DatabaseSync(join(root, 'runner.sqlite'))
   const d = desk(client)
-  const { intent, binding } = d.get('intent/' + receipt.key)
+  const entry = intentFor(d, receipt.key)
+  if (!entry) return null
+  const { intent, binding } = entry
   if (binding.attempt !== receipt.attempt || inspectAdmission(intent, reservations, binding) !== 'admitted') return null
   const recovered = await recoverAttempt(intent.key, 0, {
     reservations, sessions: sessions(d),
@@ -241,9 +253,10 @@ function approval(currentHead, approvedHead) {
   })
 }
 
-async function profile(d, head, receipt, revoke = false) {
+async function profile(d, head, receipt, revoke) {
   const { key, attempt } = receipt
-  const { binding, intent } = d.get('intent/' + key)
+  const { binding, intent, signal } = intentFor(d, key)
+  assert.equal(binding.payload.revision, head)
   const { work, generation } = intent.coordinated
   assert.equal(binding.attempt, attempt)
   const brief = 'Independent review. Read the assigned revision only.'
@@ -267,11 +280,10 @@ async function profile(d, head, receipt, revoke = false) {
   const receipts = []
   const store = sessions(d, (id, epoch) => {
     const state = d.get('view/' + work)
-    const grant = state.reviewer
-    const saved = d.get('ledger').receipts.get(key)
-    return id === attempt && epoch === generation && state.writer.claimGeneration === epoch &&
-      saved.receipt.attempt === id && grant?.handoff.key === saved.work.handoff.key &&
-      grant.readOnly && grant.expiresAtMs > state.ticket.atMs && state.ticket.publishedHead === head
+    const saved = intentFor(d, key)
+    return id === attempt && epoch === generation && state?.writer?.claimGeneration === epoch &&
+      saved?.binding.attempt === id && saved.intent.coordinated?.work === work &&
+      saved.intent.coordinated.generation === epoch && mayDispatchReview(signal, receipt, state, d.get('ledger'))
   })
   const provider = {
     async open() { return 'session-' + attempt },
@@ -284,7 +296,7 @@ async function profile(d, head, receipt, revoke = false) {
     async deliver(session, step, item, scope) {
       assert.equal(hash(item.body), item.digest)
       receipts.push({ session, step, scope, digest: item.digest })
-      if (revoke && receipts.length === 2) d.change('view/' + work, null, state => { state.writer.claimGeneration = '6' })
+      if (revoke && receipts.length === 2) d.change('view/' + work, null, revoke)
     },
     async turn(session, { prompt }) {
       assert.equal(prompt, input.ticket)
@@ -389,14 +401,50 @@ function create(t) {
   return root
 }
 
-async function revokeDuringDelivery(t) {
+async function checkWithdrawals(t) {
+  for (const revoke of [
+    state => { state.review.ready = false },
+    state => { state.ticket.holds.pause = { actor: 'owner', version: '1', reason: 'wait' } },
+    state => { state.writer.claimGeneration = '6' },
+    state => { state.writer.actions = ['repair'] },
+    state => { state.reviewer.actor = 'another-reader' },
+    state => { state.complete = false },
+    state => { state.enabled = false },
+  ]) {
+    const root = create(t)
+    const admission = await pass(root, ready('H1', 'ready'))
+    using client = new DatabaseSync(join(root, 'host.sqlite'))
+    const d = desk(client)
+    await profile(d, 'H1', admission.receipt, revoke)
+    assert.deepEqual(d.get('turns', []), [])
+    assert.equal(await reviewerStop(root, admission.receipt), null)
+  }
+}
+
+async function checkFreshGeneration(t) {
   const root = create(t)
-  const admission = await pass(root, ready('H1', 'ready'))
+  reopen(root, d => d.change('view/42', null, state => {
+    state.writer.claimGeneration = '9'
+    state.ticket.wait.claimGeneration = '9'
+    state.ticket.notifications.clear()
+    assert.ok(prepareReview(state, 'H1'))
+  }))
+  const outcome = await pass(root, ready('H1', 'later'))
+  assert.equal(outcome.status, 'accepted')
+  const entry = reopen(root, d => d.get('intent/' + outcome.receipt.key))
+  assert.equal(entry.intent.coordinated.generation, '9')
   using client = new DatabaseSync(join(root, 'host.sqlite'))
-  const d = desk(client)
-  await profile(d, 'H1', admission.receipt, true)
-  assert.deepEqual(d.get('turns', []), [])
-  assert.equal(await reviewerStop(root, admission.receipt), null)
+  await profile(desk(client), 'H1', outcome.receipt)
+}
+
+async function rejectSwappedIntent(root, hook, alongside) {
+  const key = reopen(root, d => d.get('admissions').find(a => a.ref === hook.ref).key)
+  const id = 'intent/' + key
+  const original = reopen(root, d => d.get(id))
+  const sibling = reopen(root, d => d.get('intent/' + alongside.key))
+  reopen(root, d => d.save(id, sibling))
+  assert.deepEqual(await pass(root, hook), { status: 'pending' })
+  reopen(root, d => d.save(id, original))
 }
 
 function finish(d, attempt) {
@@ -408,7 +456,8 @@ function finish(d, attempt) {
 }
 
 test('a lost ready event, two findings and a lost writer converge on one new review', async t => {
-  await revokeDuringDelivery(t)
+  await checkWithdrawals(t)
+  await checkFreshGeneration(t)
   const root = create(t)
   const hook = ready('H1', 'lost')
   assert.deepEqual(await catchUp(root, 'H1', 1), { status: 'pending' })
@@ -421,6 +470,7 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   const sibling = { ...hook, ref: '43', signalId: 'other', pull: { ...pull('H1'), id: '9' } }
   const alongside = await pass(root, sibling)
   assert.equal(alongside.status, 'accepted')
+  await rejectSwappedIntent(root, hook, alongside.receipt)
   const first = await catchUp(root, 'H1', 1)
   assert.equal(first.status, 'recovered')
   assert.deepEqual(await pass(root, hook), first)

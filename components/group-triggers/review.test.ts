@@ -3,7 +3,7 @@ import test from 'node:test'
 import { advance, type Step } from '../group-workflow/graph.ts'
 import { reviewRound, type ReviewInput } from '../group-workflow/round.ts'
 import { reconcileTicket, type TicketJournal } from '../group-tickets/src/reconcile.ts'
-import { reviewPass, type ReviewHost, type ReviewLedger, type ReviewSignal, type ReviewSnapshot } from './review.ts'
+import { mayDispatchReview, reviewPass, type ReviewHost, type ReviewLedger, type ReviewSignal, type ReviewSnapshot } from './review.ts'
 
 const project = { scope: 'p', ref: '42', generation: '1', repoId: 'repo' }
 const pull = { id: '8', head: 'H1', base: 'B' }
@@ -67,6 +67,24 @@ test('a coordinator and a listener see two occurrences and one read-only review'
   assert.equal(ledger.observations.size, 2)
   assert.equal(ledger.receipts.size, 1)
   assert.equal(sent.length, 1)
+})
+
+test('dispatch checks the same admission and live controls without changing the ledger', async () => {
+  const { host, event, view, ledger } = setup()
+  const got = await reviewPass(event, host)
+  assert.equal(got.status, 'accepted')
+  const { receipt } = got
+  const before = structuredClone(ledger)
+  assert.equal(mayDispatchReview(event, receipt, view, ledger), true)
+  assert.equal(mayDispatchReview(event, { ...receipt, attempt: 'other' }, view, ledger), false)
+  assert.equal(mayDispatchReview({ ...event, signalId: 'absent' }, receipt, view, ledger), false)
+  assert.equal(mayDispatchReview(event, receipt, { ...view, writer: null }, ledger), false)
+  assert.equal(mayDispatchReview(event, receipt, { ...view, complete: false }, ledger), false)
+  assert.equal(mayDispatchReview(event, receipt, view, { ...ledger, receipts: new Map() }), false)
+  const newer = structuredClone(view)
+  newer.review!.approved.feedback = newer.review!.current!.feedback = 'changed'
+  assert.equal(mayDispatchReview(event, receipt, newer, ledger), false)
+  assert.deepEqual(ledger, before)
 })
 
 test('a lost reply keeps one operation pending until the correct receipt is observed', async () => {

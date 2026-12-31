@@ -125,6 +125,26 @@ function matchesHistory(signal: ReviewSignal, view: ReviewSnapshot, receipts: Re
   })
 }
 
+/**
+ * Recheck an admitted review before delivering context or starting a turn.
+ * Supply the original signal and receipt with a fresh, consistent read of the owners.
+ * Runner checks the session and spending limits separately.
+ */
+export function mayDispatchReview(signal: ReviewSignal, receipt: Receipt, view: ReviewSnapshot, ledger: ReviewLedger): boolean {
+  try {
+    if (signal.kind !== 'review' || !text(receipt.attempt)) return false
+    const current = plan(signal, view)
+    if (!current || current === 'human' || current.order.key !== receipt.key) return false
+    const { key } = receipt
+    const saved = ledger.receipts.get(key)
+    return !!saved && same(saved.receipt, receipt) && same(saved.work, current.order.work) &&
+      same(ledger.observations.get(current.occurrence), { signal, key }) &&
+      matchesHistory(signal, view, ledger.receipts) === true
+  } catch {
+    return false
+  }
+}
+
 const held = { status: 'held' } as const
 const pending = { status: 'pending' } as const
 
