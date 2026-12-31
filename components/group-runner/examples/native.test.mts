@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { approvedClient, connection, guardTurn } from './app-server.mts'
-import { fixture, observer } from './fixture-io.mts'
+import { fixture, observer, requireSavedTurn, stores } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
-import { lostStart } from './native.mts'
+import { startReply } from './native.mts'
 import { availableProfile, claimRun, privateProfile, readPlan, TrialHold } from './supervised.mts'
 
 function trialData() {
@@ -95,7 +95,7 @@ async function main(live?: { profile: string, directory: string }) {
       new URL('./fixture-io.mts', import.meta.url), new URL('./supervised.mts', import.meta.url),
     ]
     for (const source of files) copyFileSync(source, join(app, basename(source.pathname)))
-    for (const scenario of live ? ['finished'] : ['finished', 'cancelled', 'deadline']) {
+    for (const scenario of live ? ['finished'] : ['finished', 'cancelled', 'deadline', 'delivered']) {
       const dir = live?.directory ?? join(root, scenario)
       if (!live) {
         mkdirSync(dir, { mode: 0o700 })
@@ -152,7 +152,29 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
-  test('only a matching withheld start reply can save the observed proof, in either arrival order', async t => {
+  test('a delivered start needs a committed turn for the exact attempt and thread before exit', t => {
+    const { dir } = fresh(t)
+    const { reservations: db } = stores(dir, false)
+    t.after(() => db.close())
+    db.exec('CREATE TABLE codex_turns (attempt TEXT, thread TEXT, turn TEXT) STRICT')
+    const check = () => requireSavedTurn(dir, 'first', 'thread', 'turn')
+    const refuse = () => assert.throws(check, /saved turn/)
+    refuse()
+    const set = db.prepare('INSERT INTO codex_turns VALUES (?, ?, ?)')
+    for (const row of [['other', 'thread', 'turn'], ['first', 'other', 'turn'],
+      ['first', 'thread', null], ['first', 'thread', ''], ['first', 'thread', 'different']]) {
+      set.run(...row)
+      refuse()
+      db.exec('DELETE FROM codex_turns')
+    }
+    db.exec('BEGIN')
+    set.run('first', 'thread', 'turn')
+    refuse()
+    db.exec('COMMIT')
+    check()
+  })
+
+  for (const mode of ['withheld', 'delivered'] as const) test(`only a matching ${mode} start reply can save proof in either arrival order`, async t => {
     const first = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded',
       status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null }
     for (const start of [first, { ...first, clientTurnId: null }]) for (const before of [true, false]) {
@@ -162,17 +184,28 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
         revision, deadlineMs, limitRef, threadId: 'thread', turnId: before ? 'turn' : '',
         exclusive: true, fromStart: true, nextCursor: null, exit: 0, finishedMs: Date.now() }
       const proof = join(dir, 'proof')
-      const reply = lostStart()
-      const reject = (other: ReturnType<typeof lostStart>) => {
-        assert.throws(() => other.save(dir, { job, witness }), /withheld start reply/)
+      const reply = startReply(mode)
+      const reject = (other: ReturnType<typeof startReply>) => {
+        assert.throws(() => other.save(dir, { job, witness }), /start reply/)
         assert(!existsSync(proof))
       }
-      assert.equal(reply.dropped, false)
+      assert.equal(reply.received, false)
       reject(reply)
-      await assert.rejects(Promise.resolve({ turn: start }).then(reply.drop), /^Error: Drop the start reply/)
-      assert.equal(reply.dropped, true)
+      const result = { turn: { ...start } }
+      const response = Promise.resolve(result).then(reply.receive)
+      if (mode === 'delivered') {
+        assert.equal(await response, result)
+        result.turn.id = 'later' // A consumer cannot change the exercise's independent expectation.
+      } else await assert.rejects(response, /^Error: Drop the start reply/)
+      assert.equal(reply.received, true)
       if (!before) reject(reply)
       witness.turnId = 'turn'
+      const invalid = (raw: unknown) => {
+        const other = startReply(mode)
+        if (mode === 'delivered') assert.equal(other.receive(raw), raw)
+        else assert.throws(() => other.receive(raw), /^Error: Drop the start reply/)
+        reject(other)
+      }
       const { error, ...withoutError } = start
       for (const wrong of [null, {}, { turn: null }, { turn: {} }, { turn: withoutError },
         { turn: start, clientTurnId: null }, { turn: { ...start, extra: null } },
@@ -181,16 +214,10 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
         { turn: { ...start, items: [{}] } }, { turn: { ...start, itemsView: 'full' } }, { turn: { ...start, durationMs: 0 } },
         { turn: { ...start, id: 'another' } }, { turn: { ...start, id: 'another', rootTurnId: 'another' } },
         { turn: { ...start, rootTurnId: 'another' } }, { turn: { ...start, status: 'failed' } },
-        { turn: { ...start, error: 'rejected' } }]) {
-        const other = lostStart()
-        assert.throws(() => other.drop(wrong), /^Error: Drop the start reply/)
-        reject(other)
-      }
+        { turn: { ...start, error: 'rejected' } }]) invalid(wrong)
       for (const id of ['', ' ', 'bad\0id', '\ud800']) {
         witness.turnId = id
-        const other = lostStart()
-        assert.throws(() => other.drop({ turn: { ...start, id, rootTurnId: id } }), /^Error: Drop the start reply/)
-        reject(other)
+        invalid({ turn: { ...start, id, rootTurnId: id } })
       }
       witness.turnId = 'turn'
       reply.save(dir, { job, witness })

@@ -5,11 +5,11 @@ import { isDeepStrictEqual } from 'node:util'
 import type { CodexGrant, CodexHost, CodexObservation } from '../src/codex.ts'
 import { connection, guardTurn, newThread, type Client } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
-import { admission, fixture, observer, stores, type Job } from './fixture-io.mts'
+import { admission, fixture, observer, requireSavedTurn, stores, type Job } from './fixture-io.mts'
 import { responder } from './local-responses.mts'
 import { boundedClock, readPlan, type Subscription } from './supervised.mts'
 
-type Scenario = 'finished' | 'cancelled' | 'deadline'
+type Scenario = 'finished' | 'cancelled' | 'deadline' | 'delivered'
 type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/codex.ts')
 type Record = {
   job: Job, witness: CodexObservation, report?: ReturnType<ReturnType<typeof observer>['publication']>
@@ -19,15 +19,16 @@ type Record = {
 const promptDigest = '366446716bcef5222b598d8b742f75a57e8e951b50682c085f10641a5712ab22'
 const unexpected = () => { throw Error('Unexpected host call') }
 
-/** Keep the exercise's control private. Runner and the recovery readers never see the reply. */
-export function lostStart() {
-  let withheld: unknown
+/** Keep a private expectation independent of Runner's decoder, whichever message arrives first. */
+export function startReply(mode: 'delivered' | 'withheld') {
+  let captured: unknown
   return {
-    drop(reply: unknown): never {
-      withheld = reply
+    receive(reply: unknown) {
+      captured = mode === 'delivered' ? structuredClone(reply) : reply
+      if (mode === 'delivered') return reply
       throw Error('Drop the start reply at the transport boundary')
     },
-    get dropped() { return withheld !== undefined },
+    get received() { return captured !== undefined },
     save(root: string, record: Record) {
       const id = record.witness.turnId
       const turn = {
@@ -35,8 +36,8 @@ export function lostStart() {
         startedAt: null, completedAt: null, durationMs: null,
       }
       const confirmed = typeof id === 'string' && id.trim() && id.isWellFormed() && !id.includes('\0') &&
-        (isDeepStrictEqual(withheld, { turn }) || isDeepStrictEqual(withheld, { turn: { ...turn, clientTurnId: null } }))
-      assert(confirmed, 'The withheld start reply did not confirm the observed turn')
+        (isDeepStrictEqual(captured, { turn }) || isDeepStrictEqual(captured, { turn: { ...turn, clientTurnId: null } }))
+      assert(confirmed, 'The start reply did not confirm the observed turn')
       writeFileSync(join(root, 'proof'), JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true })
     },
   }
@@ -48,8 +49,10 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
   const job = fixture(root)
   const state = stores(root, false), work = join(root, 'work')
   const waiting = Promise.withResolvers<void>(), done = Promise.withResolvers<string>()
-  const local = live ? undefined : await responder(scenario === 'finished' ? undefined : waiting.resolve)
-  const reply = lostStart()
+  const delivered = scenario === 'delivered'
+  const finished = delivered || scenario === 'finished'
+  const local = live ? undefined : await responder(finished ? undefined : waiting.resolve)
+  const reply = startReply(delivered ? 'delivered' : 'withheld')
   let issued = 0, turn = '', thread = '', complete = false
   let worker: ReturnType<typeof observer> | undefined
   const server = await connection(root, live ?? local!.url, codex, {
@@ -102,7 +105,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
         }, server.stop, now)
         assert(!guard.requested)
         const response = server.call(method, { ...params, environments: [] })
-        return response.then(reply.drop, () => undefined)
+        return response.then(reply.receive, () => undefined)
       },
       async cancel(id) {
         assert(authorized && authorized.binding.attempt === id && turn && !complete)
@@ -111,7 +114,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     }
     const client = runner.codexTurn(host)
     const result = await reproduceFailure(runner, job, { kind: 'start', ...client })
-    assert(result.kind === 'recover' && reply.dropped && issued === 1, 'Missing first admission')
+    assert(result.kind === 'recover' && reply.received && issued === 1, 'Missing first admission')
     attempt = result.attempt
     if (scenario === 'cancelled') {
       assert.equal(await Promise.race([waiting.promise, ended]), undefined)
@@ -120,9 +123,13 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     }
     status = await Promise.race([done.promise, ended])
     assert(guard)
-    assert.equal(!!guard.requested, scenario !== 'finished')
+    assert.equal(!!guard.requested, !finished)
     await guard.requested
-    assert.equal(status, scenario === 'finished' ? 'completed' : 'interrupted')
+    assert.equal(status, finished ? 'completed' : 'interrupted')
+    if (delivered) {
+      assert.equal(result.reason, 'uncertain')
+      requireSavedTurn(root, attempt, thread, turn)
+    }
   } finally {
     guard?.disarm()
     state.reservations.close()
@@ -134,18 +141,18 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
   assert(worker && authorized && authorized.binding.attempt === attempt)
   const { binding, inputHash, revision, deadlineMs, limitRef } = authorized
   const report = worker.publication()
-  if (local) assert.equal(calls, scenario === 'finished' ? 3 : 1)
-  assert.equal(worker.count(), scenario === 'finished' ? 2 : 0)
+  if (local) assert.equal(calls, finished ? 3 : 1)
+  assert.equal(worker.count(), finished ? 2 : 0)
   if (scenario === 'deadline') assert(exit.finishedMs > deadlineMs)
   else assert(exit.finishedMs <= deadlineMs)
-  if (scenario === 'finished') assert(report && exit.finishedMs <= deadlineMs)
+  if (finished) assert(report && exit.finishedMs <= deadlineMs)
   const witness: CodexObservation = {
     binding, inputHash, revision, deadlineMs, limitRef, ...exit, threadId: thread, turnId: turn,
     exclusive: true, fromStart: true, nextCursor: null,
     ...(report && { answerRef: 'local-report', outputDigest: report.digest }),
   }
   reply.save(root, { job, witness, report })
-  return { submissions: issued, status, ...(local && { exchanges: calls }), actions: worker.count(),
+  return { submissions: issued, status, ...(delivered && { savedTurn: true }), ...(local && { exchanges: calls }), actions: worker.count(),
     exits: 1, publications: report ? 1 : 0, sourceDigest: revision,
     ...(report && { reportDigest: report.digest, testExit: report.subjectExit }) }
 }
@@ -157,7 +164,13 @@ async function recover(root: string, runner: Runner, scenario: Scenario, codex: 
   const server = await connection(root, live ?? local!.url, codex).catch(async error => { await local?.stop(); throw error })
   let reads = 0, missing = 0
   try {
-    assert.equal(state.reservations.prepare('SELECT COUNT(*) AS n FROM attempts').get()?.n, 1)
+    const attempts = state.reservations.prepare('SELECT COUNT(*) AS n FROM attempts').get()?.n
+    assert.equal(attempts, 1)
+    const delivered = scenario === 'delivered'
+    if (delivered) {
+      assert(report)
+      requireSavedTurn(root, attempt, witness.threadId, witness.turnId)
+    }
     const history = await server.call('thread/read', { threadId: witness.threadId, includeTurns: true }) as {
       thread: { turns: { id: string, status: string, itemsView: string, items: { type: string }[] }[] }
     }
@@ -208,6 +221,17 @@ async function recover(root: string, runner: Runner, scenario: Scenario, codex: 
       Object.assign(foreign.thread.turns[0].items[0], { clientId: 'other' })
       assert.equal(await runner.recoverAttempt(job.key, 0, evidence(foreign, witness)), 'uncertain')
     }
+    if (delivered) {
+      const absent = await reproduceFailure(runner, job, { kind: 'recover', recovery, observe: () => undefined })
+      assert.equal(absent.kind, 'unverified')
+      const changed = structuredClone(history)
+      Object.assign(changed.thread.turns[0].items[0], { content: [{ type: 'text', text: 'other' }] })
+      assert(await runner.recoverAttempt(job.key, 0, evidence(changed, witness)) === 'uncertain')
+      // The observer and full history agree on another turn with the same input and final answer.
+      const other = structuredClone(history), turnId = witness.turnId + '-other'
+      Object.assign(other.thread.turns[0], { id: turnId, rootTurnId: turnId })
+      assert(await runner.recoverAttempt(job.key, 0, evidence(other, { ...witness, turnId })) === 'uncertain')
+    }
     if (report) {
       for (const omit of ['exit', 'outputDigest'] as const) {
         const incomplete = { ...witness }
@@ -218,6 +242,7 @@ async function recover(root: string, runner: Runner, scenario: Scenario, codex: 
       }
     }
     return { result: result.kind, receipt: late ? 'late-refused' : 'terminal',
+      ...(delivered && { attempts, wrongTurnRefused: 1, wrongInputRefused: 1, missingObserverRefused: 1 }),
       incompleteRefused: late ? 0 : 1, wrongClientRefused: late ? 0 : 1, missingEvidenceRefused: missing,
       toolItemsInHistory: turns[0].items.filter(i => i.type === 'dynamicToolCall').length }
   } finally {

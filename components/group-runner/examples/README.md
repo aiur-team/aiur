@@ -56,7 +56,14 @@ const checked = await reproduceFailure(runner, job, { kind: 'recover', recovery,
 
 The transport must distinguish a missing reply from a failed dispatch. Runner cannot infer that distinction from an error. A throw inside an `async` function rejects its promise, so keep pre-dispatch failures outside that function.
 
-The supported `turn/start` result from Codex `0.172.0-alpha.2` contains only `turn`. This first turn has a nonempty `id`, the same `rootTurnId`, empty `items`, `itemsView: 'notLoaded'` and `status: 'inProgress'`. Its `error`, `startedAt`, `completedAt` and `durationMs` fields are all present and null. A response that adds or omits fields, echoes an input or reports timing stays unresolved. Preserve the original response for validation without filling in defaults or stripping fields. Recheck this contract before changing the supported version.
+A supported `turn/start` result contains only `turn`. On this first turn the caller sends a user message ID only. The reply must have a nonblank `id`, the same `rootTurnId`, empty `items`, `itemsView: 'notLoaded'` and `status: 'inProgress'`. Its `error`, `startedAt`, `completedAt` and `durationMs` fields are all present and null.
+
+| Observed client | Remaining fields on `turn` |
+| --- | --- |
+| `0.172.0-alpha.2` | None |
+| `0.180.0` | Only `clientTurnId: null` |
+
+Runner recognizes exactly these two shapes. Any other value for `clientTurnId`, extra or missing field, echoed input or reported timing leaves the attempt unresolved. Preserve the native response without filling in defaults or stripping fields. [Check both transport paths offline](./NATIVE.md) before changing the supported version.
 
 | Host observation | What to return from `start` | What an independent reader can establish |
 | --- | --- | --- |

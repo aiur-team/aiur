@@ -83,6 +83,15 @@ export function stores(root: string, readOnly: boolean) {
   return { reservations, sessions }
 }
 
+/** A separate read-only handle must see the commitment while the writer is still alive. */
+export function requireSavedTurn(root: string, attempt: string, thread: string, turn: string) {
+  const { reservations: db } = stores(root, true)
+  try {
+    const row = db.prepare('SELECT 1 FROM codex_turns WHERE attempt=? AND thread=? AND turn=?').get(attempt, thread, turn)
+    assert(turn && row, 'Missing or different saved turn')
+  } finally { db.close() }
+}
+
 /** Check the native turn against the existing caller's admission. */
 export function admission(db: DatabaseSync, attempt: string, job: Job) {
   const row = db.prepare('SELECT binding FROM attempts WHERE key=? AND attempt=?').get(job.key, attempt)
