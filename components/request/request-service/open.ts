@@ -266,13 +266,15 @@ function changes(authority: Authority & { readonly project: string }, { limit, c
   const name = authority.project
   if (!text(name) || (cursor !== undefined && !text(cursor)) || !Number.isSafeInteger(limit) || limit < 1) return 'invalid'
   return authority.transact('request:read', project => {
-    const revision = (row: Receipt) => JSON.stringify([row.request_id, row.revision])
+    const revision = (row?: Receipt) => JSON.stringify([row?.request_id, row?.revision])
     const receipts = Map.groupBy(project.receipts.values(), revision)
     const notices = Map.groupBy(project.notifications.values(), revision)
     const found: ProvisionalChange[] = []
-    // A receipt for a revision this history lacks means the newest one is lost.
+    // A receipt that fits no revision in this history means one is lost or the receipt is damaged.
+    const fits = (row?: Receipt) => !!row && Number.isSafeInteger(row.revision) && row.revision > 0 &&
+      row.revision <= (project.history.get(row.request_id)?.length ?? 0)
     const lost = new Set([...project.receipts.values(), ...project.notifications.values()]
-      .filter(row => row.revision > (project.history.get(row.request_id)?.length ?? 0)).map(row => row.request_id))
+      .filter(row => !fits(row)).map(row => row?.request_id))
     let complete = !project.gaps.length && !lost.size
     for (const id of [...project.history.keys()].sort()) {
       if (lost.has(id)) continue

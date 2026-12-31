@@ -370,6 +370,20 @@ test('doubtful evidence is left out and makes coverage partial while good rows s
   type Row = NonNullable<ReturnType<Project['history']['get']>>[number]
   const damage: Record<string, (row: Row, project: Project) => void> = {
     'answer lost': row => { delete row.command },
+    'only the receipt left': (row, project) => {
+      for (const [key, value] of project.notifications) {
+        if (value.receipt === row.command!.receipt) project.notifications.delete(key)
+      }
+      delete row.command
+    },
+    'receipt without a revision': (row, project) => {
+      for (const map of [project.receipts, project.notifications]) {
+        for (const value of map.values()) if (value.receipt === row.command!.receipt) Reflect.deleteProperty(value, 'revision')
+      }
+      delete row.command
+    },
+    'receipt for revision 0': (row, project) => { project.receipts.set('zero', { ...row.receipt, revision: 0 }) },
+    'receipt for half a revision': (row, project) => { project.notifications.set('half', { ...row.receipt, revision: 0.5 }) },
     'only the notice left': (row, project) => {
       for (const [key, value] of project.receipts) if (value.receipt === row.command!.receipt) project.receipts.delete(key)
       delete row.command
@@ -441,6 +455,12 @@ test('doubtful evidence is left out and makes coverage partial while good rows s
     assert.deepEqual([page.items.map(item => item.request_id), page.total], [['good'], 1], name)
     assert.deepEqual(page.coverage, { complete: false }, name)
     assert.ok(!JSON.stringify(page).includes('doubtful'), name)
+  }
+  for (const map of ['receipts', 'notifications'] as const) {
+    const { changes, saved } = answered(['good'])
+    Object.assign(saved, { [map]: new Map([...saved[map], ['none', null]]) })
+    const page = rows(changes())
+    assert.deepEqual([page.items.length, page.coverage], [1, { complete: false }], map)
   }
   const { changes, saved } = answered(['good'])
   saved.gaps.push('lost page of secret-request')
