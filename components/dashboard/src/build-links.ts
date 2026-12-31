@@ -27,12 +27,15 @@ function decode(search: string, initial: View) {
   const params = new URLSearchParams(search)
   const last = (key: string) => params.getAll(key).at(-1)
   const selected = last('view'), days = last('span')?.replace(/^0+/,'')
-  const view = tabs.find(tab=>tab.id === selected)?.view ?? initial
   const group = last('list')
   const mode = group === 'epics' ? 'lanes' : group
   const list = lists.find(id=>id === mode) ?? 'tickets'
   const span = spans.find(span=>String(span) === days) ?? 1
-  return { view, list, span, trace:last('trees') === '1', minimized:last('live') === 'min' }
+  const trace = last('trees') === '1', minimized = last('live') === 'min'
+  // Where Timeline was the default, its address carried these settings without a view.
+  const older = initial === 'DAG' && selected === undefined && (span !== 1 || trace || minimized)
+  const view = tabs.find(tab=>tab.id === selected)?.view ?? (older ? 'Timeline' : initial)
+  return { view, list, span, trace, minimized }
 }
 
 // Rebuild from public choices only. Never forward a path, fragment or arbitrary value from a contribution.

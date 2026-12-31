@@ -126,6 +126,26 @@ async function run(name, { width = 1440, theme = 'dark', query = '', options = {
     throw Error(`${name} at ${width} ${theme}: ${error.stack.slice(0, 900)} ${errors.slice(0, 3)}`)
   } finally { await page.close() }
 }
+// The saved plan is the only source for this list. It never passes through the page.
+const planned = [...source.values()].map(ticket => ({ id:String(ticket.tracker), lane:ticket.lane,
+  needs:ticket.depends_on.map(key => String(source.get(key).tracker)) }))
+async function exact(page, keep = () => true) {
+  const shown = planned.filter(keep), ids = new Set(shown.map(ticket => ticket.id))
+  // A drawn line has no name. Read its two ends and find the marks it joins.
+  const drawn = await page.evaluate(() => {
+    const area = document.querySelector('.dag-area').getBoundingClientRect()
+    const marks = [...document.querySelectorAll('.dag-area > [data-id]')].map(el => {
+      const box = el.getBoundingClientRect()
+      return { id:el.dataset.id, x:box.x + box.width / 2 - area.x, y:box.y + box.height / 2 - area.y }
+    })
+    const at = ({ x, y }) => marks.reduce((a, b) => Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a).id
+    return { ids:marks.map(mark => mark.id), links:[...document.querySelectorAll('.dag-links path')].map(path =>
+      at(path.getPointAtLength(0)) + ' > ' + at(path.getPointAtLength(path.getTotalLength()))) }
+  })
+  assert.deepEqual(drawn.ids.sort(), [...ids].sort(), 'Each planned ticket appears once')
+  assert.deepEqual(drawn.links.sort(), shown.flatMap(ticket => ticket.needs.filter(need => ids.has(need)).map(need => need + ' > ' + ticket.id)).sort(),
+    'Each planned dependency appears once, in its own direction')
+}
 const id = n => `.dag-area > [data-id="${n}"]`
 const foot = page => page.locator('.dag-foot').innerText()
 const opened = page => page.evaluate(() => window.build.opened)
@@ -147,6 +167,7 @@ const whole = async ({ page, phone, press, shot, $ }) => {
   console.log('  map', JSON.stringify(seen))
   assert.deepEqual([seen.view, seen.marks, seen.links, seen.waves], ['DAG', 285, 383, 9])
   assert(seen.scroll[0] <= 0 && seen.scroll[1] <= 0 && seen.page <= 0, 'The whole plan is visible without scrolling the view')
+  await exact(page)
   assert.equal(seen.overlaps, 0)
   assert.equal(seen.outside, 0)
   if (!phone) assert(seen.bottom <= seen.screen, 'The page does not need to scroll either')
@@ -168,6 +189,7 @@ const whole = async ({ page, phone, press, shot, $ }) => {
     const next = await measure(page)
     console.log('  ' + label, JSON.stringify(next))
     assert.equal(await $('.dag-map.l' + level).count(), 1)
+    await exact(page)
     assert.deepEqual([next.marks, next.links, next.overlaps, next.outside], [285, 383, 0, 0])
     assert(next.scroll[0] <= 0 && next.page <= 0, 'Nothing scrolls sideways')
     assert.match(await foot(page), /#9064/)
@@ -264,6 +286,7 @@ const filtered = async ({ page, $, press }) => {
   await page.keyboard.press('Escape')
   const part = await measure(page)
   assert(part.marks > 5 && part.marks < 285 && part.scroll[1] <= 0)
+  await exact(page, ticket => ticket.lane === 'Execution')
   assert.match(await $('.dag-total').innerText(), /Filters hide some links/)
   assert.equal(await $('.dag-map.l0').count(), 0, 'A small selection starts with more detail')
   await press('.bd-fclear')
@@ -333,6 +356,10 @@ try {
       ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['withdrawn before use', { width }, withdrawn], ['enlarged text', { width }, large], ['read only', { width, options:{ readOnly:true } }, readOnly])
   }
   cases.push(['keyboard and search', {}, keyboard], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
+    ['older short Timeline link', { query:'?span=7&trees=1&live=min' }, async tools => {
+    await shows('Timeline')(tools)
+    assert.equal(new URL(tools.page.url()).search, '?view=graph&trees=1&live=min&span=7')
+  }],
     ['saved Build order link', { query:'?view=build-order' }, shows('Build order')], ['host choice', { options:{ view:'Kanban' } }, shows('Kanban')],
     ['host without the DAG', { options:{ without:true } }, shows('Timeline')], ['DAG link without the DAG', { query:'?view=dag', options:{ without:true } }, shows('Timeline')])
   const failures = []

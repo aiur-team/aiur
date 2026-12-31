@@ -30,7 +30,7 @@ function address(path:string) {
     back(){if(at>0){at--;pop()}},forward(){if(at+1<entries.length){at++;pop()}},block(){denied=true}}
 }
 
-async function setup(t:TestContext,url:string,options:{path?:'/'|'/build',off?:boolean,tickets?:boolean,initial?:'Kanban',dag?:boolean}={}) {
+async function setup(t:TestContext,url:string,options:{path?:'/'|'/build',off?:boolean,tickets?:boolean,initial?:'Kanban',dag?:boolean|'only'}={}) {
   const root=simulatedDOM(t)
   const page=address(url)
   const frame=await snapshot({planningInput,projectPlanning})
@@ -44,6 +44,7 @@ async function setup(t:TestContext,url:string,options:{path?:'/'|'/build',off?:b
     ticket:options.tickets?()=>{writes++}:undefined,
   }
   let drawn=0
+  if(options.dag==='only')host.views={}
   if(options.dag)host.views!.DAG=()=>{drawn++}
   const mounted=mountBuild(root as unknown as HTMLElement,host)
   if(mounted==='invalidRoute')assert.fail('Unexpected mount failure')
@@ -347,4 +348,43 @@ test('the DAG opens first where a host supplies it, and every older link and hos
   const without=await setup(t,'/build?view=dag')
   assert.equal(without.selected(),'Timeline')
   assert.equal(without.tab('DAG').disabled,true)
+})
+
+test('an older short Timeline link keeps its view and settings where the DAG is now the default',async t=>{
+  for(const [query,saved] of [['span=7&trees=1&live=min','trees=1&live=min&span=7'],['span=07','span=7'],['trees=1','trees=1'],['live=min','live=min']]) {
+    // The page that wrote the link opened on Timeline.
+    const writer=await setup(t,'/build?'+query,{tickets:true})
+    assert.equal(writer.here(),'/build?'+saved)
+    const h=await setup(t,writer.here(),{dag:true,tickets:true})
+    assert.equal(h.selected(),'Timeline')
+    assert.equal(h.here(),'/build?view=graph&'+saved)
+    assert.equal(h.drawn(),0)
+    // The new address opens the same view again, and Back returns to it from the DAG.
+    const again=await setup(t,h.here(),{dag:true,tickets:true})
+    assert.equal(again.selected(),'Timeline')
+    assert.equal(again.here(),h.here())
+    h.press('view:DAG')
+    assert.equal(h.here(),'/build?view=dag')
+    h.back()
+    assert.equal(h.selected(),'Timeline')
+    assert.equal(h.here(),'/build?view=graph&'+saved)
+    assert.equal(h.button('trace').attrs.get('aria-pressed'),String(saved.includes('trees')))
+    assert.equal(h.button('minimize').attrs.get('aria-expanded'),String(!saved.includes('live')))
+    h.forward()
+    assert.equal(h.selected(),'DAG')
+    assert.equal(h.entries.length,2)
+  }
+  // Nothing here names Timeline: a default, an unsupported or malformed value, or a view that is not known.
+  for(const query of ['','?span=1','?span=999','?span=-7','?span=7&span=x','?trees=true','?live=MIN','?list=lanes','?ticket=42','?view=dag&span=7','?view=unknown&span=7','?view=&span=7']) {
+    const h=await setup(t,'/build'+query,{dag:true})
+    assert.equal(h.selected(),'DAG',query)
+    assert.equal(h.here(),'/build?view=dag')
+  }
+  const list=await setup(t,'/build?view=list&span=7',{dag:true})
+  assert.equal(list.selected(),'List')
+  // The host decides its default and the views it offers.
+  const chosen=await setup(t,'/build?span=7',{dag:true,initial:'Kanban'})
+  assert.equal(chosen.selected(),'Kanban')
+  const only=await setup(t,'/build?span=7',{dag:'only'})
+  assert.equal(only.selected(),'DAG')
 })
