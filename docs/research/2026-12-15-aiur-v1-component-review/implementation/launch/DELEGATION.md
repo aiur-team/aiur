@@ -194,6 +194,41 @@ Derive a **skill grant manifest** from the approved [profile](../../AGENT-ROLES.
 
 Recheck required grants before each delivery and inside the turn reservation, after the last receipt check. Revocation holds the ticket without spending a turn. The provider still enforces authorization at the point of use.
 
+**Check the receiver before reserving its thread.** Pass the intended provider to `previewProfile`. The native Codex first-turn adapter declares that it cannot confirm separate guides, a claim generation or funding. Runner refuses such a run before asking the host for a thread.
+
+| Adapter | A new attempt with guides |
+| --- | --- |
+| Declares that it cannot confirm guides | Refused at preview and at use. |
+| Declares nothing, funded | Refused as `receiver unknown` before opening. An existing attempt can still be looked up. |
+| Declares nothing, unfunded | Preview shows `unknown`. Runner can open a session. That is no evidence for a launch or for reserving paid capacity. |
+| Declares something unreadable or invalid | Refused as `receiver unknown`, with or without guides. This also stops a resume and the next turn. A need that the list names is still refused by name. An open turn can settle and recovery can still read the attempt. |
+| Declares no such limit | A claim only. Runner can open a session and still waits for every receipt. |
+
+**Opening a session differs from authorizing a turn.** A receipt names a session, so none can exist before opening. An open session can hold no confirmed guide and gives no permission to work. A turn needs current receipts, role, revision, claim and any funding, even if the preview was skipped. A direct job without guides, a claim generation or funding stays unchanged unless an answer is unreadable or invalid.
+
+**Limits can change while a session is in use.** Runner reads them again right before each open, lookup, guide and turn. An optional guide counts as a need. Within one session handle a missing or unusable answer never lifts an earlier limit. Only a later usable answer does.
+
+| Answer within one handle | Job with guides, a claim generation or funding | Direct job without any of them |
+| --- | --- | --- |
+| Never declared | With guides, as in the table above. With only a claim generation or funding, runs. | Runs. |
+| A list, then nothing | Stops, even if the list was empty. | Runs. An optional guide is refused. |
+| Unreadable or invalid, then nothing | Stops. | Stops. |
+| A usable list again | That list decides. | Runs. An optional guide is still refused if the list names guides. |
+
+Silence confirms nothing. A direct job runs on because it needs none of these limits, and support stays unknown.
+
+Nothing keeps that limit after a restart or a resume, where silence means unknown again.
+
+If the answer changes after a new attempt is saved but before it opens, Runner answers `uncertain`. The attempt keeps its binding and expiry. Later starts may look it up but never open it again, so it can need a manual decision even though nothing opened. A receiver that changes its mind inside its own call must refuse there.
+
+**The trusted host still decides at open and at upload.** Runner checks the claim, grants, funding and deadline before opening. It cannot tell whether an unmarked adapter creates a remote or billed session. The host must enforce that at `open`. For a hosted run Runner asks for upload approval after opening and before sending any guide. The host must keep the new session empty until then.
+
+**Any session store must serialize.** This holds for a store that the host writes and for one supplied with Runner. It must keep three rules. Breaking them can open the same attempt twice, send its turn twice or leave it stuck without a session.
+
+1. Run each decision for one attempt, from read to save, in one serialized transaction. This holds across connections and processes.
+2. A failed nested begin must not roll back another transaction. In SQLite, for example, `BEGIN IMMEDIATE` can sit before the `try` whose `catch` rolls back.
+3. Host callbacks must not call the session handle, start a transaction on the session store or start any attempt. This covers reading the limits, the grant, funding and claim checks, and the clock. It is a duty of the host. Runner does not prevent it everywhere. For example, a clock that calls `turn` during the last check in `loadOptional` still gets that turn sent alongside the guide.
+
 [Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
 
 ## Changing roles
