@@ -107,6 +107,8 @@ The first time column is included in the second. Runner and Tickets use no Lean 
 
 A simulated fault measures whether the check notices it. It cannot price a real change of contract. There were no paid trials or external provider calls in these checks. Input, output, cached tokens, subscription allocation and any attributable infrastructure cost were unavailable for **each** pilot. No defensible monetary total follows. This research imposed no release condition. Observed incremental delivery delay still needs a matched timeline.
 
+**Separate provenance check, 31 December, 04:57:01–04:58:13 UTC.** The 72 seconds from assignment lookup to receipt of the release metadata included 6.2 seconds for the query. No jar was downloaded or proof repeated. This excludes writing the note, review and CI. Tokens and cost were unmetered.
+
 ## What to budget
 
 Planning estimates in **engineering hours** for one engineer with the tools and a settled rule. These are separate from the measured agent and command times. They exclude human review, setup, CI, queue and provider qualification. Confidence is low until a second person repeats the work.
@@ -123,7 +125,13 @@ For the next run record each affected rule’s base and head, checker and tool v
 
 ## Reproduce without changing a component
 
-Use a trusted copy of [fe1a9760](https://github.com/aiur-team/aiur/tree/fe1a9760bffbb00b2ea109f267511bf9f5d59687) in a disposable environment with no credentials. Match the [tool and source pins](../2026-12-25-component-proofs/CURRENT.md#pins). The local replay used Node 24.22.3, Bash 5.2.37, OpenJDK 21.0.13, Lean 4.37.1 and the pinned TLC jar. Check archive bytes before use. Run the [current commands and controls](../2026-12-25-component-proofs/CURRENT.md#reproduce) first. Keep their `here`, `out`, tables and graph.
+Use a trusted copy of [fe1a9760](https://github.com/aiur-team/aiur/tree/fe1a9760bffbb00b2ea109f267511bf9f5d59687) in a disposable environment with no credentials. Match the [tool and source pins](../2026-12-25-component-proofs/CURRENT.md#pins). The local replay used Node 24.22.3, Bash 5.2.37, OpenJDK 21.0.13, Lean 4.37.1 and the pinned TLC jar. Check archive bytes before use.
+
+**Check the jar before running TLC.** For Runner and Work Claims, `sha256sum "$TLA_JAR"` on a trusted copy must match `660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8`. On 31 December 2026, [GitHub’s v1.8.0 metadata](https://api.github.com/repos/tlaplus/tlaplus/releases/tags/v1.8.0) listed `tla2tools.jar` asset `975008454` with SHA-256 `649f217632db06cd5ae2f6e4fc82a0ea0872e6471f7b6b59fe19a3e02db5abdf`. GitHub recorded the asset update at 00:38:53 UTC and release publication at 00:42:02 UTC.
+
+If the pinned jar is unavailable, leave the independent repeat of those bounded checks unverified. A different binary needs a separate run record with its own digest, bounds, controls and results, even if the counts match. The Lean checks and the standalone Runner reservation comparison can run independently of TLC. The Work Claims comparison needs the graph from its corresponding TLC run.
+
+With matching inputs, run the [current commands and controls](../2026-12-25-component-proofs/CURRENT.md#reproduce) first. Keep their `here`, `out`, tables and graph.
 
 For each new fault copy only the listed files under a separate temporary `components/` directory, retaining paths. Use [replace.mts](../2026-12-25-component-proofs/replace.mts) to require one exact substitution. Pass the copy as the first argument to `compare.mts` in place of `components`. Run `node --test` on the listed test files before and after. A crash, missing import or incomplete domain is never a detected fault.
 
