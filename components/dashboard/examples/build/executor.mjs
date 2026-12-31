@@ -502,6 +502,18 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
       if (nested) {
         await dismissDialog($('#second .aiur-build'))
         await expect($(panel+':visible')).toHaveCount(2)
+        await $('#second .aiur-build').evaluate(build=>{
+          const host=build.getRootNode().host
+          const control=host.appendChild(document.createElement('button'))
+          control.id='nested-slot-action'
+          build.append(document.createElement('slot'))
+        })
+        await $('#nested-slot-action').press('Escape')
+        await expect($('#second '+panel)).toBeHidden()
+        await expect($(panel+':visible')).toHaveCount(1)
+        await expect($('#second '+toggle)).toBeFocused()
+        await $('#second '+toggle).press('Enter')
+        await expect($(panel+':visible')).toHaveCount(2)
       }
       await $('#second .aiur-shell__nav button[title=Analytics]').press('Escape')
       await expect($('#second '+panel)).toBeHidden()
