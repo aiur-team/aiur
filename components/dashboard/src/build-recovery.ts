@@ -5,7 +5,7 @@ import { duration } from './build-readings.ts'
 import type { BuildStamp } from './build.ts'
 
 /** @internal The last authorized board, without readings, slots or handlers. */
-export type Frozen = { stamp: BuildStamp, board: Board, display: Display, hue(lane?: string): number, atMs: number }
+export type Frozen = { stamp: BuildStamp, board: Board, display: Display, hue(lane?: string): number, madeMs: number }
 
 // The notice is checked this often while it is open. The host's own end time and page events can close it earlier.
 const checkMs = 5_000
@@ -96,7 +96,7 @@ export function recoveryNotice({ root, signal, check, frozen, live, time, reconn
       clearTimeout(timer)
       const left = signal.aborted ? 0 : check()
       if (!left || signal.aborted) return
-      age.textContent = duration(frozen.board.ageMs + Math.max(0,time() - frozen.atMs)) + ' old'
+      age.textContent = duration(Math.max(0,time() - frozen.madeMs)) + ' old'
       timer = window.setTimeout(watch,Math.min(checkMs,left))
     }
     document.addEventListener('visibilitychange',watch,{ signal })

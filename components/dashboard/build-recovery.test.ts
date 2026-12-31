@@ -4,6 +4,7 @@ import { planningInput, projectPlanning } from '../build-activity-board/src/plan
 import { snapshot } from './examples/build/owner.mts'
 import { simulatedDOM } from './test/simulated-dom.ts'
 import { mountBuildProjects, type ProjectBuild, type ProjectChoice } from './src/build-projects.ts'
+import { duration } from './src/build-readings.ts'
 import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
 
 // The page, clock, grants and connection are simulated. Focus and layout are checked in examples/build/recovery.mjs.
@@ -24,10 +25,15 @@ async function display(t: TestContext, options: Partial<BuildHost> = {}) {
     read:filter=>link.online ? link.answers.find(({ result })=>result.kind === 'ready' &&
       JSON.stringify(result.state.scope) === JSON.stringify(filter)) ?? null : null,
     ticket:({ key, root })=>{ tickets.push(key.ticket); root.append(Object.assign(document.createElement('p'),{ textContent:'Private ticket' })) },
-    panels:{ workers:view=>{ drawn.push('workers'); if (view.current()) open = ()=>view.open('5',row().identity.generation,view.root) } },
+    panels:{ workers:view=>{
+      drawn.push('workers')
+      if (!view.current()) return
+      open = ()=>view.open('5',row().identity.generation,view.root)
+      filter = ()=>view.filter('lane',row().lane!)
+    } },
     ...options,
   }
-  let open = () => {}
+  let open = () => {}, filter = () => {}
   const row = () => {
     const { result } = link.answers[0]
     assert(result.kind === 'ready')
@@ -37,7 +43,8 @@ async function display(t: TestContext, options: Partial<BuildHost> = {}) {
   if (view === 'invalidRoute') assert.fail('Invalid mount')
   t.after(view.dispose)
   const has = (css: string) => root.querySelectorAll('.'+css)
-  return { root, frame, life, host, link, view, asked, tickets, drawn, timers, has, open:()=>open(),
+  return { root, frame, life, host, link, view, asked, tickets, drawn, timers, has, open:()=>open(), filter:()=>filter(),
+    filtered:()=>has('bd-fclear').length > 0,
     text:()=>root.all().map(item=>item.textContent).join('\n'),
     cards:()=>has('bd-card').length,
     onEnd(run: () => void) { ending = run },
@@ -250,6 +257,8 @@ test('a live reading keeps its end when the clock moves back before it and then 
 test('a new reading brings back the same view and the ticket that was open, not one that was closed', async t => {
   const h = await display(t)
   h.allow(60_000)
+  h.filter()
+  assert(h.filtered())
   h.open()
   h.link.online = false
   h.view.refresh()
@@ -257,6 +266,7 @@ test('a new reading brings back the same view and the ticket that was open, not 
   h.newer()
   assert(h.view.refresh())
   assert.deepEqual(h.tickets,['5','5'])
+  assert(h.filtered())
   assert.equal(h.has('bd-offline').length,0)
 
   // The same number in another generation is another ticket.
@@ -264,8 +274,11 @@ test('a new reading brings back the same view and the ticket that was open, not 
   h.view.refresh()
   h.link.online = true
   h.newer(2)
-  row(h).identity = { ...row(h).identity, generation:'reopened' }
-  h.view.refresh()
+  h.link.answers = structuredClone(h.link.answers)
+  for (const { result } of h.link.answers) if (result.kind === 'ready') {
+    for (const item of Object.values(result.sections).flat()) if (item.id === '5') item.identity = { ...item.identity, generation:'reopened' }
+  }
+  assert(h.view.refresh())
   assert.deepEqual(h.tickets,['5','5'])
 })
 function row(h: Shown) {
@@ -694,3 +707,165 @@ test('a clock that fails in the expiry timer never leaves a live board without a
     else cleared(h,String(nth))
   }
 })
+
+test('a newer accepted plan retires the older copy, whatever happens to its own', async t => {
+  const cases: [string,(h: Shown)=>void][] = [
+    ['retain left out',h=>{
+      const { retain } = h.host
+      delete h.host.retain
+      h.newer()
+      h.view.refresh()
+      h.host.retain = retain
+    }],
+    ['a board that cannot be copied',h=>{
+      h.newer()
+      const { result } = h.link.answers[0]
+      assert(result.kind === 'ready')
+      Object.assign(result,{ extra:()=>{} })
+      h.view.refresh()
+    }],
+    ['lost while it was painted',h=>{
+      h.newer()
+      const { read } = h.host
+      let end = false
+      Object.defineProperty(h.host,'runs',{ configurable:true, get() { end = true; h.link.online = false; h.host.current = ()=>{ throw Error('Offline') } } })
+      h.host.read = filter=>end ? null : read(filter)
+      h.view.refresh()
+    }],
+  ]
+  for (const [name,act] of cases) {
+    const h = await display(t), asked: number[] = [], title = row(h).title
+    h.host.retain = stamp=>{ asked.push(stamp.generation); return { stamp, untilMs:h.link.now+60_000 } }
+    assert(h.view.refresh())
+    act(h)
+    for (const { result } of h.link.answers) if (result.kind === 'ready') result.sections.plan.length = 0
+    h.link.online = false
+    h.view.refresh()
+    assert.equal(asked.includes(h.frame.stamp.generation),false,name+' never asks for the older plan')
+    if (name !== 'lost while it was painted') cleared(h,name)
+    else assert.equal(h.text().includes(title),false,name)
+  }
+})
+
+test('a host callback that cannot be read still ends the Executor, the ticket and every timer', async t => {
+  const losses: [string,(h: Shown)=>void][] = [
+    ['timer',h=>{ h.link.now = h.frame.stamp.expiresAtMs; [...h.timers.values()].at(-1)!() }],
+    ['refresh',h=>{ h.link.online = false; h.view.refresh() }],
+    ['access',h=>{ h.link.stamp = null; h.open() }],
+  ]
+  for (const [name,lose] of losses) for (const broken of [['retain'],['reconnect'],['retain','reconnect']]) {
+    let panel: AbortSignal | undefined
+    const at = name+' · '+broken.join(), h = await display(t,{ reconnect:async ()=>{},
+      executor:({ root, signal })=>{
+        panel = signal
+        root.append(Object.assign(document.createElement('textarea'),{ textContent:'Private draft' }))
+        return ()=>{}
+      } })
+    h.allow(60_000)
+    h.open()
+    assert(h.text().includes('Private draft'))
+    for (const key of broken) Object.defineProperty(h.host,key,{ configurable:true, get() { throw Error('Host') } })
+    const timers = h.timers.size
+    assert.doesNotThrow(()=>lose(h),at)
+    assert(panel?.aborted,at)
+    assert.equal(h.text().includes('Private draft'),false,at)
+    assert.equal(h.text().includes('Private ticket'),false,at)
+    assert.equal(h.text().includes('Reconnect'),!broken.includes('reconnect'),at)
+    if (!broken.includes('retain')) { assert(h.cards() > 0,at); continue }
+    cleared(h,at)
+    assert.equal(h.timers.size,timers,at+' starts no timer')
+  }
+})
+
+test('a reading that was already expired when Build first saw it needs a newer one', async t => {
+  for (const [name,first] of [['mounted expired',true],['arrived expired',false]] as const) {
+    let late = first
+    const ended = Number.MAX_SAFE_INTEGER, h = await display(t,first ? { now:()=>late ? ended : h.link.now } : {})
+    if (!first) { h.newer(); h.link.now = h.frame.stamp.expiresAtMs }
+    assert.equal(h.view.refresh(),false,name)
+    late = false
+    h.link.now = h.frame.now
+    assert.equal(h.view.refresh(),false,name+' stays expired')
+    cleared(h,name)
+    // The same generation cannot get a later end, and an older one cannot return.
+    const stamp = { ...h.frame.stamp, generation:h.link.stamp!.generation, expiresAtMs:h.frame.stamp.expiresAtMs+60_000 }
+    h.link.stamp = stamp
+    h.link.answers = h.link.answers.map(item=>({ ...item, stamp }))
+    assert.equal(h.view.refresh(),false,name+' with a later end')
+    if (!first) {
+      Object.assign(h.link,{ stamp:h.frame.stamp, answers:h.frame.answers })
+      assert.equal(h.view.refresh(),false,name+' then an older one')
+    }
+    h.newer(2)
+    assert(h.view.refresh(),name+' then a newer one')
+    assert(isLive(h),name)
+  }
+})
+
+test('a newer board that arrives while a loss clears the page opens without the old ticket, filter or draft', async t => {
+  for (const how of ['lost decision','live loss']) {
+    const panels: AbortSignal[] = []
+    let drafts = 0
+    const h = await display(t,{ executor:({ root,signal })=>{
+      panels.push(signal)
+      root.append(Object.assign(document.createElement('textarea'),{ textContent:'Draft '+ ++drafts }))
+      return ()=>{}
+    } })
+    let armed = false
+    const arrive = () => {
+      if (!armed) return
+      armed = false
+      Object.assign(h.link,{ online:true, now:h.frame.now })
+      h.newer(2)
+      assert(h.view.refresh(),how)
+    }
+    if (how === 'lost decision') h.host.reconnect = signal=>{ signal.addEventListener('abort',arrive); return new Promise(()=>{}) }
+    else h.host.ticket = ({ key,signal })=>{ h.tickets.push(key.ticket); signal.addEventListener('abort',arrive) }
+    h.allow(60_000)
+    h.filter()
+    assert(h.filtered())
+    h.open()
+    const opened = h.tickets.length
+    armed = true
+    if (how === 'lost decision') {
+      h.link.online = false
+      h.view.refresh()
+      h.root.all().find(item=>item.textContent === 'Reconnect')!.dispatchEvent(new Event('click'))
+      h.host.retain = ()=>null
+      h.view.refresh()
+    } else {
+      h.link.now = h.frame.stamp.expiresAtMs;
+      [...h.timers.values()].at(-1)!()
+    }
+    assert.equal(armed,false,how)
+    assert(isLive(h),how+' keeps the newer board')
+    assert.equal(h.tickets.length,opened,how+' reopens no ticket')
+    assert.equal(h.filtered(),false,how+' keeps no filter')
+    assert(panels[0].aborted,how)
+    assert.equal(h.text().includes('Draft 1'),false,how)
+    assert(h.text().includes('Draft 2'),how)
+  }
+})
+
+test('redrawing the same reading does not make its snapshot look new', async t => {
+  const h = await display(t), base = readyAge(h)
+  const age = () => h.has('bd-offline')[0].all().find(item=>item.textContent.endsWith(' old'))?.textContent
+  h.allow(60_000)
+  h.link.now += 10_000
+  assert(h.view.refresh())
+  h.link.online = false
+  h.view.refresh()
+  assert.equal(age(),duration(base+10_000)+' old')
+  h.link.online = true
+  h.newer()
+  assert(h.view.refresh())
+  h.link.online = false
+  h.view.refresh()
+  assert.equal(age(),duration(base)+' old','a newer reading has its own age')
+})
+
+function readyAge(h: Shown) {
+  const { result } = h.link.answers[0]
+  assert(result.kind === 'ready')
+  return result.ageMs
+}

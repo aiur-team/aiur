@@ -14,11 +14,11 @@ Omit both to keep the plain **Build unavailable** page. Without `retain`, Reconn
 
 ## What stays on the page
 
-The snapshot shows the Kanban cards from the last authorized plan with their age. It has no actions, run progress, worker names, Usage, Executor panel or open ticket. It also covers the time after an expired reading, but only with a current decision.
+The snapshot shows the Kanban cards from the last authorized plan with their age. The age counts from when that reading was made, so drawing it again does not reset it. It has no actions, run progress, worker names, Usage, Executor panel or open ticket. It also covers the time after an expired reading, but only with a current decision.
 
 Build asks `retain` again every five seconds, when the page returns to view, on refresh and before a reconnect. The first end time can only move earlier. `null`, an error, another stamp or the end time clears the snapshot for good. Changing `current()` to another grant clears it without asking. Aborting the host signal removes everything.
 
-An expired reading stays expired when the clock moves back. Only a newer generation from the host returns the board. The browser's steady timer also ends a reading, counted from just before Build read it. So a host clock that stops, slows down or moves back gives no extra time.
+An expired reading stays expired when the clock moves back, also if Build never showed it. Only a newer generation from the host returns the board. The browser's steady timer also ends a reading, counted from just before Build read it. So a host clock that stops, slows down or moves back gives no extra time.
 
 ## What comes back
 

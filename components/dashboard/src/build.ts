@@ -186,27 +186,36 @@ function currentStamp(binding: BuildBinding, pin: BuildStamp | null, live: () =>
 // Only a newer generation starts again.
 function lifetime(host: BuildHost) {
   let seen = { now:0, at:0 }
+  /** Move on to this sample, never back. */
+  const reach = ({ now,at }: typeof seen) => { seen = { now:Math.max(now,seen.now + at - seen.at), at } }
   return {
+    reach,
     start(sample: typeof seen) { seen = sample },
     /** The latest time without asking the host again. */
     last: () => Math.floor(seen.now),
     now() {
       const value = host.now(), at = performance.now()
       if (!count(value)) return NaN
-      seen = { now:Math.max(value,seen.now + at - seen.at), at }
+      reach({ now:value, at })
       return Math.floor(seen.now)
     },
   }
 }
 
 function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean,
-  clock: ReturnType<typeof lifetime>) {
+  clock: ReturnType<typeof lifetime>, ended: (stamp: BuildStamp) => void) {
   const stamp = currentStamp(binding,host.current(),live)
   if (!stamp) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const again = last?.generation === stamp.generation
   const at = performance.now(), now = again ? clock.now() : host.now()
-  if (!live() || !count(now) || now >= stamp.expiresAtMs) return
+  if (!live() || !count(now)) return
+  if (now >= stamp.expiresAtMs) {
+    // Expiry is final, also for a reading that was never shown.
+    clock.reach({ now, at })
+    ended(stamp)
+    return
+  }
   const generations = new Map<string,string>()
   const all = read(host, stamp, {}, generations)
   if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations, start:again ? undefined : { now, at } }
@@ -249,6 +258,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
 
   let revision = 0
   const clock = lifetime(host)
+  const ended = (stamp: BuildStamp) => { last = stamp }
+  // When the current reading was made, by Build's clock. Drawing it again does not make it newer.
+  let madeMs = 0
   let shown: Frozen | undefined
   let held: Held | undefined
   function retire() {
@@ -262,6 +274,11 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     frame.build.replaceChildren()
     old?.abort()
     dialog?.abort()
+  }
+
+  // An optional callback that cannot be read must not stop Build from clearing the page.
+  function offers(name: 'retain' | 'reconnect') {
+    try { return typeof host[name] === 'function' } catch { return false }
   }
 
   // The host's own answer for the frozen stamp. A grant that Build can see was replaced needs no question.
@@ -281,22 +298,29 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     shown = undefined
     restore ??= rememberScroll(frame.build,selected?.opener)
     if (!focus && before instanceof HTMLElement && frame.build.contains(before)) focus = before.dataset.focus
-    // End the live view before any host code runs. A panel that asks for access while it closes then gets no, without a second loss.
+    // Closing the view runs host code that can draw a newer board. That board must not get what this loss can end.
+    const kept = { selected, reopen:state.reopen, filters:[...state.filters] }, executor = footer
+    selected = footer = undefined
+    state.filters.clear()
+    delete state.reopen
+    // End the live view first. A panel that asks for access while it closes then gets no, without a second loss.
     retire()
+    if (executor) {
+      executor.life.abort()
+      checkFooter()
+    }
     if (!live()) return false
     let check: (() => number) | undefined
-    if (frozen && typeof host.retain === 'function') {
+    if (frozen && offers('retain')) {
       check = retention(() => decide(frozen,live),clock.now)
       if (!check()) check = undefined
       if (!live()) return false
     }
-    if (!check) {
-      selected = undefined
-      state.filters.clear()
-      delete state.reopen
+    if (check) {
+      selected = kept.selected
+      if (kept.reopen) state.reopen = kept.reopen
+      for (const [key,value] of kept.filters) state.filters.set(key,value)
     }
-    closeFooter()
-    if (!live()) return false
     frame.linkCommands()
     frame.status.textContent = check ? 'Offline snapshot' : 'Unavailable'
     frame.build.classList.toggle('list-view',false)
@@ -308,7 +332,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (!left && held === notice && live()) unavailable()
       return held === notice ? left : 0
     }) }
-    const offer = typeof host.reconnect === 'function', holds = () => held === notice && live()
+    const offer = offers('reconnect'), holds = () => held === notice && live()
     if (!holds()) return false
     const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen,
       live:holds, time:clock.last, refresh, reconnect:offer ? signal => {
@@ -475,17 +499,15 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const hue = (lane?: string) => (176+137.5*(laneIds.get(lane) ?? 0))%360
     // The snapshot always uses columns. Another view may have shown tickets that Kanban hides.
     // The board still belongs to the host, which can edit it later. Keep a copy of what this paint shows.
-    if (typeof host.retain === 'function') {
-      let copy: Frozen | undefined
-      try {
-        copy = { stamp, board:structuredClone(board), hue, atMs:clock.last(), display:{ ...display,
-          columns:new Set(state.view === 'Kanban' ? display.columns : columns.map(([key]) => key)) } }
-      } catch { /* A board that cannot be copied leaves no snapshot. */ }
-      // Host code in the lines above can draw a newer board. Its copy stays.
-      if (!owns(owner)) return
-      shown = copy
-      if (!current(owner)) return
-    }
+    let copy: Frozen | undefined
+    try {
+      if (typeof host.retain === 'function') copy = { stamp, board:structuredClone(board), hue, madeMs, display:{ ...display,
+        columns:new Set(state.view === 'Kanban' ? display.columns : columns.map(([key]) => key)) } }
+    } catch { /* A board that cannot be copied leaves no snapshot. */ }
+    // Host code in the lines above can draw a newer board. Its copy stays.
+    if (!owns(owner)) return
+    shown = copy
+    if (!current(owner)) return
     function draw(area: HTMLElement, slot: Slot, toolbar?: BuildView['toolbar']) {
       const filter = (key: 'feature' | 'lane', value: string) => change(() => {
         state.filters.set(key === 'lane' ? 'Lane' : 'Feature', new Set([value]))
@@ -558,7 +580,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       // Keep the snapshot and its focus in place until a new reading is there.
       const notice = held, turn = revision
       const live = () => turn === revision && held === notice && alive()
-      try { checked = snapshot(host,binding,last,live,clock) } catch { /* Still offline. */ }
+      try { checked = snapshot(host,binding,last,live,clock,ended) } catch { /* Still offline. */ }
       if (!live()) return false
       if (!checked) { notice.check?.(); return false }
     }
@@ -572,12 +594,16 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (!live()) return false
     try {
       // Paint the reading that was just checked. A second one could be older.
-      const data = checked ?? snapshot(host,binding,last,live,clock)
+      const data = checked ?? snapshot(host,binding,last,live,clock,ended)
       if (!live()) return false
       if (!data) return unavailable(restoreScroll,focus,activeNode)
       const owner = active = new AbortController()
       last = data.stamp
-      if (data.start !== undefined) clock.start(data.start)
+      // A newer plan replaces the older copy, even if its own paint then fails.
+      if (shown && !matches(shown.stamp,last)) shown = undefined
+      if (data.start) clock.start(data.start)
+      const made = clock.last() - data.all.ageMs
+      madeMs = data.start ? made : Math.min(madeMs,made)
       frame.status.textContent = 'Snapshot'
       paint(data,owner,focus)
       if (!current(owner)) return false

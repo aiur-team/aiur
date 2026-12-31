@@ -20,7 +20,7 @@ window.start=(root,frames,theme)=>{
     read:()=>online?frame.evidence:null,
   }
   const ticket=operatorTicket(()=>frame,signal)
-  const view=mountBuild(root,{
+  const host={
     path:'/build',binding:frame.binding,signal,theme,ticket,runs,view:'List',views:{List:buildList(runs)},
     now:()=>frame.now+shift, current:()=>stamp,
     read:filter=>online?frame.answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null:null,
@@ -30,11 +30,13 @@ window.start=(root,frames,theme)=>{
       signal.addEventListener('abort',()=>stopped.push(n))
       return wait.promise
     },
-  })
+  }
+  const view=mountBuild(root,host)
   return {
     allow(ms){until=ms&&frame.now+shift+ms}, clock(ms){shift=ms}, left:()=>frame.stamp.expiresAtMs-frame.now,
     lose(){online=false;return view.refresh()}, grant(next){stamp=next?{...frame.stamp,...next}:null;return view.refresh()},
     load(){frame=frames[1];stamp=frame.stamp;online=true;shift=0;ticket.update()},
+    unreadable(){Object.defineProperty(host,'retain',{get(){throw Error('Host')}})},
     refresh:()=>view.refresh(), tries:()=>tries.length, stopped:()=>stopped,
     answer(ok){ok?tries.at(-1).resolve():tries.at(-1).reject(Error('Offline'))}, abort(){life.abort()},
   }
@@ -164,8 +166,12 @@ async function check(width,theme) {
     await expect(card()).toBeFocused()
 
     // Closed before the loss, so it stays closed. Focus returns to the same card.
+    // Drawing the same reading again after ten seconds does not make it look new.
     await run('a','allow',60_000)
+    await run('a','clock',10_000)
+    assert.equal(await run('a','refresh'),true)
     await run('a','lose')
+    await expect(bar).toContainText(/1\ds old/)
     await expect(again).toBeFocused()
     await run('a','load')
     assert.equal(await run('a','refresh'),true)
@@ -204,6 +210,17 @@ async function check(width,theme) {
     await expect($('b','.tk-body textarea')).toHaveValue('Second session')
     await run('b','allow',60_000)
     assert.equal(await run('b','grant',{grantRevision:'changed'}),false)
+    await expect($('b','.bd-card')).toHaveCount(0)
+    await expect($('b','dialog')).toHaveCount(0)
+    await expect($('b','.bd-offline')).toContainText('Build unavailable')
+
+    // A decision that cannot be read clears the board and the open ticket too.
+    await run('b','load')
+    assert.equal(await run('b','refresh'),true)
+    await card('b').click()
+    await expect($('b','dialog[open]')).toHaveCount(1)
+    await run('b','unreadable')
+    assert.equal(await run('b','lose'),false)
     await expect($('b','.bd-card')).toHaveCount(0)
     await expect($('b','dialog')).toHaveCount(0)
     await expect($('b','.bd-offline')).toContainText('Build unavailable')
