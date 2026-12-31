@@ -126,10 +126,28 @@ The driver reserves only the first writer in Runner. It shows a third writer
 waiting for the second, but cannot release it. The separate
 [writer case](../../../scripts/packages/cases/writer-stops.handoff.test.mjs)
 shows both for two replacements, with a new process for every step. It repeats the
-hold in a small host of its own, without Triggers, Tickets or Workflow. That host
-runs one step at a time and reads the stops just before the transaction. It holds
-the repair, not the start of a new writer. Its writers, endpoint and stop reports
-are simulated.
+hold in a small host of its own, with Tickets but without Triggers or Workflow.
+Its writers are real local processes. The first exits with code 0 after H2 and the
+second is killed after H3. Each new writer gets one repair and one wake. A turn
+that says it finished, or a read receipt, releases nothing while the process runs.
+
+The host still has these duties. In that case the test does them by hand:
+
+- Watch each writer's process and save its exit in the provider record of its own
+  attempt. Runner checks that record, never the process. If the watcher dies first,
+  the repair stays held until someone supplies proof of the exit.
+- Write each new claim, attempt and wait into the ticket.
+- Read the finding again after a push. After the old writer's stop, Tickets still
+  refuses the same finding on the same head.
+- Run a new pass after the stop. Saving the stop sends nothing.
+- Ask `mayStartStep` before the admission and again before the message. A pause or
+  a lost grant between them stops the message. The admission stays.
+
+The host runs one step at a time and reads the stops just before the transaction.
+It holds the repair, not the start of a new writer. Its writers do no work and
+start no other processes, so an empty process tree is not shown. The PR, the
+grants, the endpoint and the report that a new writer waits are simulated. The
+test itself sees each exit.
 
 A third finding on the same notice follows the row about a second finding. In a
 trial an active writer got it once for the next turn, even while the second was
