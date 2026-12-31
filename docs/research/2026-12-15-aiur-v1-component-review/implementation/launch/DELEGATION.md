@@ -194,6 +194,19 @@ Derive a **skill grant manifest** from the approved [profile](../../AGENT-ROLES.
 
 Recheck required grants before each delivery and inside the turn reservation, after the last receipt check. Revocation holds the ticket without spending a turn. The provider still enforces authorization at the point of use.
 
+**Check the receiver before reserving its thread.** Pass the intended provider to `previewProfile`. The native Codex first-turn adapter declares that it cannot confirm separate guides, a claim generation or funding. Runner refuses such a run before asking the host for a thread.
+
+| Adapter | A new attempt with guides |
+| --- | --- |
+| Declares that it cannot confirm guides | Refused at preview and at use. |
+| Declares nothing, funded | Refused as `receiver unknown` before opening. An existing attempt can still be looked up. |
+| Declares nothing, unfunded | Preview shows `unknown`. Runner can open a session. That is no evidence for a launch or for reserving paid capacity. |
+| Declares no such limit | A claim only. Runner can open a session and still waits for every receipt. |
+
+**Opening a session differs from authorizing a turn.** A receipt names a session, so none can exist before opening. An open session can hold no confirmed guide and gives no permission to work. A turn needs current receipts, role, revision, claim and any funding, even if the preview was skipped. Direct jobs without guides are unchanged.
+
+**The trusted host still decides at open and at upload.** Runner checks the claim, grants, funding and deadline before opening. It cannot tell whether an unmarked adapter creates a remote or billed session. The host must enforce that at `open`. For a hosted run Runner asks for upload approval after opening and before sending any guide. The host must keep the new session empty until then.
+
 [Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
 
 ## Changing roles

@@ -96,7 +96,7 @@ function fixture(t: TestContext, disk = false, issuedMs = 10_000) {
     assert.equal(calls.starts.length, 1)
   }
   return { attempt, db, root, path, host, grant, run, calls, witness, input, thread, turn, open, submit, provider, recovery,
-    session, lookup: () => recoverAttempt(key, 0, recovery) }
+    sessions, session, lookup: () => recoverAttempt(key, 0, recovery) }
 }
 
 test('an accepted start with a lost reply can be identified without a second turn or original writer', async t => {
@@ -723,4 +723,44 @@ test('an old WAL snapshot cannot hide a conflicting server turn', async t => {
   } finally {
     snapshot.return?.(undefined)
   }
+})
+
+test('a coordinated assignment is refused before the host is asked for its thread, and the direct job still sends once', async t => {
+  const { host, provider, run: direct, sessions, session, submit, calls } = fixture(t)
+  const run = { ...direct, maxGuideBytes: 100 }
+  let asked = 0
+  const { grant, access } = host
+  host.grant = id => { asked++; return grant?.(id) }
+  host.access = id => { asked++; return access(id) }
+  const body = 'Review the assigned revision.', required = [{ body, digest: hash(body) }]
+  const cases: [Partial<Run>, string[]][] = [
+    [{ required }, ['receiver guides']],
+    [{ binding: { ...run.binding, generation: '5' } }, ['receiver generation']],
+    [{ binding: { ...run.binding, funding: 'hold' } }, ['receiver funding']],
+    [{ required, binding: { ...run.binding, generation: '5', funding: 'hold' } },
+      ['receiver guides', 'receiver generation', 'receiver funding']],
+  ]
+  for (const [patch, unmet] of cases) {
+    assert.deepEqual(await openSession({ ...run, ...patch }, provider, { ...sessions, owns: () => true }, () => 10_000),
+      { kind: 'unsupported', unmet })
+    assert.deepEqual([asked, calls.starts.length, session()], [0, 0, undefined])
+  }
+  // A false claim of support reaches the older checks. They still send nothing.
+  const claims = { ...provider, unsupported: [] }
+  const claimed = { ...run, required, binding: { ...run.binding, generation: '5' } }
+  assert.deepEqual(await openSession(claimed, claims, { ...sessions, owns: () => true }, () => 10_000),
+    { kind: 'unsupported', unmet: ['permissions'] })
+  assert.deepEqual([calls.starts.length, session()], [0, undefined])
+  const other = fixture(t)
+  assert.deepEqual(await openSession({ ...other.run, required, maxGuideBytes: 100 }, { ...other.provider, unsupported: [] },
+    other.sessions, () => 10_000), { kind: 'pending', session: 'thread', missing: [hash(body)] })
+  assert.equal(other.calls.starts.length, 0)
+
+  await submit()
+  assert.ok(asked > 0)
+
+  // The refused refresh follows the ordinary rule and retires only a matching handle. The open turn stays recoverable.
+  assert.equal((await openSession({ ...run, required }, provider, sessions, () => 10_000)).kind, 'unsupported')
+  assert.partialDeepStrictEqual(session(), { retired: true, turnOpen: true, turns: 1 })
+  assert.equal(calls.starts.length, 1)
 })

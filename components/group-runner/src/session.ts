@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { bindingFields, copyBinding, sameBinding } from './identity.ts'
 import { progressPort, type Progress, type Milestone, type ProgressEvent } from './progress.ts'
-import { preflight, checkSession, type SetupHold } from './checks.ts'
+import { preflight, checkReceiver, checkSession, undeclared, type SetupHold } from './checks.ts'
 
 /** @internal Surface the original declarations on the public session entry. */
 export type { Progress, Milestone, ProgressEvent, SetupHold }
@@ -43,8 +43,16 @@ export type Effective = {
 export type TurnInput = {
   prompt: string, deadlineMs: number, remainingMs: number, spendCap: string, spent: string | 'unknown', progressRequest?: string
 }
+/** Parts of a coordinated assignment that some receivers cannot confirm. */
+export type ReceiverNeed = 'guides' | 'generation' | 'funding'
 /** Adapter that enforces current permissions when opening, restricting and using a worker session. */
 export interface Provider {
+  /**
+   * Needs that this receiver can never confirm. Runner refuses a run with one of them before any provider call or saved session.
+   * Omission means unknown and an empty list is only a claim. Neither is evidence. Each receipt, owner and funding check still applies.
+   * A new funded attempt with guides is refused while this is omitted.
+   */
+  readonly unsupported?: readonly ReceiverNeed[]
   /** Optional funded route check. Required whenever the binding carries a reservation fingerprint. */
   funding?(binding: Binding): boolean
   // The adapter must enforce current authority at each effect, including opening an empty session.
@@ -141,6 +149,13 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     return unsupported(invalid, allowed ? settings.setup : undefined)
   }
 
+  // A host may reserve its thread on the first funding or open call. Refuse before both.
+  const unmet = checkReceiver(provider, binding, guides.size)
+  if (unmet.length) {
+    retireSession(binding, store)
+    return unsupported(unmet)
+  }
+
   // Store access and receipt checks may outlast a grant or deadline.
   function currentTime(deadlineMs = limits.deadlineMs) {
     try {
@@ -175,6 +190,9 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     const deadlineMs = boundDeadline(saved, limits.deadlineMs)
     const start = admittedAt(undefined, deadlineMs)
     if (typeof start === 'string') return { result: unsupported([start]), save: saved && { ...saved, retired: true } }
+    // Receipts need a session. Never open a new funded one for guides on silence alone.
+    const unknown = saved ? undefined : undeclared(provider, binding, guides.size)
+    if (unknown) return { result: unsupported([unknown]) }
     const prior = saved ?? { binding, deadlineMs, turns: 0, turnOpen: false }
     return { result: { kind: 'opening', isNew: !saved, session: saved?.session, deadlineMs },
       save: { ...prior, handle, retired: false, delivered: [] } }

@@ -49,6 +49,17 @@ export function preflight(input: Run, binding: Binding, now: number) {
   return { run, guides, invalid, setup }
 }
 
+/** @internal Name what this run needs and its receiver declares it can never confirm. No provider method is called. */
+export function checkReceiver({ unsupported = [] }: Pick<Provider, 'unsupported'>, binding: Binding, guides: number) {
+  const needs = { guides: guides > 0, generation: binding.generation !== undefined, funding: binding.funding !== undefined }
+  return unsupported.filter(need => needs[need]).map(need => 'receiver ' + need)
+}
+
+/** @internal A funded start with guides needs an explicit declaration. Its truth is still checked by receipts. */
+export function undeclared({ unsupported }: Pick<Provider, 'unsupported'>, binding: Binding, guides: number) {
+  return unsupported === undefined && binding.funding !== undefined && guides > 0 ? 'receiver unknown' : undefined
+}
+
 function mismatch(binding: Binding, effective: Effective): Problem | undefined {
   for (const field of ['model', 'effort'] as const) {
     const required = binding[field], actual = effective[field]

@@ -298,6 +298,27 @@ test('unreadable or unnamed assignments refuse for the same reason as a real tur
   }
 })
 
+test('a preview names what the intended receiver cannot confirm, as the turn does', async () => {
+  const f = worker()
+  const local = previewProfile(f.input, () => 0)
+  assert.ok(local.kind === 'preview' && !('receiver' in local))
+  assert.deepEqual(previewProfile(f.input, () => 0, f.provider), { ...local, receiver: 'unknown' })
+  assert.deepEqual(previewProfile(f.input, () => 0, { unsupported: [] }), { ...local, receiver: 'declared' })
+  const funded = worker()
+  funded.input.run.binding.funding = 'hold'
+  const silent: Provider = { ...funded.provider, funding: () => true }
+  assert.equal(previewProfile(funded.input, () => 0).kind, 'preview')
+  const unknown = { kind: 'unsupported', unmet: ['receiver unknown'] }
+  assert.deepEqual(previewProfile(funded.input, () => 0, silent), unknown)
+  assert.deepEqual(await runProfiledTurn(funded.input, silent, funded.store, () => 0), unknown)
+  assert.equal(funded.state.starts, 0)
+  const provider: Provider = { ...f.provider, unsupported: ['guides', 'generation'] }
+  const refused = { kind: 'unsupported', unmet: ['receiver guides'] }
+  assert.deepEqual(previewProfile(f.input, () => 0, provider), refused)
+  assert.deepEqual(await runProfiledTurn(f.input, provider, f.store, () => 0), refused)
+  assert.deepEqual([f.state.starts, f.state.checks, f.deliveries.length, f.prompts.length], [0, 0, 0, 0])
+})
+
 test('a preview gives no authority to the later turn', async () => {
   const f = worker()
   assert.equal(previewProfile(f.input, () => 0).kind, 'preview')

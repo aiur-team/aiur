@@ -3,7 +3,7 @@ import { copyBinding } from './identity.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { findGuide } from '../../group-discovery/catalog.ts'
 import { planSkills, type Entry as Skill } from '../../group-skills/manifest.ts'
-import { preflight } from './checks.ts'
+import { checkReceiver, preflight, undeclared } from './checks.ts'
 import { identified, openSession, retireSession, type Binding, type Guide, type Provider, type Run, type Store } from './session.ts'
 
 /**
@@ -164,10 +164,12 @@ function selectStep(input: Assignment, run: ProfiledTurn['run'], binding: Bindin
  * Read the instructions that a turn with this profile would deliver now, for a reader who may see them. It starts, sends and saves nothing.
  * @param input - The assignment of the turn without its ticket. No optional context is loaded.
  * @param clock - Milliseconds on the same clock as the Runner deadline.
+ * @param receiver - The intended provider, if known. Only its declared limits are read. Pass it before reserving a fresh thread.
  * @returns Each required body once, in delivery order, with its sources. Otherwise the reasons that a turn would give for the same local check.
- * A preview grants no authority. Claim ownership, funding and the settings of the provider stay unchecked until runProfiledTurn.
+ * With a receiver, the answer says whether it declared its limits. Unknown support is no reason to launch a worker or reserve paid capacity.
+ * A declaration is no evidence either. A preview grants no authority. Claim ownership, funding and the settings of the provider stay unchecked until runProfiledTurn.
  */
-export function previewProfile(input: Assignment, clock: () => number) {
+export function previewProfile(input: Assignment, clock: () => number, receiver?: Pick<Provider, 'unsupported'>) {
   let step = 'profile'
   try {
     const { run } = input
@@ -179,12 +181,18 @@ export function previewProfile(input: Assignment, clock: () => number) {
     const { settings, sources, missing } = selected
     const { guides, invalid } = preflight(settings, binding, clock())
     if (invalid.length) return { kind: 'unsupported', unmet: invalid } as const
+    const declared = receiver?.unsupported
+    const refused = checkReceiver({ unsupported: declared }, binding, guides.size)
+    if (refused.length) return { kind: 'unsupported', unmet: refused } as const
+    const unknown = receiver && undeclared({ unsupported: declared }, binding, guides.size)
+    if (unknown) return unsupported(unknown)
     step = 'deadline'
     const now = clock()
     if (!(now >= 0 && now < settings.limits.deadlineMs)) return unsupported(step)
     const denied = missing()
     if (denied) return unsupported('missingGrant ' + denied.id)
-    return { kind: 'preview', required: [...guides.values()], sources } as const
+    return { kind: 'preview', required: [...guides.values()], sources,
+      ...(receiver && { receiver: declared ? 'declared' as const : 'unknown' as const }) } as const
   } catch {
     return unsupported(step)
   }
