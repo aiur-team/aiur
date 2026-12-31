@@ -322,6 +322,7 @@ if (import.meta.main && process.argv[2] === '--compete') {
     test('a result needs its original admission and session through ' + at, async t => {
       for (const [change, act] of Object.entries<(c: ReturnType<typeof resultCase>) => void>({
         intent: c => c.db.exec("UPDATE attempts SET intent='changed'"),
+        scope: c => c.db.exec(`UPDATE attempts SET scope='["T","4","B"]'`),
         admission: c => c.db.exec("UPDATE attempts SET binding='changed'"),
         'no admission': c => c.db.exec('DELETE FROM attempts'),
         'no session': c => c.db.exec('DELETE FROM sessions'),
@@ -367,11 +368,15 @@ if (import.meta.main && process.argv[2] === '--compete') {
     }
   })
 
-  for (const locked of ['one shared file', 'sessions', 'reservations']) {
-    test('a lock during the lookup spends the caller wait, a lock after the last grant does not: ' + locked, async t => {
+  for (const locked of ['one shared file', 'reopened store', 'sessions', 'reservations']) {
+    test('a lock spends one caller wait and then needs a new grant: ' + locked, async t => {
       const c = resultCase(t)
       let { file, handle, db } = c
-      if (locked !== 'one shared file') {
+      if (locked === 'reopened store') {
+        handle = new DatabaseSync(file, { timeout: 2000 })
+        t.after(() => handle.close())
+        Object.assign(c.source, { reservations: handle, sessions: sessionStore(handle) })
+      } else if (locked !== 'one shared file') {
         const separate = c.file + '.reservations'
         c.db.exec(`VACUUM INTO '${separate}'`)
         const reservations = new DatabaseSync(separate, { readOnly: true, timeout: 2000 })
@@ -384,34 +389,60 @@ if (import.meta.main && process.argv[2] === '--compete') {
       }
       const setting = () => handle.prepare('PRAGMA busy_timeout').get()
       const before = setting()
-      const signal = new Int32Array(new SharedArrayBuffer(4))
-      const holder = new Worker(new URL('data:text/javascript,' + encodeURIComponent(`
-        import { DatabaseSync } from 'node:sqlite'
-        import { parentPort, workerData } from 'node:worker_threads'
-        const { file, signal } = workerData
-        const db = new DatabaseSync(file)
-        parentPort.postMessage('ready')
-        Atomics.wait(signal, 0, 0, 10000)
-        db.exec('BEGIN EXCLUSIVE')
-        Atomics.store(signal, 0, 2)
-        Atomics.notify(signal, 0)
-        Atomics.wait(signal, 0, 2, 150)
-        db.exec('COMMIT')
-        db.close()
-      `)), { workerData: { file, signal } })
-      const exit = once(holder, 'exit')
-      assert.deepEqual(await once(holder, 'message'), ['ready'])
-      const answer = await c.recover('lookup', () => {
-        Atomics.store(signal, 0, 1)
-        Atomics.notify(signal, 0)
-        Atomics.wait(signal, 0, 1, 10000)
-      })
-      assert.deepEqual(answer, c.answer)
-      assert.deepEqual(await exit, [0])
-      const started = performance.now()
-      assert.equal(await c.recover('access 3', () => db.exec('BEGIN EXCLUSIVE')), 'uncertain')
-      assert(performance.now() - started < 1500, 'the last check must not wait for the 2 s timeout')
-      db.exec('ROLLBACK')
+      const holdBriefly = async () => {
+        const signal = new Int32Array(new SharedArrayBuffer(4))
+        const holder = new Worker(new URL('data:text/javascript,' + encodeURIComponent(`
+          import { DatabaseSync } from 'node:sqlite'
+          import { parentPort, workerData } from 'node:worker_threads'
+          const { file, signal } = workerData
+          const db = new DatabaseSync(file)
+          parentPort.postMessage('ready')
+          Atomics.wait(signal, 0, 0, 10000)
+          db.exec('BEGIN EXCLUSIVE')
+          Atomics.store(signal, 0, 2)
+          Atomics.notify(signal, 0)
+          Atomics.wait(signal, 0, 2, 100)
+          db.exec('COMMIT')
+          db.close()
+        `)), { workerData: { file, signal } })
+        const exit = once(holder, 'exit')
+        assert.deepEqual(await once(holder, 'message'), ['ready'])
+        return { exit, lock() {
+          Atomics.store(signal, 0, 1)
+          Atomics.notify(signal, 0)
+          Atomics.wait(signal, 0, 1, 10000)
+        } }
+      }
+      // An added wait always asks for access again, and that answer decides.
+      for (const [at, grants, lookups] of [['access 2', 4, 1], ['lookup', 3, 1], ['access 3', 4, 1]] as const) {
+        const { exit, lock } = await holdBriefly()
+        assert.deepEqual(await c.recover(at, lock), c.answer, at)
+        assert.deepEqual(await exit, [0])
+        assert.deepEqual(c.calls, { access: grants, lookup: lookups }, at)
+      }
+      const allow = c.source.access
+      for (const [at, denied, lookups] of [['access 2', 3, 0], ['access 3', 4, 1]] as const) {
+        for (const narrowed of [undefined, 'status'] as const) {
+          const { exit, lock } = await holdBriefly()
+          c.source.access = (...args) => allow(...args) && c.calls.access >= denied ? narrowed : 'result'
+          const answer = await c.recover(at, lock)
+          assert.deepEqual(await exit, [0])
+          if (narrowed) assert.deepEqual(answer, { attempt: c.answer.attempt, disposition: 'Terminal', events: [] })
+          else assert.deepEqual([answer, c.calls.lookup], ['uncertain', lookups])
+        }
+      }
+      c.source.access = allow
+      for (const [wait, limit] of [[0, 1000], [100, 1500]]) {
+        handle.exec('PRAGMA busy_timeout=' + wait)
+        for (const [at, lookups] of [['access 2', 0], ['access 3', 1]] as const) {
+          const started = performance.now()
+          assert.equal(await c.recover(at, () => db.exec('BEGIN EXCLUSIVE')), 'uncertain')
+          assert(performance.now() - started < limit, 'use the current timeout of the caller')
+          assert.equal(c.calls.lookup, lookups)
+          db.exec('ROLLBACK')
+        }
+      }
+      handle.exec('PRAGMA busy_timeout=2000')
       assert.deepEqual(await c.recover(), c.answer)
       assert.deepEqual(setting(), before)
     })

@@ -48,6 +48,8 @@ export type Recovery = {
   cancel(attempt: string): Promise<void>
 }
 
+// Only SQLITE_BUSY can spend the caller's wait.
+const busy = (error: unknown) => error instanceof Error && 'errcode' in error && error.errcode === 5
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 
 function replay(events: readonly Event[], attempt: string, after: number) {
@@ -104,8 +106,8 @@ function confirmRefusal(
   if (!access) return
   try { return same() ? access : undefined }
   catch (error) {
-    // Only SQLITE_BUSY can spend the caller's wait. Recheck every fact after that one wait.
-    if (!(error instanceof Error) || !('errcode' in error) || error.errcode !== 5) throw error
+    // Recheck every fact after that one wait.
+    if (!busy(error)) throw error
   }
   const timeout = busyTimeout(db)
   if (!timeout || !same(timeout)) return
@@ -180,7 +182,7 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     }
     if (original.binding.attempt !== attempt ||
         (original.binding.generation !== undefined && original.binding.generation !== generation)) return 'uncertain'
-    // Read without waiting, so the grant before it still holds. Progress and the end of a turn may move on.
+    // Progress and the end of a turn may move on. Nothing else about the original may.
     const unchanged = () => {
       const saved = sessions.transact(attempt, savedNow)
       if (saved && source.sessions === sessions && source.reservations === db && !db.isTransaction && admitted() &&
@@ -188,12 +190,18 @@ export async function recoverAttempt(key: string, after: number, source: Recover
           saved.session === original.session && saved.turns === original.turns && saved.retired === original.retired)
         return saved
     }
-    if (!unchanged()) return 'uncertain'
-    const owner = await source.lookup({ ...original.binding }, after, access)
-    // Spend the caller's lock wait before the last grant check, never after it.
+    // Read without waiting, so the grant still holds. After a lock, wait once and ask for a new grant.
+    const confirm = (grant: Access | undefined) => {
+      try { return { grant, saved: grant && unchanged() } }
+      catch (error) { if (!busy(error)) throw error }
+      const later = read() && admitted(busyTimeout(db)) ? accessFor(grant!) : undefined
+      return { grant: later, saved: later && unchanged() }
+    }
+    const first = confirm(access)
+    if (!first.grant || !first.saved) return 'uncertain'
+    const owner = await source.lookup({ ...original.binding }, after, first.grant)
     if (!read() || !admitted(busyTimeout(db))) return 'uncertain'
-    const now = accessFor(access)
-    const current = unchanged()
+    const { grant: now, saved: current } = confirm(accessFor(first.grant))
     if (!owner || !now || !current || owner.generation !== generation) return 'uncertain'
     if ((owner.events === 'session' || current.binding.generation !== undefined) &&
         current.binding.generation !== generation) return 'uncertain'
