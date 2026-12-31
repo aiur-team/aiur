@@ -25,13 +25,13 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 | A replay and a second finding on that wait | The replay sends nothing. After the first wake, F2 goes to the next turn boundary only while Tickets still reports the writer waiting and the endpoint reports it active. Otherwise it stays held. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
 | F2 arrives before F1 is sent | Tickets confirms one current finding per PR. F1 stays listed as held until Tickets confirms it again. F2 never replaces or settles it. At the same head, a new wait or a replacement writer does not release a finding that an [earlier notice](../../group-tickets/src/reconcile.ts#L162) names. A new head does. |
 | The caller disappears after reserving or sending | The outcome is unknown, so nothing is sent again. Later wakes to that attempt also wait. Only evidence from the exact session and attempt settles it. Treat a locked store as unknown and send nothing until it is read again. Ticket 43 continues. |
-
-Aiur does not report these holds to anyone yet. Until Tickets can track several
-findings, the host must show each one to a named owner who can resolve it.
 | Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
 | H2 answers only F1 | No new review. A verified dispute can reach the authorized person even when Tickets withholds a new notice. An expired grant holds it. |
 | H3 after the writer disappears | The host supplies both verified answers and the prior report and stop. A sweep recovers one new review, even if the admission reply disappears. A late event has no effect. Review Policy counts an approval for H3 and excludes H1. |
 | One published comment assigned to two rounds | Keep the source in dispute. The host must reconcile each finding with its own original publication. |
+
+Aiur does not report these holds to anyone yet. Until Tickets can track several
+findings, the host must show each one to a named owner who can resolve it.
 
 ## Connect a trusted project
 
