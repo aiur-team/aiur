@@ -14,7 +14,7 @@ import { deliver, readReceipt } from '@aiur/message-delivery/receipts'
 
 // Real: reservations, sessions, message records and a new process for every step.
 // Simulated: the writers, their endpoint and the provider record that reports a stop.
-const steps = { launch, report, receive, repair, look }
+const steps = { launch, report, receive, prepare, repair, look }
 const hash = text => createHash('sha256').update(text).digest('hex')
 
 if (process.argv[2]) {
@@ -30,10 +30,11 @@ test('each replacement writer waits for the stop of the exact writer before it, 
 
   const first = run(root, 'launch', '42', '5')
   const sent = [['42', first.attempt, 'wake']]
-  assert.equal(run(root, 'repair', '42', 'F1').status, 'sent')
-  // A replacement can take the claim while the first writer's message has no receipt.
-  const second = replaceWriter(root, first, '6', 'F2', sent, '43')
-  const third = replaceWriter(root, second, '7', 'F3', sent, '44', first)
+  assert.deepEqual(run(root, 'repair', '42', 'F1'),
+    { status: 'sent', inbox: sent, repairs: [['repair/42/5/F1', 'admitted']], findings: { '5/F1': 'unknown' } })
+  // A replacement can take the claim while the first writer's message has no receipt. It gets the same finding again.
+  const second = replaceWriter(root, first, '6', 'F1', sent, '43')
+  const third = replaceWriter(root, second, '7', 'F2', sent, '44', first)
   assert.equal(new Set([first, second, third].map(writer => writer.attempt)).size, 3)
   assert.deepEqual(new Set([first, second, third].map(writer => writer.session)), new Set(['shared']))
 })
@@ -54,10 +55,10 @@ function run(root, step, ...args) {
 }
 
 function replaceWriter(root, prior, claim, finding, sent, unrelated, stopped) {
+  const before = run(root, 'look', '42'), notice = claim + '/' + finding
   const next = run(root, 'launch', '42', claim)
-  const before = run(root, 'look', '42')
   const held = why => {
-    const expected = { status: 'held', ...before, findings: { ...before.findings, [finding]: 'held' } }
+    const expected = { status: 'held', ...before, findings: { ...before.findings, [notice]: 'held' } }
     assert.deepEqual(run(root, 'repair', '42', finding), expected, why)
   }
   const stop = { ...prior, disposition: 'Terminal', exit: 0 }
@@ -80,7 +81,11 @@ function replaceWriter(root, prior, claim, finding, sent, unrelated, stopped) {
   assert.equal(run(root, 'repair', unrelated, finding).status, 'sent')
   sent.push([unrelated, other.attempt, 'wake'])
   before.inbox = [...sent]
-  before.repairs.push(['repair/' + unrelated + '/' + finding, 'admitted'])
+  before.repairs.push(['repair/' + unrelated + '/' + notice, 'admitted'])
+  // A reservation without an admission changes nothing.
+  run(root, 'prepare', '42', finding)
+  before.repairs.push(['repair/42/' + notice, 'reserved'])
+  held('a reservation without an admission')
 
   // Reading the message proves nothing about the writer's end.
   run(root, 'report', prior.attempt, prior)
@@ -89,19 +94,19 @@ function replaceWriter(root, prior, claim, finding, sent, unrelated, stopped) {
   assert.equal(Object.values(before.findings).at(-2), 'consumed')
   held('a read receipt')
 
-  // The stop permits one reservation. The process dies before the message.
+  // The stop permits one admission. The process dies before the message.
   run(root, 'report', prior.attempt, stop)
   run(root, 'repair', '42', finding, { kill: true })
-  before.repairs.push(['repair/42/' + finding, 'admitted'])
+  before.repairs.at(-1)[1] = 'admitted'
   assert.deepEqual(run(root, 'look', '42'), before)
-  // The reservation alone sends nothing once the stop can no longer be read.
+  // The admission alone sends nothing once the stop can no longer be read.
   run(root, 'report', prior.attempt, null)
-  held('a reservation without a readable stop')
+  held('an admission without a readable stop')
   run(root, 'report', prior.attempt, stop)
   sent.push(['42', next.attempt, 'wake'])
   for (const status of ['sent', 'recorded', 'recorded']) {
     assert.deepEqual(run(root, 'repair', '42', finding),
-      { status, ...before, inbox: sent, findings: { ...before.findings, [finding]: 'unknown' } })
+      { status, ...before, inbox: sent, findings: { ...before.findings, [notice]: 'unknown' } })
   }
   return next
 }
@@ -122,12 +127,17 @@ function thread(ref) {
   return JSON.stringify(['game', ref, 'generation one', 'PR 8'])
 }
 
-function reserve(host, key, coordinated, holdsClear) {
+function reserve(host, key, coordinated) {
   const intent = { key, intentDigest: hash(key), coordinated }
   const { attempt } = reserveAttempt(intent, host.runner)
   const payload = { inputHash: hash('input ' + key), revision: 'H1', deadlineMs: 50, limitRef: 'offline' }
   host.save('intent/' + key, { intent, binding: { attempt, payload } })
-  const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear }
+  return { intent, attempt, payload }
+}
+
+function admit(host, key, coordinated) {
+  const { intent, attempt, payload } = reserve(host, key, coordinated)
+  const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear: true }
   assert.deepEqual(reserveAttempt(intent, host.runner, { attempt, payload, grant }), { attempt, admitted: true })
   return { attempt, payload }
 }
@@ -135,7 +145,7 @@ function reserve(host, key, coordinated, holdsClear) {
 // Each writer has its own claim, reservation and saved session. The session name repeats on purpose.
 function launch(root, ref, claim) {
   const host = open(root), key = 'writer/' + ref + '/' + claim
-  const { attempt, payload } = reserve(host, key, { work: ref, generation: claim, child: 'make' }, true)
+  const { attempt, payload } = admit(host, key, { work: ref, generation: claim, child: 'make' })
   const binding = { attempt, generation: claim, route: 'local', account: 'team', model: 'maker', role: 'writer' }
   host.sessions.transact(attempt, () => ({ save: { binding, session: 'shared', delivered: [], turns: 1, turnOpen: false } }))
   const record = { ...payload, attempt, binding, generation: claim, session: 'shared', turn: 1, disposition: 'Started', events: [] }
@@ -187,19 +197,30 @@ function record(host, key, change) {
   })
 }
 
+// Every claim gets a repair of its own, also for the same finding.
+function notify(host, ref, finding) {
+  const { attempt, claim } = host.get('holder/' + ref), notice = claim + '/' + finding
+  host.save('findings/' + ref, new Set(host.get('findings/' + ref, [])).add(notice))
+  const id = 'repair/' + ref + '/' + notice
+  return { attempt, id, coordinated: { work: ref, generation: claim, child: id } }
+}
+
+function prepare(root, ref, finding) {
+  const host = open(root), { id, coordinated } = notify(host, ref, finding)
+  reserve(host, id, coordinated)
+}
+
 async function repair(root, ref, finding, options) {
   const status = await deliverRepair(root, ref, finding, options)
   return { status, ...look(root, ref) }
 }
 
 async function deliverRepair(root, ref, finding, { kill } = {}) {
-  const host = open(root), { attempt, claim } = host.get('holder/' + ref)
-  const id = 'repair/' + ref + '/' + finding
-  host.save('findings/' + ref, new Set(host.get('findings/' + ref, new Set())).add(finding))
+  const host = open(root), { attempt, id, coordinated } = notify(host, ref, finding)
   const booked = host.get('intent/' + id)
   if (!booked || inspectAdmission(booked.intent, host.runner, booked.binding) !== 'admitted') {
     if (await mustWait(host, ref, attempt)) return 'held'
-    reserve(host, id, { work: ref, generation: claim, child: id }, true)
+    admit(host, id, coordinated)
   }
   if (kill) process.kill(process.pid, 'SIGKILL')
   const { binding, session } = host.sessions.transact(attempt, row => ({ result: row }))
@@ -207,7 +228,7 @@ async function deliverRepair(root, ref, finding, { kill } = {}) {
     source: 'repo-7', channel: thread(ref), messageId: id, digest: hash(id), recipient: 'writer', account: binding.account,
     session, targetAttempt: attempt, route: binding.route, addressed: true, fromAgent: true,
   }
-  // Read every stop again right before the message is reserved.
+  // Read every stop again. No other step can run between this and the transaction that reserves the message.
   if (await mustWait(host, ref, attempt)) return 'held'
   let action
   record(host, key, { sendUntilMs: 40, dispatched: value => { action = value } })
@@ -224,8 +245,8 @@ function receive(root, attempt) {
 
 function look(root, ref) {
   const host = open(root), messages = host.get('messages', new Map())
-  const status = finding => {
-    const saved = messages.get('repair/' + ref + '/' + finding)
+  const status = notice => {
+    const saved = messages.get('repair/' + ref + '/' + notice)
     if (!saved) return 'held'
     return readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: [] }).receipt
   }
@@ -234,6 +255,6 @@ function look(root, ref) {
     // Every repair reservation in Runner, also one without an admission.
     repairs: host.runner.prepare("SELECT key, binding FROM attempts WHERE key LIKE 'repair/%' ORDER BY rowid").all()
       .map(row => [row.key, row.binding ? 'admitted' : 'reserved']),
-    findings: Object.fromEntries([...host.get('findings/' + ref, [])].map(finding => [finding, status(finding)])),
+    findings: Object.fromEntries([...host.get('findings/' + ref, [])].map(notice => [notice, status(notice)])),
   }
 }

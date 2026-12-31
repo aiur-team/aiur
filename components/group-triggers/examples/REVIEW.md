@@ -126,8 +126,10 @@ The driver reserves only the first writer in Runner. It shows a third writer
 waiting for the second, but cannot release it. The separate
 [writer case](../../../scripts/packages/cases/writer-stops.handoff.test.mjs)
 shows both for two replacements, with a new process for every step. It repeats the
-hold in a small host of its own, without Triggers, Tickets or Workflow. Its
-writers, endpoint and stop reports are simulated.
+hold in a small host of its own, without Triggers, Tickets or Workflow. That host
+runs one step at a time and reads the stops just before the transaction. It holds
+the repair, not the start of a new writer. Its writers, endpoint and stop reports
+are simulated.
 
 A third finding on the same notice follows the row about a second finding. In a
 trial an active writer got it once for the next turn, even while the second was
