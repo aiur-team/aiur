@@ -29,7 +29,21 @@ A later change of an open correction reaches the holder of the merged ticket and
 
 Without `tellOnce` the worker of the correction is not told, and the step shows `notice: 'not confirmed'`. Tell them yourself. A lost change stays under `unsettled` until a look finds it on its open ticket, also if only the check changed. If the ticket was merged before that look, the change stays there even if it was written. A person has to look.
 
-A first request can be lost before it makes a ticket. A later request with the same key, or another outcome with that key, can then make the ticket or give it the key. Such a ticket does not prove that the first request arrived. It stays under `unsettled`, its needs do not count as `superseded` because of it, and a person has to look. It is settled if its own change is saved on the ticket, if the approved content of a readback has its needs and no later request with that key has the same ones, or if nothing else could have made the ticket.
+A first request can be lost before it makes a ticket. Another request can then make the ticket or give it the key, so a ticket with this key does not show that the first one arrived. The first request is settled if its own change is saved on the ticket. Without that, the look back can only infer it:
+
+- Every other request of this outcome counts, also an older, unanswered or dropped one and a correction. It is ruled out only if the ticket lacks one of its exact needs. A request with another key counts only if somebody else uses the first key, too.
+- With a readback, the approved content must have the needs of the first request, and no later request with that key may have the same ones.
+- The needs and consumers come from one complete page. The records are read again before the link is saved.
+
+Otherwise the request stays under `unsettled`, and its needs do not count as `superseded` because of it. A person has to look. With `intakeTracker` nothing can clear such an entry today: not another cover, a withdrawal by the other person or a direct call. Only a readback could.
+
+The inference is no proof of who made the ticket. It needs three things from the host:
+
+1. Each consumer name means one outcome for all writers.
+2. A ticket shows all its needs and never loses one.
+3. The needs of a request reach a ticket no later than its consumer. `transferContext` with `intakeTracker` keeps this order. `shelf.copy` alone does not promise it.
+
+A host that cannot promise all three must keep these needs as unknown. Example for the first one: version 1 has a step with key K and need N, and its request never arrives. Somebody calls `submitIntake` directly with K, N and the reference of this outcome as `consumer`, and that makes ticket T. Version 2 drops the step. The look back links the step to T, and `readTicketNeeds` calls N `superseded`, although the direct caller still wants it. So never drop a requirement on such a link alone. A direct caller needs its own consumer name. N then stays unknown.
 
 ## Conflicts
 
