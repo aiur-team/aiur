@@ -332,13 +332,15 @@ test('a changed provisional answer is found without its notice, and the same ans
   assert.deepEqual(same, { project: 'P', items: [], total: 0, coverage: { complete: true } })
 })
 
-test('an answer from the named Executor counts like one from the user', () => {
-  const { journal } = recorded()
-  const { command, input } = journal.history.get('R-15')![0]
-  input.responder = { user: 'owner', executor: 'helper' }
-  Object.assign(command!, { choice: 'wide', responder: 'helper' })
-  const page = rows(request.changes({ project: 'P', transact: (_, read) => read(journal, 'reader', 1) }, { limit: 1 }))
-  assert.deepEqual([page.items[0]?.choice, page.coverage.complete], ['wide', true])
+test('an answer accepted from the delegated Executor counts like one from the user', () => {
+  const { client, projects } = fixture()
+  const { request_id, revision } = layout
+  request.open(client('P'), { ...layout, responder: { user: 'owner', executor: 'helper' } })
+  const command = answers.respond({ transact: (_, decide) => decide(projects.get('P')!, { kind: 'executor', id: 'helper', delegated: true }) },
+    { request_id, revision, choice: 'wide', key: 'reply' })
+  assert.ok(typeof command === 'object' && command.responder === 'helper')
+  const page = rows(request.changes({ ...client('P'), project: 'P' }, { limit: 1 }))
+  assert.deepEqual([page.items[0]?.command_id, page.coverage.complete], [command.command_id, true])
 })
 
 test('only the newest revision can hold a current change', () => {
@@ -402,6 +404,22 @@ test('doubtful evidence is left out and makes coverage partial while good rows s
     'options missing': row => { Reflect.deleteProperty(row.input, 'options') },
     'provisional missing': row => { delete row.input.provisionalOption },
     'provisional not offered': row => { row.input.provisionalOption = 'other' },
+    'blocking with a provisional option': row => { row.input.blocking = true },
+    'blocking with both': row => {
+      Object.assign(row.input, { blocking: true, requiredEffect: { step: 'ship', reason: 'sign-off' } })
+    },
+    'blocking without an effect': row => {
+      row.input.blocking = true
+      delete row.input.provisionalOption
+    },
+    'blocking without a step': row => {
+      Object.assign(row.input, { blocking: true, requiredEffect: { step: ' ', reason: 'sign-off' } })
+      delete row.input.provisionalOption
+    },
+    'blocking without a reason': row => {
+      Object.assign(row.input, { blocking: true, requiredEffect: { step: 'ship', reason: ' ' } })
+      delete row.input.provisionalOption
+    },
     'kind unknown': row => { Reflect.deleteProperty(row.input, 'blocking') },
     'named effect': row => { row.input.requiredEffect = { step: 'ship', reason: 'sign-off' } },
     'question missing': row => { Reflect.deleteProperty(row, 'input') },
@@ -444,6 +462,22 @@ test('a page cut, a cursor or a doubtful row further on never looks like the who
   assert.deepEqual(rows(changes({ limit: 1 })).coverage, { complete: false })
   assert.deepEqual(rows(changes({ limit: 1, cursor: 'C' })).coverage, { complete: false })
   for (const query of [{ limit: 0 }, { limit: 1.5 }, { limit: 1, cursor: ' ' }]) assert.equal(changes(query), 'invalid')
+})
+
+test('pages can miss a change while the count agrees, and one uncut page cannot', () => {
+  const { client, projects, changes } = answered(['B', 'C', 'D'])
+  const ids = (page: ReturnType<typeof rows>) => page.items.map(item => item.request_id)
+  const first = rows(changes({ limit: 2 }))
+  assert.deepEqual([ids(first), first.total], [['B', 'C'], 3])
+  request.open(client('P'), { ...layout, request_id: 'B', key: 'B2', revision: 2 })
+  request.open(client('P'), { ...layout, request_id: 'A', key: 'A' })
+  answers.respond({ transact: (_, decide) => decide(projects.get('P')!, { kind: 'user', id: 'owner' }) },
+    { request_id: 'A', revision: 1, choice: 'wide', key: 'reply-A' })
+  const last = rows(changes({ limit: 2, cursor: first.next }))
+  assert.deepEqual([ids(last), last.next, last.total], [['D'], undefined, 3])
+  assert.equal(last.after, 'C')
+  const whole = rows(changes({ limit: last.total }))
+  assert.deepEqual([ids(whole), whole.next, whole.after, whole.coverage.complete], [['A', 'C', 'D'], undefined, undefined, true])
 })
 
 test('one Request ID in two projects gives two references, and a refused reader learns nothing', () => {

@@ -228,7 +228,10 @@ function revisions(authority: Authority & { readonly project: string }, query: P
 export type ProvisionalChange = {
   reference: string, request_id: string, revision: number, command_id: string, evidenceHash: string, choice: string
 }
-/** One pass over the project. total counts every change now, before and after this page. */
+/**
+ * One read of the project. Only a complete page without after or next is the whole list: the list can change
+ * between two pages while total stays the same. For the whole list, read again without a cursor and with limit total.
+ */
 export type ChangePage = {
   project: string, items: ProvisionalChange[], total: number, after?: string, next?: string
   coverage: { complete: boolean }
@@ -238,10 +241,12 @@ export type ChangePage = {
 function changed(project: string, id: string, rows: Entry[], receipts: Receipt[], notices: Receipt[]) {
   const entry = rows.at(-1), input = entry?.input
   if (!entry || !input || input.request_id !== id || input.revision !== rows.length) return 'unclear'
-  if (input.blocking === true) return
   const { command, optionsHash } = entry
-  const { options, provisionalOption, responder, evidenceHash, revision } = input
-  if (input.blocking !== false || input.review !== undefined || input.requiredEffect !== undefined || entry.reviewCommand !== undefined ||
+  const { options, provisionalOption, requiredEffect, responder, evidenceHash, revision } = input
+  if (input.blocking === true) {
+    return provisionalOption === undefined && text(requiredEffect?.step) && text(requiredEffect.reason) ? undefined : 'unclear'
+  }
+  if (input.blocking !== false || input.review !== undefined || requiredEffect !== undefined || entry.reviewCommand !== undefined ||
       !text(evidenceHash) || !Array.isArray(options) || hashOptions(options) !== optionsHash ||
       !text(provisionalOption) || !options.includes(provisionalOption)) return 'unclear'
   const later = (row: Receipt) => row.receipt !== entry.receipt?.receipt
@@ -256,7 +261,7 @@ function changed(project: string, id: string, rows: Entry[], receipts: Receipt[]
   return { reference: createHash('sha256').update(JSON.stringify(evidence)).digest('hex'), ...work }
 }
 
-// Check the whole project on every page, so a cut or a cursor cannot hide a change or a doubtful row.
+// Check the whole project on every page, so a doubtful row beyond the cut still makes this page partial.
 function changes(authority: Authority & { readonly project: string }, { limit, cursor }: Paging): ChangePage | PageError {
   const name = authority.project
   if (!text(name) || (cursor !== undefined && !text(cursor)) || !Number.isSafeInteger(limit) || limit < 1) return 'invalid'

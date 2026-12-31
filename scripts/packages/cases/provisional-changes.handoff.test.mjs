@@ -87,24 +87,35 @@ test('a second coordinator finds a changed provisional answer after the reply an
   assert.deepEqual(changes(first, undefined, 'first'), found)
   grants.add('second')
 
-  // A cut names the rest. A change that arrives behind the cursor still counts in the total.
+  // Act only while an uncut, complete page and the latest question both show the same answer.
+  const current = item => {
+    const page = changes(second, { limit: 10 }), now = request.read(second.as('second'), item.request_id)
+    return page.coverage.complete && !page.next && page.items.some(row => row.reference === item.reference) &&
+      now.revision === item.revision && now.evidenceHash === item.evidenceHash &&
+      now.command?.command_id === item.command_id && now.command.choice === item.choice
+  }
+  assert.equal(current(found.items[0]), true)
+
+  // Between two pages the first item is replaced and another arrives behind the cursor. The count still agrees.
   const more = id => {
     request.open(first.as('first'), ask(id))
     first.answer({ request_id: id, choice: 'wide', key: id })
   }
+  const ids = page => page.items.map(row => row.request_id)
   more('zoom')
   const cut = changes(second, { limit: 1 })
-  assert.deepEqual([cut.items.map(row => row.request_id), cut.next, cut.total], [['layout'], 'layout', 2])
+  assert.deepEqual([ids(cut), cut.next, cut.total], [['layout'], 'layout', 2])
+  request.open(first.as('first'), ask('layout', 2))
   more('art')
   const rest = changes(second, { limit: 1, cursor: cut.next })
-  assert.deepEqual([rest.items.map(row => row.request_id), rest.after, rest.next, rest.total], [['zoom'], 'layout', undefined, 3])
-  assert.deepEqual(changes().items.map(row => row.request_id), ['art', 'layout', 'zoom'])
+  assert.deepEqual([ids(rest), rest.after, rest.next, rest.total], [['zoom'], 'layout', undefined, 2])
+  const whole = changes(second, { limit: rest.total })
+  assert.deepEqual([ids(whole), whole.after, whole.next, whole.coverage], [['art', 'zoom'], undefined, undefined, { complete: true }])
 
-  // A replacement ends the change. The old answer stays readable as history.
-  request.open(first.as('first'), ask('layout', 2))
-  assert.deepEqual(changes().items.map(row => row.request_id), ['art', 'zoom'])
-  assert.equal(request.read(second.as('second'), 'layout').command, undefined)
+  // The old answer stays readable as history, but it is no longer work to do.
   assert.equal(request.read(second.as('second'), 'layout', 1).command.choice, 'wide')
+  assert.equal(request.read(second.as('second'), 'layout').command, undefined)
+  assert.deepEqual([current(cut.items[0]), current(rest.items[0])], [false, true])
 
   // An answer whose Command is lost leaves the sound row and a partial page, without naming the lost one.
   first.update(state => { delete state.history.get('art')[0].command })
