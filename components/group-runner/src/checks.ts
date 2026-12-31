@@ -66,7 +66,7 @@ export function readLimits(receiver: Pick<Provider, 'unsupported'>): Limits {
   return { known: [], valid: false }
 }
 
-/** @internal After any answer, a missing one is unusable instead of undeclared. An unusable answer stops all new work, so it lifts no limit. */
+/** @internal After any answer, a missing one is unusable instead of undeclared. An unusable answer stops all new work, so it lifts no limit. For silence, openSession applies this only to a run with guides, a claim generation or funding. */
 export const nextLimits = (before: Limits, now: Limits): Limits => now ?? (before && { ...before, valid: false })
 
 /** @internal Name the limits that this run meets, and an unusable answer. Only a fresh funded attempt with guides needs an answer at all. */

@@ -210,10 +210,12 @@ Recheck required grants before each delivery and inside the turn reservation, af
 
 | Answer within one handle | Job with guides, a claim generation or funding | Direct job without any of them |
 | --- | --- | --- |
-| Never declared | As in the table above. | Runs. |
+| Never declared | With guides, as in the table above. With only a claim generation or funding, runs. | Runs. |
 | A list, then nothing | Stops, even if the list was empty. | Runs. An optional guide is refused. |
 | Unreadable or invalid, then nothing | Stops. | Stops. |
-| A usable list again | That list decides. | Runs. |
+| A usable list again | That list decides. | Runs. An optional guide is still refused if the list names guides. |
+
+Silence confirms nothing. A direct job runs on because it needs none of these limits, and support stays unknown.
 
 Nothing keeps that limit after a restart or a resume, where silence means unknown again.
 
@@ -225,7 +227,7 @@ If the answer changes after a new attempt is saved but before it opens, Runner a
 
 1. Run each decision for one attempt, from read to save, in one serialized transaction. This holds across connections and processes.
 2. A failed nested begin must not roll back another transaction. In SQLite, for example, `BEGIN IMMEDIATE` can sit before the `try` whose `catch` rolls back.
-3. Limits, grant and funding callbacks must not start the same attempt.
+3. Host callbacks must not call the session handle, start a transaction on the session store or start any attempt. This covers reading the limits, the grant, funding and claim checks, and the clock. It is a duty of the host. Runner does not prevent it everywhere. For example, a clock that calls `turn` during the last check in `loadOptional` still gets that turn sent alongside the guide.
 
 [Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
 
