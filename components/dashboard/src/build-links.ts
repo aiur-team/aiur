@@ -25,7 +25,7 @@ type Controls = {
 
 /**
  * Bind a dedicated history per Build mount. Settings are display hints, never grants.
- * A history without ticket links can leave out `ticket`, `point` and `drop`.
+ * A history without ticket links leaves out `ticket`, `point` and `drop`. Then `finish` gets no ticket either.
  */
 export type BuildHistory = (input: Controls) => {
   requested: View

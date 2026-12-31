@@ -601,7 +601,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         ? { id, generation, opener:JSON.stringify([id,generation]), continuity:Object.freeze({}), close() {} } : undefined
     }
     const row = host.ticket && selected && find(board,selected)
-    visit?.finish(row && keyOf(row))
+    // A history that cannot name a ticket never learns which one is open.
+    if (visit?.ticket) visit.finish(row && keyOf(row))
+    else visit?.finish()
     // A newer paint inside that write has its own ticket.
     if (!owns(owner)) return
     if (asked !== undefined && !row) {
@@ -630,6 +632,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       // End a pending try first. Its host can refresh Build, and this notice must still be there for that.
       if (checked) notice.stop?.()
       if (!live()) return false
+      // A notice without a snapshot has no check of its own that would see this.
+      if (!checked && navigation && replaced() && live()) navigation.drop?.()
       // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
       if (notice.check && !notice.check()) notice.restore = notice.focus = undefined
       if (!checked || attempt !== attempts) return false
@@ -693,6 +697,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       selected = undefined
       state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
       if (!active || !current(active)) {
+        if (replaced()) navigation?.drop?.()
         if (held) held.focus = 'view:' + state.view
         return
       }

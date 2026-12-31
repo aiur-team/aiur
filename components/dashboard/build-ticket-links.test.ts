@@ -599,15 +599,15 @@ test('a view that saves a setting after the ticket closed writes no reference',a
 /** The contract that hosts could implement before ticket links existed. */
 type EarlierHistory=(input:{path:'/'|'/build',signal:AbortSignal,initial:string,open(view:never):void})=>{
   requested:'List'
-  begin(view:string,current:()=>boolean):{restore?:object,save(value:object):void,finish():void}
+  begin(view:string,current:()=>boolean):{restore?:object,save(value:object):void,finish(...args:unknown[]):void}
   scroll<T>(previous:T):T
 }
 
 test('an earlier history adapter without ticket hooks still paints, opens, closes and recovers',async t=>{
-  const calls:string[]=[]
+  const calls:string[]=[], given:unknown[]=[]
   const earlier:EarlierHistory=()=>({
     requested:'List',
-    begin:view=>({save(){},finish(){ calls.push(view) }}),
+    begin:view=>({save(){},finish(...args:unknown[]){ calls.push(view); given.push(...args) }}),
     scroll:previous=>previous,
   })
   // This assignment is the type check of the old contract.
@@ -645,7 +645,47 @@ test('an earlier history adapter without ticket hooks still paints, opens, close
   assert.equal(h.build.refresh(),true)
   assert.deepEqual(h.now(),[])
   usable('recovered')
+  // A live board whose grant is replaced ends and returns as well.
+  h.grant({...h.frame.stamp,grantRevision:'changed'})
+  assert.equal(h.build.refresh(),false)
+  assert(h.root.all().some(item=>item.textContent==='Build unavailable'))
+  h.grant(h.frame.stamp)
+  assert.equal(h.build.refresh(),true)
+  usable('recovered again')
   assert.equal(h.note(),0)
   assert.equal(h.here(),'/build')
   assert(calls.length>=5&&calls.every(view=>view==='List'))
+  // It never asked for ticket links, so it gets no project, repository or ticket.
+  assert.deepEqual(given,[])
+})
+
+test('without an offline snapshot a replaced grant still forgets the link that Back reached, and an interruption keeps it',async t=>{
+  const other=(h:Awaited<ReturnType<typeof shared>>)=>h.grant({...h.frame.stamp,grantRevision:'replaced'})
+  const cases:[string,boolean,(h:Awaited<ReturnType<typeof shared>>)=>void][]=[
+    ['replaced after Back',true,h=>{ h.back(); other(h); h.build.refresh() }],
+    ['replaced before Back',true,h=>{ other(h); h.build.refresh(); h.back() }],
+    ['interrupted only',false,h=>{ h.back(); h.build.refresh() }],
+    ['grant unknown',false,h=>{ h.back(); h.grant(null); h.build.refresh() }],
+  ]
+  for(const [name,forgotten,act] of cases) {
+    const h=await shared(t,'/build'), {read}=h.host, {resolve}=h.links
+    let lookups=0
+    h.open('5')
+    h.press('view:List')
+    h.opened.at(-1)!.close()
+    h.links.resolve=reference=>{ lookups++; return resolve(reference) }
+    h.host.read=()=>null
+    h.build.refresh()
+    act(h)
+    const here='/build?view=kanban'+(forgotten?'':'&ticket='+h.ref('5'))
+    assert.deepEqual([h.here(),lookups],[here,0],name)
+    h.grant(h.frame.stamp)
+    h.host.read=read
+    h.build.refresh()
+    assert.deepEqual(h.now(),forgotten?[]:['5'],name)
+    assert.equal(h.here(),here,name)
+    assert.equal(h.note(),forgotten?1:0,name)
+    if(forgotten)assert.equal(lookups,0,name)
+    assert.equal(h.entries.length,2,name)
+  }
 })
