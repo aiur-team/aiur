@@ -59,7 +59,7 @@ function prepare(file) {
     now: 10, claims: { leases: new Map(), receipts: new Map() },
     receipts: new Map(), intents: new Map(), linked: new Map(), manual: new Set(),
     requests: 0, posts: [], reads: 0, complete: true, mode: 'draft',
-    grant: { route, read: true, publish: true, until: 50 }, findings: [F1, F2],
+    grant: { route: { ...route }, read: true, publish: true, until: 50 },
     writerGrant: { ...writer, repoId: route.repoId, actions: ['requestReview', 'repair'], expiresAtMs: 50 },
     journal: {
       ...ticket, repoId: route.repoId, revision: 'v1', attempt: 'W1', publishedHead: pull.head,
@@ -75,7 +75,10 @@ function prepare(file) {
   }
   const approved = notify(state)
   assert.equal(approved.status, 'applied')
-  state.round = { route, pull, number: 1, notification: approved.notification }
+  // Both findings belong to this report even when the active review moves on.
+  const origin = { route, pull, number: 1, notification: approved.notification }
+  state.report = { origin, findings: [F1, F2] }
+  state.round = structuredClone(origin)
   const request = { ...publisher, action: 'acquire', scopes: [publisher.scope], ttlMs: 20 }
   const lease = claim({ ...request, op: 'reserve', expectedGeneration: '0' }, leases(state))
   assert.deepEqual(lease, { generation: '1', expiresAtMs: 30 })
@@ -88,19 +91,20 @@ function prepare(file) {
   } finally { db.close() }
 }
 
-function mayRead({ grant, now, journal, round }) {
+function mayRead({ grant, now, journal, report }) {
   return same(grant?.route, route) && grant.read === true && now < grant.until &&
-    same(round.route, route) && journal.scope === ticket.scope && journal.ref === ticket.ref &&
+    same(report.origin.route, route) && same(report.origin.pull, pull) &&
+    journal.scope === ticket.scope && journal.ref === ticket.ref &&
     journal.generation === ticket.generation && journal.repoId === route.repoId
 }
 
 function currentFinding(state, finding) {
-  return same(state.findings.filter(row => row.id === finding.id), [finding])
+  return same(state.report.findings.filter(row => row.id === finding.id), [finding])
 }
 
 function mayPublish(state, finding) {
   if (!mayRead(state) || state.grant.publish !== true || state.mode !== 'publish' ||
-      !same(state.round.pull, pull) || !currentFinding(state, finding)) return false
+      !same(state.round, state.report.origin) || !currentFinding(state, finding)) return false
   // Rechecking readiness must never recreate a missing notification.
   const ready = notify({ ...state, journal: structuredClone(state.journal) })
   return ready.status === 'recovered' && ready.notification === state.round.notification
@@ -109,8 +113,9 @@ function mayPublish(state, finding) {
 // Only this invocation's synchronous write can lead to a send. The receipt also returns on replay.
 function intent(state, finding, issue) {
   if (!mayRead(state)) return 'withheld'
-  const payload = { ...state.round, finding }
-  const op = JSON.stringify([route, state.round.number, finding.id])
+  const { origin } = state.report
+  const payload = { ...origin, finding }
+  const op = JSON.stringify([origin.route, origin.number, finding.id])
   const effect = { ...publisher, generation: state.sender.expectedGeneration, op, digest: digest(JSON.stringify(payload)) }
   const access = issue && mayPublish(state, finding) ? 'publish' : 'history'
   let fresh = false
@@ -177,9 +182,9 @@ function recover(file, finding) {
       return 'unresolved'
     }
     state.linked.set(op, link)
-    const repair = notify(state, finding)
+    const repair = same(state.round, state.report.origin) ? notify(state, finding).status : 'withheld'
     return { observed: { id, revision, publication: 'posted', comment, thread },
-      digest: link.digest, repair: repair.status }
+      digest: link.digest, repair }
   })
 }
 
@@ -240,25 +245,33 @@ function ambiguous(file) {
   assert.equal(recover(file, F1), 'unresolved')
   lock(file, s => {
     s.complete = true
-    s.findings[0].revision = 'F1-r2'
+    s.report.findings[0].revision = 'F1-r2'
   })
   assert.equal(recover(file, F1), 'unresolved', 'the source finding changed')
   assert.equal(counts(file).repairs, 0)
 }
 
-function superseded(file) {
+function afterChange(file, number, head) {
   interrupt(file)
   lock(file, s => {
-    s.journal.publishedHead = 'H2'
-    s.journal.evidence.prs[0].head = 'H2'
+    s.journal.publishedHead = head
+    s.journal.evidence.prs[0].head = head
+    if (number !== 1) {
+      s.round.number = number
+      s.round.pull = { ...pull, head }
+      if (head !== pull.head) s.round.notification = null
+    }
+  })
+  assert.deepEqual(recover(file, F1), {
+    observed: { id: 'F1', revision: 'F1-r1', publication: 'posted', comment: 'C1', thread: 'T1' },
+    digest: digest(F1.body), repair: 'withheld',
   })
   assert.equal(issue(file, F1), 'inspect')
   assert.equal(issue(file, F2), 'draft')
-  assert.deepEqual(recover(file, F2), { observed: { id: 'F2', revision: 'F2-r1', publication: 'draft' },
-    reason: 'superseded', needsDisposition: true })
-  const prior = recover(file, F1)
-  assert.equal(prior.observed.comment, 'C1')
-  assert.equal(prior.repair, 'withheld')
+  if (head !== pull.head) {
+    assert.deepEqual(recover(file, F2), { observed: { id: 'F2', revision: 'F2-r1', publication: 'draft' },
+      reason: 'superseded', needsDisposition: true })
+  }
   assert.deepEqual(counts(file), { requests: 1, posts: 1, issued: 1, linked: 1, repairs: 0, manual: 0 })
 }
 
@@ -309,12 +322,11 @@ function interruptedBeforeSend(file, beforeSend) {
   prepare(file)
   lock(file, s => { s.mode = 'publish' })
   assert.equal(issue(file, F1, { beforeSend }), 'withheld')
-  // Restore the authorized inputs for the original operation. Keep the uncertain intent.
+  // Restore access, but leave any newer round in place for the retry.
   lock(file, s => {
     s.grant = { route, read: true, publish: true, until: 50 }
     s.journal.repoId = route.repoId
     s.writerGrant.repoId = route.repoId
-    s.round.number = 1
   })
   assert.equal(issue(file, F1), 'inspect')
   assert.equal(recover(file, F1), 'unresolved')
@@ -326,12 +338,15 @@ test('recover an interrupted review comment and propose one repair for the waiti
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   beforeRequest(join(dir, 'stale.sqlite'))
   interruptedBeforeSend(join(dir, 'revoked.sqlite'), s => { s.grant = null })
+  interruptedBeforeSend(join(dir, 'rerouted.sqlite'), s => { s.grant.route.repoId = 'fork' })
   interruptedBeforeSend(join(dir, 'expired.sqlite'), s => { s.now = 30 })
   interruptedBeforeSend(join(dir, 'round.sqlite'), s => { s.round.number = 2 })
   interruptedBeforeSend(join(dir, 'journal.sqlite'), s => { s.journal.repoId = 'fork' })
   interruptedBeforeSend(join(dir, 'writer.sqlite'), s => { s.writerGrant.repoId = 'fork' })
   exact(join(dir, 'confirmed.sqlite'))
   ambiguous(join(dir, 'uncertain.sqlite'))
-  superseded(join(dir, 'superseded.sqlite'))
+  afterChange(join(dir, 'superseded.sqlite'), 1, 'H2')
+  afterChange(join(dir, 'new-round.sqlite'), 2, 'H2')
+  afterChange(join(dir, 'same-head.sqlite'), 2, 'H1')
   access(join(dir, 'access.sqlite'))
 })
