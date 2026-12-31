@@ -1,0 +1,74 @@
+[
+  {
+    "name": "no-agreements",
+    "law": "all_removed",
+    "term": "evaluate true []",
+    "expected": ".unknown",
+    "wrong": ".yes",
+    "line": 165,
+    "detail": "Tactic `rfl` failed: The left-hand side"
+  },
+  {
+    "name": "partial-list",
+    "law": "accepts_exact",
+    "term": "evaluate false [⟨.yes,none⟩]",
+    "expected": ".unknown",
+    "wrong": ".yes",
+    "line": 79,
+    "detail": "Application type mismatch: The argument"
+  },
+  {
+    "name": "one-pass",
+    "law": "accepts_exact",
+    "term": "evaluate true [⟨.yes,none⟩, ⟨.unknown,none⟩]",
+    "expected": ".unknown",
+    "wrong": ".yes",
+    "line": 80,
+    "detail": "Application type mismatch: The argument"
+  },
+  {
+    "name": "discard-revision",
+    "law": "conflict_exact",
+    "term": "evaluate true [⟨.yes, some ⟨1,2,3,4,5,true⟩⟩, ⟨.yes, some ⟨1,3,3,4,5,true⟩⟩]",
+    "expected": ".unknown",
+    "wrong": ".yes",
+    "line": 54,
+    "detail": "unsolved goals"
+  },
+  {
+    "name": "merge-audiences",
+    "law": "conflict_exact",
+    "term": "evaluate true [⟨.yes, some ⟨1,2,3,4,5,true⟩⟩, ⟨.no, some ⟨1,2,3,4,6,false⟩⟩]",
+    "expected": ".no",
+    "wrong": ".unknown",
+    "line": 54,
+    "detail": "unsolved goals"
+  },
+  {
+    "name": "accept-dispute",
+    "law": "item_exact",
+    "term": "evaluate true [⟨.yes, some ⟨1,2,3,4,5,true⟩⟩, ⟨.yes, some ⟨1,3,3,4,5,true⟩⟩]",
+    "expected": ".unknown",
+    "wrong": ".yes",
+    "line": 62,
+    "detail": "unsolved goals"
+  },
+  {
+    "name": "unchanged-read",
+    "law": "failed_exact",
+    "term": "recheck 1 10 1 10 .failed",
+    "expected": ".unknown",
+    "wrong": ".regressed",
+    "line": 197,
+    "detail": "omega could not prove the goal:"
+  },
+  {
+    "name": "same-switch",
+    "law": "disabled_exact",
+    "term": "recheck 1 10 1 20 .disabled",
+    "expected": ".unknown",
+    "wrong": ".regressed",
+    "line": 206,
+    "detail": "omega could not prove the goal:"
+  }
+]

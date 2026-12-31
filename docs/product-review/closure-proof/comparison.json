@@ -1,0 +1,22 @@
+{
+  "counts": {
+    "vectors": 24425,
+    "decisions": 97700,
+    "yes": 1439,
+    "no": 6840,
+    "unknown": 16146,
+    "steps": 79094,
+    "earned": 12946,
+    "partial": 24425,
+    "closeCalls": 25864,
+    "changedDuringClose": 1439,
+    "confirmedWrites": 1439,
+    "historical": 480,
+    "holds": 40,
+    "regressed": 60,
+    "ended": 96,
+    "inconclusive": 284
+  },
+  "repairKeys": 4,
+  "differences": 0
+}

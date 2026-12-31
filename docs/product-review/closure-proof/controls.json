@@ -1,0 +1,98 @@
+[
+  {
+    "name": "empty",
+    "key": "",
+    "expected": "?/",
+    "observed": "y/"
+  },
+  {
+    "name": "any-promise",
+    "key": "LM",
+    "expected": "?/y?",
+    "observed": "y/y?"
+  },
+  {
+    "name": "mixed",
+    "key": "LN",
+    "expected": "n/yn",
+    "observed": "?/yn"
+  },
+  {
+    "name": "revision",
+    "key": "YR",
+    "expected": "?/??",
+    "observed": "y/yy"
+  },
+  {
+    "name": "build",
+    "key": "YB",
+    "expected": "?/??",
+    "observed": "y/yy"
+  },
+  {
+    "name": "changes",
+    "key": "YC",
+    "expected": "?/??",
+    "observed": "y/yy"
+  },
+  {
+    "name": "one-switch",
+    "key": "YD",
+    "expected": "?/??",
+    "observed": "n/yn"
+  },
+  {
+    "name": "two-audiences",
+    "key": "YI",
+    "expected": "n/yn",
+    "observed": "?/??"
+  },
+  {
+    "name": "partial-read",
+    "key": "YU",
+    "expected": "?/??",
+    "observed": "?/y?"
+  },
+  {
+    "name": "older-observation",
+    "key": "Z",
+    "expected": "?/?",
+    "observed": "y/y"
+  },
+  {
+    "name": "two-replies",
+    "key": "J",
+    "expected": "?/?",
+    "observed": "y/y"
+  },
+  {
+    "name": "repeat",
+    "key": "Q",
+    "expected": "y/y",
+    "observed": "?/?"
+  },
+  {
+    "name": "later-failure",
+    "key": "F,1,10,1,20",
+    "expected": "regressed",
+    "observed": "unknown"
+  },
+  {
+    "name": "same-observation",
+    "key": "F,1,10,1,10",
+    "expected": "unknown",
+    "observed": "regressed"
+  },
+  {
+    "name": "older-revision",
+    "key": "Y,2,10,1,20",
+    "expected": "unknown",
+    "observed": "holds"
+  },
+  {
+    "name": "unchanged-switch",
+    "key": "D,1,10,1,20",
+    "expected": "unknown",
+    "observed": "regressed"
+  }
+]
