@@ -33,6 +33,8 @@ const family = ['group-providers','group-runner', ...landing]
 const restart = ['configuration','group-queue','group-runner','host-capacity','project-runtime']
 const running = [...new Set([...progress.filter(name => name !== 'group-providers'), ...landing, ...restart])].sort()
 const session = [...running, 'group-usage'].sort()
+const reviewCycle = ['group-runner','group-tickets','group-triggers','group-workflow','message-delivery','repository-mirror']
+const reviewingSession = [...new Set([...session, ...reviewCycle, 'spend-limits'])].sort()
 const verify = (path: string) => owner('verify', path)
 const tests = (p: ReturnType<typeof plan>, path: string) => p.tests.some(file => file === path)
 
@@ -428,7 +430,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select(owner('group-tickets','src/branch.ts')).packages, ['group-tickets'])
   assert.deepEqual(select('scripts/packages/cases/ticket-branch.handoff.test.mjs').packages, ['group-tickets','work-claims'])
   assert.deepEqual(select('components/work-claims/src/claim.ts').packages, [...publication,'attention-inbox','group-runner','group-tracker','incident-alerts'].sort())
-  assert.deepEqual(select(runner('src/session.ts')).packages, [...session, 'spend-limits'])
+  assert.deepEqual(select(runner('src/session.ts')).packages, reviewingSession)
   const entry = select(runner('src/public-session.ts'))
   assert.deepEqual(entry.packages, session)
   assert.deepEqual(entry.tests, [
@@ -539,13 +541,17 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
   assert.deepEqual(select('scripts/packages/cases/interrupted-promises.handoff.test.mjs').packages, ['group-tickets','message-delivery'])
   assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
-    [...new Set([...recovery, ...admission, 'project-setup', 'web-api-host'])].sort())
+    [...new Set([...recovery, ...admission, ...reviewCycle, 'project-setup', 'web-api-host'])].sort())
   assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, [...new Set([...recovery, ...workflowReviews])].sort())
-  assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, resume)
+  assert.deepEqual(select('scripts/packages/cases/review-cycle.handoff.test.mjs').packages, reviewCycle)
+  // A change in Triggers already packs both its Tickets and Workflow peers.
+  assert.deepEqual(select(owner('group-triggers', 'review.ts')).packages,
+    ['group-runner', 'group-triggers', 'message-delivery', 'repository-mirror'])
+  assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, ['group-queue', ...reviewCycle])
   assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
-    [...new Set([...resume, ...admission, 'group-delivery', ...landing, 'message-delivery', 'pr-evidence-check'])].sort())
+    [...new Set(['group-queue', 'group-runner', 'group-triggers', ...admission, 'group-delivery', ...landing, 'message-delivery', 'pr-evidence-check'])].sort())
   assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
-  assert.deepEqual(select(runner('src/progress.ts')).packages, [...session, 'spend-limits'])
+  assert.deepEqual(select(runner('src/progress.ts')).packages, reviewingSession)
   assert.deepEqual(select('scripts/packages/cases/restart-peers.handoff.test.mjs').packages, restart)
   assert.deepEqual(select(owner('project-runtime','src/launch.ts')).packages, restart)
   const retirement = ['group-runner','spend-limits']
@@ -559,7 +565,7 @@ test('recovery cases install only callers of the affected public entry', () => {
   assert.deepEqual(select(owner('group-providers', 'choose.ts')).packages, [...progress, ...landing].sort())
   assert.deepEqual(select(owner('run-snapshots', 'src/snapshot.ts')).packages, progress)
   assert.deepEqual(select(owner('group-telemetry', 'src/observe.ts')).packages, ['group-delivery', ...progress])
-  assert.deepEqual(select(runner('src/attempt.ts')).packages, [...new Set([...resume, ...running, 'spend-limits', 'work-claims'])].sort())
+  assert.deepEqual(select(runner('src/attempt.ts')).packages, [...new Set([...reviewCycle, ...running, 'spend-limits', 'work-claims'])].sort())
   assert.deepEqual(select(owner('event-journal', 'cursor.test.ts')).packages, [])
   assert.deepEqual(select(owner('group-workflow', 'instance.test.ts')).packages, [])
 })
