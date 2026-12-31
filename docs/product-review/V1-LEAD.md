@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 20:03 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 20:09 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -32,6 +32,8 @@ Last verified `v1` was [6c9f10f6](https://github.com/aiur-team/aiur/commit/6c9f1
 **Delivery status at 20:00 UTC.** 66 open issues, including 24 original tickets. The [readiness plan](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-30-readiness/SECOND.md) has 17 active checks, six deferred clients and one fleet exercise. The 17 include the first unresolved dependency, #9064. January 4 at 08:00 UTC remains a supervised target. The major unverified steps are independent recovery, a real OGM comparison and a complete review loop without a lead relaying the next message.
 
 ## What has actually worked
+
+- **New [Build replay](V1-BUILD-REPLAY.md) for #9906 and #9183.** Two independent installations, 60 readings each. An active run and a terminal record with no numeric exit produced identical “Running” screenshots across both widths and themes. Preserve terminal presence independently of exit. The disconnected snapshot retained the stale wait, while the list showed only Unknown. A known start alone showed the same Unknown label. No ticket state changed. This is fixture evidence, with no field incidence estimate.
 
 - [#10440](https://github.com/aiur-team/aiur/pull/10440) landed at `6c9f10f6`. Verified the parent and six files. A local replay found the missing push through the new reader. Launch remained unknown. Focused checks passed 503 cases. The last full clean component run was on the older `881bac3b`, with 4,260 cases across 367 files.
 - Installed local Runner exercises used a simulated endpoint. An accepted job survived caller loss without a replacement start. Recovery could remain uncertain after completion. [#9064](https://github.com/aiur-team/aiur/issues/9064) remains held. No live pilot or unattended recovery claim.
