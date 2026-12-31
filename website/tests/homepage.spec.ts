@@ -8,18 +8,19 @@ test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
 test('the runtime name and the directory lead to the six-category guide', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('AI Unit Runtime')
-  await expect(page.locator('.yardTitle strong')).toHaveText('Open-source')
-  await expect(page.locator('.yardTitle p')).toHaveText('Open-source machinery for your software factory')
+  await expect(page.locator('.yardTitle strong')).toHaveText('opensource')
+  await expect(page.locator('.yardTitle p span')).toHaveText([
+    'Formally verified,', 'opensource machinery', 'for your software factory',
+  ])
+  await expect(page.locator('.yardTitle p a')).toHaveCount(0)
   await expect(page.locator('#catalogTitle')).toHaveText('Components')
   await expect(page.locator('#components')).not.toContainText(/\d+ tools|\d+ groups|factory stack/i)
   await expect(page.locator('#catalogView, #stack, #nav a[href="#stack"]')).toHaveCount(0)
   await expect(page.locator('#mapLegend [data-legend=""]')).toHaveText('All ' + ratings.length)
   await expect(page.locator('input[type="search"], [role="search"], [role="searchbox"], #openSearch')).toHaveCount(0)
-  const guide = page.locator('.mapHeading .guideLink')
-  await expect(guide).toHaveAttribute('href', '/docs/')
-  await expect(guide).toBeVisible()
-  const [title, link] = await page.evaluate(() => ['#catalogTitle','.guideLink'].map(s => document.querySelector(s)!.getBoundingClientRect()))
-  expect(link.left >= title.right || link.top >= title.bottom).toBe(true)
+  await expect(page.locator('#dashboard, a[href="#dashboard"], iframe[src="/dashboard/"], .mapHeading a')).toHaveCount(0)
+  await expect(page.locator('#stackExample')).toBeEmpty()
+  const guide = page.locator('#nav a[href="/docs/"]')
   await guide.click()
   await expect(page).toHaveURL(/\/docs\/$/)
   await page.waitForLoadState('load')
@@ -129,6 +130,30 @@ test('catalog motion keeps every icon unique and respects system motion changes'
   await expect(backdrop).toHaveCSS('animation-name','none')
   await page.emulateMedia({reducedMotion:'no-preference'})
   await expect(backdrop).toHaveCSS('animation-name','iconDrift')
+})
+
+test('both prompts use the full width below their copy buttons', async ({ page }) => {
+  await page.goto('/')
+  const prompts = page.locator('.invitations .prompt')
+  await expect(prompts).toHaveCount(2)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [375, 840, 1080]) {
+    await page.setViewportSize({ width, height: 860 })
+    const layout = await prompts.evaluateAll(cards => cards.map(card => {
+      const copy = card.querySelector('button')!.getBoundingClientRect()
+      const paragraph = card.querySelector('p')!
+      const line = document.createRange()
+      line.selectNodeContents(paragraph)
+      const boxes = Array.from(line.getClientRects())
+      const acrossButton = boxes.filter(box => box.top < copy.bottom && box.bottom > copy.top)
+      return {
+        clear: acrossButton.length > 0 && acrossButton.every(box => box.right <= copy.left),
+        full: paragraph.getBoundingClientRect().right > copy.left,
+        fits: card.scrollWidth <= card.clientWidth,
+      }
+    }))
+    expect(layout).toEqual(Array(2).fill({ clear: true, full: true, fits: true }))
+  }
 })
 
 test('the agent prompt remains independent of the selected component', async ({ page }) => {
@@ -326,8 +351,9 @@ test('mobile factory describes two machines and respects motion and menu prefere
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#factory-tour')
   await expect(page).toHaveURL(/#top$/)
-  const factory = page.getByRole('img', { name: /Two gateways open as computers come online/ })
-  await expect(factory.locator(':scope > svg')).toHaveAttribute('aria-hidden', 'true')
+  const factory = page.getByRole('group', { name: /Two gateways open as computers come online/ })
+  await expect(factory.locator(':scope > svg')).not.toHaveAttribute('aria-hidden', 'true')
+  await expect(factory.getByRole('link')).toHaveCount(12)
   await expect(factory.locator('[data-gateway] svg')).toHaveCount(2)
   const ids = await factory.locator('[data-gateway] [id]').evaluateAll(nodes => nodes.map(n => n.id))
   expect(new Set(ids).size).toBe(ids.length)

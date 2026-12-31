@@ -98,8 +98,7 @@ export function factoryStack({byId,glyph,esc}){
    item.classList.toggle('peer',!!selection?.peers.includes(key));
   }
   for(const trace of rails)trace();
-  example.innerHTML=c?`<span>Example</span> <strong data-family="${c.category}">${esc(c.name)}</strong> ${esc(selection.caption)}`:
-   'The circle shows which components use each other. The stack follows an example task.';
+  example.innerHTML=c?`<span>Example</span> <strong data-family="${c.category}">${esc(c.name)}</strong> ${esc(selection.caption)}`:'';
  }
  draw(null);
  return draw;

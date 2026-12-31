@@ -125,8 +125,8 @@ async function expectTicketRows(page:Page) {
     if(links.length<2)problems.push('Missing component segments')
     for(const link of links){
       const id=link.dataset.part!,component=components[id]
-      if(!component||document.querySelectorAll(`[data-entry="${id}"]`).length!==1||link.getAttribute('href')!==component.guide){
-        problems.push(id+' guide')
+      if(!component||document.querySelectorAll(`[data-entry="${id}"]`).length!==1||link.getAttribute('href')!=='#component/'+id){
+        problems.push(id+' card')
         continue
       }
       const label=link.querySelector<HTMLElement>('.partLabel')!
@@ -265,7 +265,7 @@ test('manual playback fits a phone and preserves the reduced motion setting',asy
   await expectTicketRows(page)
   await expect(page.locator('#ticketBeat')).toBeInViewport()
   await expect(page.locator('.tripControls')).toBeInViewport()
-  await expect(page.locator('#routeStops .active').getByRole('link',{name:'Runner',exact:true})).toHaveAttribute('href',readMore('group-runner'))
+  await expect(page.locator('#routeStops .active').getByRole('link',{name:'Runner',exact:true})).toHaveAttribute('href','#component/group-runner')
   await page.getByRole('button',{name:'Previous step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Plan')
   await page.getByRole('button',{name:'Play ticket'}).click()

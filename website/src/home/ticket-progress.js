@@ -21,7 +21,7 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
    <button type="button" class="stepName" data-step="${i}" aria-label="Go to ${esc(stages[k])}. ${esc(actions[k])}">${label}</button>
    <div class="ticketParts">${Object.entries(step.parts).map(([id,size])=>{
     const part=byId.get(id);
-    return `<a href="${esc(part.spec)}" data-part="${id}" aria-label="${esc(part.name)}" style="flex-grow:${size}">
+    return `<a href="#component/${esc(id)}" data-part="${id}" aria-label="${esc(part.name)}" style="flex-grow:${size}">
       <span class="partCaption" aria-hidden="true">${glyph(part.icon,17)}<span class="partLabel">${esc(part.name)}</span></span>
       <span class="partTrack"><span></span></span></a>`;
    }).join('')}</div>

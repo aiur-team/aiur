@@ -324,7 +324,7 @@ for (const theme of ['light', 'dark']) {
     await expect(icon).toBeVisible()
     await expect(icon.locator('path')).toHaveAttribute('d', (await entry.locator('path').getAttribute('d'))!)
     expect(await icon.evaluate(el => getComputedStyle(el, '::after').backgroundImage)).toContain('gradient(')
-    await expect(page.locator('.guideLink')).toBeVisible()
+    await expect(page.locator('.mapHeading a')).toHaveCount(0)
   })
 }
 

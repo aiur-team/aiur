@@ -91,9 +91,21 @@
  #stackExample{min-height:4.05em}
 }
 @container(width < 31.25rem){
+ #mapBody:not(.hasCard) #stackMap{--track:21px}
  #mapBody:not(.hasCard) .stackWork{grid-template-columns:minmax(0,1fr)}
- #mapBody:not(.hasCard) [role=toolbar]{display:block;padding:4px}
- #mapBody:not(.hasCard) #stackMap h3{padding:2px 5px;margin:0;border:none}
+ #mapBody:not(.hasCard) .stackSupport{gap:16px}
+ #mapBody:not(.hasCard) .stackPair{display:grid;gap:16px;border:none;background:none}
+ #mapBody:not(.hasCard) #stackMap:not(.reflowing) [role=toolbar]{
+  display:block;position:relative;padding:0 4px 4px;
+  border:1px solid var(--line);background:var(--surface);border-radius:12px
+ }
+ #mapBody:not(.hasCard) #stackMap [role=toolbar]:has(.source,.peer){
+  border-color:color-mix(in srgb,var(--family) 45%,var(--line))
+ }
+ #mapBody:not(.hasCard) #stackMap:not(.reflowing) h3{
+  width:fit-content;margin:calc(-.6em - 1px) 0 3px 10px;padding:0 6px;
+  border:none;font-size:.8rem;background:linear-gradient(var(--band) 50%,color-mix(in srgb,var(--paper) 75%,var(--band)) 50%)
+ }
  #mapBody:not(.hasCard) .stackItems{grid-template-columns:repeat(4,minmax(0,1fr))}
  #mapBody:not(.hasCard) .stackLane+.stackLane::before{
   left:50%;top:calc(-1 * var(--track));width:0;height:var(--track);border-left:1px solid
@@ -101,17 +113,13 @@
  #mapBody:not(.hasCard) .stackLane+.stackLane::after{
   left:50%;top:calc(-.5 * var(--track));transform:translate(-44%,-50%) rotate(135deg)
  }
- #mapBody:not(.hasCard) .stackRail{height:12px}
+ #mapBody:not(.hasCard) .stackRail{height:var(--track)}
 }
 @container(20rem <= width < 31.25rem){
  #mapBody:not(.hasCard) .stackSupport .stackItems:has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container(24rem <= width < 31.25rem){
- #mapBody:not(.hasCard) #stackMap [role=toolbar]{
-  display:grid;grid-template-columns:5rem minmax(0,1fr);column-gap:3px;align-items:center;padding:3px
- }
- #mapBody:not(.hasCard) #stackMap h3{font-size:.75rem;padding-inline:1px}
- #mapBody:not(.hasCard) #stackMap button{padding-block:2px;font-size:.75rem}
+ #mapBody:not(.hasCard) #stackMap button{padding-block:3px}
 }
 @container(width < 20rem){
  #mapBody:not(.hasCard) .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}

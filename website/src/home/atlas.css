@@ -5,9 +5,6 @@
 .mapOverview{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "diagram" "filters";container-type:inline-size;position:sticky;top:calc(var(--mast) + 10px)}
 .mapHeading{grid-area:title;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 #components .mapHeading h2{font-size:clamp(1.22rem,6cqi,1.66rem);letter-spacing:-.02em}
-.guideLink{display:inline-flex;align-items:center;gap:6px;color:var(--blue);font-size:clamp(.77rem,3.5cqi,.9rem);font-weight:580}
-.guideLink svg{width:16px;height:16px}
-.guideLink:hover{text-decoration:underline;text-underline-offset:4px}
 #mapStage{
  --available:calc(100svh - var(--mast) - var(--yard-height) - var(--map-space) - 5px);
  grid-area:diagram;position:relative;width:100%;max-width:clamp(351px,var(--available),440px);
@@ -102,12 +99,17 @@
 .mapArc{fill:none;stroke:var(--family);stroke-width:5;stroke-linecap:round}
 .mapLabel{fill:var(--family);font:600 30px var(--font);text-anchor:middle;letter-spacing:.02em}
 .mapScale{position:absolute;inset:0;pointer-events:none;text-align:center;container-type:inline-size}
-.mapScale button,.scaleArrow{position:absolute;translate:-50% -50%;white-space:nowrap}
-.scaleArrow{top:18%;color:var(--muted)}
-.scaleArrow{left:40.1%;width:2.1%;height:18%;background:var(--band)}
+.mapScale{--axis:40.1%}
+.mapScale button,.scaleArrow,.scaleName{position:absolute;translate:-50% -50%;white-space:nowrap}
+.scaleArrow,.scaleName{top:18%;background:var(--band)}
+.scaleArrow{left:var(--axis);width:2.1%;height:18%}
+.scaleName{
+ right:calc(101.05% - var(--axis) + 2px);translate:0 -50%;writing-mode:vertical-rl;rotate:180deg;
+ color:var(--muted);font:600 min(2.55cqi,.735rem)/1.1 var(--font);padding:.2em .08em
+}
 .mapScale button{pointer-events:auto;left:50%;color:var(--tone);font:600 min(3.35cqi,clamp(.64rem,2.55cqi,.86rem)) var(--font);background:var(--band);padding:0 .9cqi;border-radius:6px;height:4.5cqi;line-height:1}
 @container(max-width:390px){
- .scaleArrow{left:39%}
+ .mapScale{--axis:39%}
  .mapScale button{padding-inline:.4cqi}
 }
 .mapScale button:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,var(--tone) 14%,var(--band))}

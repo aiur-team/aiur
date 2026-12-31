@@ -61,7 +61,8 @@ export function initializeHome(){
  // Keep links from earlier versions useful after moving the long guides into Docs.
  const legacy=new URL(location.href);
  const target=legacy.searchParams.has('workflow')?'group-workflow':currentId(legacy.searchParams.get('try'));
- if(target&&['','#example','#spectrum','#workflows'].includes(legacy.hash)){
+ if(legacy.hash==='#dashboard')location.replace('/docs/v1/build-order#dashboard');
+ else if(target&&['','#example','#spectrum','#workflows'].includes(legacy.hash)){
   legacy.searchParams.delete('try');legacy.searchParams.delete('workflow');
   legacy.hash='component/'+target;
   history.replaceState(null,'',legacy);
@@ -84,7 +85,9 @@ export function displayDirectory(data){
  const catalog=groupDirectory(data);
  const byId=new Map(catalog.components.map(c=>[c.id,c]));
  // The animation can load without the catalog. Its component badges use the same paths as the list.
- const marks=$('#factory defs');
+ const host=$('#factory'),marks=host.querySelector('defs');
+ host.setAttribute('role','group');
+ host.firstElementChild.removeAttribute('aria-hidden');
  const families=new Map(data.categories.map(g=>[g.id,g.title]));
  for(const ref of $$('#factory [href^="#yd-icon-"]')){
   const id=ref.getAttribute('href').slice(1);
@@ -94,6 +97,13 @@ export function displayDirectory(data){
   const title=document.createElementNS('http://www.w3.org/2000/svg','title');
   title.textContent=c.name+' ('+families.get(c.category)+')';
   building.prepend(title);
+  const link=document.createElementNS('http://www.w3.org/2000/svg','a');
+  link.setAttribute('href','#component/'+c.id);
+  link.setAttribute('aria-label',c.name);
+  // Both gateways have the same six stops. Tab through the route once.
+  if(building.dataset.chamber.startsWith('1 '))link.setAttribute('tabindex','-1');
+  building.before(link);
+  link.append(building);
   if(document.getElementById(id))continue;
   marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
  }

@@ -49,6 +49,7 @@ export function mapDrawing({levels,rows,groups,pairs,byId,esc,glyph}){
   <circle class="mapGuide mapBase" r="${base}"/>${rings}<g id="mapSectors"></g>
   <g id="mapLinks">${paths}</g><g id="mapNodes">${nodes}</g></svg>
   <div class="mapScale" role="group" aria-label="Filter by determinism">
+   <span class="scaleName" aria-hidden="true">Determinism</span>
    <svg class="scaleArrow" viewBox="0 0 16 180" aria-hidden="true" preserveAspectRatio="none">
     <defs><linearGradient id="mapScaleInk" x1="0" y1="100%" x2="0" y2="0">
      ${levels.map((_,i)=>`<stop data-band="${i}" offset="${i/(levels.length-1)}" style="stop-color:var(--tone)"/>`).join('')}

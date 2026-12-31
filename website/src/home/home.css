@@ -83,6 +83,14 @@ h1 span{color:var(--blue)}
 .invitations h2{font-size:clamp(1.45rem,2.65vw,2.15rem);letter-spacing:-.015em}
 .invitations h2 a:hover{text-decoration:underline;text-underline-offset:6px}
 .invitations .prompt{margin-inline:auto}
+.invitations .prompt:has(p:not([hidden])){
+ --inset:clamp(12px,2vw,22px);display:block;padding:var(--inset)
+}
+.invitations .prompt p{text-wrap:wrap}
+.invitations .prompt:has(button) p::before{content:"";float:right;width:44px;height:36px}
+.invitations .prompt:has(p:not([hidden])) .square{
+ position:absolute;right:calc(var(--inset) - 9px);top:calc(var(--inset) - 10px);margin:0
+}
 #discover .primary{width:fit-content;max-width:100%;min-width:min(100%,192px);min-height:60px;
  padding:14px 36px;margin:36px auto 0;font-size:clamp(1.1rem,1.38vw,1.2rem)}
 @media(max-width:760px){
@@ -92,11 +100,6 @@ h1 span{color:var(--blue)}
  .invitations h2{font-size:clamp(1.35rem,6vw,1.6rem)}
 }
 .locked,.locked body{overflow:hidden}
-@media(max-width:380px){
- .invitations .prompt p{padding-right:6px;text-wrap:pretty}
- .invitations .prompt:has(button) p::before{content:"";float:right;width:40px;height:42px}
- .invitations .prompt button.square{position:absolute;right:5px;top:15px}
-}
 @media(prefers-reduced-motion:no-preference){:root.ready{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}
 
