@@ -276,6 +276,282 @@ if (import.meta.main && process.argv[2] === '--compete') {
     })
   }
 
+  // One writer connection changes the facts while a separate read-only connection recovers a finished turn.
+  function resultCase(t: TestContext, coordinated?: { work: string, generation: string, child: string }) {
+    const { file, db, store } = fileStore(t)
+    const request = { key: 'work', intentDigest: 'test', coordinated }
+    const reserved = reserveAttempt(request, db)
+    assert(typeof reserved === 'object')
+    const { attempt } = reserved
+    const payload = { inputHash: 'work', revision: 'one', deadlineMs: 1000, limitRef: 'cap' }
+    const grant = coordinated && { ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true }
+    assert.deepEqual(reserveAttempt(request, db, { attempt, payload, grant }), { attempt, admitted: true })
+    const original = { ...binding, attempt, ...(coordinated && { generation: coordinated.generation }) }
+    const event = (cursor: number): ProgressEvent =>
+      ({ attempt, eventId: 'e' + cursor, cursor, step: 'build', percent: null, observedMs: cursor })
+    const state: Saved = { binding: original, session: 'S', turns: 1, turnOpen: true, delivered: [], progress: [event(1)] }
+    const save = (change: Partial<Saved> = {}) =>
+      store.transact(attempt, () => ({ result: true, save: { ...state, ...change } }))
+    save()
+    const handle = new DatabaseSync(file, { readOnly: true, timeout: 2000 })
+    t.after(() => handle.close())
+    let step = (_at: string) => {}
+    const calls = { access: 0, lookup: 0 }
+    const asked: string[] = []
+    const source: Recovery = {
+      reservations: handle, sessions: sessionStore(handle, 'observe'),
+      access() { step('access ' + ++calls.access); return 'result' },
+      async lookup(_binding, _after, access) {
+        calls.lookup++
+        asked.push(access)
+        step('lookup')
+        return { ...payload, binding: original, generation: coordinated?.generation, session: 'S', turn: 1,
+          disposition: 'Terminal', exit: 0, answerRef: 'private', events: 'session' }
+      },
+      async cancel() { assert.fail('a read must not cancel') },
+    }
+    const recoverWith = (steps: Record<string, () => void>, after = 0) => {
+      Object.assign(calls, { access: 0, lookup: 0 })
+      step = now => steps[now]?.()
+      return recoverAttempt(request.key, after, source)
+    }
+    const recover = (at = '', change = () => {}, after = 0) => recoverWith({ [at]: change }, after)
+    const answer = { attempt, disposition: 'Terminal', exit: 0, answerRef: 'private', events: [event(1)] }
+    return { db, file, handle, save, source, recover, recoverWith, calls, asked, answer, original, event }
+  }
+
+  // Another thread holds the file for 100 ms after lock(). It commits sql when it lets go.
+  async function brieflyLocked(file: string, sql = '') {
+    const signal = new Int32Array(new SharedArrayBuffer(4))
+    const holder = new Worker(new URL('data:text/javascript,' + encodeURIComponent(`
+      import { DatabaseSync } from 'node:sqlite'
+      import { parentPort, workerData } from 'node:worker_threads'
+      const { file, signal, sql } = workerData
+      const db = new DatabaseSync(file)
+      parentPort.postMessage('ready')
+      Atomics.wait(signal, 0, 0, 10000)
+      db.exec('BEGIN EXCLUSIVE;' + sql)
+      Atomics.store(signal, 0, 2)
+      Atomics.notify(signal, 0)
+      Atomics.wait(signal, 0, 2, 100)
+      db.exec('COMMIT')
+      db.close()
+    `)), { workerData: { file, signal, sql } })
+    const exit = once(holder, 'exit')
+    assert.deepEqual(await once(holder, 'message'), ['ready'])
+    return { exit, lock() {
+      Atomics.store(signal, 0, 1)
+      Atomics.notify(signal, 0)
+      Atomics.wait(signal, 0, 1, 10000)
+    } }
+  }
+
+  const scope = { work: 'T', generation: '4', child: 'A' }
+  for (const [at, lookups] of [['access 1', 0], ['access 2', 0], ['lookup', 1], ['access 3', 1]] as const) {
+    test('a result needs its original admission and session through ' + at, async t => {
+      for (const [change, act] of Object.entries<(c: ReturnType<typeof resultCase>) => void>({
+        intent: c => c.db.exec("UPDATE attempts SET intent='changed'"),
+        scope: c => c.db.exec(`UPDATE attempts SET scope='["T","4","B"]'`),
+        admission: c => c.db.exec("UPDATE attempts SET binding='changed'"),
+        'no admission': c => c.db.exec('DELETE FROM attempts'),
+        'no session': c => c.db.exec('DELETE FROM sessions'),
+        account: c => c.save({ binding: { ...c.original, account: 'other' } }),
+        generation: c => c.save({ binding: { ...c.original, generation: '5' } }),
+        turn: c => c.save({ turns: 2 }),
+        session: c => c.save({ session: 'other' }),
+        handle: c => c.save({ handle: 'other' }),
+        retired: c => c.save({ retired: true }),
+        'host transaction': c => c.handle.exec('BEGIN'),
+        'other session store': c => { c.source.sessions = { ...c.source.sessions } },
+        'other reservations': c => { c.source.reservations = c.db },
+      })) for (const coordinated of [undefined, scope]) {
+        // The session is first read after access 1. Until then only the admission and the stores are fixed.
+        if (at === 'access 1' && ['account', 'turn', 'session', 'handle', 'retired'].includes(change)) continue
+        const c = resultCase(t, coordinated)
+        assert.deepEqual(await c.recover(), c.answer)
+        assert.equal(await c.recover(at, () => act(c)), 'uncertain', change)
+        assert.equal(c.calls.lookup, lookups, change)
+      }
+    })
+  }
+
+  test('a saved generation that contradicts the admission never reaches the owner', async t => {
+    for (const coordinated of [undefined, scope]) {
+      const c = resultCase(t, coordinated)
+      c.save({ binding: { ...c.original, generation: 'other' } })
+      assert.equal(await c.recover(), 'uncertain')
+      assert.equal(c.calls.lookup, 0)
+    }
+  })
+
+  for (const [change, patch, allowed] of [
+    ['turn', { turns: 2 }], ['session', { session: 'other' }], ['handle', { handle: 'other' }],
+    ['retired', { retired: true }], ['account', { binding: { account: 'other' } }],
+    ['generation', { binding: { generation: '5' } }],
+    ['progress and the end of the turn', { turnOpen: false, progress: [] }, true],
+  ] as const) {
+    test('a change that was read stays seen after the session is restored: ' + change, async t => {
+      const c = resultCase(t, scope)
+      const separate = c.file + '.reservations'
+      c.db.exec(`VACUUM INTO '${separate}'`)
+      const reservations = new DatabaseSync(separate, { readOnly: true, timeout: 2000 })
+      t.after(() => reservations.close())
+      const next = 'binding' in patch ? { binding: { ...c.original, ...patch.binding } } : patch
+      const { state } = c.db.prepare('SELECT state FROM sessions').get() as { state: string }
+      const changed = JSON.stringify({ ...JSON.parse(state), ...next })
+      const sql = `UPDATE sessions SET state='${changed}'`
+      const check = async (steps: Record<string, () => void>, grants: number, lookups: number) => {
+        c.save()
+        const answer = await c.recoverWith(steps)
+        if (allowed) return assert.deepEqual(answer, { ...c.answer, events: [c.event(1)] })
+        assert.equal(answer, 'uncertain')
+        assert.deepEqual(c.calls, { access: grants, lookup: lookups })
+      }
+      const alter = () => { c.db.exec(sql) }
+      const restore = () => c.save()
+      await check({ lookup: alter, 'access 3': restore }, 2, 1)
+      // The first check meets a lock. The change is committed when it ends, so the waiting read sees it.
+      for (const [at, back, grants, lookups] of [['access 2', 'access 3', 2, 0], ['access 3', 'access 4', 3, 1]] as const) {
+        const { exit, lock } = await brieflyLocked(c.file, sql)
+        await check({ [at]: lock, [back]: restore }, grants, lookups)
+        assert.deepEqual(await exit, [0])
+      }
+      // The change is visible at once, while only the separate reservations are locked.
+      c.source.reservations = reservations
+      for (const [at, grants, lookups] of [['access 2', 2, 0], ['access 3', 3, 1]] as const) {
+        const { exit, lock } = await brieflyLocked(separate)
+        const waiting = c.source.sessions
+        let reads = 0
+        // Restore between the immediate read and the waiting one.
+        c.source.sessions = { transact(key, decide) {
+          const from = at === 'access 2' ? 3 : 5
+          if (++reads === from) restore()
+          return waiting.transact(key, decide)
+        } }
+        await check({ [at]: () => { alter(); lock() } }, grants, lookups)
+        assert.deepEqual(await exit, [0])
+        c.source.sessions = waiting
+      }
+    })
+  }
+
+  test('a changed admission that was read stays seen after it is restored', async t => {
+    const c = resultCase(t, scope)
+    const set = (intent: string) => () => { c.db.exec(`UPDATE attempts SET intent='${intent}'`) }
+    assert.equal(await c.recoverWith({ lookup: set('changed'), 'access 3': set('test') }), 'uncertain')
+    assert.deepEqual(c.calls, { access: 2, lookup: 1 })
+    set('test')()
+    const { exit, lock } = await brieflyLocked(c.file, "UPDATE attempts SET intent='changed'")
+    assert.equal(await c.recoverWith({ 'access 2': lock, 'access 3': set('test') }), 'uncertain')
+    assert.deepEqual(c.calls, { access: 2, lookup: 0 })
+    assert.deepEqual(await exit, [0])
+    set('test')()
+    assert.deepEqual(await c.recover(), c.answer)
+  })
+
+  test('only a lock earns another read', async t => {
+    const c = resultCase(t)
+    const reader = c.source.sessions
+    let reads = 0
+    c.source.sessions = { transact(key, decide) {
+      if (++reads === 2) throw Error('disk failure')
+      return reader.transact(key, decide)
+    } }
+    assert.equal(await c.recover(), 'uncertain')
+    assert.deepEqual([reads, c.calls], [2, { access: 2, lookup: 0 }])
+  })
+
+  test('progress and the end of a turn may arrive at any point and replay again', async t => {
+    for (const at of ['access 1', 'access 2', 'lookup', 'access 3']) {
+      const c = resultCase(t, scope)
+      const later = { ...c.answer, events: [c.event(1), c.event(2)] }
+      const grow = () => c.save({ turnOpen: false, progress: [c.event(1), c.event(2)] })
+      assert.deepEqual(await c.recover(at, grow), later, at)
+      assert.deepEqual(await c.recover(), later)
+      assert.deepEqual(await c.recover(undefined, undefined, 1), { ...later, events: [c.event(2)] })
+      c.source.access = () => 'status'
+      assert.deepEqual(await c.recover(), { attempt: c.answer.attempt, disposition: 'Terminal', events: [] })
+    }
+  })
+
+  for (const locked of ['one shared file', 'reopened store', 'sessions', 'reservations']) {
+    test('a lock spends one caller wait and then needs a new grant: ' + locked, async t => {
+      const c = resultCase(t)
+      let { file, handle, db } = c
+      if (locked === 'reopened store') {
+        handle = new DatabaseSync(file, { timeout: 2000 })
+        t.after(() => handle.close())
+        Object.assign(c.source, { reservations: handle, sessions: sessionStore(handle) })
+      } else if (locked !== 'one shared file') {
+        const separate = c.file + '.reservations'
+        c.db.exec(`VACUUM INTO '${separate}'`)
+        const reservations = new DatabaseSync(separate, { readOnly: true, timeout: 2000 })
+        const writer = new DatabaseSync(separate)
+        t.after(() => { reservations.close(); writer.close() })
+        c.source.reservations = reservations
+        if (locked === 'reservations') { file = separate; handle = reservations; db = writer }
+        assert.equal(await c.recover('lookup', () => reservations.exec('BEGIN')), 'uncertain')
+        reservations.exec('ROLLBACK')
+      }
+      const setting = () => handle.prepare('PRAGMA busy_timeout').get()
+      const before = setting()
+      const holdBriefly = () => brieflyLocked(file)
+      // An added wait always asks for access again, and that answer decides.
+      for (const [at, grants, lookups] of [['access 2', 4, 1], ['lookup', 3, 1], ['access 3', 4, 1]] as const) {
+        const { exit, lock } = await holdBriefly()
+        assert.deepEqual(await c.recover(at, lock), c.answer, at)
+        assert.deepEqual(await exit, [0])
+        assert.deepEqual(c.calls, { access: grants, lookup: lookups }, at)
+      }
+      const allow = c.source.access
+      for (const [at, denied, lookups] of [['access 2', 3, 0], ['access 3', 4, 1]] as const) {
+        for (const narrowed of [undefined, 'status'] as const) {
+          const { exit, lock } = await holdBriefly()
+          c.source.access = (...args) => allow(...args) && c.calls.access === denied ? narrowed : 'result'
+          const answer = await c.recover(at, lock)
+          assert.deepEqual(await exit, [0])
+          if (narrowed) assert.deepEqual(answer, { attempt: c.answer.attempt, disposition: 'Terminal', events: [] })
+          else assert.deepEqual([answer, c.calls.lookup], ['uncertain', lookups])
+          if (narrowed && at === 'access 2') assert.equal(c.asked.at(-1), 'status')
+        }
+        // The new grant can change the facts as well.
+        const { exit, lock } = await holdBriefly()
+        c.source.access = (...args) => {
+          const grant = allow(...args)
+          if (c.calls.access === denied) c.save({ turns: 2 })
+          return grant
+        }
+        assert.equal(await c.recover(at, lock), 'uncertain')
+        assert.deepEqual(await exit, [0])
+        assert.equal(c.calls.lookup, lookups)
+        c.save()
+      }
+      {
+        // A later, wider grant cannot undo a restriction.
+        const { exit, lock } = await holdBriefly()
+        c.source.access = (...args) => allow(...args) && c.calls.access === 2 ? 'status' : 'result'
+        assert.deepEqual(await c.recover('access 2', lock),
+          { attempt: c.answer.attempt, disposition: 'Terminal', events: [] })
+        assert.deepEqual(await exit, [0])
+        assert.equal(c.asked.at(-1), 'status')
+      }
+      c.source.access = allow
+      for (const [wait, limit] of [[0, 1000], [100, 1500]]) {
+        handle.exec('PRAGMA busy_timeout=' + wait)
+        for (const [at, lookups] of [['access 2', 0], ['lookup', 1], ['access 3', 1]] as const) {
+          const started = performance.now()
+          assert.equal(await c.recover(at, () => db.exec('BEGIN EXCLUSIVE')), 'uncertain')
+          assert(performance.now() - started < limit, 'use the current timeout of the caller')
+          assert.equal(c.calls.lookup, lookups)
+          db.exec('ROLLBACK')
+        }
+      }
+      handle.exec('PRAGMA busy_timeout=2000')
+      assert.deepEqual(await c.recover(), c.answer)
+      assert.deepEqual(setting(), before)
+    })
+  }
+
   test('a process exit during save leaves only the previous decision on disk', t => {
     const { file, store } = fileStore(t)
     store.transact('local', () => ({ result: true, save: saved }))

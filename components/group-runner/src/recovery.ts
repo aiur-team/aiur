@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { absentNow, busyTimeout, readCommitted } from './admission.ts'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
+import { savedNow } from './store.ts'
 import { bindingFields, encodeAdmission, sameBinding, storedText, text, validAdmission, validAttemptKey,
   type Admission } from './identity.ts'
 
@@ -47,6 +48,8 @@ export type Recovery = {
   cancel(attempt: string): Promise<void>
 }
 
+// Only SQLITE_BUSY can spend the caller's wait.
+const busy = (error: unknown) => error instanceof Error && 'errcode' in error && error.errcode === 5
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0
 
 function replay(events: readonly Event[], attempt: string, after: number) {
@@ -103,8 +106,8 @@ function confirmRefusal(
   if (!access) return
   try { return same() ? access : undefined }
   catch (error) {
-    // Only SQLITE_BUSY can spend the caller's wait. Recheck every fact after that one wait.
-    if (!(error instanceof Error) || !('errcode' in error) || error.errcode !== 5) throw error
+    // Recheck every fact after that one wait.
+    if (!busy(error)) throw error
   }
   const timeout = busyTimeout(db)
   if (!timeout || !same(timeout)) return
@@ -147,6 +150,8 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const generation: string | undefined = scope?.[1]
     const sessions = source.sessions
     const read = () => sessions.transact(attempt, saved => ({ result: structuredClone(saved) }))
+    const admitted = (timeout = 0) =>
+      isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key), timeout))
     // A session read can wait on a writer. A later grant can narrow this read but never widen it.
     const accessFor = (limit: Access): Access | undefined => {
       const grant = source.access(attempt, generation)
@@ -161,8 +166,7 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (original === undefined) {
       // A grant callback can replace the admission or record a first session itself.
       const stillEmpty = () => source.sessions === sessions && sessions.transact(attempt, absentNow) &&
-        source.reservations === db && !db.isTransaction &&
-        isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key)))
+        source.reservations === db && !db.isTransaction && admitted()
       if (!source.refusal || !stillEmpty()) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
@@ -176,21 +180,38 @@ export async function recoverAttempt(key: string, after: number, source: Recover
       return { attempt, disposition: 'ProvenNonStart', events: [],
         ...(now === 'result' && { nonStart, requestRef }) }
     }
-    if (original.binding.attempt !== attempt) return 'uncertain'
-    const owner = await source.lookup({ ...original.binding }, after, access)
-    const current = read()
-    const now = accessFor(access)
-    if (!owner || !now || !current || source.sessions !== sessions || owner.generation !== generation) return 'uncertain'
+    if (original.binding.attempt !== attempt ||
+        (original.binding.generation !== undefined && original.binding.generation !== generation)) return 'uncertain'
+    // Progress and the end of a turn may move on. Any other change that a read sees is final.
+    // Compare the session before the admission read, which can still fail on a lock.
+    const unchanged = (wait = false) => {
+      const saved = wait ? read() : sessions.transact(attempt, savedNow)
+      if (saved && sameBinding(saved.binding, original.binding) && saved.handle === original.handle &&
+          saved.session === original.session && saved.turns === original.turns && saved.retired === original.retired &&
+          source.sessions === sessions && source.reservations === db && !db.isTransaction &&
+          admitted(wait ? busyTimeout(db) : 0)) return saved
+    }
+    // Read without waiting, so the grant still holds. After a lock, wait once and ask for a new grant.
+    const confirm = (grant: Access | undefined) => {
+      try { return { grant, saved: grant && unchanged() } }
+      catch (error) { if (!busy(error)) throw error }
+      const later = unchanged(true) ? accessFor(grant!) : undefined
+      return { grant: later, saved: later && unchanged() }
+    }
+    const first = confirm(access)
+    if (!first.grant || !first.saved) return 'uncertain'
+    const owner = await source.lookup({ ...original.binding }, after, first.grant)
+    if (!unchanged(true)) return 'uncertain'
+    const { grant: now, saved: current } = confirm(accessFor(first.grant))
+    if (!owner || !now || !current || owner.generation !== generation) return 'uncertain'
     if ((owner.events === 'session' || current.binding.generation !== undefined) &&
         current.binding.generation !== generation) return 'uncertain'
     const journal = current.progress ?? []
     const record: Receipt = owner.events === 'session'
       ? { ...owner, events: journal, window: { from: 0, through: journal.length } }
       : owner
-    if (current.handle !== original.handle || current.session !== original.session ||
-        current.turns !== original.turns || current.retired !== original.retired) return 'uncertain'
     if (!bindingFields.every(field => text(record.binding[field])) ||
-        !sameBinding(record.binding, original.binding) || !sameBinding(record.binding, current.binding)) return 'uncertain'
+        !sameBinding(record.binding, current.binding)) return 'uncertain'
     if (encodeAdmission(record) !== row.binding ||
         (current.session !== undefined && current.session !== record.session) || !consistent(record)) return 'uncertain'
 
