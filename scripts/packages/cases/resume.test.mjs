@@ -8,7 +8,6 @@ import { deserialize, serialize } from 'node:v8'
 import { commitQueue } from '@aiur/group-queue/commit'
 import { restoreRank } from '@aiur/group-queue/restore'
 import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
-import { decide } from '@aiur/group-tickets/decide'
 import { checkDeferrals, currentProposal, deferTicket } from '@aiur/group-tickets/deferral'
 import { mayStartStep, reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
@@ -148,8 +147,10 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
 function checkRepair(original, grant, request, notification, admit) {
   const ticket = structuredClone(original)
   ticket.evidence.steps.push({ id: 'docs', prerequisiteCoverage: 'complete', prerequisites: [] })
-  assert.deepEqual(decide(ticket).runnable, ['build', 'docs'])
   assert.equal(mayStartStep(ticket, grant, request), true)
+  const docs = structuredClone(ticket)
+  docs.evidence.prs[0].finding.step = 'docs'
+  assert.equal(mayStartStep(docs, grant, { ...request, step: 'docs' }), true)
   for (const [name, change] of [
     ['requested wait', ({ turn }) => { turn.wait = 'other' }],
     ['requested attempt', ({ turn }) => { turn.attempt = 'old' }],
