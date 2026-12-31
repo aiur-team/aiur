@@ -1,0 +1,115 @@
+{
+  "original": {
+    "rows": 285,
+    "links": 383,
+    "open": 24,
+    "closed": 261,
+    "prCount": 216,
+    "tracker": {
+      "open": 34,
+      "unconfirmed": 349
+    },
+    "withLandings": {
+      "open": 34
+    },
+    "expired": {
+      "stale": 383
+    },
+    "markRunnerClosedOnly": {
+      "open": 29,
+      "unconfirmed": 5
+    },
+    "waves": [
+      78,
+      129,
+      20,
+      28,
+      18,
+      8,
+      2,
+      1,
+      1
+    ],
+    "positionsChangedIfFlattened": 279,
+    "firstOpenRanked": "9064",
+    "firstOpenInWaves": "9318",
+    "independent": [
+      "9064",
+      "9318",
+      "9321"
+    ],
+    "active": [
+      "9064",
+      "9095",
+      "9254",
+      "9133",
+      "9179",
+      "9183",
+      "9258",
+      "9187",
+      "9346",
+      "9282",
+      "9202",
+      "9206",
+      "9210",
+      "9301",
+      "9278",
+      "9314",
+      "9317"
+    ],
+    "dependsOnRunner": 19,
+    "directWithNoOtherOpenNeed": [
+      "9095",
+      "9254",
+      "9133",
+      "9179",
+      "9202"
+    ],
+    "openOnly": {
+      "otherPrerequisites": 73,
+      "withEdges": {
+        "open": 34,
+        "outside": 18
+      },
+      "cutEdges": {
+        "open": 34
+      }
+    }
+  },
+  "game": {
+    "rows": [
+      "3214",
+      "3215",
+      "3216",
+      "3217",
+      "3218",
+      "3219",
+      "3220"
+    ],
+    "before": {
+      "open": 1,
+      "outside": 3
+    },
+    "afterNoProof": {
+      "outside": 3,
+      "unconfirmed": 8
+    },
+    "afterOldProof": {
+      "outside": 3,
+      "unconfirmed": 1
+    },
+    "after": {
+      "outside": 3
+    }
+  },
+  "pair": {
+    "rank": [
+      "T5",
+      "T10"
+    ],
+    "wave": [
+      "T10",
+      "T5"
+    ]
+  }
+}
