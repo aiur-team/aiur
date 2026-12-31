@@ -15,10 +15,10 @@ Call `reviewRound(input)` from `@aiur/group-workflow/round` with a trusted
   separation when required. The host verifies actual identities and routes.
 - `approved` is the verified writer handback. `current` is the corresponding
   authorized read now, or `null` on loss of access. Match the entire target,
-  including the exact saved Tickets `requestReview` notification, grant
-  generation, policy definition and PR. Use a contribution digest independent
-  of base movement for `change`. Bind `feedback` to every required review,
-  comment, thread, edit and disposition. Refresh both proofs after a change.
+  including the notice, grant generation, policy definition and PR.
+  Use a contribution digest independent of base movement for `change`.
+  Bind `feedback` to every required review, comment, thread, edit and
+  disposition. Refresh both proofs after a change.
 - Keep the approved round number and the complete ordered `previous` ledger
   under one version. Include each earlier handoff, change and original Runner
   attempt with its confirmed stop and final report. Retain every actionable
@@ -37,6 +37,22 @@ Call `reviewRound(input)` from `@aiur/group-workflow/round` with a trusted
   Only supply `adjudicated` with a checked decision from the authorized
   human for that finding, revision and head. Neither a general approval
   nor a closed thread settles an objection.
+
+## A dispute when Tickets has withheld a new notice
+
+Suppose the writer disputes F1 on H2 while H1's F2 remains actionable.
+Tickets can withhold the new `requestReview` notice. If a complete authorized
+read confirms its absence, set `target.notification` to `null` in both the
+approved and current snapshots. Keep the actual saved notice in every prior
+handoff. Recheck eligibility, the grant, all reports, stops and observations.
+An uncertain read or missing permission still holds. Never infer eligibility
+or absence from a withheld response alone.
+
+For that verified dispute, `reviewRound` returns
+`{ status: 'human', reason: 'disputed' }` without a key.
+Ask the authorized human to judge it. Even
+after all findings are settled, a first or repeat review needs the exact
+saved current notice from Tickets. Refresh both snapshots before retrying.
 
 ## Reserve once
 
@@ -75,7 +91,8 @@ Change only the four source imports in a disposable copy of the fixture.
 ```
 
 The fixture uses real SQLite reservation and admission with simulated
-authority, storage, reports, stops and delivery. Its finite comparison covers
-the prefixes of five distinct arrivals. The [BO-19 model](../../../docs/formal/BO-19.mts)
+Tickets notices, authority, storage, reports, stops and delivery. Its finite
+comparison covers the prefixes of five distinct arrivals.
+The [BO-19 model](../../../docs/formal/BO-19.mts)
 checks ordinary retries separately. Neither proves live stop, publication,
 fresh session isolation, storage durability or permission to launch or merge.

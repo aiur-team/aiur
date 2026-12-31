@@ -8,7 +8,7 @@ export type ReviewHandoff = {
   round: number, notification: string, writer: string, reviewer: string, key: string
 }
 
-type Target = Omit<ReviewHandoff, 'key'>
+type Target = Omit<ReviewHandoff, 'key' | 'notification'> & { notification: string | null }
 type Source = { target: Target, change: string, feedback: string }
 type Finding = { id: string, revision: string }
 type Observation = Finding & (
@@ -29,7 +29,8 @@ type Prior = {
 }
 
 /** Verified writer handback and current authorized read. Change identifies the contribution
- * independently of the base. Feedback pins all pages, edits and decisions across prior rounds. */
+ * independently of the base. Feedback pins all pages, edits and decisions across prior rounds.
+ * Set target.notification to null only for a verified absence. It cannot authorize a handoff. */
 export type ReviewInput = {
   steps: readonly Step[], available: ReadonlySet<string>, receipts: readonly Receipt[]
   approved: Source, current: Source | null
@@ -39,11 +40,14 @@ export type ReviewInput = {
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 
-function identify(target: Target): ReviewHandoff | undefined {
+// A valid target without a current notice (null) can still need a human. Invalid targets return undefined.
+function identify(target: Target): ReviewHandoff | null | undefined {
   if (!target) return
   const { scope, repoId, ref, generation, claimGeneration, definition, step, pull, round, notification, writer, reviewer } = target
   if (!pull || !Number.isSafeInteger(round) || round < 1 || writer === reviewer ||
-      ![scope, repoId, ref, generation, claimGeneration, definition, step, pull.id, pull.base, pull.head, notification, writer, reviewer].every(text)) return
+      ![scope, repoId, ref, generation, claimGeneration, definition, step, pull.id, pull.base, pull.head, writer, reviewer].every(text)) return
+  if (notification === null) return null
+  if (!text(notification)) return
   const { id, base, head } = pull
   // A new grant, read time or delivery of the same event cannot create another run.
   const key = JSON.stringify(['review', scope, repoId, ref, generation, definition, step, id, round, base, head])
@@ -106,8 +110,10 @@ export function reviewRound(input: ReviewInput) {
   if (!current || open !== true || ready !== true || eligible !== true || complete !== true ||
       !isDeepStrictEqual(current, approved) || !text(current.change) || !text(current.feedback))
     return { status: 'held' as const, reason: 'source' as const }
-  const target = identify(current.target)
-  if (!target || !Array.isArray(previous) || target.round !== previous.length + 1) return { status: 'held' as const, reason: 'round' as const }
+  const target = current.target
+  const handoff = identify(target)
+  if (handoff === undefined || !Array.isArray(previous) || target.round !== previous.length + 1)
+    return { status: 'held' as const, reason: 'round' as const }
 
   const plan = advance({ steps, available, receipts })
   const review = steps.find(step => step.id === target.step)
@@ -136,7 +142,8 @@ export function reviewRound(input: ReviewInput) {
   }
   if (pending === 'disputed') return { status: 'human' as const, reason: pending }
   if (pending) return { status: 'held' as const, reason: pending }
+  if (handoff === null) return { status: 'held' as const, reason: 'round' as const }
   if (heads.has(target.pull.head)) return { status: 'held' as const, reason: 'reviewed' as const }
   if (previous.at(-1)?.change === current.change) return { status: 'held' as const, reason: 'unchanged' as const }
-  return { status: 'ready' as const, handoff: target }
+  return { status: 'ready' as const, handoff }
 }

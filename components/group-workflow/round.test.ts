@@ -138,6 +138,41 @@ test('a dispute goes to human judgment even without new code. A base-only change
 
 const dispute = (id: string, head: string) => ({ id, revision: '1', head, outcome: 'disputed' as const })
 
+function withoutNotice(input: ReviewInput): ReviewInput {
+  const approved = { ...input.approved, target: { ...input.approved.target, notification: null } }
+  return { ...input, approved, current: structuredClone(approved) }
+}
+
+test('Tickets withheld the H2 notice for unresolved H1 F2. An authorized F1 dispute still reaches a human', () => {
+  const changed = next('H2'), [old] = changed.previous
+  const prior = { ...old, answers: [dispute('F1', 'H2')] }
+  const input = withoutNotice({ ...changed, previous: [prior] })
+  assert.deepEqual(reviewRound(input), { status: 'human', reason: 'disputed' })
+  for (const patch of [{ current: null }, { current: changed.current }, { eligible: false }, { complete: false },
+    { open: false }, { ready: false }, { receipts: [] }, { available: new Set<string>() }])
+    held({ ...input, ...patch })
+  for (const patch of [{ claimGeneration: '' }, { reviewer: 'A' }, { notification: ' ' }]) {
+    const approved = { ...input.approved, target: { ...input.approved.target, ...patch } }
+    held({ ...input, approved, current: approved })
+  }
+  const missing = { ...input.approved, target: { ...input.approved.target, notification: undefined } }
+  // @ts-expect-error A missing field cannot establish that Tickets withheld the notice.
+  held({ ...input, approved: missing, current: missing })
+  held({ ...input, current: { ...input.approved, feedback: 'late' } })
+  held({ ...input, previous: [{ ...prior, stop: null }] })
+  held({ ...input, previous: [{ ...prior, report: null }] })
+  held({ ...input, previous: [{ ...prior, handoff: { ...old.handoff, notification: '' } }] })
+  // @ts-expect-error Only the current target can explicitly lack a notice.
+  held({ ...input, previous: [{ ...prior, handoff: { ...old.handoff, notification: null } }] })
+})
+
+test('a missing notice never permits a first review or a settled repeat', () => {
+  held(withoutNotice(snapshot('H1', 1)))
+  const settled = next('H2')
+  held(withoutNotice(settled))
+  assert.equal(handoff(settled).notification, 'notice-H2')
+})
+
 for (const reversed of [false, true]) {
   for (const partial of ['missing', 'stale']) {
     test(`a current dispute still needs a human with a ${partial} fix, F1 observed ${reversed ? 'last' : 'first'}`, () => {
@@ -174,6 +209,10 @@ for (const round of [1, 2]) test(`a dispute in round ${round} needs a human only
     { ...second, answers: round === 2 ? [dispute('F2', 'H4')] : [] },
   ]
   assert.deepEqual(reviewRound({ ...latest, previous }), { status: 'human', reason: 'disputed' })
+  const blocked = withoutNotice({ ...latest, previous })
+  assert.deepEqual(reviewRound(blocked), { status: 'human', reason: 'disputed' })
+  held({ ...blocked, previous: [previous[0], { ...previous[1], stop: null }] })
+  held({ ...blocked, previous: [{ ...previous[0], stop: null }, previous[1]] })
   held({ ...latest, previous: previous.toReversed() })
   held({ ...latest, previous: [previous[0], { ...previous[1], stop: null }] })
   held({ ...latest, previous: [previous[0], { ...previous[1], observed: [] }] })
