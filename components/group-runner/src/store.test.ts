@@ -357,6 +357,18 @@ if (import.meta.main && process.argv[2] === '--compete') {
     }
   })
 
+  test('only a lock earns another read', async t => {
+    const c = resultCase(t)
+    const reader = c.source.sessions
+    let reads = 0
+    c.source.sessions = { transact(key, decide) {
+      if (++reads === 2) throw Error('disk failure')
+      return reader.transact(key, decide)
+    } }
+    assert.equal(await c.recover(), 'uncertain')
+    assert.deepEqual([reads, c.calls], [2, { access: 2, lookup: 0 }])
+  })
+
   test('progress and the end of a turn may arrive at any point and replay again', async t => {
     for (const at of ['access 1', 'access 2', 'lookup', 'access 3']) {
       const c = resultCase(t, scope)
@@ -444,6 +456,15 @@ if (import.meta.main && process.argv[2] === '--compete') {
         assert.deepEqual(await exit, [0])
         assert.equal(c.calls.lookup, lookups)
         c.save()
+      }
+      {
+        // A later, wider grant cannot undo a restriction.
+        const { exit, lock } = await holdBriefly()
+        c.source.access = (...args) => allow(...args) && c.calls.access === 2 ? 'status' : 'result'
+        assert.deepEqual(await c.recover('access 2', lock),
+          { attempt: c.answer.attempt, disposition: 'Terminal', events: [] })
+        assert.deepEqual(await exit, [0])
+        assert.equal(c.asked.at(-1), 'status')
       }
       c.source.access = allow
       for (const [wait, limit] of [[0, 1000], [100, 1500]]) {

@@ -56,13 +56,13 @@ Use the same Runner installation and forward the original callback in a wrapper.
 keep the final check immediate and the host must keep authorization valid through disclosure.
 
 A result belongs to one admission and one saved turn. Just before asking the owner, and again after
-the last access check, Runner reads both committed records without waiting. If a lock blocks that read, it waits
-once for the caller's timeout and asks for access again. A changed or missing admission, binding, session or turn
+the last access check, Runner reads both committed records without waiting. If a lock blocks that, it
+waits once and asks for access again. The session and the admission can each wait for the caller's timeout. A changed or missing admission, binding, session or turn
 gives `uncertain`, as does a lock that still blocks, an open host transaction or a swapped store.
 If the first check fails, the owner is never asked. New progress and the end of the same turn are allowed.
 Prefer WAL when a worker saves often. Under a rollback journal, constant saves can still leave the answer unknown.
-Recovery opens the file by its path, so it cannot confirm a result under `locking_mode=EXCLUSIVE`,
-from an attached database or from a file that was unlinked while open.
+Recovery opens the file by its path, so it may not confirm a result under `locking_mode=EXCLUSIVE`,
+and cannot from an attached database or from a file that was unlinked while open.
 These are separate reads. They cannot see a change that is made and undone between them, or one made after
 the last read. The host must serialize launches, session changes and access through disclosure.
 Reading again later is safe. Never start the work again because a result is uncertain.
