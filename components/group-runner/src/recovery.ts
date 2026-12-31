@@ -156,25 +156,27 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const initial = accessFor('result')
     if (!initial) return 'uncertain'
     const original = read()
+    const access = accessFor(initial)
+    if (!access || source.sessions !== sessions) return 'uncertain'
     if (original === undefined) {
-      if (!source.refusal || source.reservations !== db || db.isTransaction) return 'uncertain'
+      // A grant callback can replace the admission or record a first session itself.
+      const stillEmpty = () => source.sessions === sessions && sessions.transact(attempt, absentNow) &&
+        source.reservations === db && !db.isTransaction &&
+        isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key)))
+      if (!source.refusal || !stillEmpty()) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
       const confirmed = confirmRefusal(db, key, row, () => {
-        const grant = accessFor(initial)
+        const grant = accessFor(access)
         if (grant && read() === undefined && source.reservations === db && !db.isTransaction) return grant
       })
       const now = confirmed && accessFor(confirmed)
-      if (!now || source.sessions !== sessions || !sessions.transact(attempt, absentNow) ||
-          source.reservations !== db || db.isTransaction ||
-          !isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key)))) return 'uncertain'
+      if (!now || !stillEmpty()) return 'uncertain'
       const { nonStart, requestRef } = proof
       return { attempt, disposition: 'ProvenNonStart', events: [],
         ...(now === 'result' && { nonStart, requestRef }) }
     }
     if (original.binding.attempt !== attempt) return 'uncertain'
-    const access = accessFor(initial)
-    if (!access) return 'uncertain'
     const owner = await source.lookup({ ...original.binding }, after, access)
     const current = read()
     const now = accessFor(access)

@@ -200,23 +200,37 @@ if (import.meta.main && process.argv[2] === '--compete') {
     assert.equal(lookups, 0)
   })
 
+  test('an empty journal cannot authorize an owner read or reverse a status restriction', async t => {
+    const { attempt, source, recover } = refusalCase(t)
+    const refusal = source.refusal!
+    let calls = 0, grants = 0
+    source.refusal = id => { calls++; return refusal(id) }
+    source.access = () => ++grants === 2 ? undefined : 'result'
+    assert.equal(await recover(), 'uncertain')
+    assert.equal(calls, 0)
+    grants = 0
+    source.access = () => ++grants === 2 ? 'status' : 'result'
+    assert.deepEqual(await recover(), { attempt, disposition: 'ProvenNonStart', events: [] })
+    assert.equal(calls, 1)
+  })
+
   for (const change of ['session', 'admission']) {
     test('the last access check cannot hide a new ' + change, async t => {
       const { db, source, save, recover } = refusalCase(t)
       let checks = 0
       source.access = () => {
-        if (++checks === 3) {
+        if (++checks === 4) {
           if (change === 'session') save()
           else db.exec("UPDATE attempts SET intent='changed'")
         }
         return 'result'
       }
       assert.equal(await recover(), 'uncertain')
-      assert.equal(checks, 3)
+      assert.equal(checks, 4)
     })
   }
 
-  for (const during of ['waiting read', 'final check']) {
+  for (const [during, trigger] of [['initial read', 1], ['waiting read', 3], ['final check', 4]] as const) {
     test('an exclusive lock during the ' + during + ' cannot outlive permission', async t => {
       const { file, source, recover } = refusalCase(t)
       const signal = new Int32Array(new SharedArrayBuffer(4))
@@ -241,9 +255,11 @@ if (import.meta.main && process.argv[2] === '--compete') {
       })
       const exit = once(writer, 'exit')
       assert.deepEqual(await once(writer, 'message'), ['ready'])
-      let checks = 0
+      let checks = 0, calls = 0
+      const refusal = source.refusal!
+      source.refusal = id => { calls++; return refusal(id) }
       source.access = () => {
-        if (++checks === (during === 'waiting read' ? 2 : 3)) {
+        if (++checks === trigger) {
           Atomics.store(signal, 0, 1)
           Atomics.notify(signal, 0)
           Atomics.wait(signal, 0, 1, 10000)
@@ -255,7 +271,8 @@ if (import.meta.main && process.argv[2] === '--compete') {
       assert.deepEqual(await exit, [0])
       assert.equal(Atomics.load(signal, 0), 3)
       assert.equal(answer, 'uncertain')
-      assert.equal(checks, 3)
+      assert.equal(calls, trigger === 1 ? 0 : 1)
+      assert.equal(checks, trigger === 1 ? 2 : 4)
     })
   }
 

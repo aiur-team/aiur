@@ -49,9 +49,10 @@ connection. Each file-backed observation uses a fresh reader so an earlier curso
 hold it on an old snapshot. The fresh reader takes the connection's current lock timeout at each
 observation. Zero means no wait. A lock that outlasts the timeout makes the result unknown.
 Keep the timeout short enough for the whole recovery, which can read more than once.
-For a refusal without a saved session, Runner rechecks access after waiting. It then checks
-the empty session and original admission without waiting. A new lock leaves the answer unknown.
-Forward the original decision callback if you wrap the SQLite store. A custom store must
+Runner rechecks access after a wait before contacting either owner or disclosing a result.
+For a refusal, it confirms the empty session and original admission without waiting before
+and after the owner read. A new lock at either check leaves the answer unknown.
+Use the same Runner installation and forward the original callback in a wrapper. A custom store must
 keep the final check immediate and the host must keep authorization valid through disclosure.
 Coordinated work also requires the host's live `owns` check inside the transaction.
 
