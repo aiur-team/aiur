@@ -22,7 +22,7 @@ An expired reading stays expired when the clock moves back, also if Build never 
 
 ## What comes back
 
-A new authorized reading restores the view, filters, reading place and focus. Until then the page holds no ticket or group key. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed. Its reader checks access again. With `buildLinks`, Back or Forward while offline changes only the address. The new reading then opens that view without the old ticket.
+A new authorized reading restores the view, filters, reading place and focus. Until then a permitted snapshot still has the ticket keys on its cards. When it ends, or without one, the page holds no ticket or group key. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed. Its reader checks access again. With `buildLinks`, Back or Forward while offline changes only the address. The new reading then opens that view without the old ticket.
 
 Build keeps no message text. An unsent message returns only from the `drafts` that the host already holds for the same thread and attempt. Reconnect sends nothing. Without a decision to retain, the filters and the open ticket are forgotten.
 

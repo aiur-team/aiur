@@ -45,7 +45,7 @@ export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
 type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
 type Restore = ReturnType<typeof rememberScroll>
-type Held = { life: AbortController, check?: () => number, restore?: Restore, focus?: string }
+type Held = { life: AbortController, check?: () => number, wait?: (left: number) => void, restore?: Restore, focus?: string }
 type Render = { stamp: BuildStamp, all: Board, generations: Map<string,string> }
 
 /**
@@ -247,13 +247,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   root.replaceChildren(frame.root)
   let small = frame.build.clientWidth < 700
 
-  let revision = 0
+  let revision = 0, attempts = 0
   let clock = lifetime(host,{ now:0, at:0 })
   // When the current reading was made, by Build's clock. Drawing it again does not make it newer.
   let madeMs = Infinity
   const seen = (stamp: BuildStamp, next: Clock) => { last = stamp; clock = next; madeMs = Infinity }
   let shown: Frozen | undefined
   let held: Held | undefined
+  let retiring = false
   function retire() {
     // This can refresh Build while the notice still has its focus and reading place. Then the newer view stays.
     const notice = held
@@ -264,7 +265,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     active = panel = held = undefined
     frame.build.replaceChildren()
     old?.abort()
-    dialog?.abort()
+    retiring = true
+    try { dialog?.abort() } finally { retiring = false }
   }
 
   // An optional callback that cannot be read must not stop Build from clearing the page.
@@ -321,11 +323,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const left = check()
       // The decision ended. Clear the copy, the selection and the draft's place at once.
       if (!left && held === notice && live()) unavailable()
-      return held === notice ? left : 0
+      if (held !== notice) return 0
+      // This answer can end the snapshot before its next check.
+      if (left) notice.wait?.(left)
+      return left
     }) }
     const offer = offers('reconnect'), holds = () => held === notice && live()
     if (!holds()) return false
-    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen,
+    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, onCheck:wait => { notice.wait = wait },
       live:holds, refresh, reconnect:offer ? signal => {
         const run = host.reconnect
         // Reading the callback can end this session.
@@ -417,12 +422,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     panel?.abort()
     if (!current(owner)) return
     const opening = panel = new AbortController()
-    selected = { id: row.id, generation: row.identity.generation, opener, continuity }
+    const choice = selected = { id: row.id, generation: row.identity.generation, opener, continuity }
     const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
     const valid = () => !opening.signal.aborted && current(owner)
     const close = () => {
+      // Closing needs no access, and the check below can be what finds the loss. A panel that Build ends was not closed.
+      if (selected === choice && !retiring) selected = undefined
       if (!valid()) return
-      selected = undefined
       opening.abort()
       if (!current(owner)) return
       if (origin && frame.build.contains(origin)) origin.focus({ preventScroll: true })
@@ -566,18 +572,24 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function refresh(focus?: string) {
+    // Any newer call makes this one obsolete, also when the newer one drew nothing.
+    const attempt = ++attempts
     if (!alive()) return false
     let checked: ReturnType<typeof snapshot>
-    if (held?.check) {
-      // Keep the snapshot and its focus in place until a new reading is there.
+    if (held) {
+      // Keep the notice, its snapshot and its focus in place until a new reading is there.
       const notice = held, turn = revision
-      const live = () => turn === revision && held === notice && alive()
+      const live = () => attempt === attempts && turn === revision && held === notice && alive()
       try { checked = snapshot(host,binding,last,live,clock,seen) } catch { /* Still offline. */ }
       if (!live()) return false
       // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
-      notice.check?.()
-      // Host code in that question can draw a board or see a newer stamp. Then this call is obsolete.
-      if (!checked || active || last?.generation !== checked.stamp.generation) return false
+      if (notice.check && !notice.check() && held === notice) {
+        // Another paint is already replacing this notice, so nobody answered for it. Pass nothing on.
+        selected = notice.restore = notice.focus = undefined
+        state.filters.clear()
+        delete state.reopen
+      }
+      if (!checked || attempt !== attempts) return false
     }
     const restored = held?.restore
     const activeNode = document.activeElement

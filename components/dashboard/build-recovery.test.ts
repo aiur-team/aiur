@@ -479,6 +479,7 @@ test('a refresh inside the abort of a pending try keeps the newer board and star
       return new Promise(()=>{})
     }
     h.view.refresh()
+    h.tickets.length = 0
     h.root.all().find(item=>item.textContent === 'Reconnect')!.dispatchEvent(new Event('click'))
     if (name === 'refresh') { h.link.online = true; h.newer() }
     end(h)
@@ -487,6 +488,7 @@ test('a refresh inside the abort of a pending try keeps the newer board and star
     assert.equal(h.has('bd-offline').length + h.has('kb-unavailable').length,0,name)
     assert.equal(h.root.querySelectorAll('.bd-vp').length,1,name)
     assert.equal(calls,1,name)
+    assert.equal(h.tickets.length,0,name+' brings no ticket')
     assert.equal(h.view.refresh(),true,name)
   }
 })

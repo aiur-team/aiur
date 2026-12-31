@@ -245,6 +245,55 @@ async function check(width,theme) {
     await expect(page).toHaveURL(/view=list$/)
     await run('a','lose')
 
+    // The person closes the ticket as the first event after the reading expired. It stays closed.
+    const close=$('a','dialog [part=close]'), late=()=>run('a','left').then(left=>run('a','clock',left))
+    for (const how of ['Escape','Close','neither']) {
+      await run('a','again')
+      await card().click()
+      await expect($('a','dialog[open]')).toHaveCount(1)
+      await words.fill('Kept by the host')
+      await run('a','allow',600_000)
+      await late()
+      if (how==='Escape') await page.keyboard.press('Escape')
+      if (how==='Close') await close.click()
+      if (how==='neither') await run('a','refresh')
+      await frozen()
+      await run('a','again')
+      await expect(bar).toHaveCount(0)
+      await expect($('a','dialog[open]')).toHaveCount(how==='neither'?1:0)
+      if (how==='neither') {
+        await expect(words).toHaveValue('Kept by the host')
+        await page.keyboard.press('Escape')
+      }
+    }
+
+    // The host shortens its decision. The snapshot ends by itself, long before the next five-second check.
+    for (const how of ['refresh','Reconnect']) {
+      await run('a','again')
+      await run('a','allow',60_000)
+      await run('a','lose')
+      await frozen()
+      await run('a','allow',600)
+      if (how==='refresh') await run('a','refresh')
+      else await again.press('Enter')
+      await expect($('a','.bd-card')).toHaveCount(0,{timeout:2_000})
+      await gone()
+    }
+
+    // Without a snapshot a try that finds nothing says so in the same live region. Focus stays.
+    await run('a','allow',0)
+    const said=bar.locator('[role=status]')
+    await said.evaluate(item=>{ window.region=item })
+    await again.focus()
+    for (const ok of [true,false]) {
+      await page.keyboard.press('Enter')
+      await expect(again).toHaveText('Reconnecting…')
+      await run('a','answer',ok)
+      await expect(said).toHaveText('Could not reconnect. Build unavailable')
+      await expect(again).toBeFocused()
+      assert(await said.evaluate(item=>item===window.region))
+    }
+
     // The other session kept its board and its text. It then loses its grant with no snapshot allowed.
     await card('b').click()
     await expect($('b','.tk-body textarea')).toHaveValue('Second session')

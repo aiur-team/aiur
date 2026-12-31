@@ -54,6 +54,8 @@ type Notice = {
   signal: AbortSignal
   /** Ask the host again. Return the milliseconds left, or zero after this notice was replaced. */
   check?: () => number
+  /** Get the milliseconds left after each check that still allows the snapshot. */
+  onCheck(wait: (left: number) => void): void
   frozen?: Frozen
   /** False once this notice or its session ended or was replaced. */
   live(): boolean
@@ -79,7 +81,7 @@ async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSigna
 }
 
 /** @internal Say why the live board is gone. Show the frozen one only while the host still allows it. */
-export function recoveryNotice({ root, signal, check, frozen, live, reconnect, refresh }: Notice) {
+export function recoveryNotice({ root, signal, check, onCheck, frozen, live, reconnect, refresh }: Notice) {
   if (!frozen && !reconnect) return void root.append(node('p','kb-unavailable','Build unavailable'))
   const bar = node('div','bd-offline'), words = node('p',frozen ? '' : 'kb-unavailable')
   words.setAttribute('role','status')
@@ -92,17 +94,16 @@ export function recoveryNotice({ root, signal, check, frozen, live, reconnect, r
     bar.append(age)
     root.append(picture(frozen))
     let timer = 0
-    const watch = () => {
+    // Every caller of the check can learn an earlier end, so each one sets the timer again.
+    onCheck(left => {
       clearTimeout(timer)
-      const left = signal.aborted ? 0 : check()
-      if (!left || signal.aborted) return
       age.textContent = duration(Math.max(0,frozen.clock.last() - frozen.madeMs)) + ' old'
-      timer = window.setTimeout(watch,Math.min(checkMs,left))
-    }
-    document.addEventListener('visibilitychange',watch,{ signal })
-    for (const name of ['focus','pageshow']) window.addEventListener(name,watch,{ signal })
+      timer = window.setTimeout(check,Math.min(checkMs,left))
+    })
+    document.addEventListener('visibilitychange',check,{ signal })
+    for (const name of ['focus','pageshow']) window.addEventListener(name,check,{ signal })
     signal.addEventListener('abort',() => clearTimeout(timer),{ once:true })
-    watch()
+    check()
   }
   if (!reconnect || signal.aborted) return
 

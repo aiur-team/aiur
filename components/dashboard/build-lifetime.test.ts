@@ -667,6 +667,124 @@ test('a refresh inside the decision replaces the outer one, which then reads and
   }
 })
 
+test('after any two refreshes inside the decision the outer one changes nothing', async t => {
+  t.mock.method(performance,'now',()=>1_000)
+  const steps = [['draw',2],['draw',3],['no data',2],['no data',3],['no stamp',2],['fails',2]] as const
+  for (const first of steps) for (const second of [undefined,...steps]) for (const ended of [false,true]) {
+    const h = await display(t), { now, stamp } = h.frame, at = [first,second,ended].join(' · ')
+    Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
+    const next = (n: number) => supply(h,{ ...stamp, generation:stamp.generation+n, expiresAtMs:now+30_000 })
+    const { status } = h.host.panels!
+    let drawn: number[] = []
+    h.host.panels!.status = view=>{ status!(view); drawn.push(view.stamp.generation-stamp.generation) }
+    let ask = () => false
+    h.host.retain = stamp=>ask() ? null : { stamp, untilMs:now+1_000 }
+    next(1)
+    const build = h.mount()
+    h.host.read = ()=>null
+    build.refresh()
+    next(2)
+    drawn = []
+    const expected: number[] = [], results: boolean[] = [], wanted: boolean[] = []
+    let newest = 2, live = false, cards = 0
+    const count = () => h.root.querySelectorAll('.bd-card').length
+    ask = ()=>{
+      ask = ()=>false
+      for (const step of [first,second]) if (step) {
+        const [what,n] = step
+        next(n)
+        if (what === 'no data') h.host.read = ()=>null
+        if (what === 'no stamp') h.host.current = ()=>null
+        if (what === 'fails') h.host.read = ()=>{ throw Error('Read') }
+        live = what === 'draw' && n >= newest
+        if (live) expected.push(n)
+        if (what !== 'no stamp') newest = Math.max(newest,n)
+        // An assertion in here would only end the decision.
+        wanted.push(live)
+        results.push(build.refresh())
+      }
+      cards = count()
+      // From here on every reading would work.
+      next(newest)
+      return ended
+    }
+    assert.equal(build.refresh(),false,at)
+    assert.deepEqual(results,wanted,at)
+    assert.deepEqual(drawn,expected,at)
+    if (live) assert.equal(count(),cards,at)
+    if (drawn.length) assert.equal(h.view().current(),live,at)
+    assert.equal(build.refresh(),true,at+' and the next one works')
+    assert.equal(h.view().stamp.generation,stamp.generation+newest,at)
+    build.dispose()
+  }
+})
+
+test('a refresh inside the offline reading ends that reading, also when it finds nothing', async t => {
+  t.mock.method(performance,'now',()=>1_000)
+  for (const where of ['read','current','now'] as const) {
+    const h = await display(t), { now, stamp } = h.frame
+    Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
+    h.host.retain = stamp=>({ stamp, untilMs:now+1_000 })
+    supply(h,{ ...stamp, expiresAtMs:now+30_000 })
+    const build = h.mount(), { host } = h, { read, current } = host, clock = host.now
+    host.read = ()=>null
+    build.refresh()
+    let calls = 0, inside: boolean | undefined
+    const good = () => {
+      host.read = filter=>{ calls++; return read(filter) }
+      host.current = ()=>{ calls++; return current() }
+      host.now = ()=>{ calls++; return clock() }
+      host.retain = stamp=>{ calls++; return { stamp, untilMs:now+1_000 } }
+    }
+    good()
+    const usual = host[where] as (...args: never[]) => unknown
+    Object.assign(host,{ [where]:(...args: never[])=>{
+      const answer = usual(...args)
+      good()
+      host.read = ()=>null
+      inside = build.refresh()
+      good()
+      calls = 0
+      return answer
+    } })
+    assert.equal(build.refresh(),false,where)
+    assert.equal(inside,false,where)
+    assert.equal(calls,0,where+' asks the host nothing more')
+    assert.equal(build.refresh(),true,where)
+    build.dispose()
+  }
+})
+
+test('access that ends inside the decision draws nothing, also when a good new reading waits', async t => {
+  t.mock.method(performance,'now',()=>1_000)
+  const ends: [string,(h: Shown,build: { dispose(): void })=>void][] = [
+    ['no change',()=>{}],
+    ['grant replaced',h=>{ const { current } = h.host; h.host.current = ()=>({ ...current()!, grantRevision:'other' }) }],
+    ['session ended',h=>h.life.abort()],
+    ['session replaced',h=>{ h.host.signal = new AbortController().signal }],
+    ['disposed',(_,build)=>build.dispose()],
+  ]
+  for (const [name,end] of ends) for (const allowed of [true,false]) {
+    const h = await display(t), { now, stamp } = h.frame, at = name+' · '+allowed, good = name === 'no change'
+    Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
+    const next = (n: number) => supply(h,{ ...stamp, generation:stamp.generation+n, expiresAtMs:now+30_000 })
+    next(1)
+    h.host.retain = stamp=>({ stamp, untilMs:now+1_000 })
+    const build = h.mount()
+    h.open()
+    h.host.read = ()=>null
+    build.refresh()
+    next(2)
+    const { retain } = h.host
+    h.host.retain = stamp=>{ end(h,build); return allowed ? retain(stamp) : null }
+    h.calls.length = 0
+    assert.equal(build.refresh(),good,at)
+    assert.deepEqual(h.calls,good ? allowed ? ['draw','ticket'] : ['draw'] : [],at)
+    if (!good) assert.equal(h.view().current(),false,at)
+    build.dispose()
+  }
+})
+
 test('one good refresh after an ended decision reads the new plan once', async t => {
   t.mock.method(performance,'now',()=>1_000)
   const h = await display(t), { now, stamp } = h.frame
