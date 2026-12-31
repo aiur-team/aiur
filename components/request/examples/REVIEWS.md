@@ -24,12 +24,13 @@ const review = {
 
 That saves one Command and one notification intent. The current gate shows `needs_changes`.
 No card is selected. A legacy recommendation can never become a selection.
-Check `request.revisions` for the author and the affected step.
+Check `request.revisions` for the author and the affected step. With `reviewAgain: true` and no verdict,
+the same work is listed while the gate stays pending. Use the listing to recover if the notice is lost.
 
 - **Single** · Keep the shortlist. Choose one liked card as primary when any are liked.
 - **Multiple** · All liked IDs count. The primary is optional and must be liked.
 - **Feedback** · Each like may have a note. Each dislike may have a reason. Either list can be empty. A submitted empty answer is distinct from an unanswered card.
-- **Approval** · Require an explicit `approve`, a positive selection, no request to review again and current evidence. Without a verdict the gate stays pending. A correction needs a new revision.
+- **Approval** · Require an explicit `approve`, a positive selection, no request to review again and current evidence. Without a verdict the gate stays pending. Notes and ratings alone create no author work. A correction needs a new revision, which clears the earlier entry.
 
 ## Compare and roll back
 
