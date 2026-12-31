@@ -79,14 +79,21 @@ function reconcile({ attempt, stop, report, observed, answers }: Prior, head: st
       comments.add(row.comment)
     } else if (publication !== 'draft' && publication !== 'human') return 'publication'
   }
-  if (replies.size !== seen.size) return 'answers'
-  for (const { id, revision } of seen.values()) {
-    const answer = replies.get(id)
-    if (answer?.revision !== revision || answer.head !== head) return 'answers'
-    if (answer.outcome === 'disputed') return 'disputed'
+  let incomplete = replies.size !== seen.size, disputed = false
+  for (const answer of replies.values()) {
+    const finding = seen.get(answer.id)
+    if (!finding || !text(answer.head)) return 'conflict'
+    if (answer.revision !== finding.revision || answer.head !== head) {
+      incomplete = true
+      continue
+    }
+    if (answer.outcome === 'fixed' && text(answer.commit) && text(answer.test)) continue
     if (answer.outcome === 'adjudicated' && text(answer.decision)) continue
-    if (answer.outcome !== 'fixed' || !text(answer.commit) || !text(answer.test)) return 'answers'
+    if (answer.outcome !== 'disputed') return 'conflict'
+    disputed = true
   }
+  if (disputed) return 'disputed'
+  if (incomplete) return 'answers'
 }
 
 /**
@@ -111,6 +118,7 @@ export function reviewRound(input: ReviewInput) {
 
   const attempts = new Set<string>()
   const heads = new Set<string>()
+  let pending: 'disputed' | 'answers' | undefined
   for (const [i, prior] of previous.entries()) {
     const old = prior?.handoff
     if (!text(old?.key) || identify(old)?.key !== old.key || old.round !== i + 1 || !text(prior.change) ||
@@ -121,9 +129,13 @@ export function reviewRound(input: ReviewInput) {
     attempts.add(prior.attempt)
     heads.add(old.pull.head)
     const reason = reconcile(prior, target.pull.head)
-    if (reason === 'disputed') return { status: 'human' as const, reason }
-    if (reason) return { status: 'held' as const, reason }
+    // Missing answers cannot hide a dispute. Validate the whole history before escalating.
+    if (reason === 'disputed') pending = reason
+    else if (reason === 'answers') pending ??= reason
+    else if (reason) return { status: 'held' as const, reason }
   }
+  if (pending === 'disputed') return { status: 'human' as const, reason: pending }
+  if (pending) return { status: 'held' as const, reason: pending }
   if (heads.has(target.pull.head)) return { status: 'held' as const, reason: 'reviewed' as const }
   if (previous.at(-1)?.change === current.change) return { status: 'held' as const, reason: 'unchanged' as const }
   return { status: 'ready' as const, handoff: target }

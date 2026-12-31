@@ -136,6 +136,51 @@ test('a dispute goes to human judgment even without new code. A base-only change
   held({ ...h3, approved: rebased, current: rebased })
 })
 
+const dispute = (id: string, head: string) => ({ id, revision: '1', head, outcome: 'disputed' as const })
+
+for (const reversed of [false, true]) {
+  for (const partial of ['missing', 'stale']) {
+    test(`a current dispute still needs a human with a ${partial} fix, F1 observed ${reversed ? 'last' : 'first'}`, () => {
+      const input = next(), [prior] = input.previous
+      if (reversed) prior.observed.reverse()
+      const current = dispute('F1', 'H3'), stale = fixed('F2', 'H2')
+      const orders = partial === 'missing' ? [[current]] : [[current, stale], [stale, current]]
+      for (const answers of orders) {
+        const previous = [{ ...prior, answers }]
+        assert.deepEqual(reviewRound({ ...input, previous }), { status: 'human', reason: 'disputed' })
+      }
+    })
+  }
+
+  test(`only authenticated disputes reach a human, F1 observed ${reversed ? 'last' : 'first'}`, () => {
+    const input = next(), [prior] = input.previous
+    if (reversed) prior.observed.reverse()
+    const current = dispute('F1', 'H3')
+    for (const answers of [[dispute('F1', 'H2')], [{ ...current, revision: 'old' }],
+      [dispute('unknown', 'H3')], [current, dispute('unknown', 'H3')], [current, fixed('F1', 'H3')],
+      [current, { ...fixed('F2', 'H3'), test: '' }], [current, dispute('F2', '')]])
+      held({ ...input, previous: [{ ...prior, answers }] })
+  })
+}
+
+for (const round of [1, 2]) test(`a dispute in round ${round} needs a human only with a verified ledger`, () => {
+  const first = next(), [prior] = first.previous
+  const latest = snapshot('H4', 3)
+  const second = { ...prior, handoff: handoff(first), change: first.approved.change, attempt: 'R2',
+    report: { attempt: 'R2', complete: true, findings: [findings[1]] }, stop: { attempt: 'R2', confirmed: true },
+    observed: [prior.observed[1]] }
+  const previous = [
+    { ...prior, answers: round === 1 ? [dispute('F1', 'H4'), fixed('F2', 'H4')] : [] },
+    { ...second, answers: round === 2 ? [dispute('F2', 'H4')] : [] },
+  ]
+  assert.deepEqual(reviewRound({ ...latest, previous }), { status: 'human', reason: 'disputed' })
+  held({ ...latest, previous: previous.toReversed() })
+  held({ ...latest, previous: [previous[0], { ...previous[1], stop: null }] })
+  held({ ...latest, previous: [previous[0], { ...previous[1], observed: [] }] })
+  const unknown = { ...findings[1], publication: 'unknown' as const }
+  held({ ...latest, previous: [previous[0], { ...previous[1], observed: [unknown] }] })
+})
+
 test('a missing or delayed round cannot skip an earlier obligation or mint a duplicate', () => {
   const first = next(), [old] = first.previous
   const latest = snapshot('H4', 3)

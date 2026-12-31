@@ -30,10 +30,13 @@ Call `reviewRound(input)` from `@aiur/group-workflow/round` with a trusted
   Only use `draft` when confirmed unposted. Reconcile a lost reply against the
   original post before doing anything else. Keep unresolved edits and missing
   posts visible to the owner. Never repost on another head.
-- Verify each fix's commit and test evidence on the current head. A disputed
-  answer calls for human judgment. Supply `adjudicated` only with a checked
-  decision from the authorized human for that finding, revision and head.
-  Neither a general approval nor a closed thread settles an objection.
+- Verify each fix's commit and test evidence on the current head. A current
+  dispute on F1 needs human judgment even if F2 is unanswered or its fix
+  is stale, in any earlier round. Check the entire ledger first. An unknown
+  finding or uncertain post holds the read. A stale dispute cannot escalate.
+  Only supply `adjudicated` with a checked decision from the authorized
+  human for that finding, revision and head. Neither a general approval
+  nor a closed thread settles an objection.
 
 ## Reserve once
 
