@@ -4,7 +4,7 @@ import { columns, kanban, step, ticketPlan, ticketNeighbors, type Board, type Pr
 import { controls, filterBoard, liveButton, toolbar, viewLabel, type Filters, type View } from './build-controls.ts'
 import { agentTags, hasGeneration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
-import { recoveryNotice, retention, type Frozen } from './build-recovery.ts'
+import { recoveryNotice, retention, type Clock, type Frozen } from './build-recovery.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
 /** Full viewer identity plus non-secret planning identifiers. Rotate epoch on each mount or executor change. */
@@ -182,36 +182,31 @@ function currentStamp(binding: BuildBinding, pin: BuildStamp | null, live: () =>
   return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
 }
 
-// The time of one reading, from the sample taken when Build first saw its stamp. It never moves back or falls
-// behind the browser's steady timer, so an expiry is final. Only a newer generation gets another clock.
-function lifetime(host: BuildHost, seen: { now: number, at: number }) {
+// The time of one reading, from when Build first saw its stamp. It never moves back or falls behind the browser's
+// steady timer, so an expiry is final. Time without a readable clock counts too. Only a newer generation gets another clock.
+function lifetime(host: BuildHost, seen: { now?: number, at: number }): Clock {
   return {
     /** The latest time without asking the host again. */
-    last: () => Math.floor(seen.now),
+    last: () => Math.floor(seen.now ?? NaN),
     now() {
       const value = host.now(), at = performance.now()
       if (!count(value)) return NaN
-      seen = { now:Math.max(value,seen.now + at - seen.at), at }
-      return Math.floor(seen.now)
+      const now = Math.max(value,(seen.now ?? value) + at - seen.at)
+      seen = { now, at }
+      return Math.floor(now)
     },
   }
 }
-/** @internal */
-export type Clock = ReturnType<typeof lifetime>
 
 function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean,
   clock: Clock, seen: (stamp: BuildStamp, clock: Clock) => void) {
   const stamp = currentStamp(binding,host.current(),live)
   if (!stamp) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
-  const again = last?.generation === stamp.generation
-  const at = performance.now(), now = again ? clock.now() : host.now()
-  if (!live() || !count(now)) return
-  if (!again) {
-    // Its lifetime starts here, even if its data fails or it had already ended.
-    seen(stamp,lifetime(host,{ now, at }))
-  }
-  if (now >= stamp.expiresAtMs) return
+  // Its lifetime starts here, even if its time or data fails or it had already ended.
+  if (last?.generation !== stamp.generation) seen(stamp,clock = lifetime(host,{ at:performance.now() }))
+  const now = clock.now()
+  if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const generations = new Map<string,string>()
   const all = read(host, stamp, {}, generations)
   if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations }
@@ -579,7 +574,10 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       const live = () => turn === revision && held === notice && alive()
       try { checked = snapshot(host,binding,last,live,clock,seen) } catch { /* Still offline. */ }
       if (!live()) return false
-      if (!checked) { notice.check?.(); return false }
+      // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
+      const allowed = notice.check?.()
+      if (!checked) return false
+      if (!allowed) checked = undefined
     }
     const restored = held?.restore
     const activeNode = document.activeElement
@@ -636,9 +634,10 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   source.addEventListener('abort',dispose,{ once: true })
   try {
     navigation = host.history?.({ path:host.path, initial, signal:life.signal, open(view) {
-      if (!active || !current(active)) return
+      // Without a board now, the next authorized paint follows this address.
       selected = undefined
       state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
+      if (!active || !current(active)) return
       if (refresh('view:' + state.view) && view !== state.view) {
         const note = node('p','','Previous view unavailable. Showing ' + viewLabel(state.view) + '.')
         note.setAttribute('role','status')

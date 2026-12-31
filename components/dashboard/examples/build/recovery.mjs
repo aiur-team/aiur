@@ -10,8 +10,9 @@ import { operatorFrames } from './operator-frame.mts'
 const session=`
 import { mountBuild } from '@aiur/dashboard/build'
 import { buildList } from '@aiur/dashboard/build-list'
+import { buildLinks } from '@aiur/dashboard/build-links'
 import { operatorTicket } from 'sample-ticket'
-window.start=(root,frames,theme)=>{
+window.start=(root,frames,theme,linked)=>{
   const life=new AbortController(), {signal}=life
   let frame=frames[0], shift=0, online=true, stamp=frame.stamp, until=0
   const tries=[], stopped=[]
@@ -22,6 +23,7 @@ window.start=(root,frames,theme)=>{
   const ticket=operatorTicket(()=>frame,signal)
   const host={
     path:'/build',binding:frame.binding,signal,theme,ticket,runs,view:'List',views:{List:buildList(runs)},
+    history:linked?buildLinks(window):undefined,
     now:()=>frame.now+shift, current:()=>stamp,
     read:filter=>online?frame.answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null:null,
     retain:stamp=>until?{stamp:{...stamp},untilMs:until}:null,
@@ -36,6 +38,15 @@ window.start=(root,frames,theme)=>{
     allow(ms){until=ms&&frame.now+shift+ms}, clock(ms){shift=ms}, left:()=>frame.stamp.expiresAtMs-frame.now,
     lose(){online=false;return view.refresh()}, grant(next){stamp=next?{...frame.stamp,...next}:null;return view.refresh()},
     load(){frame=frames[1];stamp=frame.stamp;online=true;shift=0;ticket.update()},
+    again(){
+      // A newer plan with the same content.
+      const stamp={...frame.stamp,generation:frame.stamp.generation+1}
+      frame={...frame,stamp,evidence:{...frame.evidence,stamp},
+        answers:frame.answers.map(({result})=>({stamp,result:{...result,generation:stamp.generation}}))}
+      window.a.show(stamp)
+      return view.refresh()
+    },
+    show(next){stamp=next;online=true;shift=0},
     unreadable(){Object.defineProperty(host,'retain',{get(){throw Error('Host')}})},
     refresh:()=>view.refresh(), tries:()=>tries.length, stopped:()=>stopped,
     answer(ok){ok?tries.at(-1).resolve():tries.at(-1).reject(Error('Offline'))}, abort(){life.abort()},
@@ -90,7 +101,8 @@ async function check(width,theme) {
     const other=structuredClone(frames)
     for (const frame of other) for (const part of [frame.binding,frame.stamp,frame.evidence.stamp,
       ...frame.answers.flatMap(({stamp,result})=>[stamp,result])]) part.epoch='second'
-    window.a=window.start(document.querySelector('#a'),frames,theme)
+    // One page has one history owner.
+    window.a=window.start(document.querySelector('#a'),frames,theme,true)
     window.b=window.start(document.querySelector('#b'),other,theme)
   },{frames,theme})
   const $=(name,css)=>page.locator('#'+name+' '+css)
@@ -209,6 +221,28 @@ async function check(width,theme) {
     await run('a','load')
     assert.equal(await run('a','refresh'),false,'this reading had expired')
     await gone()
+
+    // The new reading follows an address that Back changed while offline. The old ticket stays closed.
+    await run('a','again')
+    await $('a','').getByRole('tab',{name:'Kanban',exact:true}).click()
+    await $('a','').getByRole('tab',{name:'List',exact:true}).click()
+    await card().click()
+    await expect($('a','dialog[open]')).toHaveCount(1)
+    await run('a','allow',60_000)
+    await run('a','lose')
+    await frozen()
+    await page.goBack()
+    await expect(page).toHaveURL(/view=kanban$/)
+    await frozen()
+    await run('a','again')
+    await expect($('a','.bd-vp')).toHaveAttribute('data-view','Kanban')
+    await expect($('a','dialog[open]')).toHaveCount(0)
+    await expect(page).toHaveURL(/view=kanban$/)
+    await page.goForward()
+    await expect($('a','.bd-vp')).toHaveAttribute('data-view','List')
+    await expect($('a','dialog[open]')).toHaveCount(0)
+    await expect(page).toHaveURL(/view=list$/)
+    await run('a','lose')
 
     // The other session kept its board and its text. It then loses its grant with no snapshot allowed.
     await card('b').click()

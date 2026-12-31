@@ -2,8 +2,10 @@
 import { kanban, type Board, type Display } from './build-board.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { duration } from './build-readings.ts'
-import type { BuildStamp, Clock } from './build.ts'
+import type { BuildStamp } from './build.ts'
 
+/** @internal The time of one reading. `last` does not ask the host. */
+export type Clock = { now(): number, last(): number }
 /** @internal The last authorized board, without readings, slots or handlers. */
 export type Frozen = { stamp: BuildStamp, board: Board, display: Display, hue(lane?: string): number, clock: Clock, madeMs: number }
 

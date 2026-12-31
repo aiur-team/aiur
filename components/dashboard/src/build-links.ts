@@ -107,8 +107,7 @@ export function buildLinks(browser: Window): BuildHistory {
       if (index !== cursor && !positions.has(index) && (!resume || Math.abs(index-cursor) >= browser.history.length)) return
       target = index
       requested = page.settings
-      try { open(requested.view) }
-      finally { requested = undefined }
+      open(requested.view)
     }
     browser.addEventListener('popstate',restore,{signal})
     signal.addEventListener('abort',()=>positions.clear(),{once:true})
@@ -123,7 +122,6 @@ export function buildLinks(browser: Window): BuildHistory {
       begin(view, current) {
         const restore = requested?.view === view ? requested : undefined
         const arriving = !!requested
-        requested = undefined
         let ready = false
         let settings: Settings = {}
         function record() {
@@ -148,7 +146,12 @@ export function buildLinks(browser: Window): BuildHistory {
         return {
           restore,
           save(value) { settings = value; if (ready) record() },
-          finish() { ready = true; record() },
+          finish() {
+            ready = true
+            record()
+            // A paint that lost its access leaves the request for the next one.
+            if (current()) requested = undefined
+          },
         }
       },
     }

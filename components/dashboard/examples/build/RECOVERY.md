@@ -16,13 +16,13 @@ Omit both to keep the plain **Build unavailable** page. Without `retain`, Reconn
 
 The snapshot shows the Kanban cards from the last authorized plan with their age. The age counts from when that reading was made, so drawing it again does not reset it. It has no actions, run progress, worker names, Usage, Executor panel or open ticket. It also covers the time after an expired reading, but only with a current decision.
 
-Build asks `retain` again every five seconds, when the page returns to view, on refresh and before a reconnect. The first end time can only move earlier. `null`, an error, another stamp or the end time clears the snapshot for good. Changing `current()` to another grant clears it without asking. Aborting the host signal removes everything.
+Build asks `retain` again every five seconds, when the page returns to view, on refresh and before a reconnect. The first end time can only move earlier. Build also asks once more before a new reading may restore anything, so an ended decision restores nothing. `null`, an error, another stamp or the end time clears the snapshot for good. Changing `current()` to another grant clears it without asking. Aborting the host signal removes everything.
 
-An expired reading stays expired when the clock moves back, also if Build never showed it. Only a newer generation from the host returns the board. The browser's steady timer also ends a reading, counted from when Build first saw its stamp, even if its data failed then. So a host clock that stops, slows down or moves back gives no extra time.
+An expired reading stays expired when the clock moves back, also if Build never showed it. Only a newer generation from the host returns the board. The browser's steady timer also ends a reading, counted from when Build first saw its stamp, even if its time or data failed then. So a host clock that stops, slows down or moves back gives no extra time.
 
 ## What comes back
 
-A new authorized reading restores the view, filters, reading place and focus. Until then the page holds no ticket or group key. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed. Its reader checks access again.
+A new authorized reading restores the view, filters, reading place and focus. Until then the page holds no ticket or group key. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed. Its reader checks access again. With `buildLinks`, Back or Forward while offline changes only the address. The new reading then opens that view without the old ticket.
 
 Build keeps no message text. An unsent message returns only from the `drafts` that the host already holds for the same thread and attempt. Reconnect sends nothing. Without a decision to retain, the filters and the open ticket are forgotten.
 

@@ -539,3 +539,99 @@ test('a reading lives from when Build first saw its stamp, also when its data fa
     assert.equal(build.refresh(),false,at+' then its end')
   }
 })
+
+type Stamp = NonNullable<ReturnType<BuildHost['current']>>
+function supply(h: Shown, stamp: Stamp) {
+  h.host.current = ()=>stamp
+  h.host.read = filter=>{
+    const result = h.frame.answers.map(item=>item.result).find(result=>result.kind === 'ready' &&
+      JSON.stringify(result.state.scope) === JSON.stringify(filter))
+    return result?.kind === 'ready' ? { stamp, result:{ ...result, generation:stamp.generation } } : null
+  }
+}
+
+test('a new reading restores filter, ticket and focus only while the snapshot is still allowed', async t => {
+  let steady = 1_000
+  t.mock.method(performance,'now',()=>steady)
+  const cases: [string,boolean,(h: Shown)=>void][] = [
+    ['still allowed',true,()=>{}],
+    ['its time is over',false,()=>{ steady += 1_000 }],
+    ['over and refused',false,h=>{ steady += 1_000; h.host.retain = ()=>null }],
+    ['refused early',false,h=>{ h.host.retain = ()=>null }],
+    ['unreadable',false,h=>{ h.host.retain = ()=>{ throw Error('Offline') } }],
+  ]
+  for (const [name,kept,change] of cases) for (const what of ['ticket','focus']) {
+    const h = await display(t), { now, stamp } = h.frame, at = name+' · '+what
+    // Timers never fire here.
+    Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
+    const next = (n: number) => supply(h,{ ...stamp, generation:stamp.generation+n, expiresAtMs:now+30_000 })
+    const size = () => Object.values(h.view().board.sections).flat().length
+    next(1)
+    h.host.retain = stamp=>({ stamp, untilMs:now+1_000 })
+    h.host.reconnect = async ()=>{}
+    const build = h.mount(), all = size()
+    h.view().filter('lane','docs')
+    const some = size()
+    assert(some && some < all)
+    const card = h.root.querySelectorAll('.bd-card')[0], key = card.dataset.focus
+    assert(key)
+    if (what === 'ticket') h.open()
+    else card.focus()
+    const open = () => h.tickets.filter(item=>!item.signal.aborted).length
+    h.host.read = ()=>null
+    assert.equal(build.refresh(),false,at)
+    assert.equal(open(),0,at)
+    // The browser moves the focus here by itself.
+    h.root.all().find(item=>item.textContent === 'Reconnect')!.focus()
+    // No timer and no page event runs between the change and the new reading.
+    change(h)
+    next(2)
+    assert.equal(build.refresh(),true,at)
+    assert.equal(size(),kept ? some : all,at)
+    assert.equal(open(),kept && what === 'ticket' ? 1 : 0,at)
+    if (what === 'focus') assert.equal((document.activeElement as HTMLElement | null)?.dataset?.focus === key,kept,at)
+    build.dispose()
+  }
+})
+
+test('a new reading that Build cannot time replaces the older one and loses the time it waited', async t => {
+  let steady = 1_000
+  t.mock.method(performance,'now',()=>steady)
+  for (const [name,broken] of [['not a number',()=>NaN],['throws',()=>{ throw Error('Clock') }]] as const) for (const late of [false,true]) {
+    const h = await display(t), { now, stamp } = h.frame, at = name+' · '+late
+    const old = { ...stamp, expiresAtMs:now+60_000 }, newer = { ...stamp, generation:stamp.generation+1, expiresAtMs:now+30_000 }
+    supply(h,old)
+    const build = h.mount()
+    supply(h,newer)
+    h.host.now = broken
+    assert.equal(build.refresh(),false,at)
+    // The clock works again but stands still.
+    h.host.now = ()=>now
+    supply(h,old)
+    assert.equal(build.refresh(),false,at+' keeps the older one away')
+    steady += late ? 30_000 : 29_999
+    supply(h,newer)
+    assert.equal(build.refresh(),!late,at)
+    steady += 1
+    assert.equal(build.refresh(),false,at+' then its end')
+    build.dispose()
+  }
+})
+
+test('a decision that draws a newer board keeps that board', async t => {
+  t.mock.method(performance,'now',()=>1_000)
+  const h = await display(t), { now, stamp } = h.frame
+  Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
+  const next = (n: number) => supply(h,{ ...stamp, generation:stamp.generation+n, expiresAtMs:now+30_000 })
+  next(1)
+  let ask = (): void => {}
+  h.host.retain = stamp=>{ ask(); return { stamp, untilMs:now+1_000 } }
+  const build = h.mount()
+  h.host.read = ()=>null
+  build.refresh()
+  // The host reads the second plan. Its decision then brings the third one.
+  next(2)
+  ask = ()=>{ ask = ()=>{}; next(3); build.refresh() }
+  assert.equal(build.refresh(),true)
+  assert.equal(h.view().stamp.generation,stamp.generation+3)
+})
