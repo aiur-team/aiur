@@ -1,6 +1,7 @@
 // Research examples for the existing owner and its allowed test. These are
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
+  response: ['Response scope', 'integration/reviews/40-52.md'],
   child: ['Child result', 'integration/NANOCODE.md'],
   destination: ['Gateway', 'integration/DESTINATIONS.md'],
   studyGateway: ['Gateway replay', 'integration/GATEWAY-STUDY.md'],
@@ -357,6 +358,9 @@ export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) 
 
 // Keep new caller checks separate from the historical issue receipts.
 const callerChecks: typeof routeChecks = {
+  'V1-11-C': ['land-a-batch', 'For the same repository, target, parent and squash commit, require one actual merged PR and head across direct reads. A related PR or matching tree alone cannot prove it. Hold competing proven identities. Preserve independent partial success. Use group or integration evidence for batches.', 'landing'],
+  'V1-24-A': ['register-a-route', 'Pin the account if a route ID could change logins. Retry the original full route and effort after funds run out or the payer withdraws approval. Hold even with another approved route. Only a fresh choice can switch. Recheck before dispatch.', 'routing'],
+  'V1-46-B': ['v1-46-b', 'Revoke then restore between checks. Require a new grant revision on each change and serialize checks with dispatch and response handoff. Projection selects top-level fields. Owners supply safe nested values and public error codes.', 'response'],
   'V1-01-D': ['what-the-parent-can-observe', 'Hold a queued child. Lose the start reply. Recover its original turn or report uncertainty. Verify the work independently.', 'child'],
   'V1-33-D': ['what-to-show-in-ticket-detail', 'Replay a parent and child batch twice. Preserve retries, count shared charges once and report unpriced calls separately.', 'child'],
   'V1-50-D': ['replay-one-lost-receipt', 'Cut a child result. Require the intact version in the intended completed parent turn. Repeat one level deeper without waking the root.', 'child'],
