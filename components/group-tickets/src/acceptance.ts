@@ -8,6 +8,7 @@ export type OutcomeStep = Ticket & { outcome: string, version: number, workKey: 
 /**
  * What the person was promised for one step. Give an intermediate step a narrow end, such as `landing`. If it waited for
  * the live result of a later step that depends on it, neither of them could finish.
+ * For files and live results, `check` identifies an immutable test definition. Change it when the required behavior changes.
  */
 export type AgreedEnd =
   | { kind: 'landing', branch: string }
@@ -29,10 +30,11 @@ export type PromiseSet = Ticket & {
 
 /** All changes of this ticket on the branch. `landed` is true only if every one of them landed. */
 type Landing = { branch: string, landed: boolean, changes: readonly string[] }
-/** A result of the agreed check. `independent` means that neither the writer nor a privileged session ran it. */
+/** The check owner identifies the definition that ran and the receipt for that run. Independence excludes the writer and privileged sessions. */
 type Check = { check: string, passed: boolean, independent: boolean, receipt: string }
 /**
  * What the owners say now. Use null for a fact that nobody could read.
+ * Read `use.check` from the authenticated result, never from the agreement, a display label or a timestamp.
  * `at` is the controller's revision of the target. It advances on every change of the build or its exposure, also on one that is undone later.
  */
 export type Facts =
@@ -46,7 +48,8 @@ export type Facts =
 
 /**
  * Authenticated facts for one step. The host vouches for their shape and source, and that they are current. Give `use` only if it was made
- * at the present `at`, and null otherwise. `observedMs` is the time of the earliest read, on the same clock as `agreedMs`.
+ * at the present `at`, and null otherwise. `observedMs` is the earliest read for this assessment on the clock of `agreedMs`.
+ * A corrected promise requires a fresh assessment. It may confirm a current run of the same definition.
  */
 export type Evidence = OutcomeStep & { observedMs: number, facts: Facts }
 
