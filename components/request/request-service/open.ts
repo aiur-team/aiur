@@ -201,15 +201,17 @@ function list(authority: Authority, query: Paging & { unresolved?: true }) {
   })
 }
 
-// A provisional choice follows delivery correction. Only the exact blocking choice returns work to its author.
+// A provisional choice follows delivery correction. An exact blocking choice, a revise verdict or an explicit
+// request to review again returns work to its author. Notes and ratings alone do not.
 function revisions(authority: Authority & { readonly project: string }, query: Paging):
   PageError | (Page<RevisionWork> & { project: string, after?: string }) {
   const project = authority.project
   if (!text(project) || (query.cursor !== undefined && !text(query.cursor))) return 'invalid'
   const result = page<RevisionWork>(authority, query, entry => {
     const { input, actor, reviewCommand } = entry
+    const saved = intact(project, entry) ? reviewCommand : undefined
     const command = input.review !== undefined || reviewCommand !== undefined
-      ? intact(project, entry) && reviewCommand?.review.verdict === 'revise' && reviewCommand
+      ? (saved?.review.verdict === 'revise' || saved?.review.reviewAgain) && saved
       : entry.command?.choice === 'revise' && entry.command
     if (!input.blocking || !command || !input.requiredEffect) return
     const { request_id, revision, evidenceHash, requiredEffect: { step } } = input
