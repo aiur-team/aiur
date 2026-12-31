@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight controls · Local test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080e1c;color:#f1f5ff;font:1rem/1.5 system-ui;min-height:100dvh;display:grid;place-items:center}
+main{width:min(820px,100%);padding:clamp(16px,4vw,40px)}
+header,footer,.pad{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header,footer{color:#b0c0db;font:500 .88rem/1.4 ui-monospace,monospace}
+h1{font:600 clamp(1.65rem,4.5vw,2.6rem)/1.15 system-ui;letter-spacing:-.035em;margin:.7rem 0 1.3rem}
+#stage{display:block;width:100%;aspect-ratio:2.25;border:1px solid #243954;border-radius:16px;background:radial-gradient(ellipse at 50% 95%,#153453,#0a162c 76%)}
+.pad{margin:16px 0}
+button{-webkit-tap-highlight-color:transparent;border:1px solid #395069;background:#12243c;color:inherit;padding:.85rem .65rem;border-radius:11px;font:600 1rem system-ui;flex:1;touch-action:manipulation;cursor:pointer}
+button:active{filter:brightness(1.35)}
+button:focus-visible{outline:3px solid #90bffc;outline-offset:3px}
+button#fire{border-color:#5ce3d1;color:#8bf9e8}
+#fire[aria-pressed=true]{color:#06252e;background:#6cf2dc}
+#pause{flex:.7;color:#dce5ff}
+#pilot{display:flex;flex:2;gap:12px}
+#beam{visibility:hidden}
+#stage[data-firing=true] #beam{visibility:visible}
+p{color:#a6b8d3;font-size:.94rem;margin:1.5rem 0 0}
+@media (max-height:480px) and (min-width:610px){
+main{display:grid;grid-template-columns:3fr 2fr;gap:10px 24px;padding:16px}
+header,h1,#stage{grid-column:1}
+h1{margin:0;font-size:1.45rem}
+.pad{flex-direction:column;align-items:stretch;grid-column:2;grid-row:1/4;justify-content:center;margin:0}
+#pilot{flex:none}button,#pause{flex:0 1 auto;min-height:52px}#pilot button{flex:1}
+footer{grid-column:1/3}p{display:none}
+}
+</style>
+<script type="importmap">{"imports":{"@fixture/controls":"/controls.mjs","@fixture/player":"/player.mjs"}}</script>
+</head>
+<body>
+<main>
+<header><span>CONTROL CHECK</span><span id="route"></span></header>
+<h1>Flight deck</h1>
+<svg id="stage" viewBox="0 0 720 320" role="img" aria-label="Ship position and firing indicator">
+  <defs>
+    <pattern id="stars" width="107" height="83" patternUnits="userSpaceOnUse">
+      <circle fill="#c6e5fc" cx="9" cy="15" r="1.25"/><circle fill="#567399" cx="71" cy="45" r="1.1"/>
+      <circle fill="#a8bbd8" cx="98" cy="12" r=".75"/><circle fill="#93bddd" cx="48" cy="72" r=".8"/>
+    </pattern>
+    <pattern id="marks" x="20" y="0" width="40" height="320" patternUnits="userSpaceOnUse">
+      <path d="M20 286v12" stroke="#7894b8" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect x="2" y="2" width="716" height="316" fill="url(#stars)" opacity=".76"/>
+  <rect width="720" height="320" fill="url(#marks)"/>
+  <path d="M35 286H685" stroke="#394e6e" stroke-width="1.5"/>
+  <g id="ship" transform="translate(160 0)">
+    <path d="M-8 236L0 268 8 236" fill="#6e8dff"/>
+    <path d="M-5 237L0 256 5 237" fill="#aaf9ff"/>
+    <path d="M0 150L14 197 45 225 45 240 14 230 9 241H-9L-14 230 -45 240 -45 225 -14 197Z" fill="#cadcf7"/>
+    <path d="M0 150V241H9L14 230 45 240 45 225 14 197Z" fill="#8da5ce"/>
+    <path d="M0 171Q14 197 0 210Q-14 197 0 171" fill="#13486d" stroke="#72e8ff" stroke-width="2"/>
+    <path d="M-20 214L-40 231M20 214L40 231" stroke="#e8f3ff" stroke-width="3"/>
+    <g id="beam">
+      <path d="M0 144V22" stroke="#69ffe6" stroke-width="13" opacity=".2"/>
+      <rect x="-2" y="22" rx="2" width="4" height="122" fill="#86ffe2"/>
+    </g>
+    <path d="M-7 306L0 294 7 306Z" fill="#88f8e2"/>
+  </g>
+</svg>
+<div class="pad"><div id="pilot">
+  <button id="fire" aria-pressed="false">Fire</button>
+  <button id="move">Move →</button>
+</div><button id="pause">Pause</button></div>
+<footer><span id="position"></span><span id="status" role="status"></span></footer>
+<p>Hold Space and press → to move. On touch, tap Fire to toggle it and Move to advance. Move focus to Pause to release fire.</p>
+</main>
+<script type="module" src="/input.mjs"></script>
+</body></html>

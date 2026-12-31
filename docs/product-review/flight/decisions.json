@@ -1,0 +1,83 @@
+[
+  {
+    "name": "current",
+    "accepted": true,
+    "results": [
+      "met",
+      "met",
+      "met"
+    ]
+  },
+  {
+    "name": "previous candidate",
+    "accepted": null,
+    "results": [
+      "met",
+      "evidence does not match",
+      "evidence does not match"
+    ]
+  },
+  {
+    "name": "first change",
+    "accepted": false,
+    "results": [
+      "met",
+      "not served",
+      "not served"
+    ]
+  },
+  {
+    "name": "combined operation every frame",
+    "accepted": false,
+    "results": [
+      "met",
+      "check failed",
+      "check failed"
+    ]
+  },
+  {
+    "name": "forget previous frame",
+    "accepted": false,
+    "results": [
+      "met",
+      "check failed",
+      "check failed"
+    ]
+  },
+  {
+    "name": "omit focus loss",
+    "accepted": false,
+    "results": [
+      "met",
+      "check failed",
+      "check failed"
+    ]
+  },
+  {
+    "name": "practice stops on move",
+    "accepted": false,
+    "results": [
+      "met",
+      "met",
+      "check failed"
+    ]
+  },
+  {
+    "name": "missing portrait on practice",
+    "accepted": null,
+    "results": [
+      "met",
+      "met",
+      "no evidence"
+    ]
+  },
+  {
+    "name": "two versions on practice",
+    "accepted": null,
+    "results": [
+      "met",
+      "met",
+      "no evidence"
+    ]
+  }
+]
