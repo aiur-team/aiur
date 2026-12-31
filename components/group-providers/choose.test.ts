@@ -80,10 +80,23 @@ test('reusing a paid route ID cannot transfer approval to a new binding', () => 
   }
 })
 
+const alternative = { ...b.route, billing: 'api', billingRef: 'B-invoice' } as const
+
+test('an exhausted subscription retry waits even when a paid alternative is approved', () => {
+  const paid = { ...b, route: alternative }
+  const initial = { ...review, candidates: [a, paid], paidRoutes: [alternative] }
+  const retry = chosen(initial)
+  assert.deepEqual(retry.route, a.route)
+  const current: Request = { ...initial, candidates: [{ ...a, funding: 'exhausted' }, paid] }
+  assert.deepEqual(chosen(current).route, alternative)
+  assert.deepEqual(held({ ...current, retry }).excluded, [
+    { id: a.route.id, reason: 'exhausted' }, { id: alternative.id, reason: 'retry' },
+  ])
+})
+
 for (const [reason, change] of [['exhausted', 'funding runs out'], ['payer', 'approval is withdrawn']] as const) {
   test('a paid retry waits when its ' + change + ' even if another route is approved', () => {
     const original = { ...a.route, billing: 'api', billingRef: 'A-invoice' } as const
-    const alternative = { ...b.route, billing: 'api', billingRef: 'B-invoice' } as const
     const first = { ...a, route: original }
     const retry = chosen({ ...review, candidates: [first], paidRoutes: [original] })
     const current: Request = {

@@ -40,9 +40,30 @@ test('a worker handoff cannot substitute for the configured review of the actual
   }
 })
 
+test('the reviewer must differ from both writers, including the first', () => {
+  const second = { ...writer, actor: 'second', attempt: 'S', receipt: 'second-run', family: 'design' }
+  const proof = { ...evidence, writers: [writer, second] }
+  assert.equal(approved({ ...review, modelReview: proof }), true)
+  assert.equal(approved({ ...review, modelReview: { ...proof, reviewer: { ...reviewer, family: writer.family } } }), false)
+  for (const family of [null, '  ']) {
+    const writers = [writer, { ...second, family }]
+    assert.equal(approved({ ...review, modelReview: { ...proof, writers } }), false, JSON.stringify(family))
+  }
+})
+
+test('a service author outside the writer list cannot review its own change', () => {
+  const author = 'service'
+  const proof = { ...evidence, author }
+  assert.equal(approved({ ...review, author, modelReview: proof }), true)
+  const self = { ...proof, reviewer: { ...reviewer, actor: author } }
+  assert.equal(approved({ ...review, author, modelReview: self }), false)
+})
+
 test('a trusted classification is required even for an entirely mechanical change', () => {
   const noModel = { ...target, branch: 'main', base: 'B', evidenceRef: 'mechanical', complete: true, kind: 'unassisted' as const }
   assert.equal(approved({ ...review, modelReview: noModel }), true)
+  const contradictory = { ...noModel, writers: [writer] }
+  assert.equal(approved({ ...review, modelReview: contradictory }), false)
   assert.equal(approved({ ...review, modelReview: { ...noModel, complete: false } }), false)
   assert.equal(approved({ ...review, modelReview: { ...noModel, head: 'old' } }), false)
   assert.equal(approved({ ...review, modelReview: { ...evidence, writers: [] } }), false)
