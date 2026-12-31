@@ -1,0 +1,19 @@
+{
+  "revision": "883b0d527f5a0b68318e92d4eb25234dfef82f8e",
+  "comparisons": [
+    {"id":"BO-01","source":"group-runner/test/profile.test.mts","line":309,"cases":256,"rule":"A turn receives the required guides only when all eight assignment checks pass."},
+    {"id":"BO-09","source":"group-tickets/src/promises.test.ts","line":345,"cases":256,"rule":"A missing heartbeat alone can’t requeue work or trigger a notice."},
+    {"id":"BO-11","source":"merge-queue/src/enqueue.test.ts","line":216,"cases":24,"rule":"Queue insertion rechecks the approved batch and the writer’s current authority."},
+    {"id":"BO-11","source":"merge-queue/src/enqueue.test.ts","line":299,"cases":72,"rule":"Permission to self-review doesn’t confer permission to merge."},
+    {"id":"BO-11","source":"merge-queue/src/observe-landing.test.ts","line":205,"cases":30,"rule":"The same PR number in a different repository can’t prove a landing."},
+    {"id":"BO-10","source":"pr-evidence-check/src/verify.test.ts","line":158,"cases":60,"rule":"A narrower rerun can’t borrow an older passing result."},
+    {"id":"BO-54","source":"project-setup/src/access.test.ts","line":254,"cases":1536,"rule":"Approving one connection can’t authorize changes to another."},
+    {"id":"BO-54","source":"project-setup/src/access.test.ts","line":302,"cases":576,"rule":"A port change can move only the approved installation."},
+    {"id":"BO-54","source":"project-setup/src/access.test.ts","line":489,"cases":96,"rule":"A revoked grant can’t authorize a remote handoff."},
+    {"id":"BO-54","source":"project-setup/src/destinations.test.ts","line":354,"cases":512,"rule":"Only a unique, current machine that still meets the requirements can be selected."},
+    {"id":"BO-14","source":"review-policy/test/family.test.ts","line":118,"cases":24,"rule":"A different login or display name can’t establish a different reviewer model family."},
+    {"id":"BO-54","source":"verify/test/handoff.test.ts","line":60,"cases":4,"rule":"A blocked upgrade leaves the existing settings alone."},
+    {"id":"BO-72","source":"verify/test/segment.test.ts","line":38,"cases":8,"rule":"An out-of-order speech segment can’t change the draft or cursor."},
+    {"id":"BO-06","source":"verify/test/target.test.ts","line":47,"cases":70,"rule":"Passing the merge queue can’t replace a required check on main."}
+  ]
+}

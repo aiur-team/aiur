@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { sourceApi } from '../scripts/source-api.mjs'
 import { overviewSearch } from '../scripts/journeys'
 import { userGuides } from '../scripts/usage'
+import { coverage } from '../scripts/verified'
 import { publicSkills } from '../scripts/skills'
 import { currentId } from '../../src/home/trials.js'
 import { products } from './products'
@@ -41,6 +42,16 @@ function librarySearch(file: string) {
   }
   if (file.endsWith('/donate.md')) return [{titles:['Donate'], text:'Help build Aiur with spare tokens. Choose your allowance and open a draft pull request.'}]
   if (file.replaceAll('\\','/').endsWith('/v1/overview.md')) return overviewSearch(root)
+  if (file.replaceAll('\\', '/').endsWith('/v1/verified.md')) {
+    const { components, handoffs } = coverage(library.directory)
+    return [
+      { titles: ['Verified'], text: 'Formal verification, model checks, assumptions and evidence by component.' },
+      ...[...components, ...handoffs].map(row => ({
+        titles: ['Verified', row.name], anchor: row.slug,
+        text: row.models.flatMap(model => [model.name, model.rule, model.scope, ...model.rules, ...model.comparisons.map(c => c.rule)]).join(' ')
+      }))
+    ]
+  }
   if (file.endsWith('/v1/build-order.md')) return [
     { titles: ['Build Order'], text: 'Dashboard example. Follow V1 tickets, pull requests, milestones, progress and the dependency graph (DAG).' },
     { titles: ['Build Order', 'Verify'], anchor: 'verify', text: 'Compare saved checks and counterexamples. Review assumptions and limits.' },
@@ -100,6 +111,7 @@ const handbook = [
       { text: 'Overview', link: '/v1/overview' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'Build Order', link: '/v1/build-order' },
+      { text: 'Verified', link: '/v1/verified' },
       { text: 'All skills', link: '/v1/skills' }
     ]
   }

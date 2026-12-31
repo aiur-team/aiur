@@ -13,6 +13,7 @@ const guide = props.capability.guide!
     <dl class="guide-fields">
       <div><dt><SkillTag :name="capability.skill" /></dt><dd>Pick a rule and a way to challenge it.</dd></div>
       <div><dt><a class="reference-link" :href="commandLink(capability.cli, agent)"><code>{{ capability.cli }}</code></a></dt><dd>Read a saved check and its limits.</dd></div>
+      <div><dt><a :href="referenceLink('/v1/verified', 'verify', agent)">Verified</a></dt><dd>Inspect model checks by component.</dd></div>
       <div><dt><a :href="referenceLink('/v1/build-order', 'verify', agent)">Dashboard example</a></dt><dd>Follow the inputs through both versions.</dd></div>
     </dl>
     <p v-show="agent" class="agent-notes">{{ guide.guidance.boundary }} {{ guide.data }}</p>

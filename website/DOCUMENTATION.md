@@ -214,6 +214,22 @@ Use [V0 and V1 compared](docs-app/v1/legacy.md#comparison) to audit a port. Keep
 - To refresh the shipped fallback before publication, use `npx --no-install tsx scripts/build-order.mts --refresh` in `website`. The two public feeds are paginated. No tokens or author details are stored. Keep the previous file if GitHub is unavailable. A fresh build does not need network access.
 - For newly filed ticket IDs or a changed issue range, use `--from /path/to/observations.json`. Supply an ISO `checked` timestamp from before collection, all tracked GitHub issue rows in `issues`, and related PR rows in `pulls`. Leave the raw export outside the checkout. Only normalized states and links ship.
 
+## Verified
+
+[Verified](docs-app/v1/verified.md) reports one dated run. Each component row joins the public directory to the rules of its models. A green count is a number of named model checks. It does not certify an implementation. The separate code count adds only the cases in the selected comparison fixtures. The Dashboard replay has its own saved evidence.
+
+1. Review a merged V1 commit. Read the changed contracts, limits, examples and negative controls. Update [short summaries](docs-app/components/verified/claims.json) and [code cases](docs-app/components/verified/code.json) on the publishing branch. Pin the full V1 commit in `code.json`. Each case points at its test declaration and counts the independent inputs exercised by the real function. Exclude failed, skipped, unavailable and illustrative checks. Pause publication if a required check is missing.
+2. From a clean, isolated checkout of that **trusted V1 commit**, run the following with Node 24 and the website dependencies installed in a separate, reviewed publishing checkout. Never run incoming PR content. The command uses the existing V1 checker in batches and runs only the named comparison tests. It saves public rules, model digests, source lines, counts and the date. It never runs from the website build.
+
+```sh
+publisher=/path/to/main/website/docs-app/scripts/capture-verified.mjs
+revision=$(git rev-parse HEAD)
+node "$publisher" "$revision" --write
+node "$publisher" "$revision"
+```
+
+3. Review the change to [run.json](docs-app/components/verified/run.json). Inspect every new public rule and source link. Read the counts independently of the examples. Keep the old dated result if checks fail. Run the [website checks](#check-a-change) and try a component, a supporting rule and a handoff in the preview. The docs build stays offline.
+
 ## Check a change
 
 After installing the style package, website and docs dependencies as in [website CI](../.github/workflows/website.yml), use the following from the repository root with Node 24, Bun and Playwright Chromium available.
