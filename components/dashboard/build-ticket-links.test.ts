@@ -6,7 +6,7 @@ import { snapshot } from './examples/build/owner.mts'
 import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
 import { buildGantt } from './src/build-gantt.ts'
 import { buildList } from './src/build-list.ts'
-import { buildLinks } from './src/build-links.ts'
+import { buildLinks, type BuildHistory } from './src/build-links.ts'
 
 function address(path:string) {
   let at=0
@@ -594,4 +594,58 @@ test('a view that saves a setting after the ticket closed writes no reference',a
   h.opened.at(-1)!.close()
   save!({list:'lanes'})
   assert.equal(h.here(),'/build?view=list&list=lanes')
+})
+
+/** The contract that hosts could implement before ticket links existed. */
+type EarlierHistory=(input:{path:'/'|'/build',signal:AbortSignal,initial:string,open(view:never):void})=>{
+  requested:'List'
+  begin(view:string,current:()=>boolean):{restore?:object,save(value:object):void,finish():void}
+  scroll<T>(previous:T):T
+}
+
+test('an earlier history adapter without ticket hooks still paints, opens, closes and recovers',async t=>{
+  const calls:string[]=[]
+  const earlier:EarlierHistory=()=>({
+    requested:'List',
+    begin:view=>({save(){},finish(){ calls.push(view) }}),
+    scroll:previous=>previous,
+  })
+  // This assignment is the type check of the old contract.
+  const history:BuildHistory=earlier
+  const h=await shared(t,'/build',host=>{ host.history=history }), {read}=h.host
+  const usable=(at:string)=>{
+    assert.equal(h.root.all().some(item=>item.textContent==='Build unavailable'),false,at)
+    assert.equal(h.root.all().find(item=>item.attrs.get('aria-selected')==='true')?.dataset.focus,'view:List',at)
+  }
+  usable('first paint')
+  h.host.retain=stamp=>({stamp,untilMs:h.frame.now+60_000})
+  h.build.refresh()
+  h.open('5')
+  assert.deepEqual(h.now(),['5'])
+  // An allowed loss keeps the ticket, a refused one ends it.
+  h.host.read=()=>null
+  h.build.refresh()
+  assert.deepEqual(h.now(),[])
+  h.host.read=read
+  assert.equal(h.build.refresh(),true)
+  assert.deepEqual(h.now(),['5'])
+  h.opened.at(-1)!.close()
+  h.build.refresh()
+  assert.deepEqual(h.now(),[])
+  usable('closed')
+  h.open('5')
+  h.host.read=()=>null
+  h.build.refresh()
+  h.host.retain=()=>null
+  h.build.refresh()
+  h.grant({...h.frame.stamp,grantRevision:'changed'})
+  h.build.refresh()
+  h.grant(h.frame.stamp)
+  h.host.read=read
+  assert.equal(h.build.refresh(),true)
+  assert.deepEqual(h.now(),[])
+  usable('recovered')
+  assert.equal(h.note(),0)
+  assert.equal(h.here(),'/build')
+  assert(calls.length>=5&&calls.every(view=>view==='List'))
 })

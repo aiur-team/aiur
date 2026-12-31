@@ -336,7 +336,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       // The decision ended. Clear the copy, the selection and the draft's place at once.
       if (!left && held === notice && live()) {
         // First the address. Clearing the view runs host code that can draw a newer board with its own ticket.
-        navigation?.drop()
+        navigation?.drop?.()
         unavailable()
       }
       if (held !== notice) return 0
@@ -347,7 +347,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const refused = navigation && (frozen && !check && offers('retain') || replaced())
     const offer = offers('reconnect'), holds = () => held === notice && live()
     if (!holds()) return false
-    if (refused) navigation?.drop()
+    if (refused) navigation?.drop?.()
     const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, onCheck:wait => { notice.wait = wait }, onTry:stop => { notice.stop = stop },
       live:holds, refresh, reconnect:offer ? signal => {
         const run = host.reconnect
@@ -451,7 +451,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         // A reader can refresh Build while it stops. That refresh opened this ticket again.
         if (selected !== choice) return selected.close()
         selected = undefined
-        navigation?.point()
+        navigation?.point?.()
       }
       if (!valid()) return
       opening.abort()
@@ -462,7 +462,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     }
     const choice = selected = { id: row.id, generation: row.identity.generation, opener, continuity, close }
     // The host's table can refresh or end Build.
-    navigation?.point(key)
+    navigation?.point?.(key)
     if (!valid()) return
     const area = node('div')
     frame.main.append(area)
@@ -593,7 +593,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const liveRows = state.view === 'Kanban' ? display.columns.has('now') : state.view === 'List' && vp.querySelector('.lr-live')
     if (board.sections.now.length && liveRows) bar.right.append(liveButton(vp,gate.current))
     // An address only asks. The ticket must be on the board that this paint was allowed to show.
-    const asked = visit?.ticket()
+    const asked = visit?.ticket?.()
     if (!current(owner)) return
     if (asked !== undefined) {
       const { project, repository, ticket:id, generation } = asked ?? {}

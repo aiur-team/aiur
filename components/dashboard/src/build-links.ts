@@ -23,18 +23,21 @@ type Controls = {
   open(view: View): void
 }
 
-/** Bind a dedicated history per Build mount. Settings are display hints, never grants. */
+/**
+ * Bind a dedicated history per Build mount. Settings are display hints, never grants.
+ * A history without ticket links can leave out `ticket`, `point` and `drop`.
+ */
 export type BuildHistory = (input: Controls) => {
   requested: View
   begin(view: View, current: () => boolean): BuildPresentation & {
     /** The ticket that this address names. Null when the host does not know it, undefined when it names none. */
-    ticket(): TicketKey | null | undefined
+    ticket?(): TicketKey | null | undefined
     finish(ticket?: TicketKey): void
   }
   /** Name the open ticket in this entry. Without one its reference goes, also when access is lost. */
-  point(ticket?: TicketKey): void
+  point?(ticket?: TicketKey): void
   /** Access was refused. Take the reference out of this entry and forget it. */
-  drop(): void
+  drop?(): void
   scroll(previous: Scroll): Scroll
 } | undefined
 
