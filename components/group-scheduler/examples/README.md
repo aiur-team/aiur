@@ -109,4 +109,8 @@ Relay the request and reply using the [peer check](../../work-claims/examples/RE
 
 **On a hold or lost message**, preserve the writer and state. Ask the lead to look up the original operation. Use the existing peer flow and a separate clean reader to confirm a revised assignment. Never reset a prior writer or create a second copy to resolve uncertainty. A local ref cannot confirm the current remote.
 
+For a new operation after reconciliation, choose a fresh branch and folder if the machine still has the old reservation. The [workspace journal](../../workspace-manager/examples/local.mts) keeps that record. Its private `workspace.log` may explain a hold. A hold alone cannot tell you whether Git created the worktree.
+
 Try `node --test components/group-scheduler/examples/pickup.test.mts` with `AIUR_TYPESCRIPT` pointing at the isolated installation’s `node_modules/typescript/lib/typescript.js`. It uses disposable Git clones, separate lead and worker stores and the actual compiler. GitHub refs and channel transport are local fixtures.
+
+One case releases three deliveries together. Another pauses the first before its reservation is saved. The other two must hold without creating a folder. Only the first can finish, and its receipt still needs the lead’s acknowledgement. This checks the lock at the save boundary. It cannot establish where every availability check runs or why a historical worker stopped.
