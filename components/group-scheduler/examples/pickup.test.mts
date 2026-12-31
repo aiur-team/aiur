@@ -95,7 +95,11 @@ const reservationGate = 'data:text/javascript,' + encodeURIComponent('(' + pause
 
 function receiver(t: TestContext, branch: string) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'aiur-pickup-')))
-  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const stop: (() => Promise<unknown>)[] = []
+  t.after(async () => {
+    await Promise.all(stop.map(close => close()))
+    rmSync(home, { recursive: true, force: true })
+  }, { timeout: 10_000 })
   const repo = join(home, 'repo'), state = join(home, 'private')
   const writer = join(home, 'writer'), envelope = join(home, 'delivery.json')
   mkdirSync(state, { mode: 0o700 })
@@ -122,7 +126,10 @@ function receiver(t: TestContext, branch: string) {
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
     const next = async () => (await lines.next()).value as string | undefined
     child.stdin.on('error', () => {})
-    t.after(() => { if (child.exitCode === null) child.kill() })
+    stop.push(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill()
+      return done
+    })
     return { child, done, error, next }
   }
 
@@ -350,16 +357,15 @@ test('a reservation excludes competing deliveries before the first save', { time
   worker.child.stdin.end(JSON.stringify(reply) + '\n')
   const signal = await Promise.race([once(gate, 'data'), worker.done.then(() => [])])
   assert.equal(String(signal[0]), 'saving')
-  try {
-    await Promise.all(others.map(async ({ worker, reply, path }) => {
-      worker.child.stdin.end(JSON.stringify(reply) + '\n')
-      await held(worker, 'a competing delivery passed the pending reservation')
-      assert.equal(existsSync(path), false)
-    }))
-    assert.equal(existsSync(f.writer), false)
-    assert.equal(existsSync(join(f.state, f.receipt)), false)
-  } finally { gate.end('1') }
-
+  for (const { worker, reply } of others) worker.child.stdin.end(JSON.stringify(reply) + '\n')
+  await Promise.all(others.map(({ worker }) => worker.done))
+  for (const { worker, path } of others) {
+    await held(worker, 'a competing delivery passed the pending reservation')
+    assert.equal(existsSync(path), false)
+  }
+  assert.equal(existsSync(f.writer), false)
+  assert.equal(existsSync(join(f.state, f.receipt)), false)
+  gate.end('1')
   assert.equal(await worker.done, 0, await worker.error)
   const receipt = await worker.next()
   assert.ok(receipt)
