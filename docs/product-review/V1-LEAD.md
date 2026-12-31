@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 22:44 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 22:59 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -49,6 +49,8 @@ Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2fae
 **[When can a ticket close?](closure-proof/README.md)** · Checked 17 Lean statements and compared 24,425 synthetic lists of obligations and 480 later observations with Tickets on `d2faed5f`. A merged change with the player switch off stayed open. All 1,439 successful cases withheld the write if confirmation disappeared at commit. Two runs matched. The real host must still gather current observations and hold the write grant. These generated inputs are separate from the 200 documentation scenarios.
 
 **[What should the next agent pick?](rank/README.md)** · Build Order on Aiur's 285 tickets put Runner #9064 first. Matched 261 closed issues to 216 merged changes and 34 remaining open prerequisite links. OGM #3216 closed at 21:57 UTC with [#4139](https://github.com/aiur-team/open-game-maker/pull/4139). All seven core asset steps have a landing. Three outside-list notices remain. Ask NUC-GM about ranked rows, closed-card notes and the full plan after the allowance reset. No live player result was checked.
+
+**[Does the ship still fire while moving?](flight/README.md)** · Rebuilt the local creator exercise. In Chromium the selected controls held through movement and released on focus loss. A deliberately wrong adapter stopped firing on the first movement in six of six cases, yet would have passed the end-state check. An earlier build played correctly with the wrong revision. One of nine evidence sets met a separate versioned proposal. No OGM or product writes.
 
 ## What has actually worked
 
