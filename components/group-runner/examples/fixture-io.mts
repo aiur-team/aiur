@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { sessionStore } from '../src/store.ts'
 import { model } from './local-responses.mts'
 
 const source = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\ntest('trim', () => assert.equal(' x', 'x'))\n"
@@ -68,9 +67,13 @@ export function observer(work: string, job: Job, threadId: string, turnId: strin
   }
 }
 
+function connection(root: string, readOnly: boolean) {
+  return new DatabaseSync(join(root, 'attempts.db'), { readOnly, timeout: 1000 })
+}
+
 /** Create one private writer or observe committed decisions through an independent connection. */
-export function stores(root: string, readOnly: boolean) {
-  const reservations = new DatabaseSync(join(root, 'attempts.db'), { readOnly, timeout: 1000 })
+export function stores(root: string, readOnly: boolean, sessionStore: typeof import('../src/store.ts').sessionStore) {
+  const reservations = connection(root, readOnly)
   try {
     const sessions = sessionStore(reservations, readOnly ? 'observe' : 'create')
     return { reservations, sessions }
@@ -82,7 +85,7 @@ export function stores(root: string, readOnly: boolean) {
 
 /** A separate read-only handle must see the commitment while the writer is still alive. */
 export function requireSavedTurn(root: string, attempt: string, thread: string, turn: string) {
-  const { reservations: db } = stores(root, true)
+  const db = connection(root, true)
   try {
     const row = db.prepare('SELECT 1 FROM codex_turns WHERE attempt=? AND thread=? AND turn=?').get(attempt, thread, turn)
     assert(turn && row, 'Missing or different saved turn')

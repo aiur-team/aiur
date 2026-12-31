@@ -23,7 +23,8 @@ The example has no default and never looks for Codex on PATH. It checks the path
 
 This check reads the file and then starts it by path. It cannot detect a replacement between those two steps, and it does not cover libraries or helper programs beside the executable. The unchanged, trusted host covers both.
 
-Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all four rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
+Ordinary CI installs the local Runner package in a clean project, imports the copied client
+and reads back a saved decision without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all four rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
 
 The writer uses the [transactional session store](./README.md#share-a-session-between-processes)
 on the same private database as admission. The recovery process opens a separate read-only

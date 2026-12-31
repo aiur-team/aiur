@@ -69,6 +69,34 @@ if (import.meta.main && process.argv[2] === '--compete') {
   sessionStore(conn).transact('local', () => ({ result: true, save: { ...saved, turns: 1 } }))
   assert.fail('did not interrupt the update')
 } else {
+  for (const options of [{ returnArrays: true }, { readBigInts: true }]) {
+    test('statement defaults cannot change session decisions ' + JSON.stringify(options), t => {
+      const db = new DatabaseSync(':memory:', options)
+      t.after(() => db.close())
+      const store = sessionStore(db, 'create')
+      store.transact('local', () => ({ result: true, save: saved }))
+      assert.deepEqual(store.transact('local', state => ({ result: state })), saved)
+    })
+  }
+
+  test('observers read committed state even with a stale WAL cursor on the supplied handle', t => {
+    const { file, db, store } = fileStore(t)
+    db.exec('PRAGMA journal_mode=WAL')
+    store.transact('local', () => ({ result: true, save: saved }))
+    const reader = new DatabaseSync(file, { readOnly: true })
+    const view = sessionStore(reader, 'observe')
+    const cursor = reader.prepare('SELECT state FROM sessions').iterate()
+    try {
+      assert.equal(cursor.next().done, false)
+      const updated = { ...saved, turns: 1 }
+      store.transact('local', () => ({ result: true, save: updated }))
+      assert.deepEqual(view.transact('local', state => ({ result: state })), updated)
+    } finally {
+      cursor.return?.()
+      reader.close()
+    }
+  })
+
   test('a process exit during save leaves only the previous decision on disk', t => {
     const { file, store } = fileStore(t)
     store.transact('local', () => ({ result: true, save: saved }))

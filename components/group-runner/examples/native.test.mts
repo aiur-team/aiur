@@ -6,6 +6,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { sessionStore } from '../src/store.ts'
 import { approvedClient, connection, guardTurn } from './app-server.mts'
 import { fixture, observer, requireSavedTurn, stores } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
@@ -44,14 +45,18 @@ function fresh(t: TestContext) {
 }
 
 // This entry point resolves the public exports in the isolated npm installation.
-const entry = `
+const installed = `
   import * as attempt from '@aiur/group-runner/attempt'
   import * as session from '@aiur/group-runner/session'
   import * as recovery from '@aiur/group-runner/recovery'
   import * as codex from '@aiur/group-runner/codex'
+  import * as store from '@aiur/group-runner/store'
   import { client } from './native.mts'
+  const runner = { ...attempt, ...session, ...recovery, ...codex, ...store }
+`
+const entry = installed + `
   const { AIUR_RUNNER_PROFILE: profile, AIUR_CODEX_EXECUTABLE: path, AIUR_CODEX_SHA256: sha256 } = process.env
-  await client({ ...attempt, ...session, ...recovery, ...codex }, { path, sha256 }, ...process.argv.slice(1), profile ? { profile } : undefined)
+  await client(runner, { path, sha256 }, ...process.argv.slice(1), profile ? { profile } : undefined)
 `
 
 // The operator selects the client. There is no default and no search on PATH.
@@ -79,22 +84,28 @@ async function probe(profile: string) {
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
+async function installFixture(root: string) {
+  const { pack } = await import('../../../scripts/packages/pack.mts')
+  const { install } = await import('../../../scripts/packages/isolated.mts')
+  const packages = pack(mkdtempSync(join(root, 'pack-')), ['group-runner'])
+  assert.deepEqual(packages.map(b => b.owner.manifest.name), ['@aiur/group-runner'])
+  const app = install(root, packages)
+  const files = [
+    new URL('./native.mts', import.meta.url), new URL('./delegate.mts', import.meta.url),
+    new URL('./app-server.mts', import.meta.url), new URL('./local-responses.mts', import.meta.url),
+    new URL('./fixture-io.mts', import.meta.url), new URL('./supervised.mts', import.meta.url),
+  ]
+  for (const source of files) copyFileSync(source, join(app, basename(source.pathname)))
+  return app
+}
+
 async function main(live?: { profile: string, directory: string }) {
   const version = clientVersion()
-  const { pack } = await import('../../../scripts/packages/pack.mts')
-  const { consumerRoot, install } = await import('../../../scripts/packages/isolated.mts')
+  const { consumerRoot } = await import('../../../scripts/packages/isolated.mts')
   const root = consumerRoot()
   try {
     const env = { PATH: process.env.PATH, HOME: root, TMPDIR: root, AIUR_CODEX_EXECUTABLE: selected.path, AIUR_CODEX_SHA256: selected.sha256 }
-    const packages = pack(mkdtempSync(join(root, 'pack-')), ['group-runner'])
-    assert.deepEqual(packages.map(b => b.owner.manifest.name), ['@aiur/group-runner'])
-    const app = install(root, packages)
-    const files = [
-      new URL('./native.mts', import.meta.url), new URL('./delegate.mts', import.meta.url),
-      new URL('./app-server.mts', import.meta.url), new URL('./local-responses.mts', import.meta.url),
-      new URL('./fixture-io.mts', import.meta.url), new URL('./supervised.mts', import.meta.url),
-    ]
-    for (const source of files) copyFileSync(source, join(app, basename(source.pathname)))
+    const app = await installFixture(root)
     for (const scenario of live ? ['finished'] : ['finished', 'cancelled', 'deadline', 'delivered']) {
       const dir = live?.directory ?? join(root, scenario)
       if (!live) {
@@ -152,10 +163,35 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
+  test('the isolated native client imports Runner and reads a saved decision without a provider', async t => {
+    const { consumerRoot } = await import('../../../scripts/packages/isolated.mts')
+    const root = consumerRoot()
+    t.after(() => rmSync(root, { recursive: true, force: true }))
+    const app = await installFixture(root)
+    const program = installed + `
+      import assert from 'node:assert/strict'
+      import { stores } from './fixture-io.mts'
+      assert.equal(typeof client, 'function')
+      const binding = { attempt: 'one', account: 'local', route: 'trial', role: 'test', model: 'demo' }
+      const save = { binding, delivered: [], turns: 0, turnOpen: false }
+      const writer = stores('.', false, runner.sessionStore)
+      writer.sessions.transact('one', () => ({ result: true, save }))
+      writer.reservations.close()
+      const reader = stores('.', true, runner.sessionStore)
+      assert.deepEqual(reader.sessions.transact('one', state => ({ result: state })), save)
+      reader.reservations.close()
+    `
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], {
+      cwd: app, env: {}, encoding: 'utf8', timeout: 10_000, maxBuffer: 8192,
+    })
+    assert.ifError(result.error)
+    assert.equal(result.status, 0, result.stderr)
+  })
+
   test('the native host serializes a session decision and a fresh observer sees only committed state', t => {
     const { dir } = fresh(t)
-    const writer = stores(dir, false)
-    const observer = stores(dir, true)
+    const writer = stores(dir, false, sessionStore)
+    const observer = stores(dir, true, sessionStore)
     t.after(() => { observer.reservations.close(); writer.reservations.close() })
     const key = 'first'
     const binding = { attempt: key, account: 'local', route: 'trial', role: 'test', model: 'demo' }
@@ -175,7 +211,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
 
   test('a delivered start needs a committed turn for the exact attempt and thread before exit', t => {
     const { dir } = fresh(t)
-    const { reservations: db } = stores(dir, false)
+    const { reservations: db } = stores(dir, false, sessionStore)
     t.after(() => db.close())
     db.exec('CREATE TABLE codex_turns (attempt TEXT, thread TEXT, turn TEXT) STRICT')
     const check = () => requireSavedTurn(dir, 'first', 'thread', 'turn')

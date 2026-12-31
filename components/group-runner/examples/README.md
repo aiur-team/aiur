@@ -45,7 +45,8 @@ try {
 
 On initial setup, call `sessionStore(db, 'create')` once for a new file. Never recreate
 a missing table on reconnect. For inspection, use `'observe'` with a separate read-only
-connection. Coordinated work also requires the host's live `owns` check inside the transaction.
+connection. Each file-backed observation uses a fresh reader so an earlier cursor cannot
+hold it on an old snapshot. Coordinated work also requires the host's live `owns` check inside the transaction.
 
 A writer takes the lock **before reading**, decides synchronously and commits before returning.
 Keep provider calls outside the callback. A busy lock, damaged row or failed save stops the decision.
