@@ -38,7 +38,7 @@ const page = request.changes(reader, { limit: 20 })
 - **Listed** · The newest revision of a nonblocking question whose saved answer differs from its provisional option. The same answer is not listed. Whole reviews and blocking questions keep their own readers.
 - **Still there** · Reading clears nothing. The entry stays until a newer revision replaces the question, so keep `reference` to skip a change you already handled. It names one exact answer in one project.
 - **Replaced** · A newer revision ends the current change. `request.read(reader, id, 1)` still returns the first revision with its old answer. That is history, not work to do now.
-- **More than one page** · Pass `next` as the cursor to handle entries in turn. Several pages never prove that you saw them all, even when the number you saw equals `total`: one entry can be replaced while another arrives behind the cursor. For the whole list, read again without a cursor and with `limit` set to `total`, until a complete page has no `next`.
+- **More than one page** · Pass `next` as the cursor to handle entries in turn. Several pages never prove that you saw them all, even when the number you saw equals `total`: one entry can be replaced while another arrives behind the cursor. For the whole list, read again without a cursor and with a larger positive `limit` that the host allows. `total` can be 0 by then, so never pass it as the limit. If the result is refused, unavailable, partial or still has a `next`, the whole list stays unconfirmed.
 - **Partial** · `coverage.complete: false` means some evidence in this project is missing or contradictory. The listed rows are sound. An empty partial page never means that nothing changed. Recover the history first.
 
 Before acting, check both again:
@@ -46,7 +46,7 @@ Before acting, check both again:
 1. A fresh complete page without a cursor or `next` still lists the same `reference`.
 2. `request.read(reader, id)` without a revision shows the same revision, `evidenceHash`, `command_id` and choice.
 
-If either differs, drop the old entry. A read of a named revision keeps succeeding after a replacement, so it can't confirm that a change is current. An entry reports a choice. It approves nothing and starts no work.
+If either differs, drop the old entry. If either can't be read, hold the action. Both are separate reads, so keep the host's own check of the current state in place until the effect is done. A read of a named revision keeps succeeding after a replacement, so it can't confirm that a change is current. An entry reports a choice. It approves nothing and starts no work.
 
 ## Resolve the signer on every read
 

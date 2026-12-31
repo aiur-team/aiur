@@ -109,7 +109,7 @@ test('a second coordinator finds a changed provisional answer after the reply an
   more('art')
   const rest = changes(second, { limit: 1, cursor: cut.next })
   assert.deepEqual([ids(rest), rest.after, rest.next, rest.total], [['zoom'], 'layout', undefined, 2])
-  const whole = changes(second, { limit: rest.total })
+  const whole = changes(second, { limit: 10 })
   assert.deepEqual([ids(whole), whole.after, whole.next, whole.coverage], [['art', 'zoom'], undefined, undefined, { complete: true }])
 
   // The old answer stays readable as history, but it is no longer work to do.

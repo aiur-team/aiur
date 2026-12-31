@@ -229,8 +229,8 @@ export type ProvisionalChange = {
   reference: string, request_id: string, revision: number, command_id: string, evidenceHash: string, choice: string
 }
 /**
- * One read of the project. Only a complete page without after or next is the whole list: the list can change
- * between two pages while total stays the same. For the whole list, read again without a cursor and with limit total.
+ * One read of the project. Only a complete page without after or next is the whole list, and only for that moment:
+ * the list can change between two pages while total stays the same. total is a count, never the next limit.
  */
 export type ChangePage = {
   project: string, items: ProvisionalChange[], total: number, after?: string, next?: string

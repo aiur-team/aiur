@@ -476,8 +476,15 @@ test('pages can miss a change while the count agrees, and one uncut page cannot'
   const last = rows(changes({ limit: 2, cursor: first.next }))
   assert.deepEqual([ids(last), last.next, last.total], [['D'], undefined, 3])
   assert.equal(last.after, 'C')
-  const whole = rows(changes({ limit: last.total }))
+  const whole = rows(changes({ limit: 10 }))
   assert.deepEqual([ids(whole), whole.next, whole.after, whole.coverage.complete], [['A', 'C', 'D'], undefined, undefined, true])
+  for (const [request_id, revision] of [['A', 2], ['B', 3], ['C', 2], ['D', 2]] as const) {
+    assert.ok(typeof request.open(client('P'), { ...layout, request_id, revision, key: request_id + revision }) === 'object')
+  }
+  const retired = rows(changes({ limit: 2, cursor: first.next }))
+  assert.deepEqual([ids(retired), retired.after, retired.total], [[], 'C', 0])
+  assert.equal(changes({ limit: retired.total }), 'invalid')
+  assert.deepEqual(rows(changes()), { project: 'P', items: [], total: 0, coverage: { complete: true } })
 })
 
 test('one Request ID in two projects gives two references, and a refused reader learns nothing', () => {
