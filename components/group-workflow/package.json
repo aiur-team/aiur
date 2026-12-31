@@ -7,6 +7,7 @@
   "files": [
     "dist/graph.js", "dist/graph.d.ts",
     "dist/instance.js", "dist/instance.d.ts",
+    "dist/round.js", "dist/round.d.ts",
     "dist/review.js", "dist/review.d.ts",
     "dist/review-http.js", "dist/review-http.d.ts",
     "NOTICE"
@@ -15,6 +16,7 @@
     "./review": { "types": "./dist/review.d.ts", "import": "./dist/review.js" },
     "./review-http": { "types": "./dist/review-http.d.ts", "import": "./dist/review-http.js" },
     "./graph": { "types": "./dist/graph.d.ts", "import": "./dist/graph.js" },
+    "./round": { "types": "./dist/round.d.ts", "import": "./dist/round.js" },
     "./instance": { "types": "./dist/instance.d.ts", "import": "./dist/instance.js" }
   },
   "aiurTypes": { "./review-http": "web+node" },
