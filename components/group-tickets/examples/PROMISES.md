@@ -41,9 +41,11 @@ Use the optional `notice` only inside the authorized host. Its message ID stays 
 
 The SQLite example uses a lock timeout of 0 ms. If another writer holds the file, `SQLITE_BUSY` at `BEGIN IMMEDIATE` returns `unavailable` before any private read or write. Let the caller retry later with the same notice. Other acquisition errors propagate. Roll back only a transaction this call started. After acquiring the lock, check the current clock, grants, ticket and destination again. A revoked reader gets `locked` without a receipt lookup.
 
-Commit issuance and the local queue entry together. A lost reply after commit can also return `unavailable`, so never infer that nothing was queued. On retry, consult the complete journal under the original direction and key. Queue only if the journal proves this notice has never been issued. Reconcile an existing notice and keep an unknown receipt unknown until the endpoint provides evidence.
+Commit issuance and the local queue entry together. If the host saves `issued` and crashes before enqueueing, replay sees `issued` and skips enqueueing, stranding the notice. A lost reply after commit can also return `unavailable`. On retry, queue only if the complete journal for the original direction and key proves the notice was never issued.
 
-For an external sender, persist issuance before dispatch. Recheck authority and the original route at the send boundary and keep them current through dispatch. A local rollback cannot undo an external send. If the result is uncertain, reconcile with the endpoint before taking any further action.
+For an external sender, persist issuance before dispatch. If the endpoint accepts the notice and the host crashes before recording issuance, a retry sees no record and can send a duplicate. A local rollback cannot undo the send. Recheck authority and the original route at the send boundary and keep them current through dispatch.
+
+Before reconciling an uncertain result, recheck access to the saved recipient and direction. Require authenticated endpoint evidence for the original key. Without it, keep the receipt unknown and do not resend.
 
 ## Replay the handoff
 
