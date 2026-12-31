@@ -53,6 +53,9 @@ type Notice = {
   /** Ask the host again. Return the milliseconds left, or zero after this notice was replaced. */
   check?: () => number
   frozen?: Frozen
+  /** False once this notice or its session ended or was replaced. */
+  live(): boolean
+  /** The time of the last check. */
   time(): number
   reconnect?: (signal: AbortSignal) => unknown
   /** Read again. Return false when this notice stays. */
@@ -64,11 +67,10 @@ async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSigna
   const limit = new AbortController(), end = () => limit.abort()
   const timer = setTimeout(end,attemptMs)
   signal.addEventListener('abort',end,{ once:true })
+  // Listen first. The host can end the session inside this call.
+  const ended = new Promise<boolean>(done => limit.signal.addEventListener('abort',() => done(false),{ once:true }))
   try {
-    return await Promise.race([
-      Promise.resolve(run(limit.signal)).then(() => !limit.signal.aborted),
-      new Promise<boolean>(done => limit.signal.addEventListener('abort',() => done(false),{ once:true })),
-    ])
+    return await Promise.race([Promise.resolve(run(limit.signal)).then(() => !limit.signal.aborted), ended])
   } catch { return false }
   finally {
     clearTimeout(timer)
@@ -77,7 +79,7 @@ async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSigna
 }
 
 /** @internal Say why the live board is gone. Show the frozen one only while the host still allows it. */
-export function recoveryNotice({ root, signal, check, frozen, time, reconnect, refresh }: Notice) {
+export function recoveryNotice({ root, signal, check, frozen, live, time, reconnect, refresh }: Notice) {
   if (!frozen && !reconnect) return void root.append(node('p','kb-unavailable','Build unavailable'))
   const bar = node('div','bd-offline'), words = node('p',frozen ? '' : 'kb-unavailable')
   words.setAttribute('role','status')
@@ -107,7 +109,7 @@ export function recoveryNotice({ root, signal, check, frozen, time, reconnect, r
   let pending = false
   // Disabling the button would drop its focus, so a second press is ignored instead.
   const control = button('btn secondary sm','Reconnect',async () => {
-    if (pending || signal.aborted || check && !check()) return
+    if (pending || !live() || check && !check()) return
     pending = true
     control.textContent = 'Reconnecting…'
     control.setAttribute('aria-disabled','true')

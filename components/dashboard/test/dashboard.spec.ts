@@ -278,7 +278,7 @@ function files() {
     [address]: html, [address + 'build']: html,
     [address + 'build.js']: module('dashboard/src/build.ts', 'dashboard/build'),
     [address + 'build-usage.js']: module('dashboard/src/build-usage.ts', 'dashboard/build-usage'),
-    ...Object.fromEntries(['board', 'shell', 'controls', 'icons', 'readings', 'dom', 'panel'].map(part => {
+    ...Object.fromEntries(['board', 'shell', 'controls', 'icons', 'readings', 'dom', 'panel', 'recovery'].map(part => {
       const base = 'build-' + part
       return [address + base + '.js', module('dashboard/src/' + base + '.ts', 'dashboard/build', base + '.js')]
     })),

@@ -187,6 +187,8 @@ function lifetime(host: BuildHost) {
   let seen = { now:0, at:0 }
   return {
     start(now: number) { seen = { now, at:performance.now() } },
+    /** The latest time without asking the host again. */
+    last: () => Math.floor(seen.now),
     now() {
       const value = host.now(), at = performance.now()
       if (!count(value)) return NaN
@@ -207,10 +209,7 @@ function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | und
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const generations = new Map<string,string>()
   const all = read(host, stamp, {}, generations)
-  if (all && live() && matches(stamp, host.current(), live)) {
-    if (!again) clock.start(now)
-    return { stamp, all, generations }
-  }
+  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations, start:again ? undefined : now }
 }
 
 function find(board: Board, target: Selection) {
@@ -253,11 +252,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   let shown: Frozen | undefined
   let held: Held | undefined
   function retire() {
+    // This can refresh Build while the notice still has its focus and reading place. Then the newer view stays.
+    const notice = held
+    notice?.life.abort()
+    if (held !== notice) return
     clearTimeout(timer)
     const old = active, dialog = panel
-    active = panel = undefined
-    held?.life.abort()
-    held = undefined
+    active = panel = held = undefined
     frame.build.replaceChildren()
     old?.abort()
     dialog?.abort()
@@ -276,23 +277,23 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const turn = ++revision, frozen = shown
     const live = () => turn === revision && alive()
     shown = undefined
+    restore ??= rememberScroll(frame.build,selected?.opener)
+    if (!focus && before instanceof HTMLElement && frame.build.contains(before)) focus = before.dataset.focus
+    // End the live view before any host code runs. A panel that asks for access while it closes then gets no, without a second loss.
+    retire()
+    if (!live()) return false
     let check: (() => number) | undefined
     if (frozen && typeof host.retain === 'function') {
       check = retention(() => decide(frozen,live),clock.now)
       if (!check()) check = undefined
       if (!live()) return false
     }
-    if (check) {
-      restore ??= rememberScroll(frame.build,selected?.opener)
-      if (!focus && before instanceof HTMLElement && frame.build.contains(before)) focus = before.dataset.focus
-    } else {
+    if (!check) {
       selected = undefined
       state.filters.clear()
       delete state.reopen
     }
     closeFooter()
-    if (turn !== revision) return false
-    retire()
     if (!live()) return false
     frame.linkCommands()
     frame.status.textContent = check ? 'Offline snapshot' : 'Unavailable'
@@ -305,7 +306,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (!left && held === notice && live()) unavailable()
       return held === notice ? left : 0
     }) }
-    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, time:clock.now,
+    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen,
+      live:() => held === notice && live(), time:clock.last,
       reconnect:typeof host.reconnect === 'function' ? signal => host.reconnect?.(signal) : undefined, refresh })
     if (control) {
       control.dataset.focus = focus ?? 'reconnect'
@@ -465,8 +467,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     }
     const hue = (lane?: string) => (176+137.5*(laneIds.get(lane) ?? 0))%360
     // The snapshot always uses columns. Another view may have shown tickets that Kanban hides.
-    if (typeof host.retain === 'function') shown = { stamp, board, hue, atMs:clock.now(), display:{ ...display,
-      columns:new Set(state.view === 'Kanban' ? display.columns : columns.map(([key]) => key)) } }
+    // The board still belongs to the host, which can edit it later. Keep a copy of what this paint shows.
+    if (typeof host.retain === 'function') {
+      try {
+        shown = { stamp, board:structuredClone(board), hue, atMs:clock.last(), display:{ ...display,
+          columns:new Set(state.view === 'Kanban' ? display.columns : columns.map(([key]) => key)) } }
+      } catch { shown = undefined }
+      if (!current(owner)) return
+    }
     function draw(area: HTMLElement, slot: Slot, toolbar?: BuildView['toolbar']) {
       const filter = (key: 'feature' | 'lane', value: string) => change(() => {
         state.filters.set(key === 'lane' ? 'Lane' : 'Feature', new Set([value]))
@@ -534,14 +542,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
 
   function refresh(focus?: string) {
     if (!alive()) return false
+    let checked: ReturnType<typeof snapshot>
     if (held?.check) {
       // Keep the snapshot and its focus in place until a new reading is there.
       const notice = held, turn = revision
       const live = () => turn === revision && held === notice && alive()
-      let ready = false
-      try { ready = !!snapshot(host,binding,last,live,clock) } catch { /* Still offline. */ }
+      try { checked = snapshot(host,binding,last,live,clock) } catch { /* Still offline. */ }
       if (!live()) return false
-      if (!ready) { notice.check?.(); return false }
+      if (!checked) { notice.check?.(); return false }
     }
     const restored = held?.restore
     const activeNode = document.activeElement
@@ -552,11 +560,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     retire()
     if (!live()) return false
     try {
-      const data = snapshot(host,binding,last,live,clock)
+      // Paint the reading that was just checked. A second one could be older.
+      const data = checked ?? snapshot(host,binding,last,live,clock)
       if (!live()) return false
       if (!data) return unavailable(restoreScroll,focus,activeNode)
       const owner = active = new AbortController()
       last = data.stamp
+      if (data.start !== undefined) clock.start(data.start)
       frame.status.textContent = 'Snapshot'
       paint(data,owner,focus)
       if (!current(owner)) return false

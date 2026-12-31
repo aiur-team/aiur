@@ -12,7 +12,10 @@ async function display(t: TestContext, options: Partial<BuildHost> = {}) {
   const timers = new Map<number, () => void>()
   Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{
     setTimeout(run: () => void) { timers.set(timers.size+1,run); return timers.size } }) })
+  // This listener is older than the ones that Build adds.
+  let ending = () => {}
   const life = new AbortController(), asked: BuildStamp[] = [], tickets: string[] = [], drawn: string[] = []
+  life.signal.addEventListener('abort',()=>ending())
   const link = { now:frame.now, online:true, stamp:frame.stamp as BuildStamp | null, answers:frame.answers }
   const host: BuildHost = {
     path:'/build', binding:frame.binding, signal:life.signal, view:'Kanban',
@@ -36,6 +39,7 @@ async function display(t: TestContext, options: Partial<BuildHost> = {}) {
   return { root, frame, life, host, link, view, asked, tickets, drawn, timers, has, open:()=>open(),
     text:()=>root.all().map(item=>item.textContent).join('\n'),
     cards:()=>has('bd-card').length,
+    onEnd(run: () => void) { ending = run },
     /** Permit this snapshot for some time after now. */
     allow(ms: number) {
       const untilMs = link.now + ms
@@ -368,6 +372,177 @@ test('a project keeps its own snapshot only while the viewer may still open that
     assert.equal(cards(),0,end)
     assert.equal(page.querySelector('.bd-offline'),null,end)
     assert.equal(asked,0,end+' leaves nothing to ask about')
+  }
+})
+
+test('the snapshot keeps the values that were shown when the host later edits its own reading', async t => {
+  const h = await display(t), title = row(h).title
+  h.allow(60_000)
+  for (const { result } of h.link.answers) if (result.kind === 'ready') {
+    for (const item of Object.values(result.sections).flat()) item.title = 'Edited later'
+  }
+  h.link.online = false
+  h.view.refresh()
+  assert(h.cards() > 0)
+  assert(h.text().includes(title))
+  assert.equal(h.text().includes('Edited later'),false)
+  // Removing a row from the same object changes nothing either. A newer reading shows what the host has now.
+  const cards = h.cards()
+  for (const { result } of h.link.answers) if (result.kind === 'ready') result.sections.plan.length = 0
+  h.view.refresh()
+  assert.equal(h.cards(),cards)
+  h.link.online = true
+  h.newer()
+  assert(h.view.refresh())
+  assert(h.text().includes('Edited later'))
+  assert(h.cards() < cards)
+})
+
+test('a replayed older reading cannot replace the snapshot of a newer one', async t => {
+  const h = await display(t)
+  h.newer(2)
+  h.allow(60_000)
+  const { answers, stamp } = h.link
+  h.link.online = false
+  h.view.refresh()
+  h.link.online = true
+  h.newer(1)
+  assert.equal(h.view.refresh(),false)
+  assert.equal(h.has('bd-offline').length,1)
+  Object.assign(h.link,{ answers, stamp })
+  assert(h.view.refresh(),'the reading that was shown is still valid')
+})
+
+test('one refresh commits one checked reading, so an expired one cannot follow a discarded newer one', async t => {
+  // The host answers with the newer reading for some calls and then replays the expired one.
+  for (let calls=1; calls<=8; calls++) {
+    const h = await display(t), start = h.link.now, title = row(h).title
+    const old = { stamp:h.link.stamp, answers:h.link.answers }
+    h.host.retain = stamp=>({ stamp, untilMs:h.frame.stamp.expiresAtMs+60_000 })
+    assert(h.view.refresh())
+    h.link.now = h.frame.stamp.expiresAtMs
+    h.view.refresh()
+    assert.equal(h.has('bd-offline').length,1)
+    h.link.now = start
+    h.newer()
+    h.link.answers = structuredClone(h.link.answers)
+    for (const { result } of h.link.answers) if (result.kind === 'ready') {
+      for (const item of Object.values(result.sections).flat()) item.title = 'Newer'
+    }
+    let left = calls
+    const { read } = h.host, step = () => { if (!left--) Object.assign(h.link,old) }
+    h.host.current = ()=>{ step(); return h.link.stamp }
+    h.host.read = filter=>{ step(); return read(filter) }
+    h.view.refresh()
+    for (const again of [false,true]) {
+      if (again) h.view.refresh()
+      const live = h.has('bd-card').some(card=>card.getAttribute('role') === 'button')
+      assert(!live || !h.text().includes(title),`expired reading shown live after ${calls} calls`)
+    }
+  }
+})
+
+test('a refresh inside the abort of a pending try keeps the newer board and starts no other try', async t => {
+  for (const [name,end] of [
+    ['refresh',(h: Shown)=>h.view.refresh()],
+    ['lost decision',(h: Shown)=>{ h.host.retain = ()=>null; h.view.refresh() }],
+  ] as const) {
+    const h = await display(t)
+    let calls = 0
+    h.open()
+    h.allow(60_000)
+    h.link.online = false
+    h.host.reconnect = signal=>{
+      calls++
+      signal.addEventListener('abort',()=>{
+        h.link.online = true
+        h.newer(2)
+        h.root.all().filter(item=>item.textContent.startsWith('Reconnect')).forEach(item=>item.dispatchEvent(new Event('click')))
+        assert(h.view.refresh(),name)
+      })
+      return new Promise(()=>{})
+    }
+    h.view.refresh()
+    h.root.all().find(item=>item.textContent === 'Reconnect')!.dispatchEvent(new Event('click'))
+    if (name === 'refresh') { h.link.online = true; h.newer() }
+    end(h)
+    await new Promise(done=>setImmediate(done))
+    assert(h.cards() > 0,name)
+    assert.equal(h.has('bd-offline').length + h.has('kb-unavailable').length,0,name)
+    assert.equal(h.root.querySelectorAll('.bd-vp').length,1,name)
+    assert.equal(calls,1,name)
+    assert.equal(h.view.refresh(),true,name)
+  }
+})
+
+test('Reconnect calls nothing once the session ended or was replaced, also before Build hears of it', async t => {
+  for (const retained of [false,true]) for (const how of ['ended','replaced']) {
+    const h = await display(t)
+    let calls = 0
+    h.host.reconnect = async()=>{ calls++ }
+    if (retained) h.allow(60_000)
+    h.link.online = false
+    h.view.refresh()
+    const control = h.root.all().find(item=>item.textContent === 'Reconnect')!
+    const press = () => { control.dispatchEvent(new Event('click')) }
+    if (how === 'ended') { h.onEnd(press); h.life.abort() }
+    else { h.host.signal = new AbortController().signal; press() }
+    assert.equal(calls,0,how+(retained ? ' with a snapshot' : ' without a snapshot'))
+  }
+})
+
+test('the snapshot survives an Executor panel that asks for access while it closes', async t => {
+  const h = await display(t), life: AbortSignal[] = []
+  const answers: boolean[] = []
+  h.host.executor = ({ root,signal })=>{
+    root.append(document.createElement('footer'))
+    life.push(signal)
+    let shown: { current(): boolean } | undefined
+    signal.addEventListener('abort',()=>answers.push(shown!.current()))
+    return view=>{ shown = view }
+  }
+  h.allow(60_000)
+  h.link.now = h.frame.stamp.expiresAtMs
+  h.host.retain = stamp=>({ stamp, untilMs:h.link.now+60_000 });
+  [...h.timers.values()].at(-1)!()
+  assert(life.at(-1)!.aborted)
+  assert.deepEqual(answers,[false])
+  assert(h.cards() > 0,'the snapshot stays')
+  assert.equal(h.has('bd-offline').length,1)
+  assert.equal(h.root.querySelector('footer'),null)
+})
+
+test('a clock that fails while the age is drawn leaves no board without a timer', async t => {
+  // Each number of good answers before the clock fails.
+  for (let good=0; good<6; good++) {
+    const h = await display(t), { now } = h.host
+    h.allow(60_000)
+    h.link.online = false
+    h.view.refresh()
+    let left = good
+    h.host.now = ()=>{ if (!left--) throw Error('Clock'); return now() }
+    const before = h.timers.size
+    let failed = false
+    try { [...h.timers.values()].at(-1)!() } catch { failed = true }
+    assert.equal(failed,false,'fails inside after '+good)
+    assert(!h.cards() || h.timers.size > before,'a board without a timer after '+good)
+  }
+})
+
+test('a try that ends its own session settles and leaves no timer', async t => {
+  for (const how of ['abort','dispose']) {
+    const h = await display(t), open = new Set<unknown>()
+    const { setTimeout:start, clearTimeout:stop } = globalThis
+    t.mock.method(globalThis,'setTimeout',(run: () => void, ms: number) => { const id = start(run,ms); open.add(id); return id })
+    t.mock.method(globalThis,'clearTimeout',(id: NodeJS.Timeout) => { open.delete(id); stop(id) })
+    h.host.reconnect = ()=>{ how === 'abort' ? h.life.abort() : h.view.dispose(); return new Promise(()=>{}) }
+    h.link.online = false
+    h.view.refresh()
+    h.root.all().find(item=>item.textContent === 'Reconnect')!.dispatchEvent(new Event('click'))
+    await new Promise(done=>setImmediate(done))
+    assert.equal(open.size,0,how)
+    assert.equal(h.root.children.length,0,how)
+    t.mock.restoreAll()
   }
 })
 
