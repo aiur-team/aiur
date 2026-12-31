@@ -1,13 +1,31 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { readCommitted } from './admission.ts'
 import { bindingFields, text, validAttemptKey } from './identity.ts'
-import type { Saved, Store } from './session.ts'
+import type { ProgressEvent, Saved, Store } from './session.ts'
+
+const optionalText = (value: unknown) => value === undefined || text(value)
+const count = (value: number) => Number.isSafeInteger(value) && value >= 0
+
+function progressRow(key: string, event: ProgressEvent) {
+  return event?.attempt === key && text(event.eventId) && text(event.step) && optionalText(event.requestId) &&
+    count(event.cursor) && count(event.observedMs) &&
+    (event.percent === null || (count(event.percent) && event.percent <= 100))
+}
 
 function checked(key: string, state: Saved): Saved {
   if (state?.binding?.attempt !== key || !bindingFields.every(field => text(state.binding[field])) ||
-      !Number.isSafeInteger(state.turns) || state.turns < 0 || typeof state.turnOpen !== 'boolean' ||
-      !Array.isArray(state.delivered) || !state.delivered.every(text) ||
-      (state.session !== undefined && !text(state.session))) throw Error('Invalid saved session')
+      ![state.binding.generation, state.binding.effort, state.binding.funding, state.session, state.handle].every(optionalText) ||
+      !count(state.turns) || typeof state.turnOpen !== 'boolean' ||
+      !Array.isArray(state.delivered) || !state.delivered.every(text)) throw Error('Invalid saved session')
+
+  const { retired, spent, deadlineMs, usageIntent, progress } = state
+  if ((retired !== undefined && typeof retired !== 'boolean') ||
+      (spent !== undefined && typeof spent !== 'string') ||
+      (deadlineMs !== undefined && !count(deadlineMs)) ||
+      (usageIntent !== undefined && ![usageIntent?.key, usageIntent?.ticket, usageIntent?.model].every(text)) ||
+      (progress !== undefined && (!Array.isArray(progress) || !progress.every(row => progressRow(key, row))))) {
+    throw Error('Invalid session metadata')
+  }
   return state
 }
 

@@ -49,8 +49,9 @@ connection. Each file-backed observation uses a fresh reader so an earlier curso
 hold it on an old snapshot. Coordinated work also requires the host's live `owns` check inside the transaction.
 
 A writer takes the lock **before reading**, decides synchronously and commits before returning.
-Keep provider calls outside the callback. A busy lock, damaged row or failed save stops the decision.
-Reconcile the original attempt before retrying. A committed decision cannot prove a remote launch
+Keep provider calls outside the callback. A busy lock, unreadable session or failed save stops the decision.
+The store checks the saved fields and attempt key. It cannot authenticate a valid-looking
+replacement or decide whether spending or progress reports are accurate. Reconcile the original attempt before retrying. A committed decision cannot prove a remote launch
 or recover a lost provider reply. The host remains responsible for detecting incomplete restores.
 
 Run `node --test components/group-runner/src/store.test.ts` for a competing process, interruption

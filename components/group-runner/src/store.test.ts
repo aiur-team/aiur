@@ -20,7 +20,7 @@ function fileStore(t: TestContext) {
   return { file, db, store: sessionStore(db, 'create') }
 }
 
-async function work(store: Store, attempt: string, grant?: () => boolean) {
+async function work(store: Store, attempt: string, grant?: () => boolean, turns = 1) {
   let opens = 0, sends = 0
   const provider: Provider = {
     async open() { opens++; return 'one' },
@@ -28,13 +28,13 @@ async function work(store: Store, attempt: string, grant?: () => boolean) {
     async restrict(session, rules) { return { ...rules, session, revision: 'v', role: 'worker', model: 'm' } },
     async deliver() { assert.fail('no guides') },
     async receipts() { return [] },
-    async turn() { sends++; return { output: 'ok' } },
+    async turn(_session, { spent }) { sends++; assert.equal(typeof spent, 'string'); return { output: 'ok' } },
   }
   try {
     const worker = await openSession({
       binding: { ...binding, attempt }, step: 'test', revision: 'v', hosted: false, maxGuideBytes: 0,
       progressIntervalMs: 0, required: [], optional: [], tools: { required: [], permitted: [] },
-      limits: { callsPerTurn: 1, turns: 1, deadlineMs: 5000, spendCap: 'test' },
+      limits: { callsPerTurn: 1, turns, deadlineMs: 5000, spendCap: 'test' },
     }, provider, store, () => 1, grant)
     assert.equal(worker.kind, 'ready')
     const reply = await worker.turn('work')
@@ -105,6 +105,19 @@ if (import.meta.main && process.argv[2] === '--compete') {
     try {
       assert.deepEqual(sessionStore(reader).transact('local', state => ({ result: state })), saved)
     } finally { reader.close() }
+  })
+
+  test('a corrupt spending value cannot reach a provider on the next turn', async t => {
+    const { store, db } = fileStore(t)
+    const first = { ...saved, session: 'one', turns: 1, deadlineMs: 5000 }
+    const replace = db.prepare('INSERT OR REPLACE INTO sessions VALUES (?, ?)')
+    replace.run('local', JSON.stringify({ ...first, spent: 42 }))
+    let checked = 0
+    await assert.rejects(work(store, 'local', () => { checked++; return true }, 2),
+      { message: 'Unreadable saved session' })
+    assert.equal(checked, 0)
+    replace.run('local', JSON.stringify({ ...first, spent: '42' }))
+    assert.deepEqual(await work(store, 'local', undefined, 2), { opens: 0, sends: 1, effect: 'done' })
   })
 
   test('a damaged row cannot disclose stored text or poison another attempt', t => {
@@ -190,6 +203,11 @@ if (import.meta.main && process.argv[2] === '--compete') {
       insert.run(bad)
       assert.throws(() => store.transact('local', decide))
       assert.equal(db.isTransaction, false)
+    }
+    for (const patch of [{ handle: [] }, { retired: 1 }, { deadlineMs: 1.5 }, { usageIntent: {} },
+      { binding: { ...binding, funding: 1 } }, { progress: [null] }, { progress: {} }]) {
+      insert.run(JSON.stringify({ ...saved, ...patch }))
+      assert.throws(() => store.transact('local', decide), { message: 'Unreadable saved session' })
     }
     for (const key of ['', 'a\0b', '\ud800']) assert.throws(() => store.transact(key, decide))
     db.exec('DROP TABLE sessions')
