@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 22:01 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 22:06 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -20,7 +20,7 @@ Both teams were asked to use Compound Engineering’s code review skill where av
 
 ## Immediate queue
 
-Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2faed5f0f98d0d5e08a2a8dacf3b30e1248255b). At 21:49 UTC there were 18 open V1 PRs, 16 of them donor work. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
+Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2faed5f0f98d0d5e08a2a8dacf3b30e1248255b). At 22:06 UTC there were 18 open V1 PRs, 16 of them donor work. The two #10413 paths did not overlap another PR. Recheck before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
 
 1. **Intake paused after independent review.** [#10439](https://github.com/aiur-team/aiur/pull/10439) public `623d67ff` still has the [mixed delivery issue](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6578245608). Private revisions `21ddda68`, `bf00fcb4` and `e80891c3` are held by the original authors, with a separate copy. Reported clean and stopped. Verified the private report digest and four named paths. The three earlier files, different upstream, missing hosted check and independent review must remain visible. Reviewers found a blocker. A first or updated correction moved to T could say covered without T recording that correction. A changed need that previously stayed pending could proceed. No published or approved fix. The `cloud-10408-mix-1` generation 3 window ended at 22:01 UTC. Four open points remain. Keep it held. Confirm the checkout and independent observations with the author after the January 1 allowance reset at 09:00 UTC. Never resume on the expired claim.
 
@@ -41,6 +41,8 @@ Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2fae
 **[Review round decision](review-rounds/README.md)** · Nine Lean theorems over summaries of arbitrarily many earlier reviews. The installed operation matched 130,968 decisions through five earlier rounds. Nine faulty JavaScript copies and six altered models were detected. A fresh install repeated the outputs. This does not establish the completeness of the evidence or a working live dispatch.
 
 **[Review and recovery after the coordinator stops](review-restart/README.md)** · On `de8ecdf3` two installations each ran 13 disposable project scenarios with 193 fresh reader processes. Four local merges and nine holds per run. The other ticket progressed in every case. Use a distinct observation identity for each finding and finish the original mirror receipt even when the hook already found the admission. The test harness supplies the next reader. Hosting, grant and provider behavior are simulated. Keep #10380 and the live qualification open.
+
+**[After a merge, check what the player received](release-replay/README.md)** · On `d2faed5f`, followed the actual local Git change through a push check, two packed files, offline registry readback and two local game routes. A clean install reproduced all decisions. Of 21 deliberately varied pairs, three passed both routes, 17 passed one, one passed neither. The earlier candidate behaved correctly with a different digest. The intended build misbehaved with wrong host input. A version switch and return required two fresh checks. Of 15 registry scenarios, six selected the new version. All six kept their two original dispatch records. For #10414, a row alone cannot show that a send remains open. The test supplies deployment history, observations, approvals and the next reader. No external rollout or OGM trial.
 
 ## What has actually worked
 
