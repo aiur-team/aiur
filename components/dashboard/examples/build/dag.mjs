@@ -62,6 +62,10 @@ window.start = (rows, theme, options = {}) => {
       change = value => {
         const all = Object.values(value.result.sections).flat()
         if (how === 'replaced') all.find(row => row.id === '9064').identity.generation = 'new'
+        if (how === 'long') {
+          const name = id => id === '9064' ? 'PLATFORM-RUNNER-9064' : id
+          for (const row of all) { row.id = row.identity.id = name(row.id); row.deps = row.deps.map(name) }
+        }
         if (how === 'partial') { value.result.orderComplete = false; for (const row of all) row.wave = undefined }
         return value
       }
@@ -86,6 +90,20 @@ const css = ['build-fonts','build','build-list','build-timeline','build-order','
 const browser = await chromium.launch({ executablePath:process.env.CHROME || '/usr/bin/chromium',
   args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'] })
 
+// Drawing ends when the page is unchanged for three frames in a row. A view that never settles fails here.
+const settle = page => page.evaluate(async () => {
+  let changes = 0
+  const watch = new MutationObserver(() => { changes++ })
+  watch.observe(document.querySelector('#host'), { childList:true, subtree:true })
+  try {
+    for (let frame = 0, still = 0; still < 3; frame++) {
+      if (frame > 60) throw Error('The view does not settle')
+      changes = 0
+      await new Promise(done => requestAnimationFrame(() => setTimeout(done)))
+      still = changes ? 0 : still + 1
+    }
+  } finally { watch.disconnect() }
+})
 const measure = page => page.evaluate(() => {
   const vp = document.querySelector('.bd-vp'), box = vp.getBoundingClientRect()
   const marks = [...vp.querySelectorAll('.dag-area > [data-id]')].map(el => el.getBoundingClientRect())
@@ -116,7 +134,7 @@ async function run(name, { width = 1440, theme = 'dark', query = '', options = {
     await page.addScriptTag({ content:bundle.outputFiles[0].text })
     await page.evaluate(([rows, theme, options]) => { window.build = window.start(rows, theme, options) }, [plan, theme, options])
     await page.evaluate(() => document.fonts.ready)
-    await page.waitForTimeout(80)
+    await settle(page)
     await exercise({ page, phone, $:selector => page.locator(selector), press:selector => phone ? page.locator(selector).tap() : page.locator(selector).click(),
       shot:async label => { if (shots) await page.screenshot({ path:join(shots, `${label}-${width}-${theme}.png`) }) } })
     assert.deepEqual(errors, [])
@@ -129,6 +147,12 @@ async function run(name, { width = 1440, theme = 'dark', query = '', options = {
 // The saved plan is the only source for this list. It never passes through the page.
 const planned = [...source.values()].map(ticket => ({ id:String(ticket.tracker), lane:ticket.lane,
   needs:ticket.depends_on.map(key => String(source.get(key).tracker)) }))
+// Count the longest chain of dependencies. The wave written in the plan is not used.
+const depth = new Map()
+const waveOf = id => {
+  if (!depth.has(id)) depth.set(id, 1 + Math.max(0, ...planned.find(ticket => ticket.id === id).needs.map(waveOf)))
+  return depth.get(id)
+}
 async function exact(page, keep = () => true) {
   const shown = planned.filter(keep), ids = new Set(shown.map(ticket => ticket.id))
   // A drawn line has no name. Read its two ends and find the marks it joins.
@@ -139,12 +163,45 @@ async function exact(page, keep = () => true) {
       return { id:el.dataset.id, x:box.x + box.width / 2 - area.x, y:box.y + box.height / 2 - area.y }
     })
     const at = ({ x, y }) => marks.reduce((a, b) => Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a).id
-    return { ids:marks.map(mark => mark.id), links:[...document.querySelectorAll('.dag-links path')].map(path =>
+    const bands = [...document.querySelectorAll('.dag-wave')].map(el => {
+      const box = el.getBoundingClientRect()
+      return { name:el.querySelector('b').textContent, top:box.top - area.y, bottom:box.bottom - area.y }
+    })
+    return { waves:marks.map(mark => mark.id + ' in ' + bands.filter(band => mark.y > band.top && mark.y < band.bottom).map(band => band.name)),
+      ids:marks.map(mark => mark.id), links:[...document.querySelectorAll('.dag-links path')].map(path =>
       at(path.getPointAtLength(0)) + ' > ' + at(path.getPointAtLength(path.getTotalLength()))) }
   })
   assert.deepEqual(drawn.ids.sort(), [...ids].sort(), 'Each planned ticket appears once')
   assert.deepEqual(drawn.links.sort(), shown.flatMap(ticket => ticket.needs.filter(need => ids.has(need)).map(need => need + ' > ' + ticket.id)).sort(),
     'Each planned dependency appears once, in its own direction')
+  assert.deepEqual(drawn.waves.sort(), shown.map(ticket => ticket.id + ' in W' + waveOf(ticket.id)).sort(), 'Each ticket is inside its own wave')
+}
+// Look at the drawn text itself. A box of the right size can still cut its label.
+async function readable(page, labels = planned.map(ticket => '#' + ticket.id)) {
+  const seen = await page.evaluate(() => {
+    const inside = (a, b) => a.left >= b.left - .5 && a.right <= b.right + .5 && a.top >= b.top - .5 && a.bottom <= b.bottom + .5
+    const text = el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect() }
+    const cut = [], labels = []
+    for (const el of document.querySelectorAll('.l1 .dag-n')) {
+      const box = el.getBoundingClientRect(), label = el.querySelector('span')
+      labels.push(label.textContent)
+      if (el.scrollWidth > el.clientWidth || label.scrollWidth > label.clientWidth || el.scrollHeight > el.clientHeight ||
+          !inside(text(label), box) || !inside(el.querySelector('i').getBoundingClientRect(), box)) cut.push(label.textContent)
+    }
+    // A long title ends in an ellipsis. Everything must still fit the height.
+    for (const el of document.querySelectorAll('.l2 .dag-area > .bd-card')) {
+      const box = el.getBoundingClientRect(), parts = [...el.querySelectorAll('*')].map(part => part.getBoundingClientRect())
+      if (parts.some(part => part.height && (part.top < box.top - .5 || part.bottom > box.bottom + .5))) cut.push('card ' + el.dataset.id)
+    }
+    const gutter = parseFloat(getComputedStyle(document.querySelector('.dag-map')).getPropertyValue('--gutter'))
+    for (const el of document.querySelectorAll('.dag-wave')) {
+      const band = el.getBoundingClientRect(), column = { left:band.left, right:band.left + gutter, top:band.top, bottom:band.bottom }
+      if (![...el.children].every(part => inside(text(part), column))) cut.push('wave ' + el.innerText.replace(/\s+/g, ' '))
+    }
+    return { cut, labels }
+  })
+  assert.deepEqual(seen.cut.slice(0, 5), [], seen.cut.length + ' labels do not fit')
+  if (seen.labels.length) assert.deepEqual(seen.labels.sort(), [...labels].sort())
 }
 const id = n => `.dag-area > [data-id="${n}"]`
 const foot = page => page.locator('.dag-foot').innerText()
@@ -155,7 +212,7 @@ const detail = by => `.bd-detail [data-focus="detail:${by}"]`
 const before = async ({ page, press }) => {
   for (const view of ['graph', 'build-order']) {
     await press(`[data-v=${view}]`)
-    await page.waitForTimeout(400)
+    await settle(page)
     const { scroll } = await measure(page)
     assert(scroll[1] > 5000, 'The whole plan does not fit here')
     console.log('  below the visible part of', view, scroll[1], 'px')
@@ -190,6 +247,7 @@ const whole = async ({ page, phone, press, shot, $ }) => {
     console.log('  ' + label, JSON.stringify(next))
     assert.equal(await $('.dag-map.l' + level).count(), 1)
     await exact(page)
+    await readable(page)
     assert.deepEqual([next.marks, next.links, next.overlaps, next.outside], [285, 383, 0, 0])
     assert(next.scroll[0] <= 0 && next.page <= 0, 'Nothing scrolls sideways')
     assert.match(await foot(page), /#9064/)
@@ -226,7 +284,7 @@ const select = async ({ page, phone, $, press }) => {
   assert.doesNotMatch(await foot(page), /#9064/, 'A reopened ticket is different work')
 }
 
-const keyboard = async ({ page, $ }) => {
+const keyboard = async ({ page, $, shot }) => {
   await $('.dag-find').focus()
   await page.keyboard.type('agent runner')
   assert.match(await $('.dag-matches').innerText(), /^\d+ matches$/)
@@ -235,6 +293,23 @@ const keyboard = async ({ page, $ }) => {
   assert.match(first, /Agent Runner/)
   await page.keyboard.press('Enter')
   assert.notEqual(await foot(page), first)
+  // Compare the drawn rings without their colour.
+  const rings = await page.evaluate(() => {
+    const ring = selector => {
+      const { outlineStyle, outlineWidth } = getComputedStyle(document.querySelector('.dag-area > ' + selector))
+      return outlineStyle + ' ' + outlineWidth
+    }
+    const found = ring('.found:not(.picked)'), picked = ring('.found.picked')
+    return { found, picked }
+  })
+  await page.keyboard.press('Tab')
+  rings.focus = await $('.dag-area > .found.picked:focus-visible').evaluate(el => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(el)
+    return outlineStyle + ' ' + outlineWidth
+  })
+  assert.equal(new Set(Object.values(rings)).size, 3, 'A match, the selected match and the focused match look different ' + JSON.stringify(rings))
+  await shot('rings')
+  await $('.dag-find').focus()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('#9064')
   await page.keyboard.press('Enter')
@@ -270,8 +345,7 @@ const navigation = async ({ page, phone, $, press }) => {
   assert.equal(new Set(at).size, 1, 'The view buttons stay in one place ' + at)
   assert.equal(await $('[data-v=build-order]').getAttribute('aria-label'), 'Stack')
   await page.goBack()
-  await page.waitForTimeout(100)
-  assert.equal(await $('.bd-vp').getAttribute('data-view'), 'Build order')
+  await $('.bd-vp[data-view="Build order"]').waitFor()
   await press('[data-v=kanban]')
   assert.equal(await $('.bd-detail').count(), 1)
   await press(detail(-1))
@@ -319,25 +393,50 @@ const withdrawn = async ({ page, phone, $, press }) => {
   assert.deepEqual(await opened(page), [])
 }
 
-const large = async ({ page, $ }) => {
+// The pointer can also leave the map with old links still lit.
+const left = async ({ page, $, press }) => {
+  await press(id(9064))
+  await $(id(9343)).hover()
+  await $(id(9343) + '.on').waitFor()
+  const box = await $('.dag-wave b').first().boundingBox()
+  await page.evaluate(() => window.build.withdraw())
+  await page.mouse.move(box.x + 2, box.y + 2)
+  await $('.bd-root').getByText('Build unavailable').waitFor()
+  assert.equal(await $('.dag-map').count(), 0)
+}
+
+const longId = async ({ page, press, shot }) => {
+  await page.evaluate(() => window.build.alter('long'))
+  await press(detail(1))
+  await settle(page)
+  await readable(page, planned.map(ticket => ticket.id === '9064' ? 'PLATFORM-RUNNER-9064' : '#' + ticket.id))
+  const seen = await measure(page)
+  assert.deepEqual([seen.marks, seen.links, seen.overlaps, seen.outside], [285, 383, 0, 0])
+  assert(seen.scroll[0] <= 0)
+  await shot('long')
+}
+
+const large = async ({ page, $, press, shot }) => {
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
   await page.evaluate(() => window.build.refresh())
-  await page.waitForTimeout(100)
+  // A wrapped toolbar changes the space for the map.
+  await settle(page)
   const seen = await measure(page)
   console.log('  200% text', JSON.stringify(seen))
   assert.deepEqual([seen.marks, seen.overlaps, seen.outside], [285, 0, 0])
   assert(seen.page <= 0 && seen.scroll[0] <= 0)
   assert(await $('.bd-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
-  // A wrapped toolbar changes the space for the map. The view must settle, not redraw in a loop.
-  const redraws = await page.evaluate(async () => {
-    let seen = 0
-    const watch = new MutationObserver(() => { seen++ })
-    watch.observe(document.querySelector('.bd-root'), { childList:true, subtree:true })
-    await new Promise(done => setTimeout(done, 250))
-    watch.disconnect()
-    return seen
-  })
-  assert.equal(redraws, 0)
+  await readable(page)
+  for (const level of [1, 2]) {
+    await press(detail(1))
+    await settle(page)
+    const next = await measure(page)
+    console.log('  200% ' + ['', 'ids', 'cards'][level], JSON.stringify(next))
+    assert.deepEqual([next.marks, next.overlaps, next.outside], [285, 0, 0])
+    assert(next.page <= 0 && next.scroll[0] <= 0)
+    await readable(page)
+    await shot('large-' + level)
+  }
 }
 
 const shows = view => async ({ $ }) => assert.equal(await $('.bd-vp').getAttribute('data-view'), view)
@@ -353,9 +452,9 @@ try {
   for (const width of [1440, 390]) {
     for (const theme of ['dark', 'light']) cases.push(['whole plan', { width, theme }, whole])
     cases.push(['other views', { width }, before], ['select and open', { width }, select], ['navigation', { width, theme:'light' }, navigation],
-      ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['withdrawn before use', { width }, withdrawn], ['enlarged text', { width }, large], ['read only', { width, options:{ readOnly:true } }, readOnly])
+      ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['withdrawn before use', { width }, withdrawn], ['enlarged text', { width }, large], ['long ID', { width }, longId], ['read only', { width, options:{ readOnly:true } }, readOnly])
   }
-  cases.push(['keyboard and search', {}, keyboard], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
+  cases.push(['keyboard and search', {}, keyboard], ['pointer leaves', {}, left], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
     ['older short Timeline link', { query:'?span=7&trees=1&live=min' }, async tools => {
     await shows('Timeline')(tools)
     assert.equal(new URL(tools.page.url()).search, '?view=graph&trees=1&live=min&span=7')

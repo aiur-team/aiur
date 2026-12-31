@@ -6,6 +6,8 @@ import { button, labelled, node } from './build-dom.ts'
 
 const levels = ['Map', 'IDs', 'Cards'] as const
 const px = (n: number) => n + 'px'
+const markOf = ({ id }: { id: string }) => /^\d+$/.test(id) ? '#' + id : id
+const nameOf = (wave?: number) => wave === undefined ? '—' : 'W' + wave
 const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many)
 
 type Row = Pick<Ticket, 'id' | 'deps' | 'lane' | 'wave'>
@@ -46,26 +48,30 @@ function spread(wanted: number[], cell: number, width: number) {
   return xs
 }
 
+/** The space that the text needs, in pixels. These values fit the default text size. */
+const roomy = { id: 62, line: 30, card: 190, tall: 48, band: 30 }
+
 /**
  * Place every ticket in its wave. Each wave wraps into as many lines as the width needs, so nothing scrolls sideways.
  * Without a level, choose the most detail that fits the height. The Map shrinks its marks to fit.
  * @internal
  */
-export function arrange<T extends Row>(rows: readonly T[], width: number, height: number, chosen?: number) {
+export function arrange<T extends Row>(rows: readonly T[], width: number, height: number, chosen?: number, room = roomy) {
   const groups = bands(rows)
-  const measure = (w: number, h: number) => {
-    const columns = Math.max(1, Math.floor(width / w))
-    const heights = groups.map(([, items]) => Math.max(30, Math.ceil(items.length / columns) * h + 14))
+  // Keep half a cell free on the Map. Its lines shift sideways, so a link passes between the marks below.
+  const measure = (w: number, h: number, free = 0) => {
+    const columns = Math.max(1, Math.floor((width - free) / w))
+    const heights = groups.map(([, items]) => Math.max(room.band, Math.ceil(items.length / columns) * h + 14))
     return { w: columns === 1 ? width : w, h, columns, heights, total: heights.reduce((a, b) => a + b, 0) }
   }
   const sizes = [
     () => {
       let size = 24
-      while (size > 12 && measure(size, size).total > height) size--
-      return measure(size, size)
+      while (size > 12 && measure(size, size, size / 2).total > height) size--
+      return measure(size, size, size / 2)
     },
-    () => measure(62, 30),
-    () => measure(width / Math.max(1, Math.floor(width / 190)), 48),
+    () => measure(room.id, room.line),
+    () => measure(width / Math.max(1, Math.floor(width / room.card)), room.tall),
   ]
   const level = chosen ?? (sizes[2]().total <= height ? 2 : sizes[1]().total <= height ? 1 : 0)
   const { w, h, columns, heights, total } = sizes[level]()
@@ -80,9 +86,12 @@ export function arrange<T extends Row>(rows: readonly T[], width: number, height
       return { row, x: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : index ? width / 2 : 0 }
     }).sort((a, b) => a.x - b.x || compare(a.row.lane ?? '\uffff', b.row.lane ?? '\uffff') || compare(a.row.id, b.row.id))
     // The first wave has no prerequisites. Space it evenly, grouped by lane.
-    const pitch = width / Math.ceil(items.length / lines)
+    const across = Math.ceil(items.length / lines), shifted = !level && lines > 1
+    const pitch = shifted ? Math.max(w, (width - w) / (across - 1 / lines)) : width / across
+    const shift = shifted ? (width - w - (across - 1) * pitch) / (lines - 1) : 0
+    const start = shifted ? w / 2 : pitch / 2
     const xs = lines === 1 && index ? spread(ranked.map(item => item.x), w, width) :
-      ranked.map((_, i) => (Math.floor(i / lines) + .5) * pitch + (level ? 0 : (i % lines - (lines - 1) / 2) * pitch / lines))
+      ranked.map((_, i) => start + Math.floor(i / lines) * pitch + i % lines * shift)
     ranked.forEach(({ row }, i) => {
       at.set(row.id, xs[i])
       places.push({ row, x: xs[i], y: top + size / 2 + (i % lines - (lines - 1) / 2) * h })
@@ -165,6 +174,41 @@ function fit(vp: HTMLElement) {
   return top
 }
 
+// Measure the real labels at the reader's text size. A longer ID or larger text gets a wider cell.
+function measureText(vp: HTMLElement, rows: readonly Ticket[]) {
+  const probe = node('div', 'dag-map dag-probe l1'), area = node('div', 'dag-area')
+  const longest = (words: string[]) => words.reduce((a, b) => b.length > a.length ? b : a)
+  const waves = bands(rows), wave = node('div', 'dag-wave'), mark = node('div', 'dag-n'), ids = node('span', '', rows.map(markOf).join('\n'))
+  wave.append(node('b', '', longest(waves.map(([n]) => nameOf(n)))), node('span', '', longest(waves.map(([, items]) => String(items.length)))))
+  mark.append(node('i'), ids)
+  area.append(mark)
+  probe.append(wave, area)
+  vp.append(probe)
+  const box = (el: Element) => el.getBoundingClientRect(), high = (el: Element) => Math.ceil(box(el).height)
+  // Two lines of large text would make every wave taller. Put the count beside the name where there is room.
+  const beside = vp.clientWidth >= 520 && high(wave) > 1.5 * roomy.band
+  probe.classList.toggle('beside', beside)
+  const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1)
+  const gutter = Math.max(vp.clientWidth < 520 ? 34 : 52, Math.ceil(box(wave).width) + 6)
+  const width = Math.max(60, vp.clientWidth - gutter - 16), wide = roomy.card * scale
+  // The state decides how many lines a card needs, so one card for each state is enough.
+  const cards = [...Map.groupBy(rows, stateOf).values()].map(([row]) => card(row, 'line', undefined))
+  for (const el of cards) {
+    el.style.width = px(width / Math.max(1, Math.floor(width / wide)))
+    el.style.height = px(roomy.tall * scale)
+  }
+  area.append(...cards)
+  // A card centres its lines, so text that is too tall leaves it at the top and at the bottom.
+  const over = Math.max(0, ...cards.flatMap(el => [...el.querySelectorAll('*')].flatMap(part =>
+    box(part).height ? [box(el).top - box(part).top, box(part).bottom - box(el).bottom] : [])))
+  const room = {
+    id: Math.max(roomy.id, Math.ceil(box(mark).width) + 4), line: Math.max(roomy.line, Math.ceil(high(ids) / rows.length) + 10),
+    card: wide, tall: Math.ceil(roomy.tall * scale + 2 * over), band: Math.max(roomy.band, high(wave)),
+  }
+  probe.remove()
+  return { room, gutter, width, beside }
+}
+
 function draw(view: BuildView, state: Settings) {
   const vp = view.root, rows = Object.values(view.board.sections).flat()
   vp.classList.add('bd-dag')
@@ -193,10 +237,11 @@ function draw(view: BuildView, state: Settings) {
   head.append(total, legend(rows), matched, find)
   vp.append(head, canvas, foot)
 
-  const width = vp.clientWidth, height = vp.clientHeight, gutter = width < 520 ? 34 : 52
-  const model = arrange(rows, Math.max(60, width - gutter - 16), height - head.offsetHeight - foot.offsetHeight - 1, state.level)
+  const { room, gutter, width, beside } = measureText(vp, rows), across = vp.clientWidth, height = vp.clientHeight
+  const model = arrange(rows, width, height - head.offsetHeight - foot.offsetHeight - 1, state.level, room)
   const { level, places } = model
   canvas.classList.add('l' + level)
+  canvas.classList.toggle('beside', beside)
   labelled(canvas, 'Dependency map, ' + plural(model.waves.length, 'wave') + ' from top to bottom', 'group')
   canvas.style.height = px(model.height)
   canvas.style.setProperty('--gutter', px(gutter))
@@ -204,7 +249,7 @@ function draw(view: BuildView, state: Settings) {
     const band = node('div', 'dag-wave')
     band.style.top = px(top)
     band.style.height = px(height)
-    band.append(node('b', '', wave === undefined ? '—' : 'W' + wave), node('span', '', String(count)))
+    band.append(node('b', '', nameOf(wave)), node('span', '', String(count)))
     band.title = (wave === undefined ? 'Wave unknown' : 'Wave ' + wave) + ', ' + plural(count, 'ticket')
     canvas.append(band)
   }
@@ -216,7 +261,7 @@ function draw(view: BuildView, state: Settings) {
   for (const row of rows) for (const id of row.deps) unblocks.set(id, (unblocks.get(id) ?? 0) + 1)
   const open = (row: Ticket, origin: HTMLElement) => view.open(row.id, row.identity.generation, origin)
   const marks = places.map(({ row, x, y }) => {
-    const key = stateOf(row), mark = /^\d+$/.test(row.id) ? '#' + row.id : row.id
+    const key = stateOf(row), mark = markOf(row)
     const label = [mark + ' ' + row.title, states[key], ...describe(row, unblocks.get(row.id) ?? 0)].join(' · ')
     let el: HTMLElement
     if (level === 2) {
@@ -235,8 +280,8 @@ function draw(view: BuildView, state: Settings) {
     el.tabIndex = -1
     el.style.left = px(x - model.w / 2)
     el.style.top = px(y - model.h / 2)
-    el.style.width = px(model.w)
-    el.style.height = px(model.h)
+    el.style.width = px(model.w - (level === 1 ? 4 : 0))
+    el.style.height = px(model.h - (level === 1 ? 6 : 0))
     area.append(el)
     return { row, x, y, el, key: ticketKey(row), text: (mark + ' ' + row.title).toLowerCase() }
   })
@@ -244,6 +289,7 @@ function draw(view: BuildView, state: Settings) {
   let stop = marks[0]
 
   function light(mark?: Mark) {
+    if (!view.current()) return
     const path = mark && pathOf(rows, mark.row.id)
     canvas.classList.toggle('lit', !!path)
     for (const { el, row } of marks) el.classList.toggle('on', !!path?.has(row.id))
@@ -309,7 +355,7 @@ function draw(view: BuildView, state: Settings) {
   area.addEventListener('pointerover', event => {
     if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
     const mark = of(event.target.closest('[data-id]'))
-    if (mark && view.current()) light(mark)
+    if (mark) light(mark)
   }, { signal })
   area.addEventListener('pointerleave', () => light(marks.find(mark => mark.key === state.picked)), { signal })
   area.addEventListener('keydown', event => {
@@ -352,7 +398,7 @@ function draw(view: BuildView, state: Settings) {
   })
   delete state.follow
   const resize = new ResizeObserver(() => {
-    if (view.current() && (vp.clientWidth !== width || vp.clientHeight !== height || fit(vp) !== top)) view.change(() => {})
+    if (view.current() && (vp.clientWidth !== across || vp.clientHeight !== height || fit(vp) !== top)) view.change(() => {})
   })
   resize.observe(vp)
   const page = vp.closest('[data-node="build-root"]')

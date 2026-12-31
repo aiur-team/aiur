@@ -21,8 +21,7 @@ test('every ticket stays in its own wave without touching another ticket or leav
       for (const [i, a] of places.entries()) {
         const band = waves[a.row.wave! - 1]
         assert(a.y - h / 2 >= band.top - .01 && a.y + h / 2 <= band.top + band.height + .01, 'Outside its wave')
-        // The view has 8 px of room on each side.
-        assert(a.x - w / 2 >= -8 && a.x + w / 2 <= width + 8, 'Outside the view')
+        assert(a.x - w / 2 >= -.01 && a.x + w / 2 <= width + .01, 'Outside the view')
         for (const b of places.slice(i + 1)) {
           assert(Math.abs(a.x - b.x) >= w - .01 || Math.abs(a.y - b.y) >= h - .01, `${a.row.id} touches ${b.row.id} at level ${level}`)
         }
@@ -59,4 +58,20 @@ test('the path follows visible links both ways, survives a cycle and never adds 
   assert.deepEqual([...pathOf(plan, 'x')].sort(), ['x', 'y'])
   const { places } = arrange([row('c', 3, ['hidden'])], 600, 300)
   assert.deepEqual(places.map(place => place.row.id), ['c'])
+})
+
+test('a crowded band stays inside the width and still shifts each line sideways', () => {
+  for (const wave of [undefined, 1]) for (const [width, height] of [[290, 500], [1120, 570], [61, 400]]) {
+    const rows = Array.from({ length: 285 }, (_, i) => row(String(i + 1), wave))
+    const { places, w, h, waves } = arrange(rows, width, height, 0)
+    assert.equal(waves.length, 1)
+    assert.equal(places.length, 285)
+    assert(Math.min(...places.map(place => place.x)) - w / 2 >= -.01)
+    assert(Math.max(...places.map(place => place.x)) + w / 2 <= width + .01, `${width} px`)
+    const lines = [...Map.groupBy(places, place => Math.round(place.y)).values()].map(line => line.map(place => place.x).sort((a, b) => a - b))
+    for (const line of lines) for (const [i, x] of line.entries()) assert(!i || x - line[i - 1] >= w - .01, 'Two tickets touch')
+    // A link from the line above would otherwise run through every mark below it.
+    if (width > 100) assert(lines.at(-1)![0] - lines[0][0] >= w / 2 - .01, 'The lines form a plain grid')
+    assert(h >= 12)
+  }
 })

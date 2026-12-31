@@ -23,6 +23,9 @@
     background: var(--surface); color: var(--fg); font: inherit;
   }
   .dag-map { position: relative; flex: none; }
+  .dag-probe { position: absolute; top: 0; left: 0; visibility: hidden; --gutter: max-content; }
+  .dag-probe .dag-wave { inset: auto; width: max-content; white-space: nowrap; }
+  .dag-probe .dag-n { width: max-content; white-space: pre; }
   .dag-area { position: absolute; inset: 0 8px 0 calc(var(--gutter) + 8px); }
   .dag-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; pointer-events: none; }
   .dag-links path { stroke: color-mix(in srgb, var(--good) 62%, transparent); stroke-width: 1; }
@@ -31,6 +34,7 @@
   .dag-wave:last-of-type { border-bottom: 0; }
   .dag-wave > * { position: relative; display: block; width: var(--gutter); text-align: center; }
   .dag-wave b { padding-top: 3px; color: var(--fg); }
+  .beside .dag-wave > * { display: inline-block; width: auto; margin-left: 4px; }
   .dag-wave span { color: var(--muted); font-weight: 400; }
 
   .dag-n {
@@ -51,9 +55,10 @@
   .bd-dag .st-dropped i { border-radius: 0; border-color: transparent transparent var(--c); transform: translateY(-40%); }
 
   .l1 .dag-n {
-    display: flex; justify-content: center; gap: .3rem; height: 24px; margin: 3px 2px; border: 1px solid var(--line-strong);
+    display: flex; justify-content: center; gap: .3rem; box-sizing: border-box; padding: 0 4px; margin: 3px 2px; border: 1px solid var(--line-strong);
     background: var(--surface); font: 600 .68rem "Aiur Build JetBrains Mono", monospace; background-clip: padding-box;
   }
+  .l1 .dag-n span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .l1 .dag-n i { width: 9px; height: 9px; border-width: 1.5px; }
   .dag-area > .bd-card { position: absolute; margin: 0; padding: 3px; box-sizing: border-box; }
   .build-body .dag-area > .bd-card.line { min-width: 0; }
@@ -63,9 +68,10 @@
   .lit .dag-links path { opacity: .1; }
   .lit .dag-links .on { opacity: 1; stroke-width: 1.8; }
   .searching:not(.lit) .dag-area > :not(.found, svg) { opacity: .22; }
-  .searching .dag-area > .found { opacity: 1; outline: 2px solid var(--accent); }
-  .dag-area > .picked { opacity: 1; z-index: 1; outline: 2px solid var(--fg); outline-offset: 0; }
-  .dag-area > :focus-visible { z-index: 2; outline: 3px solid var(--accent); }
+  /* Each ring has its own shape: dotted for a match, solid with a gap when selected, thick when focused. */
+  .searching .dag-area > .found { opacity: 1; outline: 2px dotted var(--accent); }
+  .dag-map .dag-area > .picked { opacity: 1; z-index: 1; outline: 2px solid var(--fg); outline-offset: 1px; }
+  .dag-map .dag-area > :focus-visible { z-index: 2; outline: 4px solid var(--accent); outline-offset: 2px; }
 
   .dag-foot p { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .55rem; min-width: 0; flex: 1; color: var(--muted); }
   .dag-foot b {
