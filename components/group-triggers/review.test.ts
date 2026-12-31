@@ -88,6 +88,44 @@ test('dispatch checks the same admission and live controls without changing the 
   assert.deepEqual(ledger, before)
 })
 
+test('a later round needs the saved admission of every earlier round', async () => {
+  const { host, event, view, ledger, sent } = setup()
+  const first = await reviewPass(event, host)
+  assert.equal(first.status, 'accepted')
+  const { ticket, review, reviewer } = view, { handoff } = reviewer!, next = { ...pull, head: 'H2' }
+  ticket.publishedHead = 'H2'
+  ticket.evidence = { ...ticket.evidence, prs: [{ ...next, state: 'readyForReview', contribution: 'patch-2' }] }
+  const { notification } = reconcileTicket({ ...writer, kind: 'wake', pull: next, attempt: 'W' }, {
+    transact: (_, apply) => apply(ticket, view.writer, 'three'),
+  })
+  assert.ok(notification)
+  const finding = { id: 'F1', revision: 'F1-r1' }
+  const approved = { target: { ...review!.approved.target, pull: next, round: 2, notification }, feedback: 'answered', change: 'patch-2' }
+  view.review = { ...review!, approved, current: structuredClone(approved), previous: [{
+    handoff, change: 'patch', attempt: 'A1', stop: { attempt: 'A1', confirmed: true },
+    report: { attempt: 'A1', complete: true, findings: [finding] },
+    observed: [{ ...finding, publication: 'posted', comment: 'c1', thread: 't1' }],
+    answers: [{ ...finding, head: 'H2', outcome: 'fixed', commit: 'fix', test: 'green' }],
+  }] }
+  const round = reviewRound(view.review)
+  assert.equal(round.status, 'ready')
+  view.reviewer = { ...reviewer!, handoff: round.handoff }
+  const signal: ReviewSignal = { ...project, pull: next, kind: 'review', round: 2, origin: 'event', signalId: 'round-2' }
+  host.admit = async (order, recheck) => {
+    assert.equal(recheck(view), true)
+    sent.push(order.key)
+    return { key: order.key, attempt: 'A2' }
+  }
+  const second = await reviewPass(signal, host)
+  assert.equal(second.status, 'accepted')
+  assert.equal(mayDispatchReview(signal, second.receipt, view, ledger), true)
+  const [key] = sent, row = ledger.receipts.get(key)!
+  for (const receipt of [null, { key, attempt: 'other' }]) {
+    const receipts = new Map(ledger.receipts).set(key, { ...row, receipt })
+    assert.equal(mayDispatchReview(signal, second.receipt, view, { ...ledger, receipts }), false)
+  }
+})
+
 function raise({ view }: ReturnType<typeof setup>, revision: string, signalId: string): ReviewSignal {
   const { ticket, writer: grant } = view, wake = { kind: 'wake' as const, pull, attempt: 'W', wait: 'feedback', finding: revision }
   ticket.evidence = { ...ticket.evidence, prs: [{ ...pull, state: 'review', contribution: 'patch',

@@ -640,8 +640,8 @@ function inbox(root) {
 
 const toWriter = (row, action, attempt = 'W1') => [row.revision, action, attempt, 'session-' + attempt]
 
-function witness(root, key, turn) {
-  endpoint(root, db => db.prepare('INSERT INTO facts VALUES (?)').run(serialize({ key, kind: 'consumed', turn, atMs: 10 })))
+function witness(root, key, turn, kind = 'consumed') {
+  endpoint(root, db => db.prepare('INSERT INTO facts VALUES (?)').run(serialize({ key, kind, turn, atMs: 10 })))
 }
 
 function facts(root) {
@@ -677,8 +677,8 @@ async function deliverRepair(root, signal, { lose, before } = {}) {
   const d = desk(client), { receipt } = admission
   const key = d.sessions.transact(signal.attempt, row => ({ result: address(row, signal, receipt) }))
   if (!key) return admission
-  before?.(d)
   const active = facts(root).some(fact => fact.key.session === key.session && !d.get('parked', []).includes(fact.key.messageId))
+  before?.(d)
   const action = listen(d, signal, receipt, key, active ? 'active' : 'idle')
   if (action && lose !== 'reservation') send(root, key, action, signal.finding)
   return admission
@@ -701,7 +701,7 @@ const sweep = signal => ({ ...signal, origin: 'sweep', signalId: 'sweep-9' })
 
 async function checkRepairs(t) {
   for (const check of [sources, separateChecks, rights, unknownWake, heldFinding, unseenFinding, lostCaller, exactReceiver,
-    staleTarget, otherTicket, laterRepair]) {
+    staleTarget, otherTicket, laterRepair, writerState, failedWake, lockedEndpoint]) {
     const root = create(t)
     using client = hostFile(root)
     const d = desk(client)
@@ -861,4 +861,61 @@ async function laterRepair(root, d, raise) {
   assert.equal((await deliverRepair(root, sweep(later))).status, 'recovered')
   assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F1, 'wake')])
   assert.equal(new Set(arrivals(root).map(({ key }) => key.messageId)).size, 2)
+}
+
+// Tickets and the endpoint each report the writer. F2 needs both answers.
+async function writerState(root, d, raise) {
+  await deliverRepair(root, raise(F1))
+  receive(root)
+  const second = raise(F2), [{ key }] = arrivals(root)
+  const report = (attempt, activity) => {
+    d.change('view/42', null, state => { state.ticket.evidence.attempt = attempt })
+    d.save('parked', activity === 'idle' ? [key.messageId] : [])
+  }
+  for (const [attempt, activity] of [['waiting', 'idle'], ['running', 'active'], ['running', 'idle'], ['stopped', 'active'], ['stopped', 'idle']]) {
+    report(attempt, activity)
+    await deliverRepair(root, second)
+    assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed'], ['F2-r1', 'held']]], attempt + ' ' + activity)
+  }
+  report('waiting', 'active')
+  await deliverRepair(root, second)
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F2, 'nextTurn')])
+}
+
+// The endpoint still reports an active writer. A wake that never arrived leaves that unexplained.
+async function failedWake(root, d, raise) {
+  await deliverRepair(root, raise(F1))
+  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
+  const [{ key }] = arrivals(root), saved = d.get('listener'), second = raise(F2)
+  for (const kind of ['failed', 'superseded']) {
+    d.save('listener', saved)
+    endpoint(root, db => db.exec('DELETE FROM facts'))
+    witness(root, key, undefined, kind)
+    await deliverRepair(root, second)
+    assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', kind], ['F2-r1', 'held']]])
+  }
+}
+
+async function lockedEndpoint(root, d, raise) {
+  const signal = raise(F1)
+  using other = new DatabaseSync(join(root, 'endpoint.sqlite'))
+  const locked = async () => {
+    other.exec('BEGIN EXCLUSIVE')
+    await assert.rejects(deliverRepair(root, signal), /database is locked/)
+    other.exec('ROLLBACK')
+  }
+  await locked()
+  assert.deepEqual([inbox(root), d.get('listener')], [[], undefined])
+  await deliverRepair(root, signal)
+  witness(root, arrivals(root)[0].key, 'turn-W1')
+  await locked()
+  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
+  await deliverRepair(root, signal)
+  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed']]])
+  // Locked only after the reservation: F2 stays unknown and is never sent again.
+  const second = raise(F2)
+  await assert.rejects(deliverRepair(root, second, { before: () => other.exec('BEGIN EXCLUSIVE') }), /database is locked/)
+  other.exec('ROLLBACK')
+  await deliverRepair(root, second)
+  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed'], ['F2-r1', 'unknown']]])
 }
