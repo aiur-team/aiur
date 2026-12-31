@@ -68,8 +68,9 @@ export type Desk = {
    * Keep one message per key. Check the sender's grant and recipient's access at enqueue.
    * Return 'stale' for a new owner and 'unavailable' for a recipient without confirmed access.
    * 'sent' means that the notice is saved. It is no proof that anybody received it.
+   * The first notice of a changed correction brings `other`, the key of the second one. Pass it on to the tracker, or one person can hear twice.
    */
-  tell(message: Notice): Promise<'sent' | 'stale' | 'unavailable'>
+  tell(message: Notice & { other?: string }): Promise<'sent' | 'stale' | 'unavailable'>
   /**
    * The same for one of two notices about one change. `other` is the key of the other one. Decide both in the sink of `tell`, each in one transaction
    * that also reads the other notice. If that one went to the same person about the same ticket, save on it that it settles this key, too, and answer
@@ -118,7 +119,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       const { holder, generation } = claim, message = { project, key, to: holder, generation, owned, ref }
       // An older sink cannot say whether this person already heard of the change. It gets the first notice only.
       if (other && !desk.tellOnce && owned === ref) break
-      const answer = await ask(() => (other && desk.tellOnce ? desk.tellOnce({ ...message, other }) : desk.tell(message)).catch(() => undefined))
+      const answer = await ask(() => (other && desk.tellOnce ? desk.tellOnce({ ...message, other }) : desk.tell({ ...message, ...(other && { other }) })).catch(() => undefined))
       if (answer === 'sent') return { notice: answer }
       if (answer !== 'stale') break
     }

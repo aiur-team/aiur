@@ -10,8 +10,8 @@ type Transfer = { source: { ref: string, revision: string }, survivor: { ref: st
 type Content = { needs: readonly string[], consumer: string, corrects?: { ref: string, command: string, revision: string, done: string } }
 type Effect = Readonly<{ repoId: string, workKey: string, holder: string, op: string, generation: string, scope: string, digest: string }>
 
-/** One message for the owner of `owned`. `key` names it, and `ref` is what it is about. */
-type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string }
+/** One message for the owner of `owned`. `key` names it, `ref` is what it is about, and `other` is the key of a second notice about the same change. */
+type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string, other?: string }
 /** A changed step of an outcome. `change` is its name for `applied`. */
 type Revised = { command: string, revision: string, change?: string }
 
@@ -177,11 +177,13 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     })
   }
 
-  function notify({ project, key, to, generation, owned, ref }: Notice, other?: string) {
+  function notify({ project, key, to, generation, owned, ref, other }: Notice) {
     return store.transact(project, (state, now) => {
       if (right(now) !== 'publish') throw new Error('not available')
       const sent = other === undefined ? undefined : state.notices.get(other)
       if (state.notices.has(key) || sent?.also === key) return 'sent' as const
+      // A caller without `other` can ask again for a key that another notice settled, for example after the ticket was moved.
+      for (const { also } of state.notices.values()) if (also === key) return 'sent' as const
       if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
       if (sent?.to === to && sent.ref === ref) {
         sent.also = key
@@ -244,11 +246,11 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
 
     /**
      * Save one message for the owner of `owned`, once for each key. The right of the sender and the claim of the receiver are read
-     * in the same step as the recipient's access. Only an ownership change calls for another lookup.
+     * in the same step as the recipient's access. Only an ownership change calls for another lookup. With `other` it decides like `tellOnce`.
      */
     async tell(message: Notice) { return notify(message) },
     /** The same, but a person who got the notice `other` about this ticket hears nothing more. That notice then settles this key for good. */
-    async tellOnce({ other, ...message }: Notice & { other: string }) { return notify(message, other) },
+    async tellOnce(message: Notice & { other: string }) { return notify(message) },
 
     /** The context side of one project, for a confirmed duplicate. */
     shelf(project: string) {
