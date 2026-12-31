@@ -173,6 +173,49 @@ async function checkDelivery(browser,expect,code,frame) {
   }
 }
 
+// A modal can receive light DOM controls through one or more open shadow roots.
+async function projectedEscape(page,expect) {
+  const outer=page.locator(panel), trigger=page.locator(toggle)
+  for (const kind of ['modal','nested','menu','alertdialog','nonmodal','plain']) {
+    await outer.evaluate((root,kind)=>{
+      const fixture=root.appendChild(document.createElement('div'))
+      fixture.id='projected'
+      const opener=fixture.appendChild(document.createElement('button'))
+      opener.textContent='Open'
+      const host=fixture.appendChild(document.createElement('div'))
+      let inside=host.attachShadow({mode:'open'})
+      const field=host.appendChild(document.createElement(kind==='nested'?'input':'button'))
+      if (kind==='nested') {
+        const child=inside.appendChild(document.createElement('div'))
+        child.append(document.createElement('slot'))
+        inside=child.attachShadow({mode:'open'})
+      }
+      const native=['modal','nested','nonmodal'].includes(kind)
+      const layer=inside.appendChild(document.createElement(native?'dialog':'div'))
+      if (!native&&kind!=='plain') layer.setAttribute('role',kind)
+      layer.append(document.createElement('slot'))
+      opener.focus()
+      if (native) kind==='nonmodal'?layer.show():layer.showModal()
+      field.focus()
+    },kind)
+    await expect(page.locator('#projected div > :is(input,button)')).toBeFocused()
+    await page.keyboard.press('Escape')
+    if (kind!=='plain') {
+      if (kind==='modal'||kind==='nested') {
+        await expect(page.locator('#projected dialog')).toBeHidden()
+        await expect(page.locator('#projected > button')).toBeFocused()
+      }
+      await expect(outer).toBeVisible()
+      await page.locator('#projected > button').press('Escape')
+    }
+    await expect(outer).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await page.locator('#projected').evaluate(node=>node.remove())
+    await trigger.press('Enter')
+    await expect(page.locator(words)).toHaveValue('Keep this draft')
+  }
+}
+
 async function check({browser,expect,code,css,frame,captures},width,theme) {
   const phone=width<=390, errors=[], url='https://executor.invalid/build'
   const page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width,height:phone?844:900},
@@ -261,6 +304,11 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
       await page.keyboard.press('Escape')
       await expect(build.locator('dialog')).toBeHidden()
     }
+    await projectedEscape(page,expect)
+    await $('#host').evaluate(root=>root.setAttribute('role','dialog'))
+    await navigation.press('Escape')
+    await expect($(panel)).toBeVisible()
+    await $('#host').evaluate(root=>root.removeAttribute('role'))
     await dismissDialog($('.aiur-build'))
     await expect($(panel)).toBeVisible()
     for (const trigger of [$('.aiur-shell__cog'),$('[data-g=lane]')]) {
@@ -453,6 +501,18 @@ async function check({browser,expect,code,css,frame,captures},width,theme) {
       await expect($(panel+':visible')).toHaveCount(2)
       if (nested) {
         await dismissDialog($('#second .aiur-build'))
+        await expect($(panel+':visible')).toHaveCount(2)
+        await $('#second .aiur-build').evaluate(build=>{
+          const host=build.getRootNode().host
+          const control=host.appendChild(document.createElement('button'))
+          control.id='nested-slot-action'
+          build.append(document.createElement('slot'))
+        })
+        await $('#nested-slot-action').press('Escape')
+        await expect($('#second '+panel)).toBeHidden()
+        await expect($(panel+':visible')).toHaveCount(1)
+        await expect($('#second '+toggle)).toBeFocused()
+        await $('#second '+toggle).press('Enter')
         await expect($(panel+':visible')).toHaveCount(2)
       }
       await $('#second .aiur-shell__nav button[title=Analytics]').press('Escape')
