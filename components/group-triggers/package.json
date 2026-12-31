@@ -8,11 +8,19 @@
     "dist/plan.js", "dist/plan.d.ts",
     "dist/windows.js", "dist/windows.d.ts",
     "dist/audit.js", "dist/audit.d.ts",
+    "dist/review.js", "dist/review.d.ts",
     "NOTICE"
   ],
   "exports": {
     "./plan": { "types": "./dist/plan.d.ts", "import": "./dist/plan.js" },
     "./windows": { "types": "./dist/windows.d.ts", "import": "./dist/windows.js" },
+    "./review": { "types": "./dist/review.d.ts", "import": "./dist/review.js" },
     "./audit": { "types": "./dist/audit.d.ts", "import": "./dist/audit.js" }
+  },
+  "aiurPeers": { "./review": ["@aiur/group-tickets", "@aiur/group-workflow"] },
+  "peerDependencies": { "@aiur/group-tickets": "0.0.0-local", "@aiur/group-workflow": "0.0.0-local" },
+  "peerDependenciesMeta": {
+    "@aiur/group-tickets": { "optional": true },
+    "@aiur/group-workflow": { "optional": true }
   }
 }

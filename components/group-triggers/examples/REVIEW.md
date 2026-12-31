@@ -1,0 +1,88 @@
+# Recover a review after a missed event
+
+In [#10380](https://github.com/aiur-team/aiur/issues/10380) the writer of PR 8
+parks at H1. A separate reviewer raises F1 and F2. H2 fixes only F1. An
+interruption after pushing H3 loses the writer's reply. Resume by observing
+the PR, the receiver and the [saved round](../../group-workflow/examples/ROUNDS.md).
+
+## Try the installed caller
+
+Use a trusted V1 checkout with the [Node 24 tools](../../../TESTING.md#check-a-package).
+
+```sh
+node scripts/packages/check.mts group-triggers group-tickets group-workflow group-runner repository-mirror message-delivery group-skills group-discovery review-policy
+```
+
+Look for `handoff passed review-cycle.handoff.test.mjs`. The [example](../../../scripts/packages/cases/review-cycle.handoff.test.mjs)
+loads nine local packages offline. Only the `@aiur/group-triggers/review`
+entry needs Tickets and Workflow. The core trigger planner still loads alone.
+
+| What the host observes | What survives restart |
+| --- | --- |
+| H1 ready event lost | A complete Repo Events sweep supplies the revision. The destination admits once. After a dropped reply, look up the same attempt. While lookup is unavailable, ticket 43 runs its own review of PR 9 in the same store. The host checks each prompt against its ticket and revision. |
+| Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. Losing permission or readiness, even after guide delivery, prevents the turn. |
+| First actionable finding | Listeners issues one wake. Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. |
+| A replay and a second finding on that wait | The replay issues no second wake. The active writer gets F2 at its next turn boundary. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
+| Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
+| H2 answers only F1 | No new review. A verified dispute can reach the authorized person even when Tickets withholds a new notice. An expired grant holds it. |
+| H3 after the writer disappears | The host supplies both verified answers and the prior report and stop. A sweep recovers one new review, even if the admission reply disappears. A late event has no effect. Review Policy counts an approval for H3 and excludes H1. |
+| One published comment assigned to two rounds | Keep the source in dispute. The host must reconcile each finding with its own original publication. |
+
+## Connect a trusted project
+
+Call `reviewPass(signal, host)` for one authenticated event or authorized
+catch-up. Reconcile the project, repository ID, ticket generation and PR
+before applying any event. Give a source a stable ID across retries. Use
+one durable ledger per authority across all its listeners.
+
+- **Source** · In `transact`, check current read access. Read the complete
+  ticket, grants, PR, reports and exact round, then commit the observation
+  and pending operation together. Keep occurrences separate from admissions.
+  Return an incomplete snapshot if a page, origin, stop or permission is
+  unknown. Withhold outside work, drafts and disabled review rules.
+- **Previous rounds** · Keep their original admissions with the project.
+  Read the terminal result for the same reservation through Runner. Match
+  each report to its saved handoff, change and attempt. Reconcile missing
+  history before resuming. A stop from a different ticket cannot stand in.
+- **Destination** · In `admit`, check the current facts with `recheck` under
+  the reservation lock. Recheck holds, claims, limits, capacity and tool
+  restrictions through dispatch. Use Workflow's approved run and
+  `resumeStep` offer. Bind its key to Runner's reservation and coordinated
+  child using the approved claim generation. Keep the original signal,
+  operation, intent and exact binding together. Before delivering context or
+  starting the reviewer, use `mayDispatchReview(signal, receipt, view, ledger)`
+  on a fresh, consistent read. This synchronous check cannot launch a worker.
+  The host must serialize competing admissions. A reviewer cannot publish,
+  approve or merge. Only an authorized publisher can post a finding.
+- **Recovery** · `lookup` may inspect the exact original destination under
+  current authority. Check that the intent and payload name the same operation
+  before accepting an admission. A lookup cannot start a worker. Return `refused` from
+  `admit` only with proof that no effect occurred or can still occur.
+  A crash between booking and dispatch can require an owner to reconcile
+  the original intent. Do not clear it to force a retry.
+
+`accepted` and `recovered` identify a destination admission. Keep
+`pending` for an uncertain effect. `held` gives no permission to act.
+`human` identifies a dispute and supplies no run key. The source observation
+and reply are separate commits. A workflow or host restoring a backup must
+reconcile the original store before resuming.
+
+## Limits
+
+The exercise uses real SQLite commits, reopened clients, installed admission
+checks, listener policy, guide delivery checks and controlled failures.
+A test driver supplies PR pages, current grants, profile content, clock,
+publication evidence, handbacks, human approvals and a simulated provider
+that reports a stop. Runner checks that report against a reopened
+reservation and session. The provider's actual exit remains unverified.
+The driver changes the observed head and calls each pass. It uses no resident coordinator,
+real writer, network webhook or live reviewer. The writer's disappearance
+is modeled by the absence of a callback after the push.
+
+[Publication recovery](https://github.com/aiur-team/aiur/issues/10381),
+[live Runner evidence](https://github.com/aiur-team/aiur/issues/9064) and
+[the independent consumer](https://github.com/aiur-team/aiur/issues/9254)
+remain separate. [BO-18](../../../docs/formal/BO-18.mts) checks trigger
+identities and unresolved work. It cannot prove storage continuity or host
+authority. Keep the [review contract](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/REVIEW-CYCLE.md)
+for the complete user journey.
