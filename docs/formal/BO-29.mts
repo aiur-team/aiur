@@ -16,6 +16,7 @@ export const contract = {
     'Related returns share an authenticated first order. The bounded check fixes membership, authority and priority decisions.',
     'The authority checks permission, looks up the receipt, compares the revision and saves queue and receipt in one step.',
     'The protected owner supplies prior decisions and setters, and advances changed decisions in the same step.',
+    'A confirmed repair and its project share one durable occurrence across logins. An explicit instruction is distinct from other changes to rank.',
     'A new revision is a new name. It never returns, also when an edit restores the old content.',
     'A draft survives a restart of its editor, but not the loss of the disk. An editor never uses a key twice for different edits, also after that loss.',
     'An editor sends the second attempt of an edit only after the authority answered conflict to the first one.',
@@ -27,6 +28,7 @@ export const contract = {
     'An edit is applied at most once, also after a lost reply, a repeat or a rebase.',
     'An edit names one kind of change. A document that also changes something else is refused, so a move never lifts a hold.',
     'An applied edit changes only what its author changed. The author reviewed exactly the document that it replaces.',
+    'An eligible repair earns at most one bounded increase per occurrence. A newer explicit order wins before any increase.',
     'A scoped reorder leaves foreign slots fixed. Only a loss of project rank produces a notice, addressed to that work’s prior setter.',
     'A named move uses the reviewed membership revision and preserves all member orders. Moving work never edits membership.',
     'Someone without permission starts no read, gets no receipt and changes nothing. This is checked again for every request.',
@@ -42,13 +44,14 @@ export const contract = {
   exclusions: [
     'A reply to the first send that is lost together with the disk of its editor. The edit can be applied, but nobody waits for it. The queue itself shows it.',
     'Whether a ticket is ready (BO-09), where it runs (BO-30) and how an allowance is enforced (BO-25).',
+    'The repair check counts increases with fixed access, current confirmation, room to move and no holds. It assumes a serializable writer. It does not establish these host facts.',
     'GitHub as the store. The race of two writers on a branch needs a live trial.',
     'The advice of the skill about what to move first.',
     'Rendering and delivery of notices. Only the proposed recipients and rank changes are checked here.',
   ],
   tickets: {
     'V1-29-A': 'preview: a complete candidate is checked per real pool. It returns what would change and writes nothing.',
-    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt. Groups move as one block at the reviewed membership. Explicit priority edits address project rank losses to prior setters.',
+    'V1-29-B': 'commit: permission, receipt, revision, the named change alone, then the save with its receipt. Groups move as one block at the reviewed membership. Explicit priority edits address project rank losses to prior setters. One confirmed repair can increase priority once across logins.',
     'V1-29-C': 'step ask, readingArrives and choose, peerState: a local copy is not permission, and applied, pending, stale and never reported stay different.',
     'V1-29-D': 'step rebase: only after a proven conflict and a fresh read. It keeps the other person\'s share and the 20 reserved units.',
   },
@@ -527,4 +530,51 @@ test('BO-29 · only work overtaken within the project gets an addressed demotion
     }
   }
   assert.deepEqual([checked, accepted, caught.size], [2304, 120, weakerPriorities.length])
+})
+
+const weakRaises = ['private receipt', 'outside lock', 'ignore order', 'any decision', 'same text', 'partial save'] as const
+type RaiseFault = typeof weakRaises[number]
+
+// A and B inspect the repair. a and b try to commit. O orders the work, N moves a neighbour,
+// T is an unrelated ordinary receipt with the same text. A third login retries after all replies are lost.
+function increases(sequence: string, abortA: boolean, fault?: RaiseFault) {
+  let spent = false, ordered = false, changed = false, ordinary = false
+  const approved = new Set<string>(), moved: string[] = []
+  for (const event of sequence) {
+    if (event === 'A' || event === 'B') {
+      if (!spent) approved.add(event.toLowerCase())
+    } else if (event === 'T') ordinary = true
+    else if (event === 'O') ordered = true
+    else if (event === 'N') changed = true
+    else {
+      if (spent && fault !== 'private receipt' && !(fault === 'outside lock' && approved.has(event))) continue
+      if (fault === 'same text' && ordinary) continue
+      if (fault === 'any decision' && changed) continue
+      if (ordered && fault !== 'ignore order') continue
+      if (event === 'a' && abortA) {
+        if (fault === 'partial save') moved.push(event)
+        continue
+      }
+      moved.push(event)
+      spent = true
+    }
+  }
+  return moved.join('')
+}
+
+test('BO-29 · one confirmed repair can earn only one increase across logins and a lost reply', () => {
+  const caught = new Set<RaiseFault>()
+  let checked = 0
+  for (const sequence of arrangements([...'AaBbcONT'])) {
+    if (sequence.indexOf('A') > sequence.indexOf('a') || sequence.indexOf('B') > sequence.indexOf('b')) continue
+    if (sequence.indexOf('c') < Math.max(sequence.indexOf('a'), sequence.indexOf('b'))) continue
+    for (const abortA of [true, false]) {
+      const beforeOrder = sequence.split('O')[0]
+      const first = [...beforeOrder].find(step => step === 'b' || step === 'c' || (step === 'a' && !abortA)) ?? ''
+      assert.equal(increases(sequence, abortA), first)
+      for (const fault of weakRaises) if (increases(sequence, abortA, fault) !== first) caught.add(fault)
+      checked++
+    }
+  }
+  assert.deepEqual([checked, caught.size], [4032, weakRaises.length])
 })

@@ -33,6 +33,37 @@ After `unavailable`, retry the original request with the same key. After a lost 
 
 Queue checks the saved request digest, revision, decision and notices together. Missing or mismatched `priorityDigest` makes a priority retry `unavailable`. Recover the original record from trusted history. Never recreate the check from partial data or today's queue. A consistent rewrite or rollback of the store can pass this check. The host must verify continuity before allowing edits or delivery.
 
+## Raise a confirmed repair once
+
+The [Tickets check](../../group-tickets/examples/ACCEPTANCE.md#finish-a-repair) can find the same failure from several reports. Pass its exact `key` to [`raiseRepair`](../src/raise.ts). A work key, a message or an editor's private receipt cannot identify a repair.
+
+```ts
+import { raiseRepair } from '@aiur/group-queue/raise'
+
+if (repair.state === 'open' && repair.confirmed) {
+  const outcome = raiseRepair({ project, queue, actor, key: repair.key }, writer)
+}
+```
+
+Suppose D moves from project rank 3 to 2. Its editor loses the reply. A second eligible login gets `applied` for that occurrence even if an operator has moved D back. D stays where the operator put it. A new failure after verified recovery has a different key.
+
+| Writer input | Source under the same lock |
+| --- | --- |
+| `allowed`, `grant` | Bind the editor to full queue access and a current permission generation for this project's repair, including replay. Change the generation on every grant change. |
+| `effect` | Look up only the protected pair of project and repair key, even after moving queues. Return `null` only for known absence. A missing store is `undefined`. |
+| `review` | Read the original occurrence and current ticket generation. Run Tickets' `repair` again. Bind that answer to its original project and work, the current queue revision, a positive slot limit and a shareable reason. Withhold uncertain or conflicting facts. |
+| `atOpen`, `explicit` | Supply the explicit order decision at opening and the latest one on this work. Use a stable initial value, then a never-reused name for each instruction. A neighbour passing D changes its private priority row only. |
+| `policy` | Use `hold` for a pause and `ordered` for a standing instruction, including an earlier one. Only `allow` permits a move. |
+| `saveRaise` | Save a unique effect and any supplied queue change together. Pass the change tuple to the normal writer above, including its priority updates and notices. Roll back on any failure. |
+
+A held item in the span means `held`. Check again when released. A named group in the span requires a new review. A newer instruction records `superseded`. Rank zero records `applied` without moving anything. Neither outcome grants a second increase. After `unavailable`, retry the same occurrence. After a conflict or stale result, refresh the facts. A denial reveals no history.
+
+The [installed case](../../../scripts/packages/cases/repair-raise.handoff.test.mjs) uses a local SQLite transaction, synthetic permissions and saved check results. Run `node scripts/packages/check.mts group-queue group-tickets`. The [bounded model](../../../docs/formal/BO-29.mts) checks competing decisions separately. A distributed host must still serialize this operation and preserve the protected history across restarts.
+
+Check access before reading the repair history, including on a retry. Commit an operator’s order and its decision marker in the same transaction. A failed write must roll both back. If only the reply is lost, the next reader sees the new instruction before attempting the first automatic move.
+
+In this example D is a synthetic queue slot. The [integrated check](https://github.com/aiur-team/aiur/issues/10236) must bind the occurrence to a newly filed repair or current attached work and its generation under the same lock. Keep the original closed ticket intact.
+
 ## Hand off one notice
 
 On success, only A has an entry in `result.priority.demotions`. Use just that entry's work, generation, project, ranks, actor and reason to explain the change to A's prior setter. Never send the internal receipt, the order or another entry. Queue saves this notice without sending it.
