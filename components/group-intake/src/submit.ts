@@ -103,7 +103,8 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
   /** The merged ticket as it is now, or null if it is not Done. */
   const original = () => ask(async () => await tracker.finished?.(project, corrects!.ref) ?? null)
   async function tellOwner(ref: string, changed: boolean): Promise<{ notice?: 'sent' | 'not confirmed' }> {
-    const own = JSON.stringify([ref, change])
+    // The merged ticket names a correction for good. The correction itself can be closed as a duplicate.
+    const own = JSON.stringify([corrects?.ref ?? ref, change])
     if (!corrects) return tellHolder(ref, own)
     if (!changed || !asked.revised) return tellHolder(ref, key, corrects.ref)
     // This change reached a correction that somebody may already make. One person can have both tickets and then hears once.

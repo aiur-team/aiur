@@ -177,6 +177,22 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     })
   }
 
+  /** The ticket that has the work of this one now. A closed duplicate names its survivor. */
+  const lasting = ({ tickets }: IntakeState<C>, ref: string) => {
+    for (let at = tickets.get(ref); at?.closed; at = tickets.get(ref)) ref = at.closed.survivor
+    return ref
+  }
+  /** The saved changes of each ticket, with those of the duplicates that were closed into it. The close has checked that this ticket has everything of them. */
+  function changes(state: IntakeState<C>) {
+    const all = new Map<string, string[]>()
+    for (const [ref, { applied }] of state.tickets) {
+      const last = lasting(state, ref), found = all.get(last)
+      if (found) found.push(...applied)
+      else all.set(last, [...applied])
+    }
+    return all
+  }
+
   function notify({ project, key, to, generation, owned, ref, other }: Notice) {
     return store.transact(project, (state, now) => {
       if (right(now) !== 'publish') throw new Error('not available')
@@ -185,7 +201,8 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
       // A caller without `other` can ask again for a key that another notice settled, for example after the ticket was moved.
       for (const { also } of state.notices.values()) if (also === key) return 'sent' as const
       if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
-      if (sent?.to === to && sent.ref === ref) {
+      // A person who heard of a duplicate has heard of its survivor.
+      if (sent?.to === to && lasting(state, sent.ref) === lasting(state, ref)) {
         sent.also = key
         return 'sent' as const
       }
@@ -197,15 +214,18 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
 
   return {
     async search(project: string) {
-      return look(project, (state, ms) => ({ complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, applied, corrects }]) =>
-        ({ project, ref, revision, needs, consumers, applied, claim: owner(state, ref, ms), ...(corrects !== undefined && { corrects }) })) }))
+      return look(project, (state, ms) => {
+        const applied = changes(state)
+        return { complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, corrects }]) =>
+          ({ project, ref, revision, needs, consumers, applied: applied.get(ref) ?? [], claim: owner(state, ref, ms), ...(corrects !== undefined && { corrects }) })) }
+      })
     },
     async resolve(project: string, key: string) {
       return look(project, state => {
         const ref = state.keys.get(key)
         if (ref === undefined) return null
-        const { open, needs, applied } = find(state, ref)
-        return { ref, ...(!open && { done: { needs, applied } }) }
+        const { open, needs } = find(state, ref)
+        return { ref, ...(!open && { done: { needs, applied: changes(state).get(ref) ?? [] } }) }
       })
     },
     async owner(project: string, ref: string) { return look(project, (state, ms) => { find(state, ref); return owner(state, ref, ms) }) },
