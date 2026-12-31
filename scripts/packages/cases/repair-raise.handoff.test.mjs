@@ -151,9 +151,10 @@ test('A confirmed repair crosses logins and restart without a second increase or
   assert.equal(raiseRepair({ ...next, actor: 'two' }, writer('two')), 'applied')
   assert.deepEqual(get('queue').order, [...'BADC'])
   assert.equal(get('queue').revision, 'r4')
+  checkPriorInstruction(t)
 })
 
-test('an explicit order before the first raise survives restart together with its decision', t => {
+function checkPriorInstruction(t) {
   const { ordinary, restart, get, status, writer } = store(t)
   const request = { queue: 'main', project: 'P', key: status().key, actor: 'one' }
   ordinary('editor', 'first', 3, 'during')
@@ -169,4 +170,4 @@ test('an explicit order before the first raise survives restart together with it
   assert.equal(raiseRepair({ ...request, actor: 'two' }, writer('two')), 'superseded')
   assert.deepEqual(get('queue').order, [...'ABDC'])
   assert.equal(get('queue').revision, 'r1')
-})
+}
