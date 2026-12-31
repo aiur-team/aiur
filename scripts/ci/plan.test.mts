@@ -529,45 +529,39 @@ test('review and landing install together only for the affected handoff', () => 
 })
 
 test('recovery cases install only callers of the affected public entry', () => {
-  const workspace = ['workspace-manager']
-  assert.deepEqual(select('scripts/packages/cases/workspace.test.mjs').packages, workspace)
-  assert.deepEqual(select(owner('workspace-manager', 'recovery.ts')).packages, workspace)
-  assert.deepEqual(select(owner('workspace-manager', 'test/worktree.test.ts')).packages, [])
-  const recovery = ['event-journal','github-access','repository-mirror']
-  assert.deepEqual(select('scripts/packages/cases/hook-recovery.handoff.test.mjs').packages, recovery)
-  assert.deepEqual(select(owner('repository-mirror', 'recovery.ts')).packages, recovery)
-  const resume = ['group-queue','group-runner','group-tickets','group-workflow']
-  assert.deepEqual(select('scripts/packages/cases/replay.test.mjs').packages, ['event-journal','repository-mirror'])
-  assert.deepEqual(select('scripts/packages/cases/resume.test.mjs').packages, resume)
-  assert.deepEqual(select('scripts/packages/cases/interrupted-promises.handoff.test.mjs').packages, ['group-tickets','message-delivery'])
-  assert.deepEqual(select(owner('repository-mirror', 'sweep.ts')).packages,
-    [...new Set([...recovery, ...admission, ...reviewCycle, 'project-setup', 'web-api-host'])].sort())
-  assert.deepEqual(select(owner('event-journal', 'retained.ts')).packages, [...new Set([...recovery, ...workflowReviews])].sort())
-  assert.deepEqual(select('scripts/packages/cases/review-cycle.handoff.test.mjs').packages, reviewCycle)
-  // A change in Triggers already packs both its Tickets and Workflow peers.
-  assert.deepEqual(select(owner('group-triggers', 'review.ts')).packages,
-    ['group-runner', 'group-triggers', 'message-delivery', 'repository-mirror'])
-  assert.deepEqual(select(owner('group-workflow', 'instance.ts')).packages, ['group-queue', ...reviewCycle])
-  assert.deepEqual(select(owner('group-tickets', 'src/reconcile.ts')).packages,
-    [...new Set(['group-queue', 'group-runner', 'group-triggers', ...admission, 'group-delivery', ...landing, 'message-delivery', 'pr-evidence-check'])].sort())
-  assert.deepEqual(select('scripts/packages/cases/progress.test.mjs').packages, progress)
-  assert.deepEqual(select(runner('src/progress.ts')).packages, reviewingSession)
-  assert.deepEqual(select('scripts/packages/cases/restart-peers.handoff.test.mjs').packages, restart)
-  assert.deepEqual(select(owner('project-runtime','src/launch.ts')).packages, restart)
-  const retirement = ['group-runner','spend-limits']
-  assert.deepEqual(select('scripts/packages/cases/nonstart.handoff.test.mjs').packages, retirement)
-  assert.deepEqual(select(owner('spend-limits','settle.ts')).packages, retirement)
-  assert.deepEqual(select(runner('src/recovery.ts')).packages, [...running, 'spend-limits'])
-  assert.deepEqual(select(runner('src/funded.ts')).packages, ['group-runner', ...landing])
-  const funded = ['group-providers','group-runner']
-  assert.deepEqual(select('scripts/packages/cases/funded.handoff.test.mjs').packages, funded)
-  assert.deepEqual(select(owner('group-providers', 'health.ts')).packages, family)
-  assert.deepEqual(select(owner('group-providers', 'choose.ts')).packages, [...progress, ...landing].sort())
-  assert.deepEqual(select(owner('run-snapshots', 'src/snapshot.ts')).packages, progress)
-  assert.deepEqual(select(owner('group-telemetry', 'src/observe.ts')).packages, ['group-delivery', ...progress])
-  assert.deepEqual(select(runner('src/attempt.ts')).packages, [...new Set([...reviewCycle, ...running, 'spend-limits', 'work-claims'])].sort())
-  assert.deepEqual(select(owner('event-journal', 'cursor.test.ts')).packages, [])
-  assert.deepEqual(select(owner('group-workflow', 'instance.test.ts')).packages, [])
+  const example = (entry: string) => 'scripts/packages/cases/' + entry + '.test.mjs'
+  const expectRoots = (roots: string[], ...paths: string[]) => {
+    for (const path of paths) assert.deepEqual(select(path).packages, roots, path)
+  }
+  const union = (...groups: string[][]) => [...new Set(groups.flat())].sort()
+  const recovery = ['event-journal', 'github-access', 'repository-mirror']
+  expectRoots(['workspace-manager'], example('workspace'), owner('workspace-manager', 'recovery.ts'))
+  expectRoots(recovery, example('hook-recovery.handoff'), owner('repository-mirror', 'recovery.ts'))
+  expectRoots(['event-journal','repository-mirror'], example('replay'))
+  expectRoots(['group-queue','group-runner','group-tickets','group-workflow'], example('resume'))
+  expectRoots(['group-tickets','message-delivery'], example('interrupted-promises.handoff'))
+  expectRoots(union(recovery, admission, reviewCycle, ['project-setup','web-api-host']), owner('repository-mirror', 'sweep.ts'))
+  expectRoots(union(recovery, workflowReviews), owner('event-journal', 'retained.ts'))
+  expectRoots(reviewCycle, example('review-cycle.handoff'))
+  // Triggers packs its Tickets and Workflow peers when it owns the change.
+  const reviewRoots = ['group-runner','group-triggers','message-delivery','repository-mirror']
+  expectRoots(reviewRoots, owner('group-triggers', 'review.ts'))
+  expectRoots(['group-queue', ...reviewCycle], owner('group-workflow', 'instance.ts'))
+  expectRoots(union(reviewRoots, admission, landing, ['group-queue','group-delivery','pr-evidence-check']),
+    owner('group-tickets', 'src/reconcile.ts'))
+  expectRoots(progress, example('progress'), owner('run-snapshots', 'src/snapshot.ts'))
+  expectRoots(reviewingSession, runner('src/progress.ts'))
+  expectRoots(restart, example('restart-peers.handoff'), owner('project-runtime','src/launch.ts'))
+  expectRoots(['group-runner','spend-limits'], example('nonstart.handoff'), owner('spend-limits','settle.ts'))
+  expectRoots([...running, 'spend-limits'], runner('src/recovery.ts'))
+  expectRoots(['group-runner', ...landing], runner('src/funded.ts'))
+  expectRoots(['group-providers','group-runner'], example('funded.handoff'))
+  expectRoots(family, owner('group-providers', 'health.ts'))
+  expectRoots(union(progress, landing), owner('group-providers', 'choose.ts'))
+  expectRoots(['group-delivery', ...progress], owner('group-telemetry', 'src/observe.ts'))
+  expectRoots(union(reviewCycle, running, ['spend-limits','work-claims']), runner('src/attempt.ts'))
+  expectRoots([], owner('workspace-manager', 'test/worktree.test.ts'),
+    owner('event-journal', 'cursor.test.ts'), owner('group-workflow', 'instance.test.ts'))
 })
 
 test('a combined build cannot supply a missing type-only peer or a private module', () => {
