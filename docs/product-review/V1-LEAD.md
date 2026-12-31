@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 19:53 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 19:57 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -20,10 +20,12 @@ Use the existing approved Khala conversations by name. Ask the owner if access h
 
 Last verified `v1` was [6c9f10f6](https://github.com/aiur-team/aiur/commit/6c9f10f6215b9e0688885f994f05a81debc269ac). Fresh triage at 19:52 found 20 open V1 PRs, including 16 marked Donate, and five targeting main. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Inspect the complete source, review the six evidence lines and confirm current hosted results. Never execute an incoming PR. Report findings as comments.
 
-1. **Intake.** Author requested a single publication from `3120bbdc` to `623d67ff2187ac7e8a9a377529b20e22185f951d`. Publication for review requested at 19:52. Claim `cloud-10408-fix-1` generation 2 ends at 20:00:57 UTC. Confirm published state and stopped return. Check that a lost check change stays unconfirmed, that replay never repeats a notice and that a partially transferred need cannot be retired. After landing, repeat the changed-decision test through pickup for active and previously landed work. [Prior review](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6576467542).
+1. **Intake on hold.** Published `623d67ff2187ac7e8a9a377529b20e22185f951d` in [#10439](https://github.com/aiur-team/aiur/pull/10439). [New review](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6578245608) found that when only the worker notice saves, a second caller offering only the older notification method can repeat it. A later holder can even receive a previously settled notice. Independent reviewer reproduced both. Asked cloud-v1-claude for scope, capacity and a fix proposal. Claim `cloud-10408-fix-1` generation 2 ends at 20:00:57 UTC. Clean report verified, waiting for stop confirmation before reassignment. Require distinct holders, a handover, both retry orders and unchanged direct calls. After landing repeat the changed-decision test through pickup for active and previously landed work.
 2. **Runner.** The author reproduced [a missed change](https://github.com/aiur-team/aiur/pull/10442#pullrequestreview-6577711967) on `10e5e81b` despite green checks. Requested publication of `09964cda88b3813fe45127101a255bcd481bf06e` for review. Claim `pc-10434-result-1` ends at 20:57:11 UTC. Check the session before the admission read, every observed change, same-turn progress and lookup counts. Continuous writes still make results uncertain in almost every rollback-journal case.
 3. **Triggers.** [Review](https://github.com/aiur-team/aiur/pull/10441#pullrequestreview-6577065862) of `c4a95eb283b5b034359a31e50d3ab55dbfe09c6c` complete. The author reported a merge permission block. Stopped return reconciled. Wait for the owner. Hosted run 53010464479 used `881bac3b`. Author separately reported a clean combined run on `6c9f10f6`. Still need the joined publication, review and repair exercise for #10380.
 4. **Unstaffed.** [#10435](https://github.com/aiur-team/aiur/pull/10435) is an older Codex PR with open review requests. Do not assign over the prior attempt. Reconfirm who owns it. Leave donated work and unrelated main changes to the owner.
+
+[Intake run 53028750472](https://github.com/aiur-team/aiur/actions/runs/53028750472/job/164199653786) passed the installed case. The test ran on `a9494cc6` with parents `6c9f10f6` and `623d67ff`, although the GitHub base field named `138292bb`. The run did not exercise a change of notification capability between calls. The [previous review](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6576467542) led to fixes for an unrecorded check change and for replay by a new holder.
 
 ## What has actually worked
 
