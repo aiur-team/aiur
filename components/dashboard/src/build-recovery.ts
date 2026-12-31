@@ -114,8 +114,8 @@ export function recoveryNotice({ root, signal, check, frozen, live, time, reconn
     control.textContent = 'Reconnecting…'
     control.setAttribute('aria-disabled','true')
     const answered = await attempt(reconnect,signal)
-    if (answered && refresh()) return
-    // If something else replaced this notice, these words are no longer on the page.
+    // A newer board can replace this notice before this line runs.
+    if (!live() || answered && refresh()) return
     pending = false
     control.textContent = 'Reconnect'
     control.removeAttribute('aria-disabled')

@@ -19,7 +19,7 @@ export async function snapshot({projectPlanning,planningInput}: typeof import('.
   const binding = { actor:'operator',account:'workspace',grantRevision:'a',project:repository,
     instance:'github.test',repository,grant,executor,epoch }
   const stamp = { ...binding,generation,activityRevision:read.current.revision,orderRevision,queueRevision,
-    expiresAtMs:read.activity.observedMs+read.maxAgeMs+1 }
+    expiresAtMs:read.activity.observedMs+Math.max(read.maxAgeMs,30_000)+1 }
   const answers = (options.scopes ?? variants).map(scope=>{
     const control = {repository,grant,executor,epoch,state:{view:'kanban' as const,scope}}
     const result=projectPlanning({...read,control})

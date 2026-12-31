@@ -33,7 +33,7 @@ export async function priorityFixture(connect = priorityQueue, project = project
   }
   const projects = Object.fromEntries(members.map(member=>[member.work,repository]))
   const accounts = [{ alias:'team', provider:'local', accountRef:'scope-only' }]
-  const expiresAtMs = activity.observedMs + input.maxAgeMs + 1
+  const expiresAtMs = activity.observedMs + Math.max(input.maxAgeMs,30_000) + 1
   function stamp(): BuildStamp {
     return { ...binding, epoch, executor, orderRevision, queueRevision:current.queueRevision,
       generation:current.generation, activityRevision:current.revision, expiresAtMs }

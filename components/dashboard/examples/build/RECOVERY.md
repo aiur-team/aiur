@@ -18,7 +18,7 @@ The snapshot shows the Kanban cards from the last authorized plan with their age
 
 Build asks `retain` again every five seconds, when the page returns to view, on refresh and before a reconnect. The first end time can only move earlier. `null`, an error, another stamp or the end time clears the snapshot for good. Changing `current()` to another grant clears it without asking. Aborting the host signal removes everything.
 
-An expired reading stays expired when the clock moves back. Only a newer generation from the host returns the board. If the clock moves back before the expiry, Build continues with the browser's steady timer from the latest time it saw.
+An expired reading stays expired when the clock moves back. Only a newer generation from the host returns the board. The browser's steady timer also ends a reading, counted from just before Build read it. So a host clock that stops, slows down or moves back gives no extra time.
 
 ## What comes back
 

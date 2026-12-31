@@ -9,6 +9,7 @@ import { mountBuild, type BuildHost, type BuildStamp } from './src/build.ts'
 // The page, clock, grants and connection are simulated. Focus and layout are checked in examples/build/recovery.mjs.
 async function display(t: TestContext, options: Partial<BuildHost> = {}) {
   const root = simulatedDOM(t), frame = await snapshot({ planningInput, projectPlanning })
+  frame.stamp.expiresAtMs = frame.now + 30_000
   const timers = new Map<number, () => void>()
   Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{
     setTimeout(run: () => void) { timers.set(timers.size+1,run); return timers.size } }) })
@@ -180,6 +181,7 @@ test('withdrawing the decision clears on the next page event, timer or refresh',
 })
 
 test('the end time can move earlier but never later, whatever the clock does', async t => {
+  const still = t.mock.method(performance,'now',()=>1_000)
   const h = await display(t)
   const untilMs = h.allow(60_000)
   h.link.online = false
@@ -191,12 +193,13 @@ test('the end time can move earlier but never later, whatever the clock does', a
   h.link.now = untilMs
   h.view.refresh()
   cleared(h,'a later answer extends nothing')
+  still.mock.restore()
 
   // The host's date moves back or stops. The browser's steady timer continues.
   for (const back of [30_000,0]) {
-    const h = await display(t)
-    let steady = performance.now()
+    let steady = 1_000
     const clock = t.mock.method(performance,'now',()=>steady)
+    const h = await display(t)
     h.allow(60_000)
     h.link.online = false
     h.view.refresh()
@@ -229,9 +232,9 @@ test('an expired reading stays expired after the clock moves back, with or witho
 })
 
 test('a live reading keeps its end when the clock moves back before it and then partly recovers', async t => {
-  const h = await display(t), { expiresAtMs } = h.frame.stamp, left = expiresAtMs-h.link.now
-  let steady = performance.now()
+  let steady = 1_000
   t.mock.method(performance,'now',()=>steady)
+  const h = await display(t), { expiresAtMs } = h.frame.stamp, left = expiresAtMs-h.link.now
   assert(h.view.refresh())
   h.link.now -= 60_000
   steady += left-1
@@ -562,5 +565,132 @@ test('host code that ends, replaces or refreshes Build during the decision leave
     assert.equal(h.view.refresh(),false,during)
     if (during === 'refresh') assert(h.has('bd-offline').length + h.has('kb-unavailable').length === 1,during)
     else assert.equal(h.root.children.length,0,during)
+  }
+})
+
+const press = (h: Shown) => h.root.all().find(item=>item.textContent === 'Reconnect')!.dispatchEvent(new Event('click'))
+const isLive = (h: Shown) => h.has('bd-card').some(card=>card.getAttribute('role') === 'button')
+
+test('a settled try cannot retire a board that arrived before its continuation', async t => {
+  for (const kept of [true,false]) for (let turns=0; turns<=6; turns++) {
+    const h = await display(t), at = `${kept} · ${turns}`
+    if (kept) h.allow(60_000)
+    let settle = () => {}
+    h.host.reconnect = ()=>new Promise<void>(done=>{ settle = done })
+    h.link.online = false
+    h.view.refresh()
+    press(h)
+    settle()
+    for (let i=0; i<turns; i++) await Promise.resolve()
+    h.link.online = true
+    h.newer()
+    // The try may already have brought this reading back itself.
+    h.view.refresh()
+    assert(isLive(h),at)
+    h.link.online = false
+    await new Promise(done=>setImmediate(done))
+    assert(isLive(h),at+' keeps the newer board')
+  }
+})
+
+test('a host callback is not called when reading it ended the session', async t => {
+  for (const name of ['reconnect','retain'] as const) {
+    const h = await display(t)
+    let calls = 0, end = false
+    h.allow(60_000)
+    const { retain } = h.host
+    const run = name === 'retain' ? (stamp: BuildStamp)=>{ calls++; return retain!(stamp) } : ()=>{ calls++ }
+    Object.defineProperty(h.host,name,{ configurable:true, get() { if (end) h.life.abort(); return run } })
+    if (name === 'retain') h.host.reconnect = async ()=>{}
+    h.link.online = false
+    h.view.refresh()
+    assert.equal(h.has('bd-offline').length,1)
+    calls = 0
+    end = true
+    press(h)
+    await new Promise(done=>setImmediate(done))
+    assert.equal(calls,0,name)
+    assert.equal(h.root.children.length,0,name)
+  }
+})
+
+test('a refresh while Build reads a host callback leaves only the newer board', async t => {
+  for (const name of ['reconnect','retain'] as const) for (let nth=1; nth<=6; nth++) {
+    const h = await display(t), at = `${name} · ${nth}`
+    h.allow(60_000)
+    const value = name === 'retain' ? h.host.retain : async ()=>{}
+    let reads = 0, back = false
+    Object.defineProperty(h.host,name,{ configurable:true, get() {
+      if (++reads === nth) {
+        h.link.online = back = true
+        h.newer()
+        assert(h.view.refresh(),at)
+      }
+      return value
+    } })
+    h.link.online = false
+    h.view.refresh()
+    if (!back) continue
+    assert(isLive(h),at)
+    assert.equal(h.root.querySelectorAll('.bd-vp').length,1,at)
+    assert.equal(h.has('bd-offline').length + h.has('kb-unavailable').length,0,at)
+  }
+  // The same while a board is drawn. The copy must belong to the board on the page.
+  const h = await display(t), asked: number[] = []
+  let nested = false
+  Object.defineProperty(h.host,'retain',{ configurable:true, get() {
+    if (!nested) { nested = true; h.newer(); h.view.refresh() }
+    return (stamp: BuildStamp)=>{ asked.push(stamp.generation); return { stamp, untilMs:h.link.now+60_000 } }
+  } })
+  h.view.refresh()
+  h.link.online = false
+  h.view.refresh()
+  assert(asked.length > 0)
+  assert(asked.every(value=>value === h.frame.stamp.generation+1),'asks about the newer board only')
+})
+
+test('a live board ends by the steady timer when the host clock stops, slows down or moves back', async t => {
+  let steady = performance.now()
+  t.mock.method(performance,'now',()=>steady)
+  const clocks: [string,(h: Shown,part: number)=>void][] = [
+    ['stopped',()=>{}],
+    ['slower',h=>{ h.link.now += 1 }],
+    ['moved back',(h,part)=>{ h.link.now = h.frame.now + (part === 1 ? 1_000 : 500) }],
+  ]
+  for (const [name,move] of clocks) for (const slow of [false,true]) {
+    const h = await display(t), ttl = h.frame.stamp.expiresAtMs - h.frame.now, at = `${name} · ${slow}`
+    if (slow) {
+      // A long read counts too, because the time was taken before it.
+      h.newer()
+      const { read } = h.host
+      let first = true
+      h.host.read = filter=>{ if (first) steady += ttl/2; first = false; return read(filter) }
+      h.view.refresh()
+    }
+    for (let part=1; part<=(slow ? 1 : 3); part++) {
+      assert(isLive(h),at)
+      steady += ttl/4
+      move(h,part);
+      [...h.timers.values()].at(-1)!()
+    }
+    assert(isLive(h),at+' before its end')
+    steady += ttl/4 + 1
+    move(h,4)
+    // The timer can run late. An action before it must not open anything.
+    h.open()
+    assert.deepEqual(h.tickets,[],at);
+    [...h.timers.values()].at(-1)!()
+    cleared(h,at)
+  }
+})
+
+test('a clock that fails in the expiry timer never leaves a live board without a timer', async t => {
+  for (const fail of [()=>{ throw Error('Clock') },()=>NaN]) for (let nth=1; nth<=4; nth++) {
+    const h = await display(t), { now } = h.host, before = h.timers.size
+    let reads = 0
+    h.host.now = ()=>++reads >= nth ? fail() : now();
+    [...h.timers.values()].at(-1)!()
+    if (isLive(h)) assert(h.timers.size > before,`a new timer after ${nth} reads`)
+    else cleared(h,String(nth))
   }
 })

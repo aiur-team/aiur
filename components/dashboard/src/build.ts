@@ -182,18 +182,18 @@ function currentStamp(binding: BuildBinding, pin: BuildStamp | null, live: () =>
   return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
 }
 
-// This time never moves back, so an expiry is final for its reading. Only a newer generation starts again.
+// This time never moves back or falls behind the browser's steady timer, so an expiry is final for its reading.
+// Only a newer generation starts again.
 function lifetime(host: BuildHost) {
   let seen = { now:0, at:0 }
   return {
-    start(now: number) { seen = { now, at:performance.now() } },
+    start(sample: typeof seen) { seen = sample },
     /** The latest time without asking the host again. */
     last: () => Math.floor(seen.now),
     now() {
       const value = host.now(), at = performance.now()
       if (!count(value)) return NaN
-      // Behind the latest time, continue from there with the browser's steady timer.
-      seen = { now:value < seen.now ? seen.now + at - seen.at : value, at }
+      seen = { now:Math.max(value,seen.now + at - seen.at), at }
       return Math.floor(seen.now)
     },
   }
@@ -205,11 +205,11 @@ function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | und
   if (!stamp) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
   const again = last?.generation === stamp.generation
-  const now = again ? clock.now() : host.now()
+  const at = performance.now(), now = again ? clock.now() : host.now()
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const generations = new Map<string,string>()
   const all = read(host, stamp, {}, generations)
-  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations, start:again ? undefined : now }
+  if (all && live() && matches(stamp, host.current(), live)) return { stamp, all, generations, start:again ? undefined : { now, at } }
 }
 
 function find(board: Board, target: Selection) {
@@ -269,7 +269,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     let pin: BuildStamp | null = null
     try { pin = host.current() } catch { /* The connection can be gone. */ }
     if (!live() || pin && !same(binding,pin,live) || !live()) return
-    const answer = host.retain?.(Object.freeze({ ...stamp }))
+    const ask = host.retain
+    if (!live()) return
+    const answer = ask?.call(host,Object.freeze({ ...stamp }))
     if (answer && live() && matches(stamp,answer.stamp,live)) return answer.untilMs
   }
 
@@ -306,9 +308,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (!left && held === notice && live()) unavailable()
       return held === notice ? left : 0
     }) }
+    const offer = typeof host.reconnect === 'function', holds = () => held === notice && live()
+    if (!holds()) return false
     const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen,
-      live:() => held === notice && live(), time:clock.last,
-      reconnect:typeof host.reconnect === 'function' ? signal => host.reconnect?.(signal) : undefined, refresh })
+      live:holds, time:clock.last, refresh, reconnect:offer ? signal => {
+        const run = host.reconnect
+        // Reading the callback can end this session.
+        if (holds()) return run?.call(host,signal)
+      } : undefined })
     if (control) {
       control.dataset.focus = focus ?? 'reconnect'
       // Move only a focus that this loss removed.
@@ -469,10 +476,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     // The snapshot always uses columns. Another view may have shown tickets that Kanban hides.
     // The board still belongs to the host, which can edit it later. Keep a copy of what this paint shows.
     if (typeof host.retain === 'function') {
+      let copy: Frozen | undefined
       try {
-        shown = { stamp, board:structuredClone(board), hue, atMs:clock.last(), display:{ ...display,
+        copy = { stamp, board:structuredClone(board), hue, atMs:clock.last(), display:{ ...display,
           columns:new Set(state.view === 'Kanban' ? display.columns : columns.map(([key]) => key)) } }
-      } catch { shown = undefined }
+      } catch { /* A board that cannot be copied leaves no snapshot. */ }
+      // Host code in the lines above can draw a newer board. Its copy stays.
+      if (!owns(owner)) return
+      shown = copy
       if (!current(owner)) return
     }
     function draw(area: HTMLElement, slot: Slot, toolbar?: BuildView['toolbar']) {
@@ -574,8 +585,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       restore(state.view, owner.signal, () => current(owner), frame.label)
       const expire = () => {
         if (!current(owner)) return
-        const delay = data.stamp.expiresAtMs - clock.now()
-        if (owns(owner)) timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
+        // Use the time that was just checked. Another read could fail and leave no timer.
+        const delay = data.stamp.expiresAtMs - clock.last()
+        timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
       }
       expire()
       return owns(owner)

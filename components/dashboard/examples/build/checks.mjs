@@ -267,8 +267,10 @@ export async function assignments({page,$,hit,mobile}) {
   assert.equal(await count($,'.bd-card,.bd-pop,.bd-filters'),0)
   assert.equal(await badge.count(),0)
   assert.equal(await build.getAttribute('aria-description'),null)
+  // The host clock stands still here. The browser's own timer still ends the reading.
+  await page.clock.install()
   assert(await page.evaluate(()=>window.view.update()))
-  await page.evaluate(()=>window.view.expire())
+  await page.clock.fastForward(30_001)
   await $('.kb-unavailable').waitFor()
   assert.equal(await badge.count(),0,'Expired snapshot')
   assert.equal(await page.evaluate(()=>window.view.update()),false,'An expired reading stays expired')
@@ -351,8 +353,10 @@ export async function invalid({page,$}){
   }
   assert.equal(await page.evaluate(()=>window.view.missing()),false)
   assert.equal(await count($,'.bd-card'),0)
+  await page.clock.install()
   assert.equal(await page.evaluate(()=>window.view.update(0)),true)
   await page.evaluate(()=>window.view.expire())
+  await page.clock.fastForward(30_001)
   await $('.kb-unavailable').waitFor()
   assert.equal(await count($,'.bd-card'),0)
   // The clock moves back with this update. Only a newer reading returns.
