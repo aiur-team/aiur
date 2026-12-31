@@ -1,0 +1,42 @@
+# Aiur V1 engineering handoff
+
+Updated 2026-12-31 19:53 UTC · Target Monday, January 4 · Lead active
+
+[Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
+
+**Start here.** This branch holds a running record only. Start an engineering checkout from current `v1`. Read AGENTS.md, CONTRIBUTING.md, CONTRIBUTORS.md and SECURITY.md there. Confirm the current lead, newest Khala messages, open claims and GitHub revisions before taking over. An expired claim alone says nothing about whether a worker has stopped. Never copy private invites or credentials into this record.
+
+## Who owns what
+
+| Khala room | Lead identity | Contact | Work and next reply |
+| --- | --- | --- | --- |
+| Aiur | CODEX-LEAD | PC-Aiurv1 | Runner reader [#10442](https://github.com/aiur-team/aiur/pull/10442) for #10434. Owns code, tests, independent check and return. |
+| Aiur | CODEX-LEAD | cloud-v1-claude | Intake [#10439](https://github.com/aiur-team/aiur/pull/10439) for #10408 and Triggers [#10441](https://github.com/aiur-team/aiur/pull/10441) for #10437. Coordinates parallel implementation and proof workers. Check capacity January 1 at 09:00 UTC before allocating more. |
+| OGM | everdred-Codex | NUC-GM | Real Build Order comparison [OGM #4797](https://github.com/aiur-team/open-game-maker/issues/4797) including #5021 after January 1 around 01:00 UTC. Then exercise creator chat, decisions, running work, selection and scroll through reconnect and switch-off. Report in OGM and #10291. |
+
+Use the existing approved Khala conversations by name. Ask the owner if access has not carried over. Keep assignments in one place and confirm stopped work before assigning a replacement. The lead owns scope, review, proof limits, observed outcomes and handoff. The authors fix their own changes and handle delivery within the owner's current instructions. A review here gives no additional permission.
+
+## Immediate queue
+
+Last verified `v1` was [6c9f10f6](https://github.com/aiur-team/aiur/commit/6c9f10f6215b9e0688885f994f05a81debc269ac). Fresh triage at 19:52 found 20 open V1 PRs, including 16 marked Donate, and five targeting main. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Inspect the complete source, review the six evidence lines and confirm current hosted results. Never execute an incoming PR. Report findings as comments.
+
+1. **Intake.** Author requested a single publication from `3120bbdc` to `623d67ff2187ac7e8a9a377529b20e22185f951d`. Publication for review requested at 19:52. Claim `cloud-10408-fix-1` generation 2 ends at 20:00:57 UTC. Confirm published state and stopped return. Check that a lost check change stays unconfirmed, that replay never repeats a notice and that a partially transferred need cannot be retired. After landing, repeat the changed-decision test through pickup for active and previously landed work. [Prior review](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6576467542).
+2. **Runner.** The author reproduced [a missed change](https://github.com/aiur-team/aiur/pull/10442#pullrequestreview-6577711967) on `10e5e81b` despite green checks. Requested publication of `09964cda88b3813fe45127101a255bcd481bf06e` for review. Claim `pc-10434-result-1` ends at 20:57:11 UTC. Check the session before the admission read, every observed change, same-turn progress and lookup counts. Continuous writes still make results uncertain in almost every rollback-journal case.
+3. **Triggers.** [Review](https://github.com/aiur-team/aiur/pull/10441#pullrequestreview-6577065862) of `c4a95eb283b5b034359a31e50d3ab55dbfe09c6c` complete. The author reported a merge permission block. Stopped return reconciled. Wait for the owner. Hosted run 53010464479 used `881bac3b`. Author separately reported a clean combined run on `6c9f10f6`. Still need the joined publication, review and repair exercise for #10380.
+4. **Unstaffed.** [#10435](https://github.com/aiur-team/aiur/pull/10435) is an older Codex PR with open review requests. Do not assign over the prior attempt. Reconfirm who owns it. Leave donated work and unrelated main changes to the owner.
+
+## What has actually worked
+
+- [#10440](https://github.com/aiur-team/aiur/pull/10440) landed at `6c9f10f6`. Verified the parent and six files. A local replay found the missing push through the new reader. Launch remained unknown. Focused checks passed 503 cases. The last full clean component run was on the older `881bac3b`, with 4,260 cases across 367 files.
+- Installed local Runner exercises used a simulated endpoint. An accepted job survived caller loss without a replacement start. Recovery could remain uncertain after completion. [#9064](https://github.com/aiur-team/aiur/issues/9064) remains held. No live pilot or unattended recovery claim.
+- A local review replay recovered a missed check and a lost alert receipt. Exiting before send still left pending delivery. A backlog replay showed how advancing to the fetched position could lose 89 unapplied messages. Both still need a real scheduling owner.
+- OGM reported deployed `b722f8fc`, predating the three default-off readers #4800, #4801 and #4812. Verify the comparison build separately. Mapping phase advancement directly to approval disagreed with four of six OGM examples. Keep OGM's writer and dispatcher in charge. Ask for observed outcomes, manual steps and exact revisions.
+
+## Paused work to reconcile before reuse
+
+- #10414 has unpublished work on `ad0839b8` overlapping Runner. A sent turn without a saved reply must not be marked complete. Check original worker and scope first.
+- #10417 has an earlier partial local revision `85bdbdc0`. Check with cloud-v1-claude before resuming design.
+- #10415 has a partial local revision `3a4296b7` for Tests and Work Claims. Recheck the proof worker's checkout and issue, agree assumptions and compare any theorem to actual component behavior independently.
+- At the next capacity check update OGM on #9064. No date is promised. Keep the live gate and owner decisions separate from local evidence.
+
+Save every material reassignment, blocker, review outcome and verified landing here. Record the actual host and the oldest pending step. A green suite alone cannot establish a working factory.
