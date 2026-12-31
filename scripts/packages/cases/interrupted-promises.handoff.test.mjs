@@ -32,8 +32,7 @@ const readers = new Map([
   ['second-via-inbox', { actor: 'second', via: { ...direction } }],
 ])
 
-function login(file, loginId, nowMs, reads) {
-  const db = new DatabaseSync(file)
+function login(db, loginId, nowMs, reads) {
   const load = key => {
     reads.push(key)
     const row = db.prepare('SELECT value FROM records WHERE key=?').get(key)
@@ -56,7 +55,12 @@ function login(file, loginId, nowMs, reads) {
     })
   }
   function offer(notice, { lost = false, operation = 'dispatch', observations = [] } = {}) {
-    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec('BEGIN IMMEDIATE')
+    } catch (error) {
+      if (error.code === 'ERR_SQLITE_ERROR' && error.errcode === 5) return 'unavailable' // SQLITE_BUSY
+      throw error
+    }
     try {
       const checked = notice && read().find(row => isDeepStrictEqual(row.notice, notice))?.notice
       if (!checked) return 'locked'
@@ -92,7 +96,8 @@ function login(file, loginId, nowMs, reads) {
 
 test('a second login recovers two promises after one lost reply without sending again or widening access', t => {
   const dir = mkdtempSync(join(tmpdir(), 'promises-')), file = join(dir, 'ticket.db')
-  const db = new DatabaseSync(file)
+  const connect = () => new DatabaseSync(file, { timeout: 0 })
+  const db = connect()
   let client
   t.after(() => {
     client?.close()
@@ -102,12 +107,34 @@ test('a second login recovers two promises after one lost reply without sending 
   db.exec('CREATE TABLE records(key TEXT PRIMARY KEY, value BLOB); CREATE TABLE queue(value BLOB)')
   const store = (key, value) => db.prepare('INSERT OR REPLACE INTO records VALUES (?,?)').run(key, serialize(value))
   const queued = () => db.prepare('SELECT value FROM queue').all().map(row => deserialize(row.value))
+  const records = () => db.prepare('SELECT key, value FROM records ORDER BY key').all()
   const reads = []
+  function contend(notice) {
+    const holder = login(db, 'second', stoppedAt, reads)
+    assert.deepEqual(holder.read()[0].notice, notice)
+    const before = records()
+    reads.length = 0
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      assert.equal(client.offer(notice), 'unavailable')
+      // Starting a nested transaction is a caller error. Leave the outer transaction alone.
+      assert.throws(() => holder.offer(notice), { code: 'ERR_SQLITE_ERROR', errcode: 1 })
+      assert.equal(db.isTransaction, true)
+      assert.deepEqual(reads, [])
+      client.access = false
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK')
+    }
+    assert.equal(client.offer(notice), 'locked')
+    assert.deepEqual(reads, [])
+    assert.deepEqual(records(), before)
+    assert.deepEqual(queued(), [])
+    client.access = true
+  }
   function rejectWrongRecipient(notice) {
     const wrong = { ...direction, recipient: 'other' }
     store(audience.destination, wrong)
     client.route = wrong
-    const records = () => db.prepare('SELECT key, value FROM records ORDER BY key').all()
     const before = records(), queue = queued()
     reads.length = 0
     const result = client.offer(notice)
@@ -120,7 +147,7 @@ test('a second login recovers two promises after one lost reply without sending 
   }
   store('ticket', saved)
   store(audience.destination, direction)
-  client = login(file, 'first', stoppedAt, reads)
+  client = login(connect(), 'first', stoppedAt, reads)
   const [first] = client.read()
   assert.deepEqual([first.status, first.work, first.paused, first.phase], ['interrupted', 'queued', true, 'in_progress'])
   assert.deepEqual(queued(), [])
@@ -129,6 +156,7 @@ test('a second login recovers two promises after one lost reply without sending 
   assert.equal(client.offer(first.notice), 'locked')
   assert.deepEqual(queued(), [])
   client.route = direction
+  contend(first.notice)
   assert.equal(client.offer(first.notice, { lost: true }), 'unavailable')
   const key = { ...direction, messageId: first.notice.messageId }
   assert.deepEqual(queued(), [{ action: 'queue', request: key }])
@@ -137,7 +165,7 @@ test('a second login recovers two promises after one lost reply without sending 
   // A checkpoint has since been found. The tracker and prior attempt still belong to the same ticket.
   const checkpoint = { ...saved, revision: 'r2', report: { ...saved.report, revision: 'r2', progress: 'checkpoint-1' } }
   store('ticket', checkpoint)
-  client = login(file, 'second', stoppedAt + 2, reads)
+  client = login(connect(), 'second', stoppedAt + 2, reads)
   const [next, other] = client.read()
   assert.deepEqual([next.outcome, other.outcome], ['O1', 'O2'])
   assert.deepEqual([next.work, next.progress, next.attempt, next.held], ['progress', 'checkpoint-1', 'A', true])
@@ -195,7 +223,7 @@ test('a second login recovers two promises after one lost reply without sending 
   assert.equal(client.offer(first.notice).receipt, 'delivered')
   client.close()
 
-  client = login(file, 'second-via-inbox', stoppedAt + 3, reads)
+  client = login(connect(), 'second-via-inbox', stoppedAt + 3, reads)
   assert.equal(client.read()[0].work, 'pull')
   for (const change of changes) {
     client.route = { ...direction, ...change }
@@ -212,7 +240,7 @@ test('a second login recovers two promises after one lost reply without sending 
   assert.equal(client.offer(first.notice, proof), 'locked')
   assert.deepEqual(reads, [])
   client.close()
-  client = login(file, 'unrelated', stoppedAt + 3, reads)
+  client = login(connect(), 'unrelated', stoppedAt + 3, reads)
   assert.deepEqual(client.read(), [])
   assert.equal(client.offer(first.notice), 'locked')
   assert.deepEqual(reads, [])

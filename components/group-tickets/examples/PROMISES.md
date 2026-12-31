@@ -39,10 +39,16 @@ Keep the full destination history for each scoped ticket generation, attempt and
 
 Use the optional `notice` only inside the authorized host. Its message ID stays the same across readers, revisions and promises sharing one interruption and recipient. Under the [Message Delivery](../../message-delivery/receipts.ts) lock, repeat the authorized read and match the whole notice before loading its destination. Before reading a receipt or sending, confirm the saved recipient matches the notice and the current direction matches the saved one. Check read and send authority separately. A route change can leave a saved receipt inaccessible.
 
-Persist issuance before handing the message to its endpoint. After a lost reply, reconcile the same direction and key. Keep an unknown receipt unknown until the endpoint provides evidence. An incomplete lookup can never justify a second send.
+The SQLite example uses a lock timeout of 0 ms. If another writer holds the file, `SQLITE_BUSY` at `BEGIN IMMEDIATE` returns `unavailable` before any private read or write. Let the caller retry later with the same notice. Other acquisition errors propagate. Roll back only a transaction this call started. After acquiring the lock, check the current clock, grants, ticket and destination again. A revoked reader gets `locked` without a receipt lookup.
+
+Commit issuance and the local queue entry together. If the host saves `issued` and crashes before enqueueing, replay sees `issued` and skips enqueueing, stranding the notice. A lost reply after commit can also return `unavailable`. On retry, queue only if the complete journal for the original direction and key proves the notice was never issued.
+
+For an external sender, persist issuance before dispatch. If the endpoint accepts the notice and the host crashes before recording issuance, a retry sees no record and can send a duplicate. A local rollback cannot undo the send. Recheck authority and the original route at the send boundary and keep them current through dispatch.
+
+Before reconciling an uncertain result, recheck access to the saved recipient and direction. Require authenticated endpoint evidence for the original key. Without it, keep the receipt unknown and do not resend.
 
 ## Replay the handoff
 
-Run `node scripts/packages/check.mts group-tickets message-delivery` from the V1 root. The [installed caller](../../../scripts/packages/cases/interrupted-promises.handoff.test.mjs) reopens a temporary SQLite file with a second login. It finds two promises, a checkpoint, then a branch and PR, and one queued notice despite a lost reply. It tries stale facts, revoked permission and a changed destination.
+Run `node scripts/packages/check.mts group-tickets message-delivery` from the V1 root. The [installed caller](../../../scripts/packages/cases/interrupted-promises.handoff.test.mjs) holds a write lock on one connection while another tries the same notice. It revokes access before unlocking, then restores it for a retry whose reply is lost. A second login finds two promises, a checkpoint, then a branch and PR, and one queued notice. It also tries stale facts and a changed destination.
 
 The packages and SQLite records are real. Tracker, Runner, Work Claims, grants, clock and endpoint observations are fixtures. No message leaves the local queue. The host must ensure durable storage, current facts and atomic access checks. A stale copy of a whole store can look consistent. This case cannot establish live delivery, concurrent host safety or the wider [Intake handoff](https://github.com/aiur-team/aiur/issues/10232).
