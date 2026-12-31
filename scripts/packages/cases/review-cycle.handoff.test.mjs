@@ -31,8 +31,7 @@ const steps = [
 const available = new Set(['writer', 'reader'])
 const { definition } = advance({ steps, available })
 const pull = head => ({ id: '8', head, base: 'B' })
-const F1 = { id: 'F1', revision: 'F1-r1' }
-const F2 = { id: 'F2', revision: 'F2-r1' }
+const F1 = { id: 'F1', revision: 'F1-r1' }, F2 = { id: 'F2', revision: 'F2-r1' }
 
 // A restart reconstructs every client. Only the owners' committed records survive.
 function desk(root, mode) {
@@ -145,8 +144,7 @@ function changeHead(state, head, stop, handoff) {
 
 async function offer(d, order, recheck, view) {
   const review = order.work.kind === 'review', step = review ? 'check' : 'make'
-  const id = review ? order.work.handoff.key : order.work.notification
-  const key = 'workflow/' + id
+  const id = review ? order.work.handoff.key : order.work.notification, key = 'workflow/' + id
   const attempts = review ? { make: [{ key: 'verified/' + id, verified: true, deadlineMs: 8 }] } : {}
   const run = { id, version: 0, attempts, definition }
   const result = await resumeStep({ steps, available, step, nowMs: 10, deadlineMs: 50 }, {
@@ -247,8 +245,7 @@ function approval(currentHead, approvedHead) {
 async function profile(d, receipt, revoke) {
   const { key, attempt } = receipt
   const { binding, intent, signal } = intentFor(d, key)
-  const { work, generation } = intent.coordinated, { pull: { id, head }, ref, scope: project } = signal
-  const refused = signal.kind !== 'review'
+  const { work, generation } = intent.coordinated, { pull: { id, head }, ref, scope: project } = signal, refused = signal.kind !== 'review'
   assert.equal(ref, work)
   assert.equal(binding.payload.revision, head)
   assert.equal(binding.attempt, attempt)
@@ -329,14 +326,15 @@ function listen(d, signal, receipt, key, target, stops) {
   return result.receipt && action
 }
 
-// An earlier wake holds this writer until its receipt, and any other writer of the same PR until this one has stopped.
+// An earlier message holds its writer until its receipt, and any other writer of the same PR until the first one has stopped.
 function mustWait(d, { ref, generation, pull, attempt }, stops, key, target) {
   const samePull = id => d.get('ledger').observations.values().some(({ key: saved, signal: s }) =>
     saved === id && s.ref === ref && s.generation === generation && s.pull.id === pull.id)
   return d.get('listener', new Map()).values().some(({ key: other, issued, status }) => {
-    if (issued?.action !== 'wake' || other.messageId === key?.messageId) return false
+    if (!issued || other.messageId === key?.messageId) return false
     if (other.targetAttempt !== attempt) return samePull(operation(other)) && !stops.has(other.targetAttempt)
-    return !['delivered', 'consumed'].includes(status.receipt) || (key && operation(other) === operation(key) && target !== 'active')
+    const known = ['delivered', 'consumed'].includes(status.receipt)
+    return key && operation(other) === operation(key) ? issued.action === 'wake' && !(known && target === 'active') : !known
   })
 }
 
@@ -929,8 +927,9 @@ async function failedWake(root, d, raise) {
     const known = kind === 'delivered', later = nextRepair(root, d, 'H2', 'W1', F2)
     report(root, key, 'active')
     assert.equal((await deliverRepair(root, later)).status, known ? 'accepted' : 'held')
-    assert.deepEqual([d.get('admissions').length, inbox(root).slice(1), outstanding(d).at(-1)],
-      known ? [2, [toWriter(F2, 'nextTurn')], ['F2-r1', 'unknown']] : [1, [], ['F2-r1', 'held']])
+    assert.deepEqual([d.get('admissions').length, inbox(root).slice(1), outstanding(d)], [known ? 2 : 1,
+      known ? [toWriter(F2, 'nextTurn')] : [], [['F1-r1', kind], ['F2-r1', 'held'], ['F2-r1', known ? 'unknown' : 'held']]])
+    assert.deepEqual(await deliverRepair(root, nextRepair(root, d, 'H3', 'W1', F1)), { status: 'held' })
   }
 }
 
@@ -973,19 +972,20 @@ function launch(root, d) {
 // Neither a receipt nor a newer claim frees another writer. A finding stays visible until the first one has stopped.
 async function otherWriter(_, __, ___, t) {
   for (const [first, head, row] of [['reservation', 'H2', F1], ['unknown', 'H2', F1], ['failed', 'H1', F2], ['superseded', 'H2', F2],
-    ['delivered', 'H1', F2], ['consumed', 'H2', F1]]) {
+    ['delivered', 'H1', F2], ['consumed', 'H2', F1], ['queued', 'H2', F2]]) {
     const root = create(t)
     using d = desk(root)
-    const started = launch(root, d), { attempt } = started.binding
+    const started = launch(root, d), { attempt } = started.binding, queued = first === 'queued'
+    if (queued) report(root, { ...started.binding, targetAttempt: attempt, session: started.session }, 'active')
     await deliverRepair(root, d.change('view/42', null, state => finding(state, F1)), { lose: first })
-    if (!['reservation', 'unknown'].includes(first)) witness(root, arrived(root), first === 'consumed' ? 'turn-1' : undefined, first)
-    const sent = first === 'reservation' ? [] : [['F1-r1', 'wake', attempt, 'session-' + attempt]]
+    if (!['reservation', 'unknown', 'queued'].includes(first)) witness(root, arrived(root), first === 'consumed' ? 'turn-1' : undefined, first)
+    const sent = first === 'reservation' ? [] : [['F1-r1', queued ? 'nextTurn' : 'wake', attempt, 'session-' + attempt]]
     const next = nextRepair(root, d, head, 'W3', row), stopped = { ...started, disposition: 'Terminal', exit: 0 }
     for (const proof of [null, { ...stopped, binding: { ...started.binding, attempt: 'W9' } }, started]) {
       d.save('provider/' + attempt, proof)
       for (const event of [next, sweep(next)]) assert.deepEqual(await deliverRepair(root, event), { status: 'held' })
       assert.deepEqual([inbox(root), d.get('admissions').length, outstanding(d)],
-        [sent, 1, [['F1-r1', first === 'reservation' ? 'unknown' : first], [row.revision, 'held']]])
+        [sent, 1, [['F1-r1', queued || first === 'reservation' ? 'unknown' : first], [row.revision, 'held']]])
     }
     // The wake asks again. An admission alone does not release it.
     for (const [proof, options, status, wakes] of [[stopped, { lose: 'admission' }, 'accepted', []], [started, {}, 'recovered', []],

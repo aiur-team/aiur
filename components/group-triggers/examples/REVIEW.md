@@ -23,9 +23,9 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 | Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. Losing permission or readiness, even after guide delivery, prevents the turn. |
 | First actionable finding, from a hook and a sweep | Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. Only then does Listeners reserve and send one wake to the destination that the host saved when the writer parked. The two sources remain separate observations. |
 | A replay and a second finding on that wait | The replay sends nothing. After the first wake, F2 goes to the next turn boundary only while Tickets still reports the writer waiting and an explicit reading for its exact destination reports it active. Otherwise it stays held. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
-| F2 arrives before F1 is sent | Tickets confirms one current finding per PR. F1 stays listed as held until Tickets confirms it again. F2 never replaces or settles it. At the same head, a new wait or a replacement writer does not release a finding that an [earlier notice](../../group-tickets/src/reconcile.ts#L162) names. A new head lets Tickets save it again. It does not release a hold after an earlier wake. |
+| F2 arrives before F1 is sent | Tickets confirms one current finding per PR. F1 stays listed as held until Tickets confirms it again. F2 never replaces or settles it. At the same head, a new wait or a replacement writer does not release a finding that an [earlier notice](../../group-tickets/src/reconcile.ts#L162) names. A new head lets Tickets save it again. It does not release a hold after an earlier message. |
 | The caller disappears after reserving or sending | The outcome is unknown, so nothing is sent again. After an unresolved wake, the same writer gets no other repair until evidence from its exact session proves delivery or reading. A failed or superseded wake keeps it held. After a proven delivery, a later repair on a new wait follows its own reading: a wake if idle, the next turn if active. Treat a locked store as unknown and send nothing until it is read again. Ticket 43 continues. |
-| Another writer takes over after a wake | No repair for the same ticket, generation and PR is admitted or sent, whatever its finding, wait or head. A delivery or read receipt, a failed wake, a newer claim or a stop of another attempt does not change that. The finding stays listed as held. Only Runner's terminal receipt for the first writer's exact attempt lets the new writer have one admission and one wake. |
+| Another writer takes over after a wake or a message for the next turn | No repair for the same ticket, generation and PR is admitted or sent, whatever its finding, wait or head. A delivery or read receipt, a failed message, a newer claim or a stop of another attempt does not change that. A finding that Tickets has saved again stays listed as held. Only Runner's terminal receipt for the first writer's exact attempt lets the new writer have one admission and one wake for it. The same finding at the same head still needs the new head from the row above. |
 | Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
 | H2 answers only F1 | No new review. A verified dispute can reach the authorized person even when Tickets withholds a new notice. An expired grant holds it. |
 | H3 after the writer disappears | The host supplies both verified answers and the prior report and stop. A sweep recovers one new review, even if the admission reply disappears. A late event has no effect. Review Policy counts an approval for H3 and excludes H1. |
@@ -69,11 +69,12 @@ one durable ledger per authority across all its listeners.
   Without permission, omit `sendUntilMs` in Listeners. A `hold` or a changed
   `current` direction is final for that message. Reconcile an earlier delivery
   even when a new one is refused. Keep the same guard through the send.
-- **Earlier wakes** · No shipped check holds a second writer, so the host must.
+- **Earlier messages** · No shipped check holds a second writer, so the host must.
   Before the repair admission, and again in the transaction that reserves its
-  message, look for issued wakes of the same ticket, generation and PR. Include
-  every notice and claim. For the same writer require its delivery receipt. For
-  another writer require the first one's terminal receipt from Runner. If either
+  message, look for issued messages of the same ticket, generation and PR. Include
+  wakes, messages for the next turn, and every notice and claim. For the same writer require its delivery receipt. For
+  another writer require the first one's terminal receipt from Runner, read again
+  just before that transaction. If either
   is unknown, answer `refused` before reserving anything and keep the finding visible.
 - **Destination** · No shipped record binds a wait to its destination, so the
   host must. When the writer parks, save its attempt, account, session and route
