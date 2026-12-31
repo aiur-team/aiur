@@ -40,16 +40,16 @@ function world() {
       await fault?.(result)
       return result
     }]))
-    return { store, tracker, desk: { tracker: port, tell: port.tell, ...(w.once && { tellOnce: port.tellOnce }), grant: name => name === login ? w.grants[login] : undefined, approve: async () => true, covers: (needs, t) => needs.filter(need => t.needs.includes(need)) } }
+    return { store, tracker, desk: { tracker: port, tell: port.tell, ...(w.once && { tellOnce: port.tellOnce }), grant: name => name === login ? w.grants[login] : undefined, approve: async () => true, covers: (needs, t) => w.missed ? [] : needs.filter(need => t.needs.includes(need)) } }
   }
   w.desk = login => open(login).desk
   w.shelf = () => open('ben').tracker.shelf(project)
   w.cover = async (login = 'ann', version = w.version, ref = 'O1') => { const { store, desk } = open(login); return coverOutcome({ project, ref, version, actor: login }, store, desk) }
   /** Sam records and releases, Ann and Ben cover. A message has another revision than the version that it makes. */
-  w.say = ({ needs, check, workKey, summary, steps = [{ workKey, needs }] }) => {
+  w.say = ({ needs, check, workKey, summary, steps = [{ workKey, needs }], draft }) => {
     const { store } = open('sam'), quote = secret + ' ' + ++w.version
     assert.equal(recordOutcomes({ project, source: 'chat', revision: w.version * 10, by: 'tim', atMs: 1, link: 'chat/tim', text: quote, pieces: [{ part: 'tim 1', kind: 'outcome', quote, summary, check, steps }] }, store).kind, 'saved')
-    assert.equal(releaseOutcome({ project, ref: 'O1', version: w.version, by: 'sam', summary, check, steps }, store).kind, 'released')
+    if (!draft) assert.equal(releaseOutcome({ project, ref: 'O1', version: w.version, by: 'sam', summary, check, steps }, store).kind, 'released')
   }
   w.cancel = () => assert.equal(recordOutcomes({ project, source: 'chat', revision: ++w.version * 10, by: 'tim', atMs: 1, text: secret, pieces: [{ part: 'tim 1', kind: 'withdrawal', quote: secret }] }, open('sam').store).kind, 'saved')
   /** One outcome of another person. */
@@ -619,10 +619,10 @@ const unseen = w => () => { w.before.resolve = lost; lost() }
 const step = (workKey, ...needs) => ({ workKey, needs }), plan = (...steps) => ({ summary: 'Levels', check: 'Reopen a level', steps })
 const shared = 'reopen too', A = step(shared, 'n1'), B = step('b', 'nb'), C = step('c', 'nc'), at = (w, workKey) => w.state.keys.get(JSON.stringify([project, workKey]))
 /** Close one ticket as a duplicate of the other one. With `stop` the host ends right before the close. */
-async function move(w, from, to, stop) {
+async function move(w, from, to, stop, rows = Infinity) {
   const shelf = w.shelf(), page = async ref => ({ ref, revision: (await shelf.read(ref)).revision })
   w.idle = true
-  assert.equal(await transferContext({ source: await page(from), survivor: { ...await page(to), claim: null } }, { ...shelf, ...(stop && { close: lost }) }), stop ? 'interrupted' : 'closed')
+  assert.equal(await transferContext({ source: await page(from), survivor: { ...await page(to), claim: null } }, { ...shelf, copy: async (...args) => rows-- > 0 ? shelf.copy(...args) : lost(), ...(stop && { close: lost }) }), stop ? 'interrupted' : 'closed')
 }
 /** Lee asks for the same work key. With `quiet` his reply is lost, so nothing but the first request can speak for the needs after he withdrew. */
 const lee = async (w, needs, quiet) => {
@@ -761,6 +761,43 @@ check('another request that may still ask for a need keeps it in sight', async (
       assert.equal(sees(x, 'a'), leaves ? left : after, name)
     }
   }
+})
+
+check('a need that a current request asks for is never superseded, on whatever ticket that request is', async () => {
+  // Lee has the same need on his own ticket and leaves. Then the ticket of Tim is closed as a duplicate of it, or that stops on the way.
+  for (const [name, stop, rows, consumer, after] of [['closed', false, Infinity, true, 'current'], ['stopped before the close', true, Infinity, true, 'unknown'], ['stopped before the consumer', true, 1, false, 'unknown']]) {
+    const w = world()
+    w.say(plan(step('a', 'n1', 'nb')))
+    w.missed = true // The comparison does not see that both are the same work.
+    await w.cover()
+    w.withdraw(await lee(w, ['n1', 'nl']))
+    w.missed = false
+    // Until the correction of Tim is released, his last request counts. Then he asks for the same as before.
+    w.say({ ...plan(C), draft: true })
+    assert.equal(sees(w, shared), 'unknown', name)
+    w.say(plan(step('a', 'n1', 'nb')))
+    assert.equal((await w.cover()).kind, 'covered')
+    const from = at(w, 'a'), to = at(w, shared)
+    await move(w, from, to, stop, rows)
+    assert.deepEqual([w.state.tickets.get(to).consumers.includes('O1'), sees(w, shared)], [consumer, 'unknown'], name)
+    await w.cover()
+    assert.deepEqual([sees(w, shared), sees(w, shared, 'nl')], [after, 'superseded'], name)
+    // Nobody asks for it any more. The need that only Lee had is superseded all the time.
+    w.say(plan(C))
+    await w.cover()
+    assert.deepEqual([sees(w, shared), sees(w, shared, 'nl')], [consumer && !stop ? 'unknown' : 'superseded', 'superseded'], name)
+  }
+  // One outcome, nothing lost: a drops the need and b takes it. Then the ticket of b is closed as a duplicate of the one of a.
+  const w = world()
+  for (const [a, b] of [['n2', 'n1'], ['n3', 'n2']]) { w.say(plan(step('a', a), step('b', b))); assert.equal((await w.cover()).kind, 'covered') }
+  await move(w, at(w, 'b'), at(w, 'a'))
+  assert.deepEqual(['n3', 'n2', 'n1'].map(need => sees(w, 'a', need)), ['current', 'unknown', 'unknown'])
+  await w.cover()
+  assert.equal(sees(w, 'a', 'n2'), 'current')
+  // A correction asks for it, so the merged ticket does not call it superseded.
+  const { w: x, ticket } = await finished()
+  await x.ask(recheck)
+  assert.deepEqual(x.view(ticket).unknown, saved)
 })
 
 check('an ordinary cover that only meets the name of its outcome on a ticket proves nothing', async () => {
@@ -958,6 +995,6 @@ test('a correction reaches its worker or gets one ticket, for every way that it 
     worlds.length = 0
     await run().then(() => worlds.forEach(w => w.settled())).catch(error => failed.push(name + ': ' + error.message))
   }
-  assert.equal(checks.size, 37)
+  assert.equal(checks.size, 38)
   assert.deepEqual(failed, [])
 })

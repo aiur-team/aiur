@@ -44,10 +44,10 @@ A guess needs three things from the host: each consumer name means one outcome f
 A need is `superseded` only if a saved result shows that the replaced request itself reached this ticket, and if no unproven or unanswered request may still ask for it. Everything else is `unknown`, and a person must settle it before anybody drops it.
 
 - Such a result is an answered create or extend, the own saved change of a request that was sent, or a ticket under the key of its correction. It holds for this request on this ticket only, also with new words. Equal needs, a consumer name or an approved content are none.
-- Requests of other outcomes count, too, also while they wait for their first cover.
-- `unproven` on the outcome lists the tickets that a replaced request was only matched to.
+- A need that a current request of any outcome asks for is never `superseded`, on whatever ticket that request is. After its release a request that waits for its first cover counts, too. The ledger does not know whether the other ticket is still open. While a duplicate is transferred, the surviving ticket can have a need before it names who asked for it. The need reads as `unknown` there until the next cover of that outcome, or for as long as the transfer is stopped. The same need under a new key or on a correction keeps the old ticket at `unknown`, too.
+- `unproven` on the outcome lists the tickets that a replaced request was only matched to. A current step does not show there, also if only a name led to its ticket or if it is disputed and was linked by a guess. After an update, records from before this rule can make the list long.
 - Records from before this rule have no such result and never get one by themselves. Their replaced needs stay `unknown`. So do those of a first create whose reply was lost.
-- If somebody calls `submitIntake` with the name of an outcome and asks for the same need, nothing can tell the two apart. A direct caller needs its own consumer name.
+- If somebody calls `submitIntake` with the name of an outcome and asks for the same need, nothing can tell the two apart. The change of that caller can also be taken for the own one, if the caller extends a ticket with that key while the request of the outcome is lost or on its way. A direct caller needs its own consumer name.
 
 ## Conflicts
 

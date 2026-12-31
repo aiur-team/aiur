@@ -287,8 +287,9 @@ export function releaseOutcome({ project, ref, version, by, summary, check, step
 /**
  * What a worker on this ticket must build now. A corrected ticket keeps its earlier needs, and only the ledger knows which ones are still asked for.
  * `current` has each outcome that confirmed this ticket, with its check. A need is `superseded` only if a saved result shows that the replaced request itself
- * reached this ticket, and if no unproven or unanswered request may still ask for it. Everything else is `unknown`: also a correction that is not released or
- * confirmed, a disputed step, or a request by somebody outside this ledger. Settle these before work on them.
+ * reached this ticket, and if no unproven or unanswered request may still ask for it. A need that a current request of any outcome asks for is never `superseded`,
+ * on whatever ticket that request is, because a transfer copies needs before their consumer. Everything else is `unknown`: also a correction that is not released
+ * or confirmed, a disputed step, or a request by somebody outside this ledger. Settle these before work on them.
  * Pass the ticket as the tracker shows it, read in the same step as its claim. The answer removes nothing.
  *
  * Records from before this rule have no such result, so their needs stay `unknown`. Each consumer name must mean one outcome for all writers. If somebody else
@@ -307,12 +308,16 @@ export function readTicketNeeds(project: string, ticket: { ref: string, needs: r
         else if (step.ticket === ticket.ref) current.push({ ref, version: versions.length, check: last.check, needs: step.needs })
       }
     }
-    // Every request in the ledger can be the reason for a need, not only those of the consumers.
-    for (const { versions } of ledger.outcomes.values()) versions.forEach(({ steps, released }, at) => steps.forEach(step => {
-      const old = at + 1 < versions.length, waits = step.why || !step.ticket
-      if (waits ? step.filed || (!old && released) : step.ticket === ticket.ref && !reached(versions, at, step, ticket.ref)) step.needs.forEach(need => open.add(need))
-      else if (old && step.ticket === ticket.ref) step.needs.forEach(need => replaced.add(need))
-    }))
+    // Every request in the ledger can be the reason for a need, not only those of the consumers. A duplicate transfer copies needs before it moves the rest.
+    for (const { versions } of ledger.outcomes.values()) {
+      const { withdrawn, released: decided } = versions.at(-1)!
+      versions.forEach(({ steps, released }, at) => steps.forEach(step => {
+        const here = step.ticket === ticket.ref, old = at + 1 < versions.length, unanswered = step.why || !step.ticket ? step.filed : here && !reached(versions, at, step, ticket.ref)
+        // A released request that is current, or whose correction is not decided, still asks for its needs, on whatever ticket it is.
+        if ((released && (!old || (!withdrawn && !decided))) || unanswered) step.needs.forEach(need => open.add(need))
+        else if (old && here) step.needs.forEach(need => replaced.add(need))
+      }))
+    }
     const rest = ticket.needs.filter(need => !current.some(({ needs }) => needs.includes(need)))
     const superseded = settled ? rest.filter(need => replaced.has(need) && !open.has(need)) : []
     return { kind: 'needs' as const, current, superseded, unknown: rest.filter(need => !superseded.includes(need)) }
