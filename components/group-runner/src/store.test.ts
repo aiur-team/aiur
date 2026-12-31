@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
+import { Worker } from 'node:worker_threads'
 import { reserveAttempt } from './attempt.ts'
+import { recoverAttempt, type Recovery } from './recovery.ts'
 import { openSession, type ProgressEvent, type Provider, type Saved, type Store } from './public-session.ts'
 import { sessionStore } from './store.ts'
 
@@ -96,6 +99,182 @@ if (import.meta.main && process.argv[2] === '--compete') {
       reader.close()
     }
   })
+
+  test('a fresh observer honors the current lock timeout and reads the committed decision', async t => {
+    const { file, store } = fileStore(t)
+    store.transact('local', () => ({ result: true, save: saved }))
+    const db = new DatabaseSync(file, { readOnly: true, timeout: 2000, returnArrays: true, readBigInts: true })
+    const view = sessionStore(db, 'observe')
+    const updated = { ...saved, turns: 1 }
+    const signal = new Int32Array(new SharedArrayBuffer(4))
+    const lock = `
+      import { DatabaseSync } from 'node:sqlite'
+      import { parentPort, workerData } from 'node:worker_threads'
+      const { file, signal, updated } = workerData
+      const writer = new DatabaseSync(file)
+      try {
+        writer.exec('BEGIN EXCLUSIVE')
+        writer.prepare('UPDATE sessions SET state=?').run(JSON.stringify(updated))
+        parentPort.postMessage('locked')
+        if (Atomics.wait(signal, 0, 0, 10000) === 'timed-out') throw Error('Missing reader')
+        Atomics.wait(signal, 0, 1, 120)
+        writer.exec('COMMIT')
+      } finally { writer.close() }
+    `
+    const writer = new Worker(new URL('data:text/javascript,' + encodeURIComponent(lock)), {
+      workerData: { file, signal, updated },
+    })
+    const exit = once(writer, 'exit')
+    let calls = 0
+    const read = () => view.transact('local', state => { calls++; return { result: state } })
+    try {
+      assert.deepEqual(await once(writer, 'message'), ['locked'])
+      for (const wait of [0, 10]) {
+        db.exec('PRAGMA busy_timeout=' + wait)
+        assert.throws(read, { errcode: 5 })
+        assert.equal(calls, 0)
+      }
+      db.exec('PRAGMA busy_timeout=2000')
+      Atomics.store(signal, 0, 1)
+      Atomics.notify(signal, 0)
+      assert.deepEqual(read(), updated)
+      assert.equal(calls, 1)
+      assert.deepEqual(db.prepare('PRAGMA busy_timeout').get(), [2000n])
+      assert.equal(db.isTransaction, false)
+      assert.throws(() => view.transact('local', () => ({ result: true, save: saved })), /Read-only/)
+      assert.deepEqual(read(), updated)
+    } finally {
+      Atomics.store(signal, 0, 2)
+      Atomics.notify(signal, 0)
+      db.close()
+      assert.deepEqual(await exit, [0])
+    }
+  })
+
+  function refusalCase(t: TestContext) {
+    const { file, db, store } = fileStore(t)
+    const request = { key: 'work', intentDigest: 'test' }
+    const reserved = reserveAttempt(request, db)
+    assert(typeof reserved === 'object')
+    const { attempt } = reserved
+    const payload = { inputHash: 'work', revision: 'one', deadlineMs: 1000, limitRef: 'cap' }
+    assert.deepEqual(reserveAttempt(request, db, { attempt, payload }), { attempt, admitted: true })
+    const handle = new DatabaseSync(file, { readOnly: true, timeout: 2000 })
+    t.after(() => handle.close())
+    const source: Recovery = {
+      reservations: handle, sessions: sessionStore(handle, 'observe'), access: () => 'result',
+      async lookup() { assert.fail('no owner receipt') },
+      async refusal() {
+        return { ...payload, attempt, intentDigest: request.intentDigest, disposition: 'ProvenNonStart',
+          nonStart: 'denied', requestRef: 'private', fenced: 'attempt' }
+      },
+      async cancel() { assert.fail('a read must not cancel') },
+    }
+    const save = () => store.transact(attempt, () => ({
+      result: true, save: { ...saved, binding: { ...binding, attempt } },
+    }))
+    return { db, file, attempt, save, source, recover: () => recoverAttempt(request.key, 0, source) }
+  }
+
+  test('recovery checks access again after a session read can wait', async t => {
+    const { attempt, source, save, recover } = refusalCase(t)
+    const reader = source.sessions
+    let reads = 0, changeAt = 2, lookups = 0
+    let after: 'status' | undefined
+    source.sessions = { transact(key, decide) {
+      const value = reader.transact(key, decide)
+      reads++
+      return value
+    } }
+    source.access = () => reads < changeAt ? 'result' : after
+    source.lookup = async () => { lookups++; return undefined }
+    assert.equal(await recover(), 'uncertain')
+    reads = 0
+    after = 'status'
+    assert.deepEqual(await recover(), { attempt, disposition: 'ProvenNonStart', events: [] })
+    save()
+    reads = 0
+    changeAt = 1
+    after = undefined
+    assert.equal(await recover(), 'uncertain')
+    assert.equal(lookups, 0)
+  })
+
+  test('an empty journal cannot authorize an owner read or reverse a status restriction', async t => {
+    const { attempt, source, recover } = refusalCase(t)
+    const refusal = source.refusal!
+    let calls = 0, grants = 0
+    source.refusal = id => { calls++; return refusal(id) }
+    source.access = () => ++grants === 2 ? undefined : 'result'
+    assert.equal(await recover(), 'uncertain')
+    assert.equal(calls, 0)
+    grants = 0
+    source.access = () => ++grants === 2 ? 'status' : 'result'
+    assert.deepEqual(await recover(), { attempt, disposition: 'ProvenNonStart', events: [] })
+    assert.equal(calls, 1)
+  })
+
+  for (const change of ['session', 'admission']) {
+    test('the last access check cannot hide a new ' + change, async t => {
+      const { db, source, save, recover } = refusalCase(t)
+      let checks = 0
+      source.access = () => {
+        if (++checks === 4) {
+          if (change === 'session') save()
+          else db.exec("UPDATE attempts SET intent='changed'")
+        }
+        return 'result'
+      }
+      assert.equal(await recover(), 'uncertain')
+      assert.equal(checks, 4)
+    })
+  }
+
+  for (const [during, trigger] of [['initial read', 1], ['waiting read', 3], ['final check', 4]] as const) {
+    test('an exclusive lock during the ' + during + ' cannot outlive permission', async t => {
+      const { file, source, recover } = refusalCase(t)
+      const signal = new Int32Array(new SharedArrayBuffer(4))
+      const competing = `
+        import { DatabaseSync } from 'node:sqlite'
+        import { parentPort, workerData } from 'node:worker_threads'
+        const { file, signal } = workerData
+        const db = new DatabaseSync(file)
+        try {
+          parentPort.postMessage('ready')
+          if (Atomics.wait(signal, 0, 0, 10000) === 'timed-out') throw Error('Missing grant')
+          db.exec('BEGIN EXCLUSIVE')
+          Atomics.store(signal, 0, 2)
+          Atomics.notify(signal, 0)
+          Atomics.wait(signal, 0, 2, 150)
+          Atomics.store(signal, 0, 3)
+          db.exec('COMMIT')
+        } finally { db.close() }
+      `
+      const writer = new Worker(new URL('data:text/javascript,' + encodeURIComponent(competing)), {
+        workerData: { file, signal },
+      })
+      const exit = once(writer, 'exit')
+      assert.deepEqual(await once(writer, 'message'), ['ready'])
+      let checks = 0, calls = 0
+      const refusal = source.refusal!
+      source.refusal = id => { calls++; return refusal(id) }
+      source.access = () => {
+        if (++checks === trigger) {
+          Atomics.store(signal, 0, 1)
+          Atomics.notify(signal, 0)
+          Atomics.wait(signal, 0, 1, 10000)
+          return 'result'
+        }
+        return Atomics.load(signal, 0) === 3 ? undefined : 'result'
+      }
+      const answer = await recover()
+      assert.deepEqual(await exit, [0])
+      assert.equal(Atomics.load(signal, 0), 3)
+      assert.equal(answer, 'uncertain')
+      assert.equal(calls, trigger === 1 ? 0 : 1)
+      assert.equal(checks, trigger === 1 ? 2 : 4)
+    })
+  }
 
   test('a process exit during save leaves only the previous decision on disk', t => {
     const { file, store } = fileStore(t)

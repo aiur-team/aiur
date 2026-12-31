@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { readCommitted } from './admission.ts'
+import { absentNow, busyTimeout, readCommitted } from './admission.ts'
 import { bindingFields, text, validAttemptKey } from './identity.ts'
 import type { ProgressEvent, Saved, Store } from './session.ts'
 
@@ -64,9 +64,11 @@ export function sessionStore(db: DatabaseSync, mode: 'create' | 'reopen' | 'obse
   return {
     transact(attempt, decide) {
       if (!validAttemptKey(attempt)) throw Error('Invalid session key')
-      if (mode === 'observe') {
+      const finalCheck = decide === absentNow
+      if (mode === 'observe' || finalCheck) {
         if (db.isTransaction) throw Error('Uncommitted session view')
-        const saved = readCommitted(db, reader => reader === db ? read(attempt) : sessionReader(reader)(attempt))
+        const saved = readCommitted(db, reader => reader === db ? read(attempt) : sessionReader(reader)(attempt),
+          finalCheck ? 0 : busyTimeout(db))
         const { result, save } = decide(saved)
         if (save !== undefined) throw Error('Read-only session store')
         return result
