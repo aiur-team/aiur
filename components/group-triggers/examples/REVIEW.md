@@ -21,8 +21,8 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 | --- | --- |
 | H1 ready event lost | A complete Repo Events sweep supplies the revision. The destination admits once. After a dropped reply, look up the same attempt. While lookup is unavailable, ticket 43 runs its own review of PR 9 in the same store. The host checks each prompt against its ticket and revision. |
 | Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. Losing permission or readiness, even after guide delivery, prevents the turn. |
-| First actionable finding, from a hook and a sweep | Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. Only then does Listeners reserve and send one wake to that writer's saved session. The two sources remain separate observations. |
-| A replay and a second finding on that wait | The replay sends nothing. After the first wake, F2 goes to the next turn boundary only while Tickets still reports the writer waiting and the endpoint reports it active. Otherwise it stays held. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
+| First actionable finding, from a hook and a sweep | Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. Only then does Listeners reserve and send one wake to the destination that the host saved when the writer parked. The two sources remain separate observations. |
+| A replay and a second finding on that wait | The replay sends nothing. After the first wake, F2 goes to the next turn boundary only while Tickets still reports the writer waiting and an explicit reading for its exact destination reports it active. Otherwise it stays held. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
 | F2 arrives before F1 is sent | Tickets confirms one current finding per PR. F1 stays listed as held until Tickets confirms it again. F2 never replaces or settles it. At the same head, a new wait or a replacement writer does not release a finding that an [earlier notice](../../group-tickets/src/reconcile.ts#L162) names. A new head does. |
 | The caller disappears after reserving or sending | The outcome is unknown, so nothing is sent again. After an unresolved wake, later messages to that attempt wait until evidence from its exact session proves delivery or reading. A failed or superseded wake keeps them held. A later repair at a new head can still reach a replacement attempt. Treat a locked store as unknown and send nothing until it is read again. Ticket 43 continues. |
 | Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
@@ -62,14 +62,21 @@ one durable ledger per authority across all its listeners.
   approve or merge. Only an authorized publisher can post a finding.
 - **Repair delivery** · After admission, use `mayDispatchRepair(signal, receipt, view, ledger)`
   in the transaction that reserves the message. It never permits a reviewer.
-  Neither check accepts the other kind of signal. Send to the waiting writer:
-  `signal.attempt` with its saved session, account and route. `receipt.attempt`
-  only proves the repair admission. If that session is missing or belongs to
-  another claim, keep the finding visible and send nothing. Build the message ID
-  from `receipt.key` and `signal.finding`. Leave the source and `signalId` out of
-  its ID and digest. Without permission, omit `sendUntilMs` in Listeners. A `hold`
-  or a changed `current` direction is final for that message. Reconcile an earlier
-  delivery even when a new one is refused. Keep the same guard through the send.
+  Neither check accepts the other kind of signal. `receipt.attempt` only proves
+  the repair admission. Build the message ID from `receipt.key` and
+  `signal.finding`. Leave the source and `signalId` out of its ID and digest.
+  Without permission, omit `sendUntilMs` in Listeners. A `hold` or a changed
+  `current` direction is final for that message. Reconcile an earlier delivery
+  even when a new one is refused. Keep the same guard through the send.
+- **Destination** · No shipped record binds a wait to its destination, so the
+  host must. When the writer parks, save its attempt, account, session and route
+  in one write with the wait ID and claim generation. Compare all of them with
+  the current session before each reservation, also after a restart. If anything
+  is missing or differs, keep the finding visible and send nothing until they
+  match again or the writer parks anew.
+- **Activity** · Read `idle` or `active` for that full destination. A session name
+  can be reused, so it is not enough. A missing or unclear reading sends nothing.
+  A delivery or read receipt says nothing about current activity.
 - **Recovery** · `lookup` may inspect the exact original destination under
   current authority. Check that the intent and payload name the same operation
   before accepting an admission. A lookup cannot start a worker. Return `refused` from
@@ -91,7 +98,8 @@ A test driver supplies PR pages, current grants, profile content, clock,
 publication evidence, handbacks, human approvals and a simulated provider
 that reports a stop. Runner checks that report against a reopened
 reservation and session. The provider's actual exit remains unverified.
-The writer's endpoint is a separate local file, and the driver writes its receipts.
+The writer's endpoint is a separate local file. The driver writes its receipts,
+its activity readings and the destination saved with each wait.
 The driver changes the observed head and calls each pass. It uses no resident coordinator,
 real writer, network webhook or live reviewer. The writer's disappearance
 is modeled by the absence of a callback after the push.
