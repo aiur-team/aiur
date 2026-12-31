@@ -31,6 +31,14 @@ For [#10423](https://github.com/aiur-team/aiur/issues/10423), run `node --test c
 
 These checks take canonical model families, service identities, approvals and funding from the host. They exercise decisions only. They cannot establish the truth of those inputs or authorize a review, launch or charge.
 
+## A worker loses its claim during a subscription command
+
+[#10427](https://github.com/aiur-team/aiur/issues/10427) reproduced one finding from a separate study. On a disposable copy of [d0cc4b5f](https://github.com/aiur-team/aiur/tree/d0cc4b5f810adab858dcfec54e43a8fc3e697bf6), keep the entry check in [the binding](../../../components/event-journal/subscriptions.ts) but pass `current: () => true` to `openWatches`. Run `node --test components/event-journal/*.test.ts components/event-journal/test/*.test.ts`. All 82 original tests passed with that fault. With the revised [subscription tests](../../../components/event-journal/subscriptions.test.ts), three assertions failed. The CLI accepted an edit and returned a list after claim withdrawal. It also returned data from a replaced journal. All 86 passed on unchanged source with Node 24.22.3.
+
+The fixture ends the claim during target authorization. A denied edit must leave both watches unchanged and no SQLite receipt. On transfer the required watches survive. The old CLI cannot replay its key, while the new SDK caller can use the same key once and recover its own receipt. Four separate copies each failed one test when we skipped the journal identity check, omitted the final read permission check, retained old receipts or accepted an edit from the previous claim.
+
+The [host](../../../components/event-journal/watches.ts) must serialize claim changes and keep authorization valid through commit or disclosure. The fixture uses local SQLite and simulated permissions. The ten [BO-16 model checks](../../formal/BO-16.mts) assume host coordination. Neither run exercises a distributed host or repeats the wider study.
+
 ## What the wider comparison adds
 
 Five workers reported these offline experiments against [8254c99d](https://github.com/aiur-team/aiur/tree/8254c99d4713c4a49920f1302d5af74792c3bd80). The local checks above only replay selected examples. These studies used fixtures and did not establish field performance or a general proof.

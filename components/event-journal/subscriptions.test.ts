@@ -12,6 +12,7 @@ const branch = { source: 'repo', topic: 'branch', ref: 'refs/heads/library' }
 const reason = { reason: 'upstream', via: '12' } as const
 const ticket = { source:'repo',topic:'issues',ref:'issue/7',reason:'ticket',via:'7' } as const
 const required = [{ ...branch, ...reason },ticket]
+const report = { version:1, complete:true, required }
 const extra = { ...branch, key: '001' }
 const args = ['--source', branch.source, '--topic', branch.topic, '--ref', branch.ref, '--key', extra.key]
 const denied = { ok: false, code: 'denied' }
@@ -60,7 +61,7 @@ test('a branch with required and optional attention keeps its reason, cursor and
     assert.equal((await cli(op,'--help'))[0],0)
   }
   assert.equal(count(),0)
-  assert.equal(store.bind({ version:1, complete:true, required }), 'bound')
+  assert.equal(store.bind(report), 'bound')
   const first = await cli('list')
   const [row,issue] = first[1].value.watches
   assert.equal(row.ref,branch.ref)
@@ -101,7 +102,7 @@ test('a branch with required and optional attention keeps its reason, cursor and
 
 test('authorization covers caller, attempt, claim and the exact permitted target right through commit', async t => {
   const { store, bindings, subject, host, cli } = clients(t)
-  assert.equal(store.bind({ version:1,complete:true,required }), 'bound')
+  assert.equal(store.bind(report), 'bound')
   const add = bindOperation(select('add'),await bindings.add.load())
   const list = bindOperation(select('list'),await bindings.list.load())
   assert.deepEqual(await add(extra,{ ...subject }),denied)
@@ -121,6 +122,83 @@ test('authorization covers caller, attempt, claim and the exact permitted target
   assert.deepEqual(await list({},subject),{ok:true,value:{claim:1,version:1,complete:false,watches:[]}})
   host.current=()=>false
   assert.deepEqual(await list({},subject),denied)
+})
+
+for (const command of ['add','list'] as const)
+test('subscription ' + command + ' stops when the claim ends during target authorization', async t => {
+  const { cli, db, host, store } = clients(t)
+  assert.equal(store.bind(report), 'bound')
+  const before = store.list()
+  assert.ok(typeof before === 'object')
+  const current = host.current
+  let active = true
+  host.current = (caller, worker) => active && current(caller, worker)
+  host.allowed = (_worker, target, action) => {
+    if (target.ref === branch.ref && action === (command === 'add' ? 'add' : 'read')) active = false
+    return true
+  }
+  const reply = command === 'add' ? await cli('add', ...args) : await cli('list')
+  assert.equal(active, false)
+  assert.deepEqual(reply, [1,denied])
+  assert.equal(db.isTransaction, false)
+  assert.deepEqual(store.list(), before)
+  assert.equal(db.prepare('SELECT 1 FROM watch_receipts').get(), undefined)
+})
+
+test('a list cannot disclose a watch after losing read access or replacing the journal', async t => {
+  const { cli, host, store } = clients(t)
+  assert.equal(store.bind(report), 'bound')
+  let visible = true
+  host.allowed = () => {
+    const granted = visible
+    visible = false
+    return granted
+  }
+  assert.deepEqual(await cli('list'), [1,denied])
+  assert.equal(visible, false)
+  const replacement = new DatabaseSync(':memory:')
+  t.after(() => replacement.close())
+  host.allowed = () => {
+    host.journal = replacement
+    return true
+  }
+  assert.deepEqual(await cli('list'), [1,denied])
+  assert.equal(host.journal, replacement)
+})
+
+test('transfer keeps required watches but a repeated edit key belongs to the new claim', async t => {
+  const { cli, db, host, store, subject } = clients(t)
+  assert.equal(store.bind(report), 'bound')
+  const [status, first] = await cli('add', ...args)
+  assert.equal(status, 0)
+  assert.deepEqual(await cli('add', ...args), [0,first])
+
+  const worker = { ...host.worker, claim:2, attempt:'b' }
+  const owner = { ...subject, run:'next', attempt:worker.attempt }
+  const current = (scope: typeof worker) => scope.claim === worker.claim && scope.attempt === worker.attempt
+  const next = openWatches(db, worker, { ...host, current, acknowledged:()=>false })
+  assert.equal(next.bind(report), 'bound')
+  const before = next.list()
+  assert.ok(typeof before === 'object')
+  assert.equal(before.claim, 2)
+  const [row,issue] = before.watches
+  assert.deepEqual(row.required, [reason])
+  assert.deepEqual(issue.required, [{ reason:'ticket', via:'7' }])
+  assert.equal(row.optional, false)
+  assert.notEqual(row.id, first.value.id)
+  // The old client still believes it owns claim 1. SQLite has already recorded claim 2.
+  const stale = [1,{ ok:false, code:'stale' }]
+  assert.deepEqual(await cli('add', ...args), stale)
+  assert.deepEqual(next.list(), before)
+
+  const bindings = bindSubscriptions(owner, { ...host, worker, current:(caller,scope)=>caller === owner && current(scope) })
+  const add = bindOperation(select('add'), await bindings.add.load())
+  const revision = row.revision + 1
+  const receipt = { ok:true, value:{ id:row.id, revision } }
+  assert.deepEqual(await add(extra, owner), receipt)
+  assert.deepEqual(await add(extra, owner), receipt)
+  assert.deepEqual(await cli('add', ...args), stale)
+  assert.deepEqual(next.list(), { ...before, watches:[{ ...row, optional:true, revision },issue] })
 })
 
 test('an absent or incomplete binding never becomes complete empty coverage', async t => {
