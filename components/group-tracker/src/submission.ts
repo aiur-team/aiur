@@ -182,15 +182,17 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     for (let at = tickets.get(ref); at?.closed; at = tickets.get(ref)) ref = at.closed.survivor
     return ref
   }
-  /** The saved changes of each ticket, with those of the duplicates that were closed into it. The close has checked that this ticket has everything of them. */
-  function changes(state: IntakeState<C>) {
-    const all = new Map<string, string[]>()
-    for (const [ref, { applied }] of state.tickets) {
-      const last = lasting(state, ref), found = all.get(last)
-      if (found) found.push(...applied)
-      else all.set(last, [...applied])
+  /** For each ticket the changes that were saved on the duplicates closed into it, the farthest one first. They are no changes of this ticket. */
+  function duplicates({ tickets }: IntakeState<C>) {
+    const into = new Map<string, { ref: string, applied: string[] }[]>()
+    for (const [ref, { closed, applied }] of tickets) if (closed) into.set(closed.survivor, into.get(closed.survivor) ?? []).get(closed.survivor)!.push({ ref, applied })
+    return (ref: string) => {
+      const found = [...into.get(ref) ?? []]
+      // Each duplicate can have duplicates of its own. The loop reads what it adds.
+      for (const one of found) found.push(...into.get(one.ref) ?? [])
+      const inherited = found.reverse().flatMap(({ ref, applied }) => applied.map(change => ({ ref, change })))
+      return inherited.length ? { inherited } : {}
     }
-    return all
   }
 
   function notify({ project, key, to, generation, owned, ref, other }: Notice) {
@@ -215,17 +217,17 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
   return {
     async search(project: string) {
       return look(project, (state, ms) => {
-        const applied = changes(state)
-        return { complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, corrects }]) =>
-          ({ project, ref, revision, needs, consumers, applied: applied.get(ref) ?? [], claim: owner(state, ref, ms), ...(corrects !== undefined && { corrects }) })) }
+        const from = duplicates(state)
+        return { complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, applied, corrects }]) =>
+          ({ project, ref, revision, needs, consumers, applied, ...from(ref), claim: owner(state, ref, ms), ...(corrects !== undefined && { corrects }) })) }
       })
     },
     async resolve(project: string, key: string) {
       return look(project, state => {
         const ref = state.keys.get(key)
         if (ref === undefined) return null
-        const { open, needs } = find(state, ref)
-        return { ref, ...(!open && { done: { needs, applied: changes(state).get(ref) ?? [] } }) }
+        const { open, needs, applied } = find(state, ref)
+        return { ref, ...(!open && { done: { needs, applied, ...duplicates(state)(ref) } }) }
       })
     },
     async owner(project: string, ref: string) { return look(project, (state, ms) => { find(state, ref); return owner(state, ref, ms) }) },

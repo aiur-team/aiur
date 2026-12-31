@@ -29,7 +29,13 @@ A later change of an open correction reaches the holder of the merged ticket and
 
 All hosts on one storage need this version of Intake and the tracker, because an older one can repeat even a finished duty. Then hosts with and without `tellOnce` can take turns, and a finished duty stays finished, also if the correction is closed as a duplicate. `tell` of a changed correction gets the optional field `other`, so pass the whole message on. If the first notice was lost and a host drops `other`, one person can still hear twice.
 
-If the correction is closed as a duplicate before its worker heard, `intakeTracker` still shows its saved change on the surviving ticket. The next cover tells whoever works there, once, or answers `not confirmed` without `tellOnce`. Then tell the worker yourself or cover once with a paired host. This needs a finished transfer. Another tracker must show the changes of a closed duplicate in `applied` of its survivor, too. Otherwise Intake takes the correction for an unchanged one, answers `sent` and tells only the holder of the merged ticket.
+If a ticket with a saved change is closed as a duplicate, `intakeTracker` names that change under `inherited` of the surviving ticket. This needs a finished transfer. It never counts as a change of the survivor. If an open correction was closed, the next cover tells whoever works on the survivor, once, or answers `not confirmed` without `tellOnce`. Then tell the worker yourself or cover once with a paired host. For any other ticket the next cover saves the change on the open survivor. If the survivor was merged first, the change gets a linked correction.
+
+A person who heard of a change on such a duplicate does not hear again on the survivor. Another person who works there does, because the first notice says nothing about them. So a new worker after a transfer can get a notice, while a handover of one ticket stays quiet once its notice is saved. There can be one notice too many: Ada hears on the first ticket, Eve on the second, and Eve again after the second is closed into a third. A host that drops `other` repeats the notice after each close.
+
+`inherited` is optional. With a tracker that leaves it out, the same person can hear again after a close. Intake also takes a changed correction that was closed for an unchanged one, answers `sent` and tells only the holder of the merged ticket.
+
+`not confirmed` needs your action. If a changed ticket is merged after that answer and before the next cover, the change counts as covered and nobody is told, also without any duplicate.
 
 Without `tellOnce` the worker of the correction is not told, and the step shows `notice: 'not confirmed'`. Tell them yourself. A lost change stays under `unsettled` until a look finds it on its open ticket, also if only the check changed. If the ticket was merged before that look, the change stays there even if it was written. A person has to look.
 

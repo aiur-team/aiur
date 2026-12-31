@@ -10,7 +10,7 @@ import { commitEffect } from '@aiur/work-claims/commit'
 
 const project = 'game', needs = ['level reopens'], plain = ['key', 'generation', 'owned', 'project', 'ref', 'to'].sort(), lost = () => { throw new Error('call lost') }
 
-/** One storage with a record for each project. A paired desk has `tellOnce`, a plain one has only `tell`, and a dropping one passes on just the fields that it knows. */
+/** One storage with a record for each project. A paired desk has `tellOnce`, a plain one has only `tell`, a dropping one passes on just the fields that it knows, and the tracker of an older one has no `inherited`. */
 function world() {
   const w = { ms: 1, count: 0, version: 0, lose: undefined, sent: [], ledger: { messages: new Map(), outcomes: new Map() }, states: new Map() }, next = () => String(++w.count)
   w.state = (name = project) => {
@@ -22,17 +22,20 @@ function world() {
     recorded: (command, revision) => outcomeRecorded(w.ledger, command, revision) ?? null }) },
   { claim: input => claim(input, { transact: (name, decide) => decide(w.state(name).claims, w.ms) }), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: '1' })
   w.desk = (kind = 'paired') => {
-    const tracker = w.tracker('ann')
+    const own = w.tracker('ann'), cut = ({ inherited, ...rest }) => rest
+    const tracker = kind !== 'older' ? own : { ...own, search: async name => { const found = await own.search(name); return { ...found, tickets: found.tickets.map(cut) } },
+      resolve: async (...asked) => { const found = await own.resolve(...asked); return found?.done ? { ...found, done: cut(found.done) } : found } }
     /** The first notice is for the holder of the merged ticket, the second one for the worker of the correction. */
     const call = send => async message => {
       const which = message.owned === message.ref ? 'second' : 'first'
       if (w.lose === 'both') lost()
       if (w.lose === which) { w.lose = undefined; lost() }
       w.sent.push(message)
+      if (w.lose === 'reply') { w.lose = undefined; await send(message); lost() }
       return send(message)
     }
     const tell = kind === 'dropping' ? ({ project, key, to, generation, owned, ref }) => tracker.tell({ project, key, to, generation, owned, ref }) : tracker.tell
-    return { tracker, tell: call(tell), ...(kind === 'paired' && { tellOnce: call(tracker.tellOnce) }), grant: () => 1, approve: async () => true, covers: (wanted, ticket) => wanted.filter(need => ticket.needs.includes(need)) }
+    return { tracker, tell: call(tell), ...(['paired', 'older'].includes(kind) && { tellOnce: call(tracker.tellOnce) }), grant: () => 1, approve: async () => true, covers: (wanted, ticket) => wanted.filter(need => ticket.needs.includes(need)) }
   }
   w.say = (check, steps = [{ workKey: 'reopen', needs }]) => {
     const quote = 'Tim ' + ++w.version
@@ -52,16 +55,17 @@ function world() {
     if (old) Object.assign(old, holder ? { holder, generation: String(Number(old.generation) + 1), expiresAtMs: w.ms + 1000 } : { expiresAtMs: 0 })
     else claim({ repoId: project, workKey: ref, scopes: ['work ' + ref], holder, expectedGeneration: '0', op: 'hand ' + ref, action: 'acquire', ttlMs: 1000 }, { transact: (_, decide) => decide(w.state().claims, w.ms) })
   }
+  w.merge = ref => Object.assign(w.state().tickets.get(ref), { open: false, revision: 'merged ' + ref })
   /** A ticket that somebody else asked for. */
   w.other = async name => (await submitIntake({ project, actor: 'ann', workKey: name, needs: ['need of ' + name], consumer: 'outside' }, w.desk())).ref
-  /** Close one ticket as a duplicate of another one. With `stop` the host ends right before the close. */
+  /** Close one ticket as a duplicate of another one. With `stop` the host ends right before the close. `holder` takes the other one, and true leaves it to its worker. */
   w.move = async (from, holder, to, stop) => {
     to ??= await w.other('other')
     const shelf = w.tracker('ann').shelf(project), at = async ref => ({ ref, revision: (await shelf.read(ref)).revision })
     w.hand(from)
-    if (w.state().claims.leases.has(to)) w.hand(to)
-    assert.equal(await transferContext({ source: await at(from), survivor: { ...await at(to), claim: null } }, { ...shelf, ...(stop && { close: lost }) }), stop ? 'interrupted' : 'closed')
-    if (holder) w.hand(stop ? from : to, holder)
+    if (holder !== true && w.state().claims.leases.has(to)) w.hand(to)
+    assert.equal(await transferContext({ source: await at(from), survivor: { ...await at(to), claim: (await shelf.read(to)).claim } }, { ...shelf, ...(stop && { close: lost }) }), stop ? 'interrupted' : 'closed')
+    if (holder && holder !== true) w.hand(stop ? from : to, holder)
     return to
   }
   return w
@@ -111,8 +115,54 @@ const rows = [
   ['moved, told, moved again', 'wes', 'ada', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); const to = await w.move(fix, 'ada'); await w.cover(); await w.move(to, 'eve', await w.other('third')); await w.cover() }, ['wes fix', 'ada moved']],
   ['the move stops before the close', 'wes', 'ada', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); await w.move(fix, 'ada', undefined, true); await w.cover(); await w.cover() }, ['wes fix', 'ada fix']],
   ['the same words again after a move are news', 'wes', 'ada', async ({ w, fix }) => { await w.cover(); await w.move(fix, 'ada'); w.say('Reopen a level on a watch'); await w.cover(); w.say('Reopen a level on a phone'); await w.cover(); await w.cover() }, ['wes fix', 'ada fix', 'wes moved', 'ada moved', 'wes moved', 'ada moved']],
+  ['limit: second notice lost, moved, a tracker without `inherited`', 'wes', 'ada', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); await w.move(fix, 'ada'); assert.equal((await w.cover('older')).notice, 'sent') }, ['wes fix']],
   // Known limit. Here the first duty is still open, and the tracker cannot see that this person has heard.
   ['limit: first notice lost, then a desk that drops the hint', 'wes', 'wes', async ({ w }) => { w.lose = 'first'; for (const kind of ['paired', 'dropping', 'paired']) await w.cover(kind) }, ['wes fix', 'wes fix']],
+]
+
+/** Ada works on the open ticket F, and its check or its needs change. `cover` keeps the answers and `move` names the next ticket T, then U. */
+async function open(wanted) {
+  const w = world(), names = new Map(), answers = []
+  w.say('Reopen a level')
+  const { ticket: F } = await w.cover(), x = { w, F, answers, last: F }
+  names.set(F, 'F')
+  w.hand(F, 'ada')
+  if (wanted) w.say('Reopen a level', [{ workKey: 'reopen', needs: wanted }])
+  else w.say('Reopen a level offline')
+  x.cover = async kind => { const { notice = 'none' } = await w.cover(kind); answers.push(notice) }
+  x.move = async (holder, to) => { x.last = await w.move(x.last, holder, to ?? await w.other('next ' + names.size)); names.set(x.last, 'FTU'[names.size]); return x.last }
+  x.told = () => [...w.state().notices.values()].map(({ to, ref }) => to + ' ' + (names.get(ref) ?? 'correction'))
+  return x
+}
+
+const lostCall = async x => { x.w.lose = 'second'; await x.cover() }, merged = async x => { x.w.merge(x.last); await x.cover(); await x.cover() }
+const moves = [
+  // Name, changed needs, what happens, who heard of which ticket, open corrections at the end.
+  ['lost on F, moved, T merged: the change is not in T', , async x => { await lostCall(x); await x.move('eve'); await merged(x) }, ['eve correction'], 1],
+  ['the same with a changed need', [...needs, 'autosave'], async x => { await lostCall(x); await x.move('eve'); await merged(x) }, ['eve correction'], 1],
+  ['the same through two moves', , async x => { await lostCall(x); await x.move('eve'); await x.move('eve'); await merged(x) }, ['eve correction'], 1],
+  ['the same, and T is itself a correction', , async x => { const old = await x.w.other('old'), to = await x.w.other('to'); x.w.merge(old); x.w.state().tickets.get(to).corrects = old; await lostCall(x); await x.move('eve', to); await merged(x) }, ['eve correction'], 1],
+  ['the same with an older tracker', , async x => { await lostCall(x); await x.move('eve'); x.w.merge(x.last); await x.cover('older'); await x.cover('older') }, ['eve correction'], 1],
+  ['T has the change itself, then merged', , async x => { await lostCall(x); await x.move('eve'); await x.cover(); assert.equal(x.w.state().tickets.get(x.last).applied.length, 1); await merged(x) }, ['eve T'], 0],
+  ['told on F, Ada takes T', , async x => { await x.cover(); await x.move('ada'); for (const kind of ['paired', 'plain', 'paired']) await x.cover(kind) }, ['ada F'], 0],
+  ['told on F, Ada takes T, plain', , async x => { await x.cover('plain'); await x.move('ada'); for (const kind of ['plain', 'paired', 'plain']) await x.cover(kind); assert.deepEqual(x.answers, Array(4).fill('sent')) }, ['ada F'], 0],
+  ['told on F, Eve takes T', , async x => { await x.cover(); await x.move('eve'); for (const kind of ['paired', 'plain', 'paired']) await x.cover(kind) }, ['ada F', 'eve T'], 0],
+  ['told on F, Eve already works on T', , async x => { await x.cover(); const to = await x.w.other('hers'); x.w.hand(to, 'eve'); await x.move(true, to); await x.cover(); await x.cover('plain') }, ['ada F', 'eve T'], 0],
+  ['told on F, reply lost on T', , async x => { await x.cover(); await x.move('eve'); x.w.lose = 'reply'; for (const kind of ['paired', 'paired', 'plain']) await x.cover(kind); assert.deepEqual(x.answers, ['sent', 'not confirmed', 'sent', 'sent']) }, ['ada F', 'eve T'], 0],
+  ['told on F, Ada takes T, call lost there', , async x => { await x.cover(); await x.move('ada'); await lostCall(x); await x.cover('plain'); await x.cover() }, ['ada F'], 0],
+  ['Ada on F, Eve on T, Ada on T', , async x => { await x.cover(); await x.move('eve'); await x.cover(); x.w.hand(x.last, 'ada'); await x.cover(); await x.cover() }, ['ada F', 'eve T'], 0],
+  ['Ada on F and T, then a handover of T', , async x => { await x.cover(); await x.move('ada'); await x.cover(); x.w.hand(x.last, 'eve'); await x.cover(); await x.cover('plain') }, ['ada F'], 0],
+  ['a handover of F alone', , async x => { await x.cover(); x.w.hand(x.F, 'eve'); await x.cover(); await x.cover('plain') }, ['ada F'], 0],
+  ['Ada through two moves', , async x => { await x.cover(); for (let i = 0; i < 2; i++) { await x.move('ada'); await x.cover() } }, ['ada F'], 0],
+  ['lost on F, Eve takes T', , async x => { await lostCall(x); await x.move('eve'); await x.cover(); await x.cover() }, ['eve T'], 0],
+  ['lost on F, nobody has T, then Eve', , async x => { await lostCall(x); await x.move(); await x.cover(); x.w.hand(x.last, 'eve'); await x.cover(); await x.cover() }, ['eve T'], 0],
+  ['a later change on T is news', , async x => { await x.cover(); await x.move('ada'); await x.cover(); x.w.say('Reopen a level on a phone'); await x.cover(); await x.cover() }, ['ada F', 'ada T'], 0],
+  // Known limits: one notice too many, and at the end one that nobody gets. The last two need no duplicate.
+  ['limit: Ada on F, Eve on T and U', , async x => { await x.cover(); await x.move('eve'); await x.cover(); await x.move('eve'); await x.cover(); await x.cover() }, ['ada F', 'eve T', 'eve U'], 0],
+  ['limit: a desk that drops the hint', , async x => { await x.cover(); await x.move('ada'); await x.cover('dropping'); await x.cover() }, ['ada F', 'ada T'], 0],
+  ['limit: a tracker without `inherited`', , async x => { await x.cover(); await x.move('ada'); await x.cover('older'); await x.cover() }, ['ada F', 'ada T'], 0],
+  ['limit: lost on F, F itself merged', , async x => { await lostCall(x); await merged(x); assert.deepEqual(x.answers, ['not confirmed', 'none', 'none']) }, [], 0],
+  ['limit: the same with a changed need', [...needs, 'autosave'], async x => { await lostCall(x); await merged(x); assert.deepEqual(x.answers, ['not confirmed', 'none', 'none']) }, [], 0],
 ]
 
 /** The tracker decides on the exact key, person and ticket, and in one project. */
@@ -133,14 +183,23 @@ async function exact() {
   assert.deepEqual(told('other'), ['wes ' + fix])
 }
 
-/** The changes of a duplicate count for its survivor only after the close, and for no other ticket. Nothing is copied. */
+/** A tracker names the changes of a duplicate on its survivor only after the close, and on no other ticket. They never count as changes of the survivor. */
 async function survivors() {
-  const { w, fix } = await changing('wes', 'ada'), shown = async ref => (await w.tracker('ann').search(project)).tickets.find(ticket => ticket.ref === ref)?.applied
+  const { w, fix } = await changing('wes', 'ada'), shown = async ref => { const found = (await w.tracker('ann').search(project)).tickets.find(ticket => ticket.ref === ref); return found && [found.applied, found.inherited] }
   await w.cover()
-  const [change] = await shown(fix), unrelated = await w.other('unrelated'), to = await w.move(fix, 'ada', undefined, true)
-  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [[change], [], []])
+  const [[change]] = await shown(fix), unrelated = await w.other('unrelated'), to = await w.move(fix, 'ada', undefined, true)
+  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [[[change], undefined], [[], undefined], [[], undefined]])
   assert.equal(await w.move(fix, 'ada', to), to)
-  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated), w.state().tickets.get(to).applied], [undefined, [change], [], []])
+  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [undefined, [[], [{ ref: fix, change }]], [[], undefined]])
+  // The farthest duplicate is first, also if it was made last.
+  const { tickets } = w.state(), last = tickets.get(fix), own = JSON.stringify(['own'])
+  tickets.get(to).applied.push(own)
+  tickets.delete(fix)
+  tickets.set(fix, last)
+  assert.deepEqual(await shown(await w.move(to, undefined, unrelated)), [[], [{ ref: fix, change }, { ref: to, change: own }]])
+  w.merge(unrelated)
+  assert.equal((await w.cover()).ticket, unrelated)
+  assert.deepEqual((await w.tracker('ann').resolve(project, [...w.state().keys].find(([, ref]) => ref === unrelated)[0])).done.applied, [])
   // An unchanged correction is no news for the worker, also after a move.
   const x = world()
   x.say('Reopen a level')
@@ -149,14 +208,15 @@ async function survivors() {
   Object.assign(x.state().tickets.get(ticket), { open: false, revision: 'merged' })
   x.say('Reopen a level offline')
   const { ticket: first } = await x.cover()
+  x.state().tickets.get(first).applied.push(JSON.stringify(['another request']))
   await x.move(first, 'ada')
   for (const kind of ['paired', 'plain']) assert.equal((await x.cover(kind)).notice, 'sent')
   assert.deepEqual([...x.state().notices.values()].map(({ to }) => to), ['wes'])
 }
 
-/** A change was saved and its reply lost. Its ticket was closed as a duplicate, and nobody asks for the need any more. */
+/** A change was saved and its reply lost. Its ticket was closed as a duplicate, and nobody asks for the need any more. The survivor alone proves nothing about the request. */
 async function evidence() {
-  for (const [arrived, seen] of [[true, { superseded: ['autosave'], unsettled: 0 }], [false, { superseded: [], unsettled: 1 }]]) {
+  for (const arrived of [true, false]) {
     const w = world()
     w.say('Reopen a level')
     const { ticket } = await w.cover()
@@ -165,18 +225,16 @@ async function evidence() {
     w.desk = kind => { const { tracker, ...rest } = desk(kind); return { ...rest, grant: () => w.ended ? undefined : 1, tracker: { ...tracker, extend: async (...args) => { if (arrived) await tracker.extend(...args); w.ended = true; lost() } } } }
     await assert.rejects(w.cover())
     Object.assign(w, { desk, ended: false })
-    // Without the change the need comes from the other request, so only the change can show that ours arrived.
     const to = await w.move(ticket)
     if (!arrived) w.state().tickets.get(to).needs.push('autosave')
     w.say('Something else', [{ workKey: 'else', needs: ['colours'] }])
     await w.cover()
-    // The other request is out of the way, so that only the evidence of this outcome decides.
     w.state().tickets.get(to).consumers = ['O1']
-    assert.deepEqual([w.sees(to).superseded, w.unsettled()], [seen.superseded, seen.unsettled], String(arrived))
+    assert.deepEqual([w.sees(to).superseded, w.unsettled()], [[], 1], String(arrived))
   }
 }
 
-/** Only the notices of a changed correction name each other. Everything else has the fields of before. */
+/** Only the notices of a changed correction and of a change from a duplicate name another one. Everything else has the fields of before. */
 async function shapes() {
   const { w, ticket } = await changing('wes', 'ada'), fields = message => Object.keys(message).sort()
   // The first correction.
@@ -194,10 +252,14 @@ async function shapes() {
   x.hand((await x.cover()).ticket, 'wes')
   x.say('Reopen a level offline')
   await x.cover('plain')
-  assert.deepEqual(x.sent.map(fields), [plain])
+  assert.deepEqual(x.sent.splice(0).map(fields), [plain])
+  // The same change after its ticket was closed as a duplicate.
+  await x.move([...x.state().tickets.keys()][0], 'wes')
+  await x.cover('plain')
+  assert.deepEqual(x.sent.map(fields), [[...plain, 'other'].sort()])
 }
 
-test('one person hears of a changed correction once, whichever desk of one shared tracker tells them', async () => {
+test('one person hears of a changed correction or a moved change once, whichever desk of one shared tracker tells them', async () => {
   const failed = []
   for (const [name, merged, worker, act, told] of rows) {
     const { w, ticket, fix } = await changing(merged, worker)
@@ -205,7 +267,13 @@ test('one person hears of a changed correction once, whichever desk of one share
     const heard = [...w.state().notices.values()].map(({ to, ref }) => to + ' ' + (ref === fix ? 'fix' : 'moved'))
     if (w.lose || JSON.stringify(heard) !== JSON.stringify(told)) failed.push(name + ' | ' + heard.join(', '))
   }
+  for (const [name, wanted, act, told, corrections] of moves) {
+    const x = await open(wanted)
+    await act(x).catch(error => failed.push(name + ' | ' + error.message))
+    const left = [...x.w.state().tickets.values()].filter(ticket => ticket.open && ticket.corrects).length
+    if (x.w.lose || JSON.stringify([x.told(), left]) !== JSON.stringify([told, corrections])) failed.push(name + ' | ' + x.told().join(', ') + ' | corrections ' + left)
+  }
   for (const run of [exact, survivors, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
-  assert.equal(rows.length, 25)
+  assert.deepEqual([rows.length, moves.length], [26, 24])
   assert.deepEqual(failed, [])
 })

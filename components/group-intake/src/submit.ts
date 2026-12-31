@@ -9,8 +9,10 @@ export type Submission = { project: string, actor: string, workKey: string, cons
   revised?: { command: string, version: number, seen: boolean } }
 /** A changed step of an outcome, for the check in the write itself. `change` is its name, to save in `applied`. A correction has its own key and needs none. */
 export type Revised = { command: string, revision: string, change?: string }
+/** A change that was saved on `ref`, a duplicate that was closed into this ticket. It says who may have heard, and never that this ticket has the change. */
+type Inherited = { ref: string, change: string }
 /** One open ticket. A change that came with a key is saved together with that key. */
-export type Ticket = { project: string, ref: string, revision: string, claim: Claim, needs: readonly string[], consumers: readonly string[], applied: readonly string[], corrects?: string }
+export type Ticket = { project: string, ref: string, revision: string, claim: Claim, needs: readonly string[], consumers: readonly string[], applied: readonly string[], inherited?: readonly Inherited[], corrects?: string }
 /** `done` is the revision at which the merged original was seen. */
 type Content = Pick<Submission, 'needs' | 'consumer'> & { corrects?: NonNullable<Submission['corrects']> & { done: string } }
 /**
@@ -26,10 +28,10 @@ export type CreationReadback = {
 }
 /** The tracker port. `group-tracker/submission` fills it. A missing optional operation means that this tracker cannot prove it. */
 export type Tracker = {
-  /** All open tickets of the project, or `complete: false`. */
+  /** All open tickets of the project, or `complete: false`. `inherited` is optional, also in `resolve`. List the duplicate that is farthest away first. */
   search(project: string): Promise<{ complete: boolean, tickets: readonly Ticket[] }>
   /** The ticket that was made or extended under this key, also after it is Done. null is a certain no. Without `applied`, a finished ticket cannot confirm a revised request. */
-  resolve?(project: string, key: string): Promise<{ ref: string, done?: { needs: readonly string[], applied?: readonly string[] } } | null | 'unknown'>
+  resolve?(project: string, key: string): Promise<{ ref: string, done?: { needs: readonly string[], applied?: readonly string[], inherited?: readonly Inherited[] } } | null | 'unknown'>
   /**
    * Required on every host if creation acknowledges a reference before the ticket body is confirmed.
    * Reserve the key conditionally before sending. Guard extensions against concurrent reservations.
@@ -68,7 +70,8 @@ export type Desk = {
    * Keep one message per key. Check the sender's grant and recipient's access at enqueue.
    * Return 'stale' for a new owner and 'unavailable' for a recipient without confirmed access.
    * 'sent' means that the notice is saved. It is no proof that anybody received it.
-   * The first notice of a changed correction brings `other`, the key of the second one. Pass it on to the tracker, or one person can hear twice.
+   * The first notice of a changed correction brings `other`, the key of the second one. A change that a closed duplicate had brings the key of its notice there.
+   * Pass it on to the tracker, or one person can hear twice.
    */
   tell(message: Notice & { other?: string }): Promise<'sent' | 'stale' | 'unavailable'>
   /**
@@ -102,10 +105,16 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
   const guard: [] | [Revised] = asked.revised ? [{ command: asked.revised.command, revision: String(asked.revised.version), ...(revised && { change }) }] : []
   /** The merged ticket as it is now, or null if it is not Done. */
   const original = () => ask(async () => await tracker.finished?.(project, corrects!.ref) ?? null)
-  async function tellOwner(ref: string, changed: boolean): Promise<{ notice?: 'sent' | 'not confirmed' }> {
+  type Saved = { applied?: readonly string[], inherited?: readonly Inherited[] }
+  /** The duplicate on which this change was saved first. */
+  const origin = ({ inherited }: Saved) => inherited?.find(one => one.change === change)?.ref
+  /** Did this change reach the ticket, so that its worker must hear? A correction has it from a duplicate, too, because its key moved along. */
+  const reached = (ticket: Saved) => !!(ticket.applied?.includes(change) || (corrects && origin(ticket)))
+  async function tellOwner(ref: string, changed: boolean, from?: string): Promise<{ notice?: 'sent' | 'not confirmed' }> {
     // The merged ticket names a correction for good. The correction itself can be closed as a duplicate.
     const own = JSON.stringify([corrects?.ref ?? ref, change])
-    if (!corrects) return tellHolder(ref, own)
+    // A person who heard of this change on the duplicate hears nothing more. Another one does.
+    if (!corrects) return tellHolder(ref, own, ref, from && JSON.stringify([from, change]))
     if (!changed || !asked.revised) return tellHolder(ref, key, corrects.ref)
     // This change reached a correction that somebody may already make. One person can have both tickets and then hears once.
     const first = await tellHolder(ref, key, corrects.ref, own), second = await tellHolder(ref, own, ref, key)
@@ -119,7 +128,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       if (!claim) return {}
       const { holder, generation } = claim, message = { project, key, to: holder, generation, owned, ref }
       // An older sink cannot say whether this person already heard of the change. It gets the first notice only.
-      if (other && !desk.tellOnce && owned === ref) break
+      if (corrects && other && !desk.tellOnce && owned === ref) break
       const answer = await ask(() => (other && desk.tellOnce ? desk.tellOnce({ ...message, other }) : desk.tell({ ...message, ...(other && { other }) })).catch(() => undefined))
       if (answer === 'sent') return { notice: answer }
       if (answer !== 'stale') break
@@ -172,7 +181,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       if (made?.done && !needs.every(need => made.done!.needs.includes(need))) return held('finished without this')
       if (made?.done && revised && !made.done.applied) return held('outcome unknown')
       if (made?.done && revised && !made.done.applied!.includes(change)) return held('finished without this')
-      if (made?.done) return { kind: 'already there', ref: made.ref, ...(corrects && await tellOwner(made.ref, !!made.done.applied?.includes(change))) }
+      if (made?.done) return { kind: 'already there', ref: made.ref, ...(corrects && await tellOwner(made.ref, reached(made.done))) }
       const lookup = await look(made?.ref), matches = lookup.candidates.filter(ticket => ticket.overlap.length)
       if (!lookup.complete || (made && !matches.some(ticket => ticket.ref === made.ref))) return held('search is not complete')
       if (matches.length > 1) return held('more than one match')
@@ -184,7 +193,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       // Without its own key on the ticket, this request would make a second one after the merge. Then it extends, which saves the key.
       if (match && ((made && !revised) || match.applied.includes(change)) && match.consumers.includes(consumer) && desk.covers(needs, match).length === needs.length) {
         // The first host can be gone before it told the owner. The sink knows the key.
-        return { kind: 'already there', ref: match.ref, ...((corrects || match.applied.includes(change)) && await tellOwner(match.ref, match.applied.includes(change))) }
+        return { kind: 'already there', ref: match.ref, ...((corrects || match.applied.includes(change)) && await tellOwner(match.ref, reached(match), revised && origin(match))) }
       }
       if (!match && !tracker.create) return held('no safe create')
       if (!await current()) return held('command is not current')
@@ -219,7 +228,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       }
       const { ref, expectedRevision, claim } = verdict.target
       const answer = await ask(() => tracker.extend({ project, ref, expectedRevision, claim }, change, content, key, ...guard).catch(() => undefined))
-      if (answer === 'extended') return { kind: 'extended', ref, ...await tellOwner(ref, true) }
+      if (answer === 'extended') return { kind: 'extended', ref, ...await tellOwner(ref, true, revised && match && origin(match)) }
       if (answer === 'busy') return held('another request is running')
       if (answer === 'unknown') return held('outcome unknown')
     }
