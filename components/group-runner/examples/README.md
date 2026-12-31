@@ -25,6 +25,38 @@ The first client runs a deliberately failing test under a 30-second deadline and
 
 Git, SQLite, npm and the processes are real. The provider, session store, permissions and observation channel are fixtures. The fixture assumes an independent reader can attest to exclusivity and complete history from the start. That remains a [live provider question](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDER.md#can-a-codex-message-identify-one-start). This does not qualify a live provider, a sandbox or a paid session.
 
+## Share a session between processes
+
+Use the optional SQLite store when several processes can read or resume the same attempt.
+The host owns the private file, chooses a lock timeout below its deadline and closes each connection.
+
+```ts
+import { DatabaseSync } from 'node:sqlite'
+import { sessionStore } from '@aiur/group-runner/store'
+
+const db = new DatabaseSync(file, { timeout: 1000 })
+try {
+  const sessions = sessionStore(db) // Reopen an existing store.
+  const saved = sessions.transact(attempt, state => ({ result: state }))
+} finally {
+  db.close()
+}
+```
+
+On initial setup, call `sessionStore(db, 'create')` once for a new file. Never recreate
+a missing table on reconnect. For inspection, use `'observe'` with a separate read-only
+connection. Each file-backed observation uses a fresh reader so an earlier cursor cannot
+hold it on an old snapshot. Coordinated work also requires the host's live `owns` check inside the transaction.
+
+A writer takes the lock **before reading**, decides synchronously and commits before returning.
+Keep provider calls outside the callback. A busy lock, unreadable session or failed save stops the decision.
+The store checks the saved fields and attempt key. It cannot authenticate a valid-looking
+replacement or decide whether spending or progress reports are accurate. Reconcile the original attempt before retrying. A committed decision cannot prove a remote launch
+or recover a lost provider reply. The host remains responsible for detecting incomplete restores.
+
+Run `node --test components/group-runner/src/store.test.ts` for a competing process, interruption
+during save, failed commit and recovery without a provider.
+
 ## Recover a Codex first turn
 
 Choose `@aiur/group-runner/codex` when an operator already owns a trusted [Codex App Server](https://developers.openai.com/codex/app-server/) connection and an empty, durable thread reserved for one standalone job. The adapter has no SDK dependency. It starts no process, signs in to no account and issues no setup or resume requests. It cannot authorize a pilot.
