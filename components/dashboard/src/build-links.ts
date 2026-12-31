@@ -8,6 +8,16 @@ export type BuildPresentation = {
   restore?: Settings
   save(value: Settings): void
 }
+/** One exact ticket. The generation tells a reopened ticket from the old one. */
+export type TicketKey = { project: string, repository: string, ticket: string, generation: string }
+/**
+ * The host's own table of approved, non-secret references. Both calls are local lookups and grant nothing.
+ * A reference has 16 to 64 letters, digits, `_` or `-`. Build cannot tell whether one is secret.
+ */
+export type TicketLinks = {
+  refer(ticket: TicketKey): string | null
+  resolve(reference: string): TicketKey | null
+}
 type Controls = {
   path: '/' | '/build', signal: AbortSignal, initial: View
   open(view: View): void
@@ -16,7 +26,15 @@ type Controls = {
 /** Bind a dedicated history per Build mount. Settings are display hints, never grants. */
 export type BuildHistory = (input: Controls) => {
   requested: View
-  begin(view: View, current: () => boolean): BuildPresentation & { finish(): void }
+  begin(view: View, current: () => boolean): BuildPresentation & {
+    /** The ticket that this address names. Null when the host does not know it, undefined when it names none. */
+    ticket(): TicketKey | null | undefined
+    finish(ticket?: TicketKey): void
+  }
+  /** Name the open ticket in this entry. Without one its reference goes, also when access is lost. */
+  point(ticket?: TicketKey): void
+  /** Access was refused. Take the reference out of this entry and forget it. */
+  drop(): void
   scroll(previous: Scroll): Scroll
 } | undefined
 
@@ -38,8 +56,36 @@ function decode(search: string, initial: View) {
   return { view, list, span, trace, minimized }
 }
 
+// One well-formed reference or null. Anything else in the address counts as unknown.
+function named(search: string) {
+  const [reference,...more] = new URLSearchParams(search).getAll('ticket')
+  if (reference === undefined) return
+  return !more.length && /^[\w-]{16,64}$/.test(reference) ? reference : null
+}
+
+function known(links: TicketLinks, reference: string) {
+  try {
+    const answer = links.resolve(reference)
+    if (!answer) return null
+    const { project, repository, ticket, generation } = answer
+    if ([project,repository,ticket,generation].every(item=>typeof item === 'string')) return { project, repository, ticket, generation }
+  } catch { /* An unreadable table knows nothing. */ }
+  return null
+}
+
+// Write only a reference that leads back to the same ticket.
+function refer(links: TicketLinks, key: TicketKey) {
+  try {
+    const reference = links.refer(Object.freeze({ ...key }))
+    if (typeof reference !== 'string' || !/^[\w-]{16,64}$/.test(reference)) return
+    const back = known(links,reference)
+    if (back && back.project === key.project && back.repository === key.repository &&
+        back.ticket === key.ticket && back.generation === key.generation) return reference
+  } catch { /* A ticket without a reference stays private. */ }
+}
+
 // Rebuild from public choices only. Never forward a path, fragment or arbitrary value from a contribution.
-function address(path: string, initial: View, view: View, value: Settings) {
+function address(path: string, initial: View, view: View, value: Settings, reference?: string | null) {
   const params = new URLSearchParams()
   const tab = tabs.find(tab=>tab.view === view)
   if (tab && (view !== 'Timeline' || initial !== 'Timeline')) params.set('view',tab.id)
@@ -53,11 +99,12 @@ function address(path: string, initial: View, view: View, value: Settings) {
     const span = spans.find(days=>days === value.span)
     if (span && span !== 1) params.set('span',String(span))
   }
+  if (reference) params.set('ticket',reference)
   return params.size ? path + '?' + params.toString() : path
 }
 
 // Only public addresses that this adapter writes can continue a chain after a reload.
-function entry(browser: Window, path: string, initial: View) {
+function entry(browser: Window, path: string, initial: View, links?: TicketLinks) {
   let state: unknown
   try { state = browser.history.state } catch { return }
   if (!state || typeof state !== 'object' || Object.keys(state).length !== 2 ||
@@ -67,19 +114,20 @@ function entry(browser: Window, path: string, initial: View) {
   const words = aiurBuild.split('-',5)
   if (words.length !== 4 || !words.every(word => /^(0|[1-9]\d{0,9})$/.test(word) && Number(word) <= 0xffffffff)) return
   const settings = decode(browser.location.search,initial)
-  if (browser.location.href !== browser.location.origin + address(path,initial,settings.view,settings)) return
-  return { aiurBuild, cursor, settings }
+  const reference = links && named(browser.location.search)
+  if (browser.location.href !== browser.location.origin + address(path,initial,settings.view,settings,reference)) return
+  return { aiurBuild, cursor, settings, reference }
 }
 
 // Navigation timing describes the entire document. A later remount must start independently.
 const mounted = new WeakSet<Document>()
-function reloaded(browser: Window, path: string, initial: View) {
+function reloaded(browser: Window, path: string, initial: View, links?: TicketLinks) {
   const doc = browser.document
   if (!doc || mounted.has(doc)) return
   mounted.add(doc)
   try {
     const nav = browser.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    if (nav?.type === 'reload' && nav.name === browser.location.href) return entry(browser,path,initial)
+    if (nav?.type === 'reload' && nav.name === browser.location.href) return entry(browser,path,initial,links)
   } catch { /* Missing navigation information starts a fresh history. */ }
 }
 
@@ -87,13 +135,16 @@ function reloaded(browser: Window, path: string, initial: View) {
  * Opt in to shareable V0 Build view links on a dedicated / or /build browser host.
  * Use one history owner. Do not share this window with a second router or bindNavigation.
  * Back and Forward request a new authorized paint. History stores only a navigation marker and index.
+ * The open ticket stays private. Pass `tickets` to put the host's reference for it in the address.
  */
-export function buildLinks(browser: Window): BuildHistory {
+export function buildLinks(browser: Window, { tickets:links }: { tickets?: TicketLinks } = {}): BuildHistory {
   return ({path,initial,open,signal}) => {
     if (signal.aborted || !['/','/build'].includes(path) || browser.location.pathname !== path) return
-    const resume = reloaded(browser,path,initial)
+    const resume = reloaded(browser,path,initial,links)
     const marker = resume?.aiurBuild ?? crypto.getRandomValues(new Uint32Array(4)).join('-')
     let requested: ReturnType<typeof decode> | undefined = decode(browser.location.search,initial)
+    let wanted = links && named(browser.location.search)
+    let reference: string | undefined, write = () => {}, points = 0
     const positions = new Map<number,Scroll>()
     let cursor = resume?.cursor ?? 0, displayed = cursor, target = cursor
     let previous: View | undefined
@@ -101,17 +152,45 @@ export function buildLinks(browser: Window): BuildHistory {
 
     function restore(event: PopStateEvent) {
       if (!enabled || signal.aborted || event.state?.aiurBuild !== marker) return
-      const page = entry(browser,path,initial)
+      const page = entry(browser,path,initial,links)
       if (!page || page.aiurBuild !== marker || page.cursor !== event.state.cursor) return
       const index = page.cursor
       if (index !== cursor && !positions.has(index) && (!resume || Math.abs(index-cursor) >= browser.history.length)) return
       target = index
       requested = page.settings
+      wanted = page.reference
       open(requested.view)
     }
     browser.addEventListener('popstate',restore,{signal})
     signal.addEventListener('abort',()=>positions.clear(),{once:true})
+    // The host's table can refresh Build. Then the newer paint has already named its own ticket.
+    function name(ticket: TicketKey | undefined) {
+      const turn = ++points, next = links && ticket && refer(links,ticket)
+      if (turn !== points) return false
+      reference = next
+      return true
+    }
+    // Needs no grant and asks no host, because it only removes.
+    function erase() {
+      const page = links && enabled && !signal.aborted && entry(browser,path,initial,links)
+      if (!page || page.aiurBuild !== marker || !page.reference) return
+      const url = address(path,initial,page.settings.view,page.settings)
+      try {
+        browser.history.replaceState({ aiurBuild:marker, cursor:page.cursor },'',url)
+        last = url
+      } catch { enabled = false }
+    }
     return {
+      point(ticket) {
+        const written = name(ticket)
+        if (!ticket) erase()
+        else if (written) write()
+      },
+      drop() {
+        // A link that was still waiting ends like any other rejected one.
+        if (wanted) wanted = null
+        erase()
+      },
       requested: requested.view,
       scroll(previous) {
         if (displayed === cursor) return previous
@@ -121,14 +200,14 @@ export function buildLinks(browser: Window): BuildHistory {
       },
       begin(view, current) {
         const restore = requested?.view === view ? requested : undefined
-        const arriving = !!requested
+        const arriving = !!requested, arrived = wanted
         let ready = false
         let settings: Settings = {}
         function record() {
           if (!enabled || signal.aborted || !current()) return
           try {
             if (browser.location.pathname !== path || previous && browser.history.state?.aiurBuild !== marker) return
-            const url = address(path,initial,view,settings)
+            const url = address(path,initial,view,settings,reference)
             const push = previous && previous !== view && !arriving
             const index = push ? cursor + 1 : arriving ? target : cursor
             if (!Number.isSafeInteger(index)) return
@@ -145,12 +224,15 @@ export function buildLinks(browser: Window): BuildHistory {
         }
         return {
           restore,
+          ticket: () => links && arrived ? known(links,arrived) : arrived === undefined ? undefined : null,
           save(value) { settings = value; if (ready) record() },
-          finish() {
+          finish(ticket) {
+            if (!name(ticket)) return
             ready = true
+            write = record
             record()
             // A paint that lost its access leaves the request for the next one.
-            if (current()) requested = undefined
+            if (current()) requested = wanted = undefined
           },
         }
       },
