@@ -57,7 +57,7 @@ export function openHost(settingsFile: string, login: string) {
     tickets.transact(asked, ({ claims }, { ms, access, grant }) => action === 'acquire' && (access !== 'publish' || grant !== opened) ? 'lost' : decide(claims, ms)) })
   const tracker = intakeTracker(tickets, { claim: input => claim(input, leases(input.action)), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: opened })
   const desk: Desk = {
-    tracker, tell: tracker.tell,
+    tracker, tell: tracker.tell, tellOnce: tracker.tellOnce,
     grant: (name, asked) => name === login ? right(asked).grant : undefined,
     // Equal needs only. A real host brings a reviewed comparison.
     covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),

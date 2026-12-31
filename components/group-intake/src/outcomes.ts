@@ -327,7 +327,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
   async function lookBack() {
     const { resolve } = desk.tracker
     const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps }, at, { length }) => steps.flatMap((step, i) =>
-      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects } : [])))
+      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects, revised: revision(ref, ledger.outcomes.get(ref)!.versions, at, step) } : [])))
     if (!resolve || !Array.isArray(open)) return
     const reader = over(desk, {
       approve: async () => false, tell: async () => 'unavailable',
@@ -335,8 +335,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       // A finished ticket does not say for whom it was made.
       tracker: over(desk.tracker, { async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
     })
-    for (const { at, i, workKey, needs, turn, corrects } of open) {
-      const found = await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(corrects && { corrects }) }, reader)
+    for (const { at, i, workKey, needs, turn, corrects, revised } of open) {
+      const found = await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(corrects ? { corrects } : revised && { revised }) }, reader)
       if ('ref' in found) enter(store, project, true, ledger => {
         const step = ledger.outcomes.get(ref)!.versions[at].steps[i]
         // Another host settled it in the meantime, and its answer is newer.

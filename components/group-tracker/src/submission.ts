@@ -10,6 +10,8 @@ type Transfer = { source: { ref: string, revision: string }, survivor: { ref: st
 type Content = { needs: readonly string[], consumer: string, corrects?: { ref: string, command: string, revision: string, done: string } }
 type Effect = Readonly<{ repoId: string, workKey: string, holder: string, op: string, generation: string, scope: string, digest: string }>
 
+/** One message for the owner of `owned`. `key` names it, and `ref` is what it is about. */
+type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string }
 /** A changed step of an outcome. `change` is its name for `applied`. */
 type Revised = { command: string, revision: string, change?: string }
 
@@ -29,8 +31,8 @@ export type IntakeState<C extends Leases = Leases> = {
   /** The ticket that was made or extended under a request key. Kept when the ticket is Done. */
   keys: Map<string, string>
   effects: Map<string, Effect>
-  /** Messages for owners, one for each key. A host delivers them later and never needs to ask again whom they are for. */
-  notices: Map<string, { to: string, generation: string, ref: string }>
+  /** Messages for owners, one for each key. A host delivers them later and never needs to ask again whom they are for. `also` is another key that this one message settles. */
+  notices: Map<string, { to: string, generation: string, ref: string, also?: string }>
   claims: C
 }
 
@@ -175,6 +177,22 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     })
   }
 
+  function notify({ project, key, to, generation, owned, ref }: Notice, other?: string) {
+    return store.transact(project, (state, now) => {
+      if (right(now) !== 'publish') throw new Error('not available')
+      const sent = other === undefined ? undefined : state.notices.get(other)
+      if (state.notices.has(key) || sent?.also === key) return 'sent' as const
+      if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
+      if (sent?.to === to && sent.ref === ref) {
+        sent.also = key
+        return 'sent' as const
+      }
+      if (now.canReceive(to, ref) !== true) return 'unavailable' as const
+      state.notices.set(key, { to, generation, ref })
+      return 'sent' as const
+    })
+  }
+
   return {
     async search(project: string) {
       return look(project, (state, ms) => ({ complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, applied, corrects }]) =>
@@ -228,16 +246,9 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
      * Save one message for the owner of `owned`, once for each key. The right of the sender and the claim of the receiver are read
      * in the same step as the recipient's access. Only an ownership change calls for another lookup.
      */
-    async tell({ project, key, to, generation, owned, ref }: { project: string, key: string, to: string, generation: string, owned: string, ref: string }) {
-      return store.transact(project, (state, now) => {
-        if (right(now) !== 'publish') throw new Error('not available')
-        if (state.notices.has(key)) return 'sent' as const
-        if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
-        if (now.canReceive(to, ref) !== true) return 'unavailable' as const
-        state.notices.set(key, { to, generation, ref })
-        return 'sent' as const
-      })
-    },
+    async tell(message: Notice) { return notify(message) },
+    /** The same, but a person who got the notice `other` about this ticket hears nothing more. That notice then settles this key for good. */
+    async tellOnce({ other, ...message }: Notice & { other: string }) { return notify(message, other) },
 
     /** The context side of one project, for a confirmed duplicate. */
     shelf(project: string) {

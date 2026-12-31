@@ -21,7 +21,7 @@ export type CreationReadback = {
   project: string, key: string, ref: string, revision: string, complete: boolean
   approved: { content: Content, body: string }
   body: string
-  /** The saved changes of this ticket. Without them, a revised request with the same content cannot be confirmed. */
+  /** The saved changes of this ticket. Without them, no revised request can be confirmed. */
   applied?: readonly string[]
 }
 /** The tracker port. `group-tracker/submission` fills it. A missing optional operation means that this tracker cannot prove it. */
@@ -52,6 +52,8 @@ export type Tracker = {
   /** Add to a ticket only at this revision and owner. The change and the key of the request are saved in the same step. */
   extend(target: { project: string, ref: string, expectedRevision: string, claim: Claim }, change: string, content: Content, key: string, revised?: Revised): Promise<'extended' | 'stale' | 'busy' | 'unknown'>
 }
+/** `key` names the notice. `owned` is the ticket whose claim makes `to` its recipient, and `ref` is what the notice is about. */
+export type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string }
 /** What one host brings. Nothing here is remembered between two hosts. */
 export type Desk = {
   tracker: Tracker
@@ -65,8 +67,16 @@ export type Desk = {
   /**
    * Keep one message per key. Check the sender's grant and recipient's access at enqueue.
    * Return 'stale' for a new owner and 'unavailable' for a recipient without confirmed access.
+   * 'sent' means that the notice is saved. It is no proof that anybody received it.
    */
-  tell(message: { project: string, key: string, to: string, generation: string, owned: string, ref: string }): Promise<'sent' | 'stale' | 'unavailable'>
+  tell(message: Notice): Promise<'sent' | 'stale' | 'unavailable'>
+  /**
+   * The same for one of two notices about one change. `other` is the key of the other one. Decide both in the sink of `tell`, each in one transaction
+   * that also reads the other notice. If that one went to the same person about the same ticket, save on it that it settles this key, too, and answer
+   * 'sent' without a second notice. A settled key never reaches a later holder. An open one can still reach the holder of now, once.
+   * Without this entry the worker of a changed correction is not told, and the answer is 'not confirmed'.
+   */
+  tellOnce?(message: Notice & { other: string }): Promise<'sent' | 'stale' | 'unavailable'>
 }
 /** Where the request ended. `held` names what a person or a later run must settle, and nothing is sent again before that. */
 export type Result = { kind: 'created' | 'extended' | 'already there', ref: string, notice?: 'sent' | 'not confirmed' } |
@@ -91,20 +101,24 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
   const guard: [] | [Revised] = asked.revised ? [{ command: asked.revised.command, revision: String(asked.revised.version), ...(revised && { change }) }] : []
   /** The merged ticket as it is now, or null if it is not Done. */
   const original = () => ask(async () => await tracker.finished?.(project, corrects!.ref) ?? null)
-  async function tellOwner(ref: string): Promise<{ notice?: 'sent' | 'not confirmed' }> {
-    const first = await tellHolder(ref, !!corrects)
-    // A later change can reach a correction that somebody already makes.
-    const second = corrects ? await tellHolder(ref, false) : {}
+  async function tellOwner(ref: string, changed: boolean): Promise<{ notice?: 'sent' | 'not confirmed' }> {
+    const own = JSON.stringify([ref, change])
+    if (!corrects) return tellHolder(ref, own)
+    if (!changed || !asked.revised) return tellHolder(ref, key, corrects.ref)
+    // This change reached a correction that somebody may already make. One person can have both tickets and then hears once.
+    const first = await tellHolder(ref, key, corrects.ref, own), second = await tellHolder(ref, own, ref, key)
     return first.notice === 'not confirmed' ? first : { ...first, ...second }
   }
-  async function tellHolder(ref: string, merged: boolean) {
+  async function tellHolder(ref: string, key: string, owned = ref, other?: string) {
     // Whoever has the merged work at this moment hears about a correction, once for each change of the Command.
     for (let round = 0; round < 3; round++) {
-      const claim = merged ? (await original())?.claim : await ask(() => tracker.owner(project, ref))
+      const claim = owned !== ref ? (await original())?.claim : await ask(() => tracker.owner(project, ref))
       if (claim === 'unknown') break
       if (!claim) return {}
-      const { holder, generation } = claim, message = { project, key: merged ? key : JSON.stringify([ref, change]), to: holder, generation, owned: merged ? corrects!.ref : ref, ref }
-      const answer = await ask(() => desk.tell(message).catch(() => undefined))
+      const { holder, generation } = claim, message = { project, key, to: holder, generation, owned, ref }
+      // An older sink cannot say whether this person already heard of the change. It gets the first notice only.
+      if (other && !desk.tellOnce && owned === ref) break
+      const answer = await ask(() => (other && desk.tellOnce ? desk.tellOnce({ ...message, other }) : desk.tell(message)).catch(() => undefined))
       if (answer === 'sent') return { notice: answer }
       if (answer !== 'stale') break
     }
@@ -120,10 +134,10 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
     if (!row || row.complete !== true || !row.revision?.trim() ||
         row.project !== project || row.key !== key || row.ref !== ref ||
         !same(row.approved?.content, content) || typeof row.body !== 'string' ||
-        !row.body.trim() || row.body !== row.approved.body || (revised && !row.applied?.includes(change))) return held('outcome unknown')
+        !row.body.trim() || row.body !== row.approved.body || (asked.revised && !row.applied) || (revised && !row.applied?.includes(change))) return held('outcome unknown')
     if (corrects && (!await current() || (await original())?.revision !== content.corrects?.done))
       return held('command is not current')
-    return { kind, ref, ...(corrects && await tellOwner(ref)) }
+    return { kind, ref, ...(corrects && await tellOwner(ref, !!row.applied?.includes(change))) }
   }
   // A peer can reserve this key during search or approval. Do not extend its unverified ticket.
   async function appeared(content: Content) {
@@ -156,7 +170,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       if (made?.done && !needs.every(need => made.done!.needs.includes(need))) return held('finished without this')
       if (made?.done && revised && !made.done.applied) return held('outcome unknown')
       if (made?.done && revised && !made.done.applied!.includes(change)) return held('finished without this')
-      if (made?.done) return { kind: 'already there', ref: made.ref, ...(corrects && await tellOwner(made.ref)) }
+      if (made?.done) return { kind: 'already there', ref: made.ref, ...(corrects && await tellOwner(made.ref, !!made.done.applied?.includes(change))) }
       const lookup = await look(made?.ref), matches = lookup.candidates.filter(ticket => ticket.overlap.length)
       if (!lookup.complete || (made && !matches.some(ticket => ticket.ref === made.ref))) return held('search is not complete')
       if (matches.length > 1) return held('more than one match')
@@ -168,7 +182,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       // Without its own key on the ticket, this request would make a second one after the merge. Then it extends, which saves the key.
       if (match && ((made && !revised) || match.applied.includes(change)) && match.consumers.includes(consumer) && desk.covers(needs, match).length === needs.length) {
         // The first host can be gone before it told the owner. The sink knows the key.
-        return { kind: 'already there', ref: match.ref, ...((corrects || match.applied.includes(change)) && await tellOwner(match.ref)) }
+        return { kind: 'already there', ref: match.ref, ...((corrects || match.applied.includes(change)) && await tellOwner(match.ref, match.applied.includes(change))) }
       }
       if (!match && !tracker.create) return held('no safe create')
       if (!await current()) return held('command is not current')
@@ -191,7 +205,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
           if (!found || found === 'unknown' || (answer && found.ref !== answer.ref)) return held('outcome unknown')
           return await confirm(found.ref, content, answer?.kind === 'created' ? 'created' : 'already there')
         }
-        if (answer?.kind === 'created') return { kind: 'created', ref: answer.ref, ...(corrects && await tellOwner(answer.ref)) }
+        if (answer?.kind === 'created') return { kind: 'created', ref: answer.ref, ...(corrects && await tellOwner(answer.ref, false)) }
         if (answer?.kind === 'busy') return held('another request is running')
         if (answer?.kind === 'unknown') return held('outcome unknown')
         // It exists already, or the Command or the original changed. Look again.
@@ -203,7 +217,7 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
       }
       const { ref, expectedRevision, claim } = verdict.target
       const answer = await ask(() => tracker.extend({ project, ref, expectedRevision, claim }, change, content, key, ...guard).catch(() => undefined))
-      if (answer === 'extended') return { kind: 'extended', ref, ...await tellOwner(ref) }
+      if (answer === 'extended') return { kind: 'extended', ref, ...await tellOwner(ref, true) }
       if (answer === 'busy') return held('another request is running')
       if (answer === 'unknown') return held('outcome unknown')
     }
