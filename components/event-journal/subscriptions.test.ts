@@ -199,6 +199,14 @@ test('transfer keeps required watches but a repeated edit key belongs to the new
   assert.deepEqual(await add(extra, owner), receipt)
   assert.deepEqual(await cli('add', ...args), stale)
   assert.deepEqual(next.list(), { ...before, watches:[{ ...row, optional:true, revision },issue] })
+
+  const remove = bindOperation(select('remove'), await bindings.remove.load())
+  const undo = { id:row.id, 'expected-revision':revision, key:'002' }
+  assert.deepEqual(await remove(undo, owner), { ok:true, value:{ id:row.id, revision:revision+1 } })
+  const removed = { ...before, watches:[{ ...row, revision:revision+1 },issue] }
+  assert.deepEqual(next.list(), removed)
+  assert.deepEqual(await add(extra, owner), receipt)
+  assert.deepEqual(next.list(), removed)
 })
 
 test('an absent or incomplete binding never becomes complete empty coverage', async t => {
