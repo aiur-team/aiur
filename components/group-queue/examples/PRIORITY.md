@@ -60,6 +60,10 @@ A held item in the span means `held`. Check again when released. A named group i
 
 The [installed case](../../../scripts/packages/cases/repair-raise.handoff.test.mjs) uses a local SQLite transaction, synthetic permissions and saved check results. Run `node scripts/packages/check.mts group-queue group-tickets`. The [bounded model](../../../docs/formal/BO-29.mts) checks competing decisions separately. A distributed host must still serialize this operation and preserve the protected history across restarts.
 
+Check access before reading the repair history, including on a retry. Commit an operator’s order and its decision marker in the same transaction. A failed write must roll both back. If only the reply is lost, the next reader sees the new instruction before attempting the first automatic move.
+
+In this example D is a synthetic queue slot. The [integrated check](https://github.com/aiur-team/aiur/issues/10236) must bind the occurrence to a newly filed repair or current attached work and its generation under the same lock. Keep the original closed ticket intact.
+
 ## Hand off one notice
 
 On success, only A has an entry in `result.priority.demotions`. Use just that entry's work, generation, project, ranks, actor and reason to explain the change to A's prior setter. Never send the internal receipt, the order or another entry. Queue saves this notice without sending it.
