@@ -1,0 +1,124 @@
+[
+  {
+    "name": "baseline",
+    "total": 8088,
+    "different": 0
+  },
+  {
+    "name": "ignore-answers",
+    "total": 8088,
+    "different": 66,
+    "witness": {
+      "history": "m",
+      "bits": "1111",
+      "sample": 0,
+      "want": "held",
+      "got": "ready",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "drop-dispute-during-partial-fix",
+    "total": 8088,
+    "different": 600,
+    "witness": {
+      "history": "d",
+      "bits": "1000",
+      "sample": 1,
+      "want": "human",
+      "got": "held",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "let-later-answers-mask-dispute",
+    "total": 8088,
+    "different": 336,
+    "witness": {
+      "history": "dm",
+      "bits": "1000",
+      "sample": 0,
+      "want": "human",
+      "got": "held",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "escalate-before-reading-all-rounds",
+    "total": 8088,
+    "different": 480,
+    "witness": {
+      "history": "du",
+      "bits": "1000",
+      "sample": 0,
+      "want": "held",
+      "got": "human",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "ignore-report-completeness",
+    "total": 8088,
+    "different": 360,
+    "witness": {
+      "history": "u",
+      "bits": "1000",
+      "sample": 2,
+      "want": "held",
+      "got": "human",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "allow-unchanged-contribution",
+    "total": 8088,
+    "different": 18,
+    "witness": {
+      "history": "s",
+      "bits": "1110",
+      "sample": 0,
+      "want": "held",
+      "got": "ready",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "review-the-same-head-again",
+    "total": 8088,
+    "different": 18,
+    "witness": {
+      "history": "s",
+      "bits": "1101",
+      "sample": 0,
+      "want": "held",
+      "got": "ready",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "merge-old-and-new-finding-revisions",
+    "total": 8088,
+    "different": 99,
+    "witness": {
+      "history": "m",
+      "bits": "1000",
+      "sample": 4,
+      "want": "held",
+      "got": "human",
+      "changedKey": false
+    }
+  },
+  {
+    "name": "rerun-on-renewal",
+    "total": 8088,
+    "different": 24,
+    "witness": {
+      "history": "",
+      "bits": "1111",
+      "sample": 0,
+      "want": "ready",
+      "got": "ready",
+      "changedKey": true
+    }
+  }
+]

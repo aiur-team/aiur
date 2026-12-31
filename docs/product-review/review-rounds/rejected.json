@@ -1,0 +1,56 @@
+[
+  {
+    "name": "allow-no-notice",
+    "law": "ready_exact",
+    "args": "⟨true,false,true,true⟩ []",
+    "expected": "held",
+    "wrong": "ready",
+    "line": 73,
+    "detail": "`grind` has failed, use `+verbose` to obtain diagnostic information"
+  },
+  {
+    "name": "discard-missing",
+    "law": "ready_exact",
+    "args": "⟨true,true,true,true⟩ [missing]",
+    "expected": "held",
+    "wrong": "ready",
+    "line": 74,
+    "detail": "`grind` has failed, use `+verbose` to obtain diagnostic information"
+  },
+  {
+    "name": "hide-dispute",
+    "law": "human_exact",
+    "args": "⟨true,true,true,true⟩ [disputed]",
+    "expected": "human",
+    "wrong": "held",
+    "line": 80,
+    "detail": "`grind` has failed, use `+verbose` to obtain diagnostic information"
+  },
+  {
+    "name": "raise-uncertainty",
+    "law": "human_exact",
+    "args": "⟨true,true,true,true⟩ [uncertain]",
+    "expected": "held",
+    "wrong": "human",
+    "line": 81,
+    "detail": "`grind` has failed, use `+verbose` to obtain diagnostic information"
+  },
+  {
+    "name": "ignore-read",
+    "law": "ready_exact",
+    "args": "⟨false,true,true,true⟩ []",
+    "expected": "held",
+    "wrong": "ready",
+    "line": 73,
+    "detail": "`grind` has failed, use `+verbose` to obtain diagnostic information"
+  },
+  {
+    "name": "discard-prior",
+    "law": "clean",
+    "args": "⟨true,true,true,true⟩ [settled, missing]",
+    "expected": "held",
+    "wrong": "ready",
+    "line": 46,
+    "detail": "unsolved goals"
+  }
+]
