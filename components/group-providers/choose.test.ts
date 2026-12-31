@@ -80,6 +80,24 @@ test('reusing a paid route ID cannot transfer approval to a new binding', () => 
   }
 })
 
+for (const [reason, change] of [['exhausted', 'funding runs out'], ['payer', 'approval is withdrawn']] as const) {
+  test('a paid retry waits when its ' + change + ' even if another route is approved', () => {
+    const original = { ...a.route, billing: 'api', billingRef: 'A-invoice' } as const
+    const alternative = { ...b.route, billing: 'api', billingRef: 'B-invoice' } as const
+    const first = { ...a, route: original }
+    const retry = chosen({ ...review, candidates: [first], paidRoutes: [original] })
+    const current: Request = {
+      ...review,
+      candidates: [reason === 'exhausted' ? { ...first, funding: 'exhausted' } : first, { ...b, route: alternative }],
+      paidRoutes: reason === 'payer' ? [alternative] : [original, alternative],
+    }
+    assert.deepEqual(chosen(current).route, alternative)
+    assert.deepEqual(held({ ...current, retry }).excluded, [
+      { id: original.id, reason }, { id: alternative.id, reason: 'retry' },
+    ])
+  })
+}
+
 test('an empty pin does not silently remove the intended constraint', () => {
   held({ ...review, pin: {} })
 })

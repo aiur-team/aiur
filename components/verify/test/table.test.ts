@@ -69,6 +69,28 @@ test('a missing control, a crash, an incomplete table or a repeated label cannot
     assert.throws(() => checkTable({ ...config, ...invalid }, good), /invalid/)
   }
 })
+
+test('a missing control answer on a third row leaves the result unverified', () => {
+  const incomplete = (input: boolean[]) => !input[0] && input[1] ? undefined : broken(input)
+  const control = { ...config.control, run: incomplete as typeof broken }
+  const report = checkTable({ ...config, control }, good)
+  assert.equal(report.checked, rows.length)
+  assert.equal(report.row.result, 'unknown')
+  assert.equal(inspect(plan, [report]).status, 'unverified')
+})
+
+test('the subject cannot change the input used to challenge a correct control', () => {
+  const edits = (input: boolean[]) => {
+    const answer = good(input)
+    if (input[0]) input.fill(true)
+    return answer
+  }
+  const report = checkTable({ ...config, control: { ...config.control, run: good } }, edits)
+  assert.equal(report.checked, rows.length)
+  assert.equal(report.challenged, false)
+  assert.equal(report.row.result, 'unknown')
+})
+
 test('the runner cannot rewrite the oracle or the held-out case while the check runs', () => {
   const input = structuredClone(rows)
   const capture = checkTable({ ...config, rows: input }, values => {
