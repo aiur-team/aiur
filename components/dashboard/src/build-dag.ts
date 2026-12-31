@@ -12,7 +12,7 @@ const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() 
 
 type Row = Pick<Ticket, 'id' | 'deps' | 'lane' | 'wave'>
 type Place<T> = { row: T, x: number, y: number }
-type Settings = { level?: number, picked?: string, query: string, follow?: boolean }
+type Settings = { level?: number, picked?: string, query: string, entered?: string, follow?: boolean }
 
 /** Closed never means merged or released. The board does not supply that evidence. */
 const states = {
@@ -234,11 +234,17 @@ function draw(view: BuildView, state: Settings) {
   find.dataset.focus = 'dag:find'
   const matched = node('span', 'dag-matches')
   matched.setAttribute('role', 'status')
-  head.append(total, legend(rows), matched, find)
+  const key = legend(rows)
+  head.append(total, key, matched, find)
   vp.append(head, canvas, foot)
 
   const { room, gutter, width, beside } = measureText(vp, rows), across = vp.clientWidth, height = vp.clientHeight
-  const model = arrange(rows, width, height - head.offsetHeight - foot.offsetHeight - 1, state.level, room)
+  // Large text on a small screen needs most of the view. Then the heading scrolls away and the key follows the map.
+  const loose = head.offsetHeight + foot.offsetHeight > .4 * height
+  vp.classList.toggle('dag-loose', loose)
+  if (loose) canvas.after(key)
+  const above = () => loose ? 0 : head.offsetHeight
+  const model = arrange(rows, width, height - above() - foot.offsetHeight - 1, state.level, room)
   const { level, places } = model
   canvas.classList.add('l' + level)
   canvas.classList.toggle('beside', beside)
@@ -283,7 +289,7 @@ function draw(view: BuildView, state: Settings) {
     el.style.width = px(model.w - (level === 1 ? 4 : 0))
     el.style.height = px(model.h - (level === 1 ? 6 : 0))
     area.append(el)
-    return { row, x, y, el, key: ticketKey(row), text: (mark + ' ' + row.title).toLowerCase() }
+    return { row, x, y, el, key: ticketKey(row), text: ('#' + row.id + ' ' + row.title).toLowerCase() }
   })
   type Mark = typeof marks[number]
   let stop = marks[0]
@@ -307,11 +313,17 @@ function draw(view: BuildView, state: Settings) {
     stop.el.tabIndex = 0
     const { row, el } = mark, key = stateOf(row)
     const words = node('p', 'st-' + key)
-    words.append(node('i'), node('b', '', '#' + row.id + ' ' + row.title),
+    // A long ID can differ from another only at its end. Show all of it, and let the text scroll in the same space.
+    const name = markOf(row), title = name.length > 12 ? [node('b', 'dag-id', name), node('b', '', row.title)] : [node('b', '', name + ' ' + row.title)]
+    words.append(node('i'), ...title,
       node('span', '', [states[key], ...describe(row, unblocks.get(row.id) ?? 0)].join(' · ')))
     foot.append(words)
+    if (words.scrollHeight > words.clientHeight + 1) {
+      labelled(words, 'Selected ticket', 'group').tabIndex = 0
+      words.dataset.focus = 'dag:words'
+    }
     if (!view.interactive) return
-    const more = labelled(button('dag-open', 'Open', () => open(row, el)), 'Open #' + row.id)
+    const more = labelled(button('dag-open', 'Open', () => open(row, el)), 'Open ' + name)
     more.dataset.focus = 'dag:open'
     foot.append(more)
   }
@@ -320,14 +332,25 @@ function draw(view: BuildView, state: Settings) {
     state.query = value
     canvas.classList.toggle('searching', !!query)
     const found = query ? marks.filter(mark => mark.text.includes(query)) : []
+    // The complete ID comes before a longer one that contains it.
+    const exact = found.findIndex(({ row }) => row.id.toLowerCase() === query.replace(/^#/, ''))
+    if (exact > 0) found.unshift(...found.splice(exact, 1))
     for (const mark of marks) mark.el.classList.toggle('found', found.includes(mark))
     matched.textContent = query ? plural(found.length, 'match', 'matches') : ''
+    vp.style.setProperty('--dag-above', px(above()))
+    vp.style.setProperty('--dag-below', px(foot.offsetHeight))
     return found
+  }
+  function reveal({ el }: Mark) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // The page has bars of its own that can still cover the ticket.
+    const { x, width, top, bottom } = el.getBoundingClientRect()
+    if ([top + 1, bottom - 1].some(y => !canvas.contains(document.elementFromPoint(x + width / 2, y)))) el.scrollIntoView({ block: 'center' })
   }
   function move(mark: Mark | undefined) {
     if (!mark) return
     mark.el.focus({ preventScroll: true })
-    mark.el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    reveal(mark)
   }
 
   const signal = view.signal, of = (target: EventTarget | null) => marks.find(mark => mark.el === target)
@@ -376,15 +399,29 @@ function draw(view: BuildView, state: Settings) {
     event.preventDefault()
     if (view.current()) move(moves[event.key]())
   }, { signal })
+  area.addEventListener('keyup', event => {
+    const mark = event.key === 'Tab' && of(event.target)
+    if (mark && view.current()) reveal(mark)
+  }, { signal })
   find.addEventListener('input', () => { if (view.current()) search(find.value) }, { signal })
   find.addEventListener('keydown', event => {
+    // The first Escape clears the search. The next one belongs to the page.
+    if (event.key === 'Escape' && find.value && !event.isComposing && view.current()) {
+      event.preventDefault()
+      find.value = ''
+      search('')
+      return
+    }
     if (event.key !== 'Enter' || !view.current()) return
     event.preventDefault()
     const found = search(find.value)
     if (!found.length) return
-    const mark = found[(found.findIndex(item => item.key === state.picked) + 1) % found.length]
+    // A new search starts at its first match. Enter again goes on from the selected one.
+    const at = state.entered === state.query ? found.findIndex(item => item.key === state.picked) : -1
+    state.entered = state.query
+    const mark = found[(at + 1) % found.length]
     pick(mark)
-    mark.el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    reveal(mark)
   }, { signal })
 
   control.replaceChildren(detail(levels, level, choose))
@@ -394,7 +431,7 @@ function draw(view: BuildView, state: Settings) {
   search(state.query)
   // Build restores the old scroll position after this draw. A new level then moves to the selected ticket.
   if (state.follow && picked) queueMicrotask(() => {
-    if (view.current()) vp.scrollTop = picked.y - (height - head.offsetHeight - foot.offsetHeight) / 2
+    if (view.current()) vp.scrollTop = head.offsetHeight + picked.y - above() - (height - above() - foot.offsetHeight) / 2
   })
   delete state.follow
   const resize = new ResizeObserver(() => {

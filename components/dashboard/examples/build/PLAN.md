@@ -60,10 +60,16 @@ working. The tab for Build order now reads **Stack**. Its slot name and link sta
   A solid link has a closed prerequisite. A dashed link still waits for one.
 - **Select** a ticket to light everything it needs and everything it unblocks. On the Map the
   first press names the closest ticket and the next one opens it. **Open** does the same.
-  Use the arrow keys, Home, End and Enter, or find a number or title. A match has a dotted ring,
-  the selected ticket a solid one and the focused ticket a thick one.
+  Use the arrow keys, Home, End and Enter. A match has a dotted ring, the selected ticket a solid
+  one and the focused ticket a thick one.
+- **Find** a number, an ID or a title, with or without `#`. Enter selects the first match and then
+  the next one. A complete ID comes first. Escape clears the search. The next Escape belongs to the page.
 - **Text size** sets the space for wave labels, IDs and cards. The Map shrinks its marks to
   12 px at most and then scrolls down. One long ID widens every cell on the IDs level.
+  An ID wider than the map ends in an ellipsis, and the footer shows all of it. That text scrolls
+  if it needs more space. On a small screen with large text, the heading scrolls away with the map.
+- **Executor** can cover a part of the map while its panel is open. On a phone, close the panel to
+  reach the rest. The host owns this overlay.
 - **Coverage** is part of the heading. An incomplete order says that waves are unknown.
   A filter that hides a prerequisite says so. No link or wave is guessed.
 

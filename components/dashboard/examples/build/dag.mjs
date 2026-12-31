@@ -34,6 +34,7 @@ import { buildLinks } from '@aiur/dashboard/build-links'
 import { buildList } from '@aiur/dashboard/build-list'
 import { buildOrder } from '@aiur/dashboard/build-order'
 import { buildTimeline } from '@aiur/dashboard/build-timeline'
+import { buildExecutor } from '@aiur/dashboard/build-executor'
 import { publicPlan } from 'example:plan'
 window.start = (rows, theme, options = {}) => {
   const life = new AbortController(), page = publicPlan(rows, Date.parse('2026-12-29T18:39:26Z'), 'sample')
@@ -41,8 +42,10 @@ window.start = (rows, theme, options = {}) => {
   let grant = page.stamp, change = value => value
   const views = { DAG:buildDag(), Timeline:buildTimeline(), List:buildList(), 'Build order':buildOrder({ read:() => page.order }) }
   if (options.without) delete views.DAG
+  const executor = options.executor ? buildExecutor({ send:() => new Promise(() => {}), read:stamp => ({ stamp, expiresAtMs:stamp.expiresAtMs,
+    observedAtMs:page.now(), thread:'one', attempt:'one', state:'idle', writable:true, gap:false, entries:[] }) }) : undefined
   const build = mountBuild(document.querySelector('#host'), {
-    ...page, path:'/build', signal:life.signal, theme, views, history:buildLinks(window), view:options.view,
+    ...page, path:'/build', signal:life.signal, theme, views, history:buildLinks(window), view:options.view, executor,
     current:() => grant,
     read:filter => { const value = page.read(filter); return value && change(structuredClone(value)) },
     ticket:options.readOnly ? undefined : ({ root, key, close }) => {
@@ -62,8 +65,8 @@ window.start = (rows, theme, options = {}) => {
       change = value => {
         const all = Object.values(value.result.sections).flat()
         if (how === 'replaced') all.find(row => row.id === '9064').identity.generation = 'new'
-        if (how === 'long') {
-          const name = id => id === '9064' ? 'PLATFORM-RUNNER-9064' : id
+        if (typeof how === 'object') {
+          const name = id => how[id] ?? id
           for (const row of all) { row.id = row.identity.id = name(row.id); row.deps = row.deps.map(name) }
         }
         if (how === 'partial') { value.result.orderComplete = false; for (const row of all) row.wave = undefined }
@@ -85,7 +88,7 @@ const bundle = await tools('esbuild').build({
   } }],
 })
 assert(Object.keys(bundle.metafile.inputs).every(file => /^node_modules\/@aiur\/|^<stdin>$|^example:plan$/.test(file)), 'Installed packages only')
-const css = ['build-fonts','build','build-list','build-timeline','build-order','build-dag'].map(name => '@aiur/dashboard/' + name + '.css')
+const css = ['build-fonts','build','build-list','build-timeline','build-order','build-dag','build-executor'].map(name => '@aiur/dashboard/' + name + '.css')
   .concat('@aiur/group-build-order/review.css').map(name => readFileSync(packages.resolve(name), 'utf8')).join('\n')
 const browser = await chromium.launch({ executablePath:process.env.CHROME || '/usr/bin/chromium',
   args:['--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND'] })
@@ -406,7 +409,7 @@ const left = async ({ page, $, press }) => {
 }
 
 const longId = async ({ page, press, shot }) => {
-  await page.evaluate(() => window.build.alter('long'))
+  await page.evaluate(() => window.build.alter({ 9064:'PLATFORM-RUNNER-9064' }))
   await press(detail(1))
   await settle(page)
   await readable(page, planned.map(ticket => ticket.id === '9064' ? 'PLATFORM-RUNNER-9064' : '#' + ticket.id))
@@ -439,6 +442,169 @@ const large = async ({ page, $, press, shot }) => {
   }
 }
 
+// Three IDs with one long beginning. Only the end tells them apart.
+const stem = 'PLATFORM-AGENT-RUNNER-CROSS-GATEWAY-RECOVERY-CURSOR-MIGRATION-AND-REPLAY-VERIFICATION-'
+const enlarge = async (page, scale) => {
+  await page.evaluate(scale => { document.documentElement.style.fontSize = scale * 100 + '%' }, scale)
+  await settle(page)
+}
+const search = async ({ page, $ }, text) => {
+  await $('.dag-find').fill(text)
+  await $('.dag-find').press('Enter')
+  return page.locator('.dag-area > .picked').evaluateAll(all => all[0]?.dataset.id)
+}
+// Read the letters of the selected ID that a person can see now.
+const lettersOf = page => page.evaluate(() => {
+  const box = document.querySelector('.dag-foot p'), view = box.getBoundingClientRect(), foot = document.querySelector('.dag-foot').getBoundingClientRect()
+  const letters = box.querySelector('b').firstChild, range = document.createRange()
+  return [...letters.data].map((letter, i) => {
+    range.setStart(letters, i)
+    range.setEnd(letters, i + 1)
+    const at = range.getBoundingClientRect(), clip = box.querySelector('b').getBoundingClientRect()
+    return at.top >= Math.max(view.top, foot.top, clip.top) - 2 && at.bottom <= Math.min(view.bottom, foot.bottom, clip.bottom) + 2 ? letter : '·'
+  }).join('')
+})
+
+const exactId = async tools => {
+  const { page, $ } = tools
+  // Put the longer numbers first in the map.
+  await page.evaluate(() => window.build.alter({ 9343:'10', 9061:'100', 9063:'101' }))
+  await settle(page)
+  for (const text of ['10', '#10']) {
+    assert.equal(await search(tools, '#101'), '101')
+    assert.equal(await search(tools, text), '10', 'The exact number comes first')
+    await $('.dag-find').press('Enter')
+    assert.notEqual(await page.locator('.dag-area > .picked').getAttribute('data-id'), '10', 'Enter goes on to the next match')
+  }
+  assert.equal(await search(tools, '#100'), '100')
+  assert.equal(await $('.dag-matches').innerText(), '1 match')
+}
+
+const longIds = scale => async tools => {
+  const { page, $, press, shot } = tools
+  await page.evaluate(names => window.build.alter(names), { 9063:stem + '12', 9064:stem + '1', 9065:stem + '2' })
+  await enlarge(page, scale)
+  await press(detail(1))
+  await settle(page)
+  const cells = await page.evaluate(stem => [...document.querySelectorAll('.dag-n')].filter(el => el.dataset.id.startsWith(stem)).map(el => {
+    const label = el.querySelector('span'), range = document.createRange()
+    range.selectNodeContents(label)
+    return { lines:new Set([...range.getClientRects()].map(box => Math.round(box.top))).size, ends:getComputedStyle(label).textOverflow,
+      inside:range.getBoundingClientRect().height <= el.getBoundingClientRect().height, named:el.getAttribute('aria-label').includes(el.dataset.id) }
+  }), stem)
+  assert.deepEqual(cells, Array(3).fill({ lines:1, ends:'ellipsis', inside:true, named:true }), 'A long ID stays on one line in its own cell')
+  for (const end of ['1', '12', '2']) {
+    for (const text of [stem + end, '#' + stem + end]) assert.equal(await search(tools, text), stem + end, 'The complete ID finds its ticket')
+    const tall = await $('.dag-foot').evaluate(el => el.offsetHeight)
+    let read = await lettersOf(page)
+    const seen = new Set([...read].flatMap((letter, i) => letter === '·' ? [] : [i]))
+    // Tab to the text and scroll it with the keyboard.
+    if (seen.size < read.length) {
+      await $('.dag-find').press('Tab')
+      await page.keyboard.press('Tab')
+      // Some browsers focus a scrolling box only if it has its own Tab stop.
+      assert.equal(await $('.dag-foot p[tabindex="0"][role=group][aria-label="Selected ticket"]').evaluate(el => el === document.activeElement), true, 'The text can be scrolled with the keyboard')
+      const map = () => $('.bd-vp').evaluate(el => el.scrollTop), still = await map()
+      for (let press = 0; press < 12; press++) {
+        await page.keyboard.press('ArrowDown')
+        await settle(page);
+        [...await lettersOf(page)].forEach((letter, i) => { if (letter !== '·') seen.add(i) })
+      }
+      for (const key of ['End', ...Array(5).fill('ArrowDown')]) await page.keyboard.press(key)
+      await settle(page)
+      assert.equal(await map(), still, 'Reading the text does not scroll the map')
+    }
+    assert.equal(seen.size, (stem + end).length, 'A person can read the complete ID')
+    assert((await visible(page)).includes(stem + end), 'The selected ticket is visible')
+    assert.equal(await $('.dag-foot').evaluate(el => el.offsetHeight), tall)
+    if (end === '2') console.log('  long ID', scale * 100 + '%', 'letters visible at once', [...read].filter(letter => letter !== '·').length, 'of', read.length)
+  }
+  await shot('long-' + scale)
+  await press('.dag-open')
+  assert.deepEqual(await opened(page), [stem + '2'])
+}
+
+// Count a mark only if it receives a press at its own centre.
+const visible = page => page.evaluate(() => [...document.querySelectorAll('.dag-area > [data-id]')].filter(el => {
+  const box = el.getBoundingClientRect()
+  return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+}).map(el => el.dataset.id))
+const reachable = scale => async ({ page, $, press, shot }) => {
+  if (scale > 1) await enlarge(page, scale)
+  const first = await visible(page)
+  await shot('reach-' + scale)
+  assert(first.length > 0, 'The first screen shows a part of the map')
+  for (const level of [0, 1]) {
+    if (level) { await press(detail(1)); await settle(page) }
+    const seen = new Set(await visible(page))
+    const most = await page.evaluate(() => {
+      const scrollers = []
+      for (let el = document.querySelector('.bd-vp'); el; el = el.parentElement)
+        if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) scrollers.push(el)
+      window.scrollers = scrollers
+      return scrollers.map(el => el.scrollHeight - el.clientHeight)
+    })
+    // Scroll the page to its end first and then the map, as a finger does.
+    let best = 0
+    for (const [i, end] of [...most.entries()].reverse()) for (let y = 0; y <= end + 60; y += 60) {
+      await page.evaluate(([i, y]) => { window.scrollers[i].scrollTop = y }, [i, y])
+      const now = await visible(page)
+      best = Math.max(best, now.length)
+      for (const id of now) seen.add(id)
+    }
+    console.log('  reach', scale * 100 + '%', ['Map', 'IDs'][level], JSON.stringify({ first:level ? undefined : first.length, atOnce:best, total:seen.size }))
+    assert.equal(seen.size, 285, 'Scrolling uncovers every ticket')
+    await page.evaluate(() => { for (const el of window.scrollers) el.scrollTop = 0 })
+    // A focused ticket is never behind a bar.
+    await $('.dag-area > [tabindex="0"]').focus()
+    const hidden = []
+    for (const key of ['Shift+Tab', 'Tab', 'Home', ...Array(level ? 40 : 14).fill('ArrowDown'), 'End', ...Array(5).fill('ArrowUp'), 'Home']) {
+      await page.keyboard.press(key)
+      if (key === 'Shift+Tab') { await page.evaluate(() => { for (const el of window.scrollers) el.scrollTop = 0 }); continue }
+      const at = await page.evaluate(() => {
+        const el = document.activeElement, box = el.getBoundingClientRect()
+        const points = [[box.x + box.width / 2, box.y + 1], [box.x + box.width / 2, box.bottom - 1]]
+        return points.every(point => el.contains(document.elementFromPoint(...point)) || document.elementFromPoint(...point)?.matches('.dag-n')) ? '' : el.dataset.id + ' ' + Math.round(box.y)
+      })
+      if (at) hidden.push(key + ' ' + at)
+    }
+    assert.deepEqual(hidden, [], 'Each focused ticket is visible')
+  }
+}
+
+const escape = async ({ page, $, press }) => {
+  const panel = $('.executor-footer__panel'), toggle = $('.executor-footer__toggle'), find = $('.dag-find')
+  const state = () => page.evaluate(() => ({ text:document.querySelector('.dag-find').value, matches:document.querySelector('.dag-matches').textContent,
+    found:document.querySelectorAll('.dag-map.searching, .dag-area > .found').length, focus:document.activeElement.className }))
+  await press('.executor-footer__toggle')
+  await $('.executor-footer textarea').fill('Half a thought')
+  await find.fill('agent runner')
+  await find.press('Enter')
+  const before = await state(), chosen = await foot(page)
+  await find.dispatchEvent('keydown', { key:'Escape', isComposing:true, bubbles:true })
+  assert.deepEqual(await state(), before, 'Escape belongs to the text composition')
+  assert(await panel.isVisible())
+  await page.keyboard.press('Escape')
+  assert.deepEqual(await state(), { text:'', matches:'', found:0, focus:'dag-find' }, 'The first Escape clears the search')
+  assert(await panel.isVisible(), 'The first Escape keeps the panel')
+  assert.equal(await foot(page), chosen)
+  await page.evaluate(() => window.build.refresh())
+  assert.equal((await state()).text, '', 'An update does not bring the old search back')
+  await page.keyboard.press('Escape')
+  assert(await panel.isHidden(), 'The second Escape closes the panel')
+  assert.equal((await state()).focus, 'executor-footer__toggle')
+  await toggle.press('Enter')
+  assert.equal(await $('.executor-footer textarea').inputValue(), 'Half a thought')
+  // An open ticket uses the first Escape.
+  await find.fill('agent runner')
+  await find.press('Enter')
+  await press('.dag-open')
+  await page.keyboard.press('Escape')
+  assert.equal(await $('dialog').count(), 0)
+  assert(await panel.isVisible())
+  assert.equal((await state()).text, 'agent runner')
+}
+
 const shows = view => async ({ $ }) => assert.equal(await $('.bd-vp').getAttribute('data-view'), view)
 const readOnly = async ({ page, $, press }) => {
   await press(id(9064))
@@ -454,6 +620,9 @@ try {
     cases.push(['other views', { width }, before], ['select and open', { width }, select], ['navigation', { width, theme:'light' }, navigation],
       ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['withdrawn before use', { width }, withdrawn], ['enlarged text', { width }, large], ['long ID', { width }, longId], ['read only', { width, options:{ readOnly:true } }, readOnly])
   }
+  for (const width of [390, 1440]) for (const scale of [1, 2])
+    cases.push(['reach ' + scale * 100 + '%', { width }, reachable(scale)], ['similar long IDs ' + scale * 100 + '%', { width }, longIds(scale)])
+  cases.push(['reach 150%', { width:390 }, reachable(1.5)], ['exact number', {}, exactId], ['Escape in search', { options:{ executor:true } }, escape])
   cases.push(['keyboard and search', {}, keyboard], ['pointer leaves', {}, left], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
     ['older short Timeline link', { query:'?span=7&trees=1&live=min' }, async tools => {
     await shows('Timeline')(tools)

@@ -1,6 +1,6 @@
 /* The whole plan in waves. The marks, links and path follow website/src/build-order on main. */
 @scope (.aiur-build) {
-  .bd-vp.bd-dag { display: flex; flex-direction: column; scroll-padding: 4.5rem 0 3.5rem; }
+  .bd-vp.bd-dag { display: flex; flex-direction: column; scroll-padding: calc(var(--dag-above, 0px) + 8px) 0 calc(var(--dag-below, 0px) + 8px); }
   @media not (pointer: coarse) {
     .bd-vp.bd-dag { height: max(22rem, calc(100dvh - var(--app-top, 56px) - var(--dag-top, 0px) - var(--app-bottom, 0px) - 3.25rem)); }
     .build-body:has([data-node="executor-footer"]) .bd-vp.bd-dag {
@@ -13,6 +13,9 @@
   }
   .dag-head { top: 0; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
   .dag-foot { bottom: 0; box-sizing: border-box; height: 3.1rem; overflow: hidden; margin-top: auto; border-top: 1px solid var(--line); }
+  /* The bars never take the space of the map. */
+  .dag-loose .dag-head { position: static; }
+  .dag-loose > .dag-key { flex: none; padding: .5rem .8rem; }
   .bd-dag p { margin: 0; }
   .dag-total span { color: var(--muted); }
   .dag-key { display: flex; flex-wrap: wrap; gap: .2rem .8rem; color: var(--muted); font-size: .74rem; }
@@ -25,7 +28,7 @@
   .dag-map { position: relative; flex: none; }
   .dag-probe { position: absolute; top: 0; left: 0; visibility: hidden; --gutter: max-content; }
   .dag-probe .dag-wave { inset: auto; width: max-content; white-space: nowrap; }
-  .dag-probe .dag-n { width: max-content; white-space: pre; }
+  .dag-probe .dag-n { width: max-content; }
   .dag-area { position: absolute; inset: 0 8px 0 calc(var(--gutter) + 8px); }
   .dag-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; pointer-events: none; }
   .dag-links path { stroke: color-mix(in srgb, var(--good) 62%, transparent); stroke-width: 1; }
@@ -58,7 +61,8 @@
     display: flex; justify-content: center; gap: .3rem; box-sizing: border-box; padding: 0 4px; margin: 3px 2px; border: 1px solid var(--line-strong);
     background: var(--surface); font: 600 .68rem "Aiur Build JetBrains Mono", monospace; background-clip: padding-box;
   }
-  .l1 .dag-n span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .l1 .dag-n span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .l1.dag-probe .dag-n span { white-space: pre; }
   .l1 .dag-n i { width: 9px; height: 9px; border-width: 1.5px; }
   .dag-area > .bd-card { position: absolute; margin: 0; padding: 3px; box-sizing: border-box; }
   .build-body .dag-area > .bd-card.line { min-width: 0; }
@@ -78,6 +82,9 @@
     min-width: 0; max-width: calc(100% - 20px); color: var(--fg); overflow-wrap: anywhere;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
   }
+  .dag-foot p:has(.dag-id) { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .dag-foot .dag-id { display: block; max-width: calc(100% - 11px - .6rem); font: 600 .68rem/1.3 "Aiur Build JetBrains Mono", monospace; }
+  .dag-foot p:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .dag-open {
     flex: none; min-width: 64px; height: 32px; border: 1px solid var(--line-strong); border-radius: 8px;
     background: var(--surface); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer;
