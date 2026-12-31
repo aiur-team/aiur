@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
+import { Worker } from 'node:worker_threads'
 import { reserveAttempt } from './attempt.ts'
+import { recoverAttempt, type Recovery } from './recovery.ts'
 import { openSession, type ProgressEvent, type Provider, type Saved, type Store } from './public-session.ts'
 import { sessionStore } from './store.ts'
 
@@ -95,6 +98,98 @@ if (import.meta.main && process.argv[2] === '--compete') {
       cursor.return?.()
       reader.close()
     }
+  })
+
+  test('a fresh observer honors the current lock timeout and reads the committed decision', async t => {
+    const { file, store } = fileStore(t)
+    store.transact('local', () => ({ result: true, save: saved }))
+    const db = new DatabaseSync(file, { readOnly: true, timeout: 2000, returnArrays: true, readBigInts: true })
+    const view = sessionStore(db, 'observe')
+    const updated = { ...saved, turns: 1 }
+    const signal = new Int32Array(new SharedArrayBuffer(4))
+    const lock = `
+      import { DatabaseSync } from 'node:sqlite'
+      import { parentPort, workerData } from 'node:worker_threads'
+      const { file, signal, updated } = workerData
+      const writer = new DatabaseSync(file)
+      try {
+        writer.exec('BEGIN EXCLUSIVE')
+        writer.prepare('UPDATE sessions SET state=?').run(JSON.stringify(updated))
+        parentPort.postMessage('locked')
+        if (Atomics.wait(signal, 0, 0, 10000) === 'timed-out') throw Error('Missing reader')
+        Atomics.wait(signal, 0, 1, 120)
+        writer.exec('COMMIT')
+      } finally { writer.close() }
+    `
+    const writer = new Worker(new URL('data:text/javascript,' + encodeURIComponent(lock)), {
+      workerData: { file, signal, updated },
+    })
+    const exit = once(writer, 'exit')
+    let calls = 0
+    const read = () => view.transact('local', state => { calls++; return { result: state } })
+    try {
+      assert.deepEqual(await once(writer, 'message'), ['locked'])
+      for (const wait of [0, 10]) {
+        db.exec('PRAGMA busy_timeout=' + wait)
+        assert.throws(read, { errcode: 5 })
+        assert.equal(calls, 0)
+      }
+      db.exec('PRAGMA busy_timeout=2000')
+      Atomics.store(signal, 0, 1)
+      Atomics.notify(signal, 0)
+      assert.deepEqual(read(), updated)
+      assert.equal(calls, 1)
+      assert.deepEqual(db.prepare('PRAGMA busy_timeout').get(), [2000n])
+      assert.equal(db.isTransaction, false)
+      assert.throws(() => view.transact('local', () => ({ result: true, save: saved })), /Read-only/)
+      assert.deepEqual(read(), updated)
+    } finally {
+      Atomics.store(signal, 0, 2)
+      Atomics.notify(signal, 0)
+      db.close()
+      assert.deepEqual(await exit, [0])
+    }
+  })
+
+  test('recovery checks access again after a session read can wait', async t => {
+    const { db, file, store } = fileStore(t)
+    const request = { key: 'work', intentDigest: 'test' }
+    const reserved = reserveAttempt(request, db)
+    assert(typeof reserved === 'object')
+    const { attempt } = reserved
+    const payload = { inputHash: 'work', revision: 'one', deadlineMs: 1000, limitRef: 'cap' }
+    assert.deepEqual(reserveAttempt(request, db, { attempt, payload }), { attempt, admitted: true })
+    const handle = new DatabaseSync(file, { readOnly: true, timeout: 100 })
+    const reader = sessionStore(handle, 'observe')
+    let reads = 0, changeAt = 2, lookups = 0
+    let after: 'status' | undefined
+    const source: Recovery = {
+      reservations: handle,
+      sessions: { transact(key, decide) {
+        const value = reader.transact(key, decide)
+        reads++
+        return value
+      } },
+      access: () => reads < changeAt ? 'result' : after,
+      async lookup() { lookups++; return undefined },
+      async refusal() {
+        return { ...payload, attempt, intentDigest: request.intentDigest, disposition: 'ProvenNonStart',
+          nonStart: 'denied', requestRef: 'private', fenced: 'attempt' }
+      },
+      async cancel() { assert.fail('a read must not cancel') },
+    }
+    try {
+      assert.equal(await recoverAttempt(request.key, 0, source), 'uncertain')
+      reads = 0
+      after = 'status'
+      assert.deepEqual(await recoverAttempt(request.key, 0, source), { attempt, disposition: 'ProvenNonStart', events: [] })
+      store.transact(attempt, () => ({ result: true, save: { ...saved, binding: { ...binding, attempt } } }))
+      reads = 0
+      changeAt = 1
+      after = undefined
+      assert.equal(await recoverAttempt(request.key, 0, source), 'uncertain')
+      assert.equal(lookups, 0)
+    } finally { handle.close() }
   })
 
   test('a process exit during save leaves only the previous decision on disk', t => {

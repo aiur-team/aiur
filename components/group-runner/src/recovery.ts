@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { DatabaseSync } from 'node:sqlite'
-import { readCommitted } from './admission.ts'
+import { busyTimeout, readCommitted } from './admission.ts'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
 import { bindingFields, encodeAdmission, sameBinding, storedText, text, validAdmission, validAttemptKey,
@@ -94,12 +94,6 @@ function admission(db: DatabaseSync, key: string) {
   return statement.get(key)
 }
 
-function busyTimeout(db: DatabaseSync) {
-  const wait = db.prepare('PRAGMA busy_timeout')
-  wait.setReturnArrays(false)
-  return Number(wait.get()?.timeout)
-}
-
 function confirmRefusal(
   db: DatabaseSync, key: string, original: NonNullable<ReturnType<typeof admission>>,
   check: () => Access | undefined,
@@ -152,28 +146,36 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (scope !== null && (!Array.isArray(scope) || scope.length !== 3 || !scope.every(text))) return 'uncertain'
     const generation: string | undefined = scope?.[1]
     const read = () => source.sessions.transact(attempt, saved => ({ result: structuredClone(saved) }))
-    const access = source.access(attempt, generation)
-    if (access !== 'result' && access !== 'status') return 'uncertain'
+    // A session read can wait on a writer. A later grant can narrow this read but never widen it.
+    const accessFor = (limit: Access): Access | undefined => {
+      const grant = source.access(attempt, generation)
+      if (grant === 'result') return limit
+      if (grant === 'status') return grant
+    }
+    const initial = accessFor('result')
+    if (!initial) return 'uncertain'
     const original = read()
     if (original === undefined) {
       if (!source.refusal || source.reservations !== db || db.isTransaction) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
-      const now = confirmRefusal(db, key, row, () => {
-        const grant = source.access(attempt, generation)
-        if (grant !== 'result' && grant !== 'status') return
-        if (read() === undefined && source.reservations === db && !db.isTransaction) return grant
+      const confirmed = confirmRefusal(db, key, row, () => {
+        const grant = accessFor(initial)
+        if (grant && read() === undefined && source.reservations === db && !db.isTransaction) return grant
       })
-      if (!now) return 'uncertain'
+      const now = confirmed && accessFor(confirmed)
+      if (!now || source.reservations !== db || db.isTransaction) return 'uncertain'
       const { nonStart, requestRef } = proof
       return { attempt, disposition: 'ProvenNonStart', events: [],
-        ...(access === 'result' && now === 'result' && { nonStart, requestRef }) }
+        ...(now === 'result' && { nonStart, requestRef }) }
     }
     if (original.binding.attempt !== attempt) return 'uncertain'
+    const access = accessFor(initial)
+    if (!access) return 'uncertain'
     const owner = await source.lookup({ ...original.binding }, after, access)
     const current = read()
-    const now = source.access(attempt, generation)
-    if (!owner || (now !== 'result' && now !== 'status') || !current || owner.generation !== generation) return 'uncertain'
+    const now = accessFor(access)
+    if (!owner || !now || !current || owner.generation !== generation) return 'uncertain'
     if ((owner.events === 'session' || current.binding.generation !== undefined) &&
         current.binding.generation !== generation) return 'uncertain'
     const journal = current.progress ?? []
@@ -193,7 +195,7 @@ export async function recoverAttempt(key: string, after: number, source: Recover
       record.turn + 1 === current.turns
     if (record.turn !== current.turns && !lostSend) return 'uncertain'
     const { disposition, requestRef, nonStart, exit, answerRef, outputDigest, outcome } = record
-    if (access !== 'result' || now !== 'result') return { attempt, disposition, events: [] }
+    if (now !== 'result') return { attempt, disposition, events: [] }
     let gap: Recovered['gap']
     if (record.window) {
       const { from, through } = record.window
