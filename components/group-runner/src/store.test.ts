@@ -310,13 +310,40 @@ if (import.meta.main && process.argv[2] === '--compete') {
       },
       async cancel() { assert.fail('a read must not cancel') },
     }
-    const recover = (at?: string, change?: () => void, after = 0) => {
+    const recoverWith = (steps: Record<string, () => void>, after = 0) => {
       Object.assign(calls, { access: 0, lookup: 0 })
-      step = now => { if (now === at) change?.() }
+      step = now => steps[now]?.()
       return recoverAttempt(request.key, after, source)
     }
+    const recover = (at = '', change = () => {}, after = 0) => recoverWith({ [at]: change }, after)
     const answer = { attempt, disposition: 'Terminal', exit: 0, answerRef: 'private', events: [event(1)] }
-    return { db, file, handle, save, source, recover, calls, asked, answer, original, event }
+    return { db, file, handle, save, source, recover, recoverWith, calls, asked, answer, original, event }
+  }
+
+  // Another thread holds the file for 100 ms after lock(). It commits sql when it lets go.
+  async function brieflyLocked(file: string, sql = '') {
+    const signal = new Int32Array(new SharedArrayBuffer(4))
+    const holder = new Worker(new URL('data:text/javascript,' + encodeURIComponent(`
+      import { DatabaseSync } from 'node:sqlite'
+      import { parentPort, workerData } from 'node:worker_threads'
+      const { file, signal, sql } = workerData
+      const db = new DatabaseSync(file)
+      parentPort.postMessage('ready')
+      Atomics.wait(signal, 0, 0, 10000)
+      db.exec('BEGIN EXCLUSIVE;' + sql)
+      Atomics.store(signal, 0, 2)
+      Atomics.notify(signal, 0)
+      Atomics.wait(signal, 0, 2, 100)
+      db.exec('COMMIT')
+      db.close()
+    `)), { workerData: { file, signal, sql } })
+    const exit = once(holder, 'exit')
+    assert.deepEqual(await once(holder, 'message'), ['ready'])
+    return { exit, lock() {
+      Atomics.store(signal, 0, 1)
+      Atomics.notify(signal, 0)
+      Atomics.wait(signal, 0, 1, 10000)
+    } }
   }
 
   const scope = { work: 'T', generation: '4', child: 'A' }
@@ -356,6 +383,57 @@ if (import.meta.main && process.argv[2] === '--compete') {
       assert.equal(c.calls.lookup, 0)
     }
   })
+
+  for (const [change, patch, allowed] of [
+    ['turn', { turns: 2 }], ['session', { session: 'other' }], ['handle', { handle: 'other' }],
+    ['retired', { retired: true }], ['account', { binding: { account: 'other' } }],
+    ['generation', { binding: { generation: '5' } }],
+    ['progress and the end of the turn', { turnOpen: false, progress: [] }, true],
+  ] as const) {
+    test('a change that was read stays seen after the session is restored: ' + change, async t => {
+      const c = resultCase(t, scope)
+      const separate = c.file + '.reservations'
+      c.db.exec(`VACUUM INTO '${separate}'`)
+      const reservations = new DatabaseSync(separate, { readOnly: true, timeout: 2000 })
+      t.after(() => reservations.close())
+      const next = 'binding' in patch ? { binding: { ...c.original, ...patch.binding } } : patch
+      const { state } = c.db.prepare('SELECT state FROM sessions').get() as { state: string }
+      const changed = JSON.stringify({ ...JSON.parse(state), ...next })
+      const sql = `UPDATE sessions SET state='${changed}'`
+      const check = async (steps: Record<string, () => void>, grants: number, lookups: number) => {
+        c.save()
+        const answer = await c.recoverWith(steps)
+        if (allowed) return assert.deepEqual(answer, { ...c.answer, events: [c.event(1)] })
+        assert.equal(answer, 'uncertain')
+        assert.deepEqual(c.calls, { access: grants, lookup: lookups })
+      }
+      const alter = () => { c.db.exec(sql) }
+      const restore = () => c.save()
+      await check({ lookup: alter, 'access 3': restore }, 2, 1)
+      // The first check meets a lock. The change is committed when it ends, so the waiting read sees it.
+      for (const [at, back, grants, lookups] of [['access 2', 'access 3', 2, 0], ['access 3', 'access 4', 3, 1]] as const) {
+        const { exit, lock } = await brieflyLocked(c.file, sql)
+        await check({ [at]: lock, [back]: restore }, grants, lookups)
+        assert.deepEqual(await exit, [0])
+      }
+      // The change is visible at once, while only the separate reservations are locked.
+      c.source.reservations = reservations
+      for (const [at, grants, lookups] of [['access 2', 2, 0], ['access 3', 3, 1]] as const) {
+        const { exit, lock } = await brieflyLocked(separate)
+        const waiting = c.source.sessions
+        let reads = 0
+        // Restore between the immediate read and the waiting one.
+        c.source.sessions = { transact(key, decide) {
+          const from = at === 'access 2' ? 3 : 5
+          if (++reads === from) restore()
+          return waiting.transact(key, decide)
+        } }
+        await check({ [at]: () => { alter(); lock() } }, grants, lookups)
+        assert.deepEqual(await exit, [0])
+        c.source.sessions = waiting
+      }
+    })
+  }
 
   test('only a lock earns another read', async t => {
     const c = resultCase(t)
@@ -403,30 +481,7 @@ if (import.meta.main && process.argv[2] === '--compete') {
       }
       const setting = () => handle.prepare('PRAGMA busy_timeout').get()
       const before = setting()
-      const holdBriefly = async () => {
-        const signal = new Int32Array(new SharedArrayBuffer(4))
-        const holder = new Worker(new URL('data:text/javascript,' + encodeURIComponent(`
-          import { DatabaseSync } from 'node:sqlite'
-          import { parentPort, workerData } from 'node:worker_threads'
-          const { file, signal } = workerData
-          const db = new DatabaseSync(file)
-          parentPort.postMessage('ready')
-          Atomics.wait(signal, 0, 0, 10000)
-          db.exec('BEGIN EXCLUSIVE')
-          Atomics.store(signal, 0, 2)
-          Atomics.notify(signal, 0)
-          Atomics.wait(signal, 0, 2, 100)
-          db.exec('COMMIT')
-          db.close()
-        `)), { workerData: { file, signal } })
-        const exit = once(holder, 'exit')
-        assert.deepEqual(await once(holder, 'message'), ['ready'])
-        return { exit, lock() {
-          Atomics.store(signal, 0, 1)
-          Atomics.notify(signal, 0)
-          Atomics.wait(signal, 0, 1, 10000)
-        } }
-      }
+      const holdBriefly = () => brieflyLocked(file)
       // An added wait always asks for access again, and that answer decides.
       for (const [at, grants, lookups] of [['access 2', 4, 1], ['lookup', 3, 1], ['access 3', 4, 1]] as const) {
         const { exit, lock } = await holdBriefly()

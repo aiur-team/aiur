@@ -182,25 +182,26 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     }
     if (original.binding.attempt !== attempt ||
         (original.binding.generation !== undefined && original.binding.generation !== generation)) return 'uncertain'
-    // Progress and the end of a turn may move on. Nothing else about the original may.
-    const unchanged = () => {
-      const saved = sessions.transact(attempt, savedNow)
-      if (saved && source.sessions === sessions && source.reservations === db && !db.isTransaction && admitted() &&
-          sameBinding(saved.binding, original.binding) && saved.handle === original.handle &&
-          saved.session === original.session && saved.turns === original.turns && saved.retired === original.retired)
-        return saved
+    // Progress and the end of a turn may move on. Any other change that a read sees is final.
+    // Compare the session before the admission read, which can still fail on a lock.
+    const unchanged = (wait = false) => {
+      const saved = wait ? read() : sessions.transact(attempt, savedNow)
+      if (saved && sameBinding(saved.binding, original.binding) && saved.handle === original.handle &&
+          saved.session === original.session && saved.turns === original.turns && saved.retired === original.retired &&
+          source.sessions === sessions && source.reservations === db && !db.isTransaction &&
+          admitted(wait ? busyTimeout(db) : 0)) return saved
     }
     // Read without waiting, so the grant still holds. After a lock, wait once and ask for a new grant.
     const confirm = (grant: Access | undefined) => {
       try { return { grant, saved: grant && unchanged() } }
       catch (error) { if (!busy(error)) throw error }
-      const later = read() && admitted(busyTimeout(db)) ? accessFor(grant!) : undefined
+      const later = unchanged(true) ? accessFor(grant!) : undefined
       return { grant: later, saved: later && unchanged() }
     }
     const first = confirm(access)
     if (!first.grant || !first.saved) return 'uncertain'
     const owner = await source.lookup({ ...original.binding }, after, first.grant)
-    if (!read() || !admitted(busyTimeout(db))) return 'uncertain'
+    if (!unchanged(true)) return 'uncertain'
     const { grant: now, saved: current } = confirm(accessFor(first.grant))
     if (!owner || !now || !current || owner.generation !== generation) return 'uncertain'
     if ((owner.events === 'session' || current.binding.generation !== undefined) &&
