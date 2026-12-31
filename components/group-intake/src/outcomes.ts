@@ -1,5 +1,5 @@
 import { isDeepStrictEqual as same } from 'node:util'
-import { submitIntake, type Desk } from './submit.ts'
+import { submitIntake, type Desk, type Result, type Submission } from './submit.ts'
 
 /** One change that needs a ticket. Both fields go to the tracker after a release. `workKey` names the wanted result in its project and never changes on a retry. */
 export type Step = { workKey: string, needs: readonly string[] }
@@ -22,7 +22,7 @@ export type Piece = { part: string, quote: string } & (
 export type Message = { project: string, source: string, revision: number, by: string, atMs: number, link?: string, text: string, pieces: readonly Piece[] }
 
 /** `filed` is saved right before a request is sent. Without it, no ticket can come from this step. */
-type SavedStep = Step & { conflicts: { ref: string, workKey: string }[], turn: number, ticket?: string, how?: 'new' | 'existing', why?: string, notice?: string, filed?: { by: string, grant?: number } }
+type SavedStep = Step & { corrects?: NonNullable<Submission['corrects']>, conflicts: { ref: string, workKey: string }[], turn: number, ticket?: string, how?: 'new' | 'existing', why?: string, notice?: string, filed?: { by: string, grant?: number } }
 type Version = { source: string, revision: number, part: string, by: string, quote: string, atMs: number, link?: string, summary: string, check: string, steps: SavedStep[], withdrawn: boolean, released?: { by: string, atMs: number } }
 /** The private records of one project. A version is never removed or changed by a later one. */
 export type Ledger = {
@@ -79,6 +79,51 @@ export type Coverage = Refused | { kind: 'missing' } | { kind: 'covered' | 'stal
 type Now = Parameters<Parameters<OutcomeStore['transact']>[1]>[1]
 const kinds = ['outcome', 'withdrawal', 'question', 'pasted', 'alert', 'comparison', 'context', 'elsewhere']
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+
+/**
+ * The version since which this step asks for the same thing: the same needs and the same check. New words alone change nothing.
+ * A version that filed nothing changed nothing for a ticket, so a return to the request before it is no change either.
+ */
+function since(versions: readonly Version[], at: number, workKey: string) {
+  const asked = (version: Version | undefined) => {
+    const step = version?.steps.find(step => step.workKey === workKey)
+    return step && [version!.check, [...step.needs].sort()]
+  }
+  let first = at
+  for (let i = at - 1; i >= 0; i--) {
+    if (same(asked(versions[i]), asked(versions[at]))) first = i
+    else if (versions[i].steps.some(step => step.filed || step.ticket)) break
+  }
+  return first + 1
+}
+
+/** What `submitIntake` must know if an earlier version filed this work key and asked for something else. */
+function revision(ref: string, versions: readonly Version[], at: number, step: SavedStep): Submission['revised'] {
+  const version = since(versions, at, step.workKey), sorted = (needs: readonly string[]) => [...needs].sort()
+  const filed = versions.slice(0, version - 1).flatMap(({ steps }) => steps.filter(old => old.workKey === step.workKey && (old.filed || old.ticket)))
+  return filed.length ? { command: command(ref, step.workKey), version, seen: filed.some(old => same(sorted(old.needs), sorted(step.needs))) } : undefined
+}
+
+/** One step of one outcome. Another step can still ask for an older version. */
+const command = (ref: string, workKey: string) => JSON.stringify(['outcome', ref, workKey])
+
+/**
+ * Is this change still what its step asks for? Answer `recorded` of the tracker storage with it, from the ledger in the same step.
+ * undefined means that the Command is not a step of an outcome in this ledger, so its own owner must answer.
+ */
+export function outcomeRecorded({ outcomes }: Ledger, name: string, version: string): boolean | undefined {
+  for (const [ref, { versions }] of outcomes) {
+    const step = versions.flatMap(({ steps }) => steps).find(({ workKey }) => command(ref, workKey) === name)
+    if (!step) continue
+    const last = versions.at(-1)!, asked = last.steps.some(({ workKey }) => workKey === step.workKey)
+    return !last.withdrawn && !!last.released && asked && String(since(versions, versions.length - 1, step.workKey)) === version
+  }
+}
+
+/** The tracker key of the ticket that carries this saved step. A correction of finished work has its own key. */
+export function stepKey(project: string, { workKey, corrects }: Pick<SavedStep, 'workKey' | 'corrects'>) {
+  return JSON.stringify(corrects ? [project, 'correction', corrects.ref, corrects.command, corrects.revision] : [project, workKey])
+}
 
 /** Read or change the records with the access of now. */
 function enter<T>(store: OutcomeStore, project: string, writing: boolean, step: (ledger: Ledger, now: Now) => T): T | Refused {
@@ -215,6 +260,32 @@ export function releaseOutcome({ project, ref, version, by, summary, check, step
   })
 }
 
+/**
+ * What a worker on this ticket must build now. A corrected ticket keeps its earlier needs, and only the ledger knows which ones are still asked for.
+ * `current` has each outcome that confirmed this ticket, with its check. `superseded` has the needs that every outcome here replaced or withdrew.
+ * `unknown` has the rest: a correction is not released or confirmed, a step is disputed, or somebody outside this ledger asked. Settle these before work on them.
+ * Pass the ticket as the tracker shows it, read in the same step as its claim. The answer removes nothing.
+ */
+export function readTicketNeeds(project: string, ticket: { ref: string, needs: readonly string[], consumers: readonly string[] }, store: OutcomeStore): Refused |
+  { kind: 'needs', current: (Seen & { check: string, needs: readonly string[] })[], superseded: string[], unknown: string[] } {
+  return enter(store, project, false, ledger => {
+    const current: (Seen & { check: string, needs: readonly string[] })[] = [], replaced = new Set<string>()
+    let settled = true
+    for (const ref of new Set(ticket.consumers)) {
+      const versions = ledger.outcomes.get(ref)?.versions, last = versions?.at(-1)
+      if (!versions || !last || (!last.withdrawn && !last.released)) { settled = false; continue }
+      for (const step of versions.slice(0, -1).flatMap(({ steps }) => steps)) if (step.ticket === ticket.ref) step.needs.forEach(need => replaced.add(need))
+      for (const step of last.steps) {
+        if (!step.ticket || step.why || disputes(ledger, ref, step).length || (step.ticket === ticket.ref && !step.needs.every(need => ticket.needs.includes(need)))) settled = false
+        else if (step.ticket === ticket.ref) current.push({ ref, version: versions.length, check: last.check, needs: step.needs })
+      }
+    }
+    const rest = ticket.needs.filter(need => !current.some(({ needs }) => needs.includes(need)))
+    const superseded = settled ? rest.filter(need => replaced.has(need)) : []
+    return { kind: 'needs' as const, current, superseded, unknown: rest.filter(need => !superseded.includes(need)) }
+  })
+}
+
 /** The same object with some members replaced. It also works for a frozen object or a class with private fields. */
 function over<T extends object>(target: T, changes: Partial<T>): T {
   return new Proxy({} as T, { has: (_, name) => name in target, get(_, name) {
@@ -256,7 +327,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
   async function lookBack() {
     const { resolve } = desk.tracker
     const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps }, at, { length }) => steps.flatMap((step, i) =>
-      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn } : [])))
+      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects } : [])))
     if (!resolve || !Array.isArray(open)) return
     const reader = over(desk, {
       approve: async () => false, tell: async () => 'unavailable',
@@ -264,8 +335,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       // A finished ticket does not say for whom it was made.
       tracker: over(desk.tracker, { async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
     })
-    for (const { at, i, workKey, needs, turn } of open) {
-      const found = await submitIntake({ project, actor, workKey, needs, consumer: ref }, reader)
+    for (const { at, i, workKey, needs, turn, corrects } of open) {
+      const found = await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(corrects && { corrects }) }, reader)
       if ('ref' in found) enter(store, project, true, ledger => {
         const step = ledger.outcomes.get(ref)!.versions[at].steps[i]
         // Another host settled it in the meantime, and its answer is newer.
@@ -276,14 +347,22 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     }
   }
 
+  /** The finished ticket of this work key, read under one grant. */
+  async function finishedTicket(workKey: string, { tracker, grant }: Desk) {
+    const before = grant(actor, project)
+    if (before === undefined) return
+    const found = await tracker.resolve!(project, stepKey(project, { workKey })).catch(() => 'unknown' as const)
+    return grant(actor, project) === before && found && found !== 'unknown' && found.done ? found.ref : undefined
+  }
+
   await lookBack()
   for (let i = 0; ; i++) {
     const grant = desk.grant(actor, project)
-    const next = enter<Coverage | { kind: 'step', step: SavedStep } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
+    const next = enter<Coverage | { kind: 'step', step: SavedStep, revised: Submission['revised'] } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
       const halt = stop(ledger, now)
       if (halt) return halt
       const step = ledger.outcomes.get(ref)!.versions.at(-1)!.steps[i]
-      if (step) return { kind: 'step', step }
+      if (step) return { kind: 'step', step, revised: revision(ref, ledger.outcomes.get(ref)!.versions, version - 1, step) }
       const outcome = show(ledger, ref, now), against = new Set(outcome.steps.flatMap(({ disputed }) => disputed ?? []))
       return { kind: 'view', outcome, sides: [...against].map(name => show(ledger, name, now)) }
     })
@@ -299,7 +378,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       return ready.length < outcome.steps.length ? { kind: 'pending', outcome, ready } : { kind: 'covered', outcome }
     }
     if (next.kind !== 'step') return next
-    const { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
+    const { revised } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
     /** Save that a request goes out, so a lost host leaves a visible gap. Then send it at once. */
     const send = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A) => {
       const marked = enter(store, project, true, (ledger, now) => {
@@ -315,9 +394,16 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       const may = enter(store, project, true, (ledger, now) => !!live(ledger, now, i)) === true
       return may && desk.grant(name, where) === grant ? grant : undefined
     }
-    const bound = over(desk, { grant: pinned, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
+    const bound = over(desk, { grant: pinned, recorded: async (_, { command, revision }) =>
+      enter(store, project, true, (ledger, now) => !!live(ledger, now, i) && outcomeRecorded(ledger, command, revision) === true) === true, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
     // Without a lookup by key, a lost reply could never be settled.
-    const result = desk.tracker.resolve ? await submitIntake({ project, actor, workKey, needs, consumer: ref }, bound) : { kind: 'held', why: 'no safe create' } as const
+    let result: Result = desk.tracker.resolve ? await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(revised && { revised }) }, bound) : { kind: 'held', key: workKey, why: 'no safe create' }
+    if (revised && result.kind === 'held' && result.why === 'finished without this') {
+      // The ticket is finished and stays so. The change gets one linked correction, which every wording of it shares.
+      const done = await finishedTicket(workKey, bound), corrects = done && { ref: done, command: revised.command, revision: String(revised.version) }
+      if (corrects && enter(store, project, true, (ledger, now) => { const step = live(ledger, now, i); return !!step && !!Object.assign(step, { corrects }) }) === true)
+        result = await submitIntake({ project, actor, workKey, needs, consumer: ref, corrects, revised }, bound)
+    }
     const kept = enter(store, project, true, (ledger, now) => {
       const step = live(ledger, now, i)
       if (!step) return false
@@ -332,6 +418,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
         checked.set(i, { ticket: result.ref, grant })
         Object.assign(step, { ticket: result.ref, turn: step.turn + 1, notice: result.notice })
         delete step.why
+        // The original has the change after all, so no correction carries this step.
+        if (step.corrects?.ref === result.ref) delete step.corrects
       }
       return true
     })

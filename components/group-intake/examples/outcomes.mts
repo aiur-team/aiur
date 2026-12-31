@@ -7,7 +7,7 @@ import { closeIfCurrent } from '../../group-tickets/src/close.ts'
 import { intakeTracker, type IntakeState, type IntakeStore } from '../../group-tracker/src/submission.ts'
 import { claim, type RepositoryState } from '../../work-claims/src/claim.ts'
 import { commitEffect } from '../../work-claims/src/commit.ts'
-import { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome, type Ledger, type OutcomeStore } from '../src/outcomes.ts'
+import { coverOutcome, outcomeRecorded, readOutcomes, readTicketNeeds, recordOutcomes, releaseOutcome, type Ledger, type OutcomeStore } from '../src/outcomes.ts'
 import type { Desk } from '../src/submit.ts'
 
 /** The owner of the project writes this file. It is read again at each step, so an ended right counts at once. */
@@ -49,8 +49,8 @@ export function openHost(settingsFile: string, login: string) {
     }
   }
   const store: OutcomeStore = { transact: (asked, decide) => keep(({ ledger }, next) => { const { access, wording, release } = right(asked); return decide(ledger, { ms: Date.now(), access, wording, release, next }) }) }
-  // Without a grant this login can read the tickets and change none. This file cannot see attempts, pull requests or Commands, so it says that it does not know.
-  const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access: grant === undefined && access === 'publish' ? 'history' : access, grant: String(grant ?? ''), next, canReceive: () => null, idle: () => null, recorded: () => null }) }) }
+  // Without a grant this login can read the tickets and change none. This file cannot see attempts, pull requests or Commands, so it says that it does not know. It answers only for its own outcomes.
+  const tickets: IntakeStore<RepositoryState> = { transact: (asked, decide) => keep(({ intake, ledger }, next) => { const { access, grant } = right(asked); return decide(intake, { ms: Date.now(), access: grant === undefined && access === 'publish' ? 'history' : access, grant: String(grant ?? ''), next, canReceive: () => null, idle: () => null, recorded: (command, revision) => outcomeRecorded(ledger, command, revision) ?? null }) }) }
   const opened = String(right().grant ?? '')
   /** The claim itself checks the rights of now and the grant that this host was opened with. Without them it can only release its own lease. */
   const leases = (action: 'acquire' | 'release') => ({ transact: (asked: string, decide: Parameters<Parameters<typeof claim>[1]['transact']>[1]) =>
@@ -69,13 +69,18 @@ export function openHost(settingsFile: string, login: string) {
 
 if (import.meta.main) {
   const [, , settingsFile, login, command, ...rest] = process.argv, read = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
-  if (!settingsFile || !login || !['record', 'release', 'cover', 'list'].includes(command) || rest.length !== { record: 1, release: 1, cover: 2, list: 0 }[command])
-    throw new Error('Usage: node outcomes.mts SETTINGS LOGIN record MESSAGE | release TEXT | cover REF VERSION | list')
+  if (!settingsFile || !login || !['record', 'release', 'cover', 'list', 'needs'].includes(command) || rest.length !== { record: 1, release: 1, cover: 2, list: 0, needs: 1 }[command])
+    throw new Error('Usage: node outcomes.mts SETTINGS LOGIN record MESSAGE | release TEXT | cover REF VERSION | list | needs TICKET')
   const { project, store, desk, close } = openHost(settingsFile, login)
+  /** Both records are in one file, but this command reads them one after the other. A worker checks them again at its claim. */
+  async function needs(ref: string) {
+    const ticket = (await desk.tracker.search(project)).tickets.find(ticket => ticket.ref === ref)
+    return ticket ? readTicketNeeds(project, ticket, store) : { kind: 'missing' as const }
+  }
   const answer = command === 'record' ? recordOutcomes({ ...read(rest[0]), project }, store) : command === 'release' ? releaseOutcome({ ...read(rest[0]), project, by: login }, store) :
-    command === 'cover' ? await coverOutcome({ project, ref: rest[0], version: Number(rest[1]), actor: login }, store, desk) : readOutcomes(project, store)
+    command === 'cover' ? await coverOutcome({ project, ref: rest[0], version: Number(rest[1]), actor: login }, store, desk) : command === 'needs' ? await needs(rest[0]).catch(() => ({ kind: 'unavailable' as const })) : readOutcomes(project, store)
   close()
   console.log(JSON.stringify(answer, null, 2))
   // Only these answers let the caller go on.
-  if (!['saved', 'already saved', 'no work', 'released', 'covered', 'outcomes'].includes(answer.kind)) process.exitCode = 3
+  if (!['saved', 'already saved', 'no work', 'released', 'covered', 'outcomes', 'needs'].includes(answer.kind)) process.exitCode = 3
 }

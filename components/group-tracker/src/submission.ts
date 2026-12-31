@@ -10,6 +10,9 @@ type Transfer = { source: { ref: string, revision: string }, survivor: { ref: st
 type Content = { needs: readonly string[], consumer: string, corrects?: { ref: string, command: string, revision: string, done: string } }
 type Effect = Readonly<{ repoId: string, workKey: string, holder: string, op: string, generation: string, scope: string, digest: string }>
 
+/** A changed step of an outcome. `change` is its name for `applied`. */
+type Revised = { command: string, revision: string, change?: string }
+
 /** One saved ticket. `applied` names each change that came with a key. A held ticket is never closed as a duplicate. */
 export type IntakeTicket = {
   generation: string, revision: string, open: boolean, held?: boolean
@@ -116,11 +119,16 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     return ticket
   }
 
-  /** The original is still the merged ticket that was seen, and the Command still has the approved answer. An unknown is a no. */
-  const correctable = ({ tickets }: IntakeState<C>, now: Now, { corrects }: Content) => {
-    if (!corrects) return true
+  /**
+   * Why this change must not be saved now, read in the step of its write. A correction needs the merged original that was seen and the approved
+   * answer of its Command. A change of an open ticket is refused only if its owner says that it is not current. An owner that cannot say leaves it as before.
+   */
+  const outdated = ({ tickets }: IntakeState<C>, now: Now, { corrects }: Content, revised?: Revised): 'stale' | 'unknown' | undefined => {
+    if (!corrects) return revised && now.recorded(revised.command, revised.revision) === false ? 'stale' : undefined
     const original = tickets.get(corrects.ref)
-    return !!original && !original.open && !original.closed && original.revision === corrects.done && now.recorded(corrects.command, corrects.revision) === true
+    if (!original || original.open || original.closed || original.revision !== corrects.done) return 'stale'
+    const recorded = now.recorded(corrects.command, corrects.revision)
+    return recorded === true ? undefined : recorded === null && revised ? 'unknown' : 'stale'
   }
 
   /**
@@ -176,35 +184,38 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
       return look(project, state => {
         const ref = state.keys.get(key)
         if (ref === undefined) return null
-        const { open, needs } = find(state, ref)
-        return { ref, ...(!open && { done: { needs } }) }
+        const { open, needs, applied } = find(state, ref)
+        return { ref, ...(!open && { done: { needs, applied } }) }
       })
     },
     async owner(project: string, ref: string) { return look(project, (state, ms) => { find(state, ref); return owner(state, ref, ms) }) },
     /** A duplicate that was closed has no finished work. */
     async finished(project: string, ref: string) { return look(project, (state, ms) => { const { open, closed, revision } = find(state, ref); return open || closed ? null : { claim: owner(state, ref, ms), revision } }) },
 
-    async create(project: string, key: string, content: Content) {
-      const { needs, consumer, corrects } = content
-      const answer = write<{ kind: 'created' | 'exists', ref: string } | { kind: 'stale' }>(project, key, ['create', needs, consumer, corrects ?? null], (state, now) => {
+    async create(project: string, key: string, content: Content, revised?: Revised) {
+      const { needs, consumer, corrects } = content, change = revised?.change
+      const answer = write<{ kind: 'created' | 'exists', ref: string } | { kind: 'stale' | 'unknown' }>(project, key, ['create', needs, consumer, corrects ?? null, ...(change === undefined ? [] : [change])], (state, now) => {
         const ref = state.keys.get(key)
-        return ref !== undefined ? { kind: 'exists', ref } : correctable(state, now, content) ? undefined : { kind: 'stale' }
+        if (ref !== undefined) return { kind: 'exists', ref }
+        const kind = outdated(state, now, content, revised)
+        return kind && { kind }
       }, ({ tickets, keys }, next) => {
         const ref = 'T' + next()
-        tickets.set(ref, { generation: 'g' + next(), revision: 'r' + next(), open: true, needs: [...needs], consumers: [consumer], applied: [], ...(corrects && { corrects: corrects.ref }), rows: [] })
+        tickets.set(ref, { generation: 'g' + next(), revision: 'r' + next(), open: true, needs: [...needs], consumers: [consumer], applied: change === undefined ? [] : [change], ...(corrects && { corrects: corrects.ref }), rows: [] })
         keys.set(key, ref)
         return { kind: 'created', ref }
       })
       return answer === 'busy' ? { kind: answer } as const : answer
     },
-    async extend({ project, ref, expectedRevision, claim }: { project: string, ref: string, expectedRevision: string, claim: Owner | 'unknown' }, change: string, content: Content, key: string) {
+    async extend({ project, ref, expectedRevision, claim }: { project: string, ref: string, expectedRevision: string, claim: Owner | 'unknown' }, change: string, content: Content, key: string, revised?: Revised) {
       const { needs, consumer } = content
-      return write<'extended' | 'stale'>(project, key, ['extend', ref, expectedRevision, change], (state, now) => {
+      return write<'extended' | 'stale' | 'unknown'>(project, key, ['extend', ref, expectedRevision, change], (state, now) => {
         const ticket = find(state, ref), kept = state.keys.get(key)
         // The first ticket of a request keeps it. The caller must look the key up again.
         if (kept !== undefined && kept !== ref) return 'stale'
         if (kept === ref && ticket.applied.includes(change)) return 'extended'
-        return ticket.open && ticket.revision === expectedRevision && equal(owner(state, ref, now.ms), claim) && correctable(state, now, content) ? undefined : 'stale'
+        if (!ticket.open || ticket.revision !== expectedRevision || !equal(owner(state, ref, now.ms), claim)) return 'stale'
+        return outdated(state, now, content, revised)
       }, (state, next) => {
         const ticket = find(state, ref)
         Object.assign(ticket, { revision: 'r' + next(), needs: [...new Set([...ticket.needs, ...needs])], consumers: [...new Set([...ticket.consumers, consumer])], applied: [...ticket.applied, change] })
