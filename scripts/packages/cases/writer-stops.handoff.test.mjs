@@ -47,12 +47,11 @@ test('each replacement writer waits for the real end of the exact writer before 
   const first = await start('42', '5'), sibling = await start('43', '5')
   const sent = [['42', first.record.attempt, 'wake']]
   assert.deepEqual(run(root, 'repair', '42'),
-    { status: 'sent', inbox: sent, repairs: [[repairId(first), 'admitted']], findings: { '5/F1': 'unknown' } })
+    { status: 'sent', inbox: sent, repairs: [[repairId(first), 'admitted at H1']], findings: { '5/F1': 'unknown' } })
   // A replacement can take the claim while the first writer's message has no receipt. It gets the same finding again.
-  const second = await start('42', '6')
-  await replaceWriter(root, first, second, { head: 'H2', sent, other: sibling })
-  const third = await start('42', '7')
-  await replaceWriter(root, second, third, { head: 'H3', sent, other: await start('44', '5'), signal: 'SIGKILL', stopped: first.record })
+  const second = await replaceWriter(root, first, '6', { start, head: 'H2', sent, other: sibling })
+  const third = await replaceWriter(root, second, '7',
+    { start, head: 'H3', sent, other: await start('44', '5'), signal: 'SIGKILL', stopped: first.record })
   assert.equal(new Set([first, second, third].map(writer => writer.record.attempt)).size, 3)
   assert.deepEqual(new Set([first, second, third].map(writer => writer.record.session)), new Set(['shared']))
   // Neither end touched the writer of another ticket.
@@ -84,8 +83,9 @@ function startWriter(root, ref, record) {
 }
 
 async function advances({ beat, child }, since) {
-  while (statSync(beat).size <= since) await delay(5)
-  assert.equal(child.exitCode ?? child.signalCode, null)
+  const end = () => child.exitCode ?? child.signalCode
+  while (statSync(beat).size <= since && end() === null) await delay(5)
+  assert.equal(end(), null)
 }
 
 // Tickets names one notice for each attempt and wait. The host adds the finding.
@@ -93,9 +93,9 @@ function repairId({ ref, record: { attempt, generation } }) {
   return 'repair/' + JSON.stringify([project.scope, ref, project.generation, 'repair', attempt, 'wait-' + generation]) + '/F1'
 }
 
-async function replaceWriter(root, prior, next, { head, sent, other, signal, stopped }) {
-  const { record: last, child } = prior, { generation: claim } = next.record, notice = claim + '/F1'
-  const before = run(root, 'look', '42')
+async function replaceWriter(root, prior, claim, { start, head, sent, other, signal, stopped }) {
+  const { record: last, child } = prior, notice = claim + '/F1'
+  const before = run(root, 'look', '42'), next = await start('42', claim)
   const now = status => ({ status, ...before, findings: { ...before.findings, [notice]: 'held' } })
   const held = why => assert.deepEqual(run(root, 'repair', '42'), now('held'), why)
   const withheld = (why, change) => assert.deepEqual(run(root, 'repair', '42', change), now('withheld'), why)
@@ -128,7 +128,7 @@ async function replaceWriter(root, prior, next, { head, sent, other, signal, sto
   assert.deepEqual(run(root, 'look', other.ref).findings, { '5/F1': 'consumed' })
   sent.push([other.ref, other.record.attempt, 'wake'])
   before.inbox = [...sent]
-  before.repairs.push([repairId(other), 'admitted'])
+  before.repairs.push([repairId(other), 'admitted at H1'])
   // A reservation without an admission changes nothing.
   run(root, 'prepare', '42')
   before.repairs.push([repairId(next), 'reserved'])
@@ -140,7 +140,7 @@ async function replaceWriter(root, prior, next, { head, sent, other, signal, sto
   before.findings = run(root, 'look', '42').findings
   assert.equal(Object.values(before.findings).at(-2), 'consumed')
   held('a read receipt from a writer that still runs')
-  assert.equal(child.exitCode ?? child.signalCode, null)
+  await advances(prior, statSync(prior.beat).size)
   await advances(other, siblingBeat)
 
   // The process ends. Nobody has saved that yet, and the first watcher dies before it does.
@@ -160,13 +160,16 @@ async function replaceWriter(root, prior, next, { head, sent, other, signal, sto
 
   // Saving the end sends nothing by itself. A new pass is needed, and Tickets can still stop its admission.
   const saved = run(root, 'exited', child.pid, ...end)
+  assert.deepEqual(saved, { ...last, disposition: 'Terminal', ...signal ? { stopped: true } : { exit: 0 } })
   assert.deepEqual(run(root, 'look', '42'), { ...before, findings: now().findings })
   withheld('a pause before the admission', { admitting: ['control', '42', 'pause'] })
   run(root, 'control', '42', 'resume')
+  withheld('a lost grant before the admission', { admitting: ['allow', '42', false] })
+  run(root, 'allow', '42', true)
 
   // The stop permits one admission. The process dies before the message.
   run(root, 'repair', '42', { kill: true })
-  before.repairs.at(-1)[1] = 'admitted'
+  before.repairs.at(-1)[1] = 'admitted at ' + head
   assert.deepEqual(run(root, 'look', '42'), { ...before, findings: now().findings })
   // The admission alone sends nothing once the stop can no longer be read, or once Tickets refuses.
   run(root, 'report', last.attempt, null)
@@ -181,6 +184,7 @@ async function replaceWriter(root, prior, next, { head, sent, other, signal, sto
     assert.deepEqual(run(root, 'repair', '42'),
       { status, ...before, inbox: sent, findings: { ...before.findings, [notice]: 'unknown' } })
   }
+  return next
 }
 
 // Every step opens the stores again. The host serializes the steps.
@@ -260,9 +264,13 @@ function allow(root, ref, granted) {
   open(root).save('allowed/' + ref, granted)
 }
 
-function reconcile(host, ref, intent, actions, claimGeneration) {
-  const ticket = host.get('ticket/' + ref), { actor } = intent
-  const grant = { ...project, ref, actor, actions, claimGeneration, expiresAtMs: 50 }
+function writerGrant(host, ref, claimGeneration) {
+  if (!host.get('allowed/' + ref)) return null
+  return { ...project, ref, actor: 'writer', actions: ['repair'], claimGeneration, expiresAtMs: 50 }
+}
+
+function reconcile(host, ref, intent, grant) {
+  const ticket = host.get('ticket/' + ref)
   const result = reconcileTicket({ ...project, ref, ...intent }, {
     transact: (_, apply) => apply(ticket, grant, String(Number(ticket.revision) + 1)),
   })
@@ -275,7 +283,8 @@ function reconcile(host, ref, intent, actions, claimGeneration) {
 function control(root, ref, kind) {
   const host = open(root), { revision, holds } = host.get('ticket/' + ref)
   const detail = kind === 'pause' ? { reason: 'wait' } : { target: holds.pause.version }
-  const { status } = reconcile(host, ref, { kind, actor: 'owner', key: kind + revision, revision, ...detail }, [kind])
+  const { status } = reconcile(host, ref, { kind, actor: 'owner', key: kind + revision, revision, ...detail },
+    { ...project, ref, actor: 'owner', actions: [kind], expiresAtMs: 50 })
   assert.equal(status, 'applied')
 }
 
@@ -353,7 +362,7 @@ function notify(host, ref) {
   }
   const findings = host.get('findings/' + ref, new Map())
   host.save('findings/' + ref, findings.set(label, findings.get(label)))
-  const { notification } = reconcile(host, ref, wake, ['repair'], claimGeneration)
+  const { notification } = reconcile(host, ref, wake, writerGrant(host, ref, claimGeneration))
   if (!notification) return
   const repairKey = 'repair/' + notification + '/' + finding.revision
   host.save('findings/' + ref, findings.set(label, repairKey))
@@ -361,10 +370,9 @@ function notify(host, ref) {
 }
 
 // Ask Tickets again with the ticket and grant of this moment.
-function mayRepair(host, { ref, ...wake }) {
-  const { actor, claimGeneration } = wake
-  const grant = host.get('allowed/' + ref) ? { ...project, ref, actor, actions: ['repair'], claimGeneration, expiresAtMs: 50 } : null
-  return mayStartStep(host.get('ticket/' + ref), grant, { ref, ...wake, step: 'make' })
+function mayRepair(host, wake) {
+  const { ref, claimGeneration } = wake
+  return mayStartStep(host.get('ticket/' + ref), writerGrant(host, ref, claimGeneration), { ...wake, step: 'make' })
 }
 
 function prepare(root, ref) {
@@ -422,7 +430,7 @@ function look(root, ref) {
     inbox: host.get('inbox', []),
     // Every repair reservation in Runner, also one without an admission.
     repairs: host.runner.prepare("SELECT key, binding FROM attempts WHERE key LIKE 'repair/%' ORDER BY rowid").all()
-      .map(row => [row.key, row.binding ? 'admitted' : 'reserved']),
+      .map(row => [row.key, row.binding ? 'admitted at ' + JSON.parse(row.binding)[1] : 'reserved']),
     findings: Object.fromEntries([...host.get('findings/' + ref, [])].map(([label, id]) => [label, status(id)])),
   }
 }

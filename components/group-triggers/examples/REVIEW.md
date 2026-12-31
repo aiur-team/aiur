@@ -146,7 +146,8 @@ The host still has these duties. In that case the test does them by hand:
 The host runs one step at a time and reads the stops just before the transaction.
 It holds the repair, not the start of a new writer. Its writers do no work and
 start no other processes, so an empty process tree is not shown. The PR, the
-grants and the endpoint are simulated, and the test itself sees each exit.
+grants, the endpoint and the report that a new writer waits are simulated. The
+test itself sees each exit.
 
 A third finding on the same notice follows the row about a second finding. In a
 trial an active writer got it once for the next turn, even while the second was
