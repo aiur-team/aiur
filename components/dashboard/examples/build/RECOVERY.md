@@ -1,0 +1,35 @@
+# After a lost connection
+
+By default Build clears the board when a reading is missing, expired or refused. Two optional host callbacks add V0's offline bar. Both stay out of the way of a refused grant.
+
+```ts
+host.retain = stamp => leases.offline(stamp) // { stamp, untilMs } or null
+host.reconnect = signal => connection.sync(signal)
+```
+
+- `retain(stamp)` decides whether this viewer may still see exactly that snapshot. Decide it apart from the failed reading. Return the same `stamp` and a finite `untilMs` on the host's `now()` clock. Return `null` when access is unknown, changed or revoked. Do not infer permission from an earlier success.
+- `reconnect(signal)` gets a new local reading. Build then calls `current` and `read` again. Stop on abort. Build stops waiting after 10 seconds, as V0 did, and offers another try. That limit never changes `untilMs`.
+
+Omit both to keep the plain **Build unavailable** page. Without `retain`, Reconnect appears beside that text.
+
+## What stays on the page
+
+The snapshot shows the Kanban cards from the last authorized plan with their age. It has no actions, run progress, worker names, Usage, Executor panel or open ticket. It also covers the time after an expired reading, but only with a current decision.
+
+Build asks `retain` again every five seconds, when the page returns to view, on refresh and before a reconnect. The first end time can only move earlier. `null`, an error, another stamp or the end time clears the snapshot for good. Changing `current()` to another grant clears it without asking. Aborting the host signal removes everything.
+
+An expired reading stays expired when the clock moves back. Only a newer generation from the host returns the board. If the clock moves back before the expiry, Build continues with the browser's steady timer from the latest time it saw.
+
+## What comes back
+
+A new authorized reading restores the view, filters, reading place and focus. A ticket that was open at the loss opens again only for the same ticket generation. A closed ticket stays closed. Its reader checks access again.
+
+Build keeps no message text. An unsent message returns only from the `drafts` that the host already holds for the same thread and attempt. Reconnect sends nothing. Without a decision to retain, the filters and the open ticket are forgotten.
+
+## Check it
+
+```bash
+node components/dashboard/examples/build/recovery.mjs "$consumer" "$tools"
+```
+
+[The check](recovery.mjs) uses the consumer from the [offline demo](README.md#offline-operator-demo) with two simulated sessions at 1440, 390 and 320 px. The connection, grants, clock and decisions are local fixtures. A real host must supply and test its own offline permission. Page storage and a reload while offline are not covered.

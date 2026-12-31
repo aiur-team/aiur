@@ -1,0 +1,229 @@
+// The installed Build after a lost connection, in Chromium. The connection, grants, clock and decisions are local fixtures.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve, sep } from 'node:path'
+import { installedHost } from './installed.mjs'
+import { operatorFrames } from './operator-frame.mts'
+
+// One session with a switch for every fact that the host decides.
+const session=`
+import { mountBuild } from '@aiur/dashboard/build'
+import { buildList } from '@aiur/dashboard/build-list'
+import { operatorTicket } from 'sample-ticket'
+window.start=(root,frames,theme)=>{
+  const life=new AbortController(), {signal}=life
+  let frame=frames[0], shift=0, online=true, stamp=frame.stamp, until=0
+  const tries=[], stopped=[]
+  const runs={
+    pin:({id,generation})=>id===frame.assigned.ticket&&generation===frame.assigned.generation?frame.assigned:null,
+    read:()=>online?frame.evidence:null,
+  }
+  const ticket=operatorTicket(()=>frame,signal)
+  const view=mountBuild(root,{
+    path:'/build',binding:frame.binding,signal,theme,ticket,runs,view:'List',views:{List:buildList(runs)},
+    now:()=>frame.now+shift, current:()=>stamp,
+    read:filter=>online?frame.answers.find(({result})=>JSON.stringify(result.state.scope)===JSON.stringify(filter))??null:null,
+    retain:stamp=>until?{stamp:{...stamp},untilMs:until}:null,
+    reconnect(signal){
+      const wait=Promise.withResolvers(), n=tries.push(wait)-1
+      signal.addEventListener('abort',()=>stopped.push(n))
+      return wait.promise
+    },
+  })
+  return {
+    allow(ms){until=ms&&frame.now+shift+ms}, clock(ms){shift=ms}, left:()=>frame.stamp.expiresAtMs-frame.now,
+    lose(){online=false;return view.refresh()}, grant(next){stamp=next?{...frame.stamp,...next}:null;return view.refresh()},
+    load(){frame=frames[1];stamp=frame.stamp;online=true;shift=0;ticket.update()},
+    refresh:()=>view.refresh(), tries:()=>tries.length, stopped:()=>stopped,
+    answer(ok){ok?tries.at(-1).resolve():tries.at(-1).reject(Error('Offline'))}, abort(){life.abort()},
+  }
+}`
+
+const [consumer,toolsRoot,captures]=process.argv.slice(2)
+assert(consumer&&toolsRoot,'Pass separate installed consumer and browser tools directories')
+const root=resolve(consumer), tools=createRequire(resolve(toolsRoot,'package.json')), packages=createRequire(resolve(root,'package.json'))
+const made=await tools('esbuild').build({
+  stdin:{contents:session,resolveDir:root,loader:'js'}, absWorkingDir:root,
+  plugins:[{name:'sample',setup(build) {
+    build.onResolve({filter:/^sample-ticket$/},()=>({path:'ticket',namespace:'sample'}))
+    build.onLoad({filter:/./,namespace:'sample'},()=>({
+      contents:installedHost(resolve(import.meta.dirname,'operator-ticket.ts')),resolveDir:root,loader:'ts'}))
+  }}],
+  format:'iife', target:'es2024', bundle:true, minify:true, write:false, metafile:true,
+})
+const installed=resolve(root,'node_modules/@aiur')+sep
+const inputs=Object.keys(made.metafile.inputs).filter(file=>!/^<stdin>$|^sample:ticket$/.test(file)).map(file=>resolve(root,file))
+assert(inputs.every(file=>file.startsWith(installed)),'Every renderer must come from the consumer')
+assert(inputs.some(file=>file.endsWith('dashboard/dist/build-recovery.js')))
+const code=made.outputFiles[0].text
+assert(!/XMLHttpRequest|WebSocket|\bfetch\(|(?:local|session)Storage/.test(code))
+const css=['build-fonts','build','build-list','build-ticket'].map(name=>readFileSync(packages.resolve('@aiur/dashboard/'+name+'.css'),'utf8')).join('\n')
+const frames=await operatorFrames(root)
+
+const { chromium,expect }=tools('@playwright/test')
+const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
+  args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']})
+
+async function check(width,theme) {
+  const page=await browser.newPage({viewport:{width,height:844},offline:true,serviceWorkers:'block'}), errors=[]
+  page.setDefaultTimeout(5000)
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.route('**/*',route=>{
+    if (route.request().isNavigationRequest()) return route.fulfill({contentType:'text/html',
+      body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><div id="a"></div><div id="b"></div>'})
+    errors.push('Network request')
+    return route.abort()
+  })
+  await page.goto('https://recovery.invalid/build')
+  await page.addStyleTag({content:css})
+  // Count the timers that are still waiting.
+  await page.evaluate(()=>{
+    const { setTimeout:start,clearTimeout:stop }=window, open=window.waiting=new Set()
+    window.setTimeout=(run,ms)=>{ const id=start(()=>{ open.delete(id); run() },ms); open.add(id); return id }
+    window.clearTimeout=id=>{ open.delete(id); stop(id) }
+  })
+  await page.addScriptTag({content:code})
+  await page.evaluate(({frames,theme})=>{
+    const other=structuredClone(frames)
+    for (const frame of other) for (const part of [frame.binding,frame.stamp,frame.evidence.stamp,
+      ...frame.answers.flatMap(({stamp,result})=>[stamp,result])]) part.epoch='second'
+    window.a=window.start(document.querySelector('#a'),frames,theme)
+    window.b=window.start(document.querySelector('#b'),other,theme)
+  },{frames,theme})
+  const $=(name,css)=>page.locator('#'+name+' '+css)
+  const run=(name,method,...values)=>page.evaluate(([name,method,values])=>window[name][method](...values),[name,method,values])
+  const card=(name='a')=>$(name,'.bd-vp [data-id="5"]').first()
+  const words=$('a','.tk-body textarea'), bar=$('a','.bd-offline'), again=$('a','.bd-offline button')
+  const frozen=async()=>{
+    // The same eleven tickets that List showed.
+    await expect($('a','.bd-vp .bd-card')).toHaveCount(11)
+    await expect($('a','.bd-vp [role=button]')).toHaveCount(0)
+    await expect($('a','.bd-vp').locator('a[href],input,textarea,button:enabled')).toHaveCount(0)
+    await expect($('a','.bd-vp [role=progressbar]')).toHaveCount(0)
+    await expect($('a','dialog')).toHaveCount(0)
+    await expect(bar).toContainText(/\d+[smh] old/)
+  }
+  const gone=async()=>{
+    await expect($('a','.bd-card')).toHaveCount(0)
+    await expect(bar).toContainText('Build unavailable')
+    assert.doesNotMatch(await $('a','.aiur-build').textContent(),/Refine the radar|snapshot/i)
+  }
+  try {
+    // Two sessions each hold an unsent message. Only the first one loses its connection.
+    for (const [name,text] of [['b','Second session'],['a','Not sent yet']]) {
+      await card(name).click()
+      await $(name,'.tk-body textarea').fill(text)
+      if (name==='b') await page.keyboard.press('Escape')
+    }
+    await run('a','allow',60_000)
+    assert.equal(await run('a','lose'),false)
+    await frozen()
+    await expect(bar).toContainText('Connection lost. Read-only snapshot.')
+    await expect(again).toBeFocused()
+    await expect($('b','.bd-list .lr').first()).toBeVisible()
+    await expect($('b','.bd-offline')).toHaveCount(0)
+    // The bar fits, the button is easy to press and nothing covers it.
+    const fit=await again.evaluate(item=>{
+      const at=item.getBoundingClientRect(), row=item.parentElement
+      return { wide:document.documentElement.scrollWidth<=innerWidth&&row.scrollWidth<=row.clientWidth, high:at.height>=44,
+        inside:at.left>=0&&at.right<=innerWidth, hit:document.elementFromPoint(at.x+at.width/2,at.y+at.height/2)===item }
+    })
+    assert.deepEqual(fit,{wide:true,high:true,inside:true,hit:true})
+    if (captures) await page.screenshot({path:join(captures,`recovery-held-${width}-${theme}.png`)})
+    // A pointer or key on a card opens nothing.
+    await $('a','.bd-vp [data-id="5"]').click()
+    await frozen()
+
+    // Hiding or returning to the page never starts a try.
+    await page.evaluate(()=>{ document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')) })
+    assert.equal(await run('a','tries'),0)
+
+    // Pending, then a failed try. A second press counts for nothing and focus stays.
+    await again.focus()
+    await page.keyboard.press('Enter')
+    await expect(again).toHaveText('Reconnecting…')
+    await expect(again).toHaveAttribute('aria-disabled','true')
+    await page.keyboard.press('Enter')
+    assert.equal(await run('a','tries'),1)
+    await run('a','answer',false)
+    await expect(bar).toContainText('Could not reconnect. Read-only snapshot.')
+    await expect(again).toBeFocused()
+    await frozen()
+
+    // A second try succeeds. The same view, ticket and unsent text return. Nothing was sent.
+    await page.keyboard.press('Enter')
+    await run('a','load')
+    await run('a','answer',true)
+    await expect(words).toHaveValue('Not sent yet')
+    await expect($('a','dialog[open]')).toContainText('Refine the radar')
+    await expect($('a','.cv-log article').filter({hasText:'Not sent yet'})).toHaveCount(0)
+    await expect($('a','.bd-vp')).toHaveAttribute('data-view','List')
+    await expect(bar).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(card()).toBeFocused()
+
+    // Closed before the loss, so it stays closed. Focus returns to the same card.
+    await run('a','allow',60_000)
+    await run('a','lose')
+    await expect(again).toBeFocused()
+    await run('a','load')
+    assert.equal(await run('a','refresh'),true)
+    await expect($('a','dialog[open]')).toHaveCount(0)
+    await expect(card()).toBeFocused()
+
+    // A late answer after a newer reading, then after the end of the session, changes nothing.
+    await run('a','lose')
+    await again.press('Enter')
+    await run('a','load')
+    await run('a','refresh')
+    const before=await $('a','.bd-vp').textContent()
+    await run('a','answer',false)
+    assert.deepEqual(await run('a','stopped'),[2])
+    assert.equal(await $('a','.bd-vp').textContent(),before)
+    await expect(bar).toHaveCount(0)
+
+    // The decision ends on time and a clock that moves back revives nothing.
+    await run('a','allow',60_000)
+    await run('a','lose')
+    await frozen()
+    await run('a','clock',60_000)
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+    await gone()
+    if (captures) await page.screenshot({path:join(captures,`recovery-ended-${width}-${theme}.png`)})
+    await run('a','allow',60_000)
+    await run('a','clock',0)
+    assert.equal(await run('a','refresh'),false)
+    await gone()
+    await run('a','load')
+    assert.equal(await run('a','refresh'),false,'this reading had expired')
+    await gone()
+
+    // The other session kept its board and its text. It then loses its grant with no snapshot allowed.
+    await card('b').click()
+    await expect($('b','.tk-body textarea')).toHaveValue('Second session')
+    await run('b','allow',60_000)
+    assert.equal(await run('b','grant',{grantRevision:'changed'}),false)
+    await expect($('b','.bd-card')).toHaveCount(0)
+    await expect($('b','dialog')).toHaveCount(0)
+    await expect($('b','.bd-offline')).toContainText('Build unavailable')
+    await run('b','abort')
+    await expect($('b','.aiur-build')).toHaveCount(0)
+
+    // End the session during a try. Its ten-second limit and every other timer end too.
+    await again.press('Enter')
+    assert(await page.evaluate(()=>window.waiting.size)>0)
+    await run('a','abort')
+    await run('a','answer',true)
+    await expect($('a','.aiur-build')).toHaveCount(0)
+    assert.equal(await page.evaluate(()=>window.waiting.size),0)
+    assert.deepEqual(errors,[])
+    console.log(width,theme,'recovery passed')
+  } catch(error) {
+    console.error(width,theme,errors)
+    if (captures) await page.screenshot({path:join(captures,`recovery-failure-${width}-${theme}.png`)})
+    throw error
+  } finally { await page.close() }
+}
+try { for (const width of [1440,390,320]) for (const theme of ['dark','light']) await check(width,theme) }
+finally { await browser.close() }
