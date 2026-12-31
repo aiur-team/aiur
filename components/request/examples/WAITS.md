@@ -24,6 +24,25 @@ const results = typeof page === 'object' && page.complete
 
 Pass the page directly to the Inbox requests reader for this project. A route can be unreachable or unknown. Keep the question visible. The default is to stay blocked. Optional feedback remains in the [general Request list](../request-service/open.ts).
 
+## Find a changed provisional answer
+
+A layout question let work go ahead with `compact`. The creator later chose `wide`, and the notice was lost. The question is answered, so `request.list` no longer shows it. Nothing was blocked, so neither `request.revisions` nor the waits show it.
+
+```ts
+import { request, type Authority } from '@aiur/request-service/open'
+
+declare const reader: Authority & { readonly project: string }
+const page = request.changes(reader, { limit: 20 })
+```
+
+- **Listed** · The newest revision of a nonblocking question whose saved answer differs from its provisional option. The same answer is not listed. Whole reviews and blocking questions keep their own readers.
+- **Still there** · Reading clears nothing. The entry stays until a newer revision replaces the question, so keep `reference` to skip a change you already handled. It names one exact answer in one project.
+- **Replaced** · A newer revision ends the current change. `request.read(reader, id, 1)` still returns the first revision with its old answer. That is history, not work to do now.
+- **More than one page** · `total` counts every change in the project, whatever the cursor. Pass `next` as the cursor. A change can arrive behind the cursor, so if you saw fewer than `total`, start again without one.
+- **Partial** · `coverage.complete: false` means some evidence in this project is missing or contradictory. The listed rows are sound. An empty partial page never means that nothing changed. Recover the history first.
+
+Read the exact revision again before acting. An entry reports a choice. It approves nothing and starts no work.
+
 ## Resolve the signer on every read
 
 Under the Request lock, supply `WaitContext.signer` only if this host can exercise `request:respond` for this user and project **and** the Executor has effective delegation. Omit the signer if either fact is denied or unknown. Check both again when applying a standing instruction, including on a retry.
@@ -56,5 +75,7 @@ The [installed example](../../../scripts/packages/cases/standing-decisions.hando
 - Lose one of two routine replies. A new authorized session recovers the saved answer without a second notification.
 - Answer, revoke access or lose the route between planning and dispatch. Each blocks the ping.
 - Restore the route and retry from another session. One ping is recorded.
+
+The [changed-answer example](../../../scripts/packages/cases/provisional-changes.handoff.test.mjs) loses the reply and the notice. A second coordinator finds the change once, across two retries.
 
 The simulated logins share a Request journal and a reminder owner. Sessions can have different rights. The owner keeps the final read and dispatch in one synchronous transaction. Real grants, scheduling, live delivery and cross-process locking remain untested.

@@ -224,12 +224,72 @@ function revisions(authority: Authority & { readonly project: string }, query: P
   return { project, ...result, ...(query.cursor !== undefined && { after: query.cursor }) }
 }
 
+/** A current answer that differs from the provisional option. It names no person and approves nothing. */
+export type ProvisionalChange = {
+  reference: string, request_id: string, revision: number, command_id: string, evidenceHash: string, choice: string
+}
+/** One pass over the project. total counts every change now, before and after this page. */
+export type ChangePage = {
+  project: string, items: ProvisionalChange[], total: number, after?: string, next?: string
+  coverage: { complete: boolean }
+}
+
+// Every receipt after the opening must belong to the one saved answer. Anything else is unclear, never "no change".
+function changed(project: string, id: string, rows: Entry[], receipts: Receipt[], notices: Receipt[]) {
+  const entry = rows.at(-1), input = entry?.input
+  if (!entry || !input || input.request_id !== id || input.revision !== rows.length) return 'unclear'
+  if (input.blocking === true) return
+  const { command, optionsHash } = entry
+  const { options, provisionalOption, responder, evidenceHash, revision } = input
+  if (input.blocking !== false || input.review !== undefined || input.requiredEffect !== undefined || entry.reviewCommand !== undefined ||
+      !text(evidenceHash) || !Array.isArray(options) || hashOptions(options) !== optionsHash ||
+      !text(provisionalOption) || !options.includes(provisionalOption)) return 'unclear'
+  const later = (row: Receipt) => row.receipt !== entry.receipt?.receipt
+  const answers = receipts.filter(later), told = notices.filter(later)
+  if (command === undefined) return answers.length || told.length ? 'unclear' : undefined
+  if (!text(command?.command_id) || !text(command.receipt) || !options.includes(command.choice) ||
+      !text(command.responder) || ![responder?.user, responder?.executor].includes(command.responder) ||
+      !answers.length || [...answers, ...told].some(row => row.receipt !== command.receipt)) return 'unclear'
+  if (command.choice === provisionalOption) return
+  const work = { request_id: id, revision, command_id: command.command_id, evidenceHash, choice: command.choice }
+  const evidence = [project, work, command.responder, command.receipt]
+  return { reference: createHash('sha256').update(JSON.stringify(evidence)).digest('hex'), ...work }
+}
+
+// Check the whole project on every page, so a cut or a cursor cannot hide a change or a doubtful row.
+function changes(authority: Authority & { readonly project: string }, { limit, cursor }: Paging): ChangePage | PageError {
+  const name = authority.project
+  if (!text(name) || (cursor !== undefined && !text(cursor)) || !Number.isSafeInteger(limit) || limit < 1) return 'invalid'
+  return authority.transact('request:read', project => {
+    const revision = (row: Receipt) => JSON.stringify([row.request_id, row.revision])
+    const receipts = Map.groupBy(project.receipts.values(), revision)
+    const notices = Map.groupBy(project.notifications.values(), revision)
+    const found: ProvisionalChange[] = []
+    // A receipt for a revision this history lacks means the newest one is lost.
+    const lost = new Set([...project.receipts.values(), ...project.notifications.values()]
+      .filter(row => row.revision > (project.history.get(row.request_id)?.length ?? 0)).map(row => row.request_id))
+    let complete = !project.gaps.length && !lost.size
+    for (const id of [...project.history.keys()].sort()) {
+      if (lost.has(id)) continue
+      const rows = project.history.get(id)!, key = JSON.stringify([id, rows.length])
+      const item = changed(name, id, rows, receipts.get(key) ?? [], notices.get(key) ?? [])
+      if (item === 'unclear') complete = false
+      else if (item) found.push(item)
+    }
+    const rest = cursor === undefined ? found : found.filter(item => item.request_id > cursor)
+    const items = rest.slice(0, limit)
+    return { project: name, items, total: found.length, ...(cursor !== undefined && { after: cursor }),
+      ...(rest.length > limit && { next: items.at(-1)!.request_id }), coverage: { complete } }
+  })
+}
+
 /**
  * Open a request revision, read a decision or list unresolved requests.
  * revisions lists pending author work using the authenticated authority's project. A replacement returns to list.
+ * changes lists current answers that differ from their provisional option, so a missed notice cannot hide one.
  * To check a lost reply, pass the revision and original { choice, key } or { review, optionsHash, key } to read. Only a matched submission
  * confirms this caller's answer. Reading a past answer never approves the current revision.
  * Incomplete project history makes latest and pinned reads unavailable. Lists report coverage gaps
  * and matching retries still recover the original opening receipt.
  */
-export const request = { open, read, list, revisions }
+export const request = { open, read, list, revisions, changes }
