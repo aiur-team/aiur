@@ -24,7 +24,7 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 | First actionable finding, from a hook and a sweep | Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. Only then does Listeners reserve and send one wake to the destination that the host saved when the writer parked. The two sources remain separate observations. |
 | A replay and a second finding on that wait | The replay sends nothing. After the first wake, F2 goes to the next turn boundary only while Tickets still reports the writer waiting and an explicit reading for its exact destination reports it active. Otherwise it stays held. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
 | F2 arrives before F1 is sent | Tickets confirms one current finding per PR. F1 stays listed as held until Tickets confirms it again. F2 never replaces or settles it. At the same head, a new wait or a replacement writer does not release a finding that an [earlier notice](../../group-tickets/src/reconcile.ts#L162) names. A new head does. |
-| The caller disappears after reserving or sending | The outcome is unknown, so nothing is sent again. After an unresolved wake, later messages to that attempt wait until evidence from its exact session proves delivery or reading. A failed or superseded wake keeps them held. A later repair at a new head can still reach a replacement attempt. Treat a locked store as unknown and send nothing until it is read again. Ticket 43 continues. |
+| The caller disappears after reserving or sending | The outcome is unknown, so nothing is sent again. After an unresolved wake, later messages to that attempt wait until evidence from its exact session proves delivery or reading. A failed or superseded wake keeps them held. After a proven delivery, a later repair on a new wait follows its own reading: a wake if idle, the next turn if active. A later repair at a new head can still reach a replacement attempt. Treat a locked store as unknown and send nothing until it is read again. Ticket 43 continues. |
 | Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
 | H2 answers only F1 | No new review. A verified dispute can reach the authorized person even when Tickets withholds a new notice. An expired grant holds it. |
 | H3 after the writer disappears | The host supplies both verified answers and the prior report and stop. A sweep recovers one new review, even if the admission reply disappears. A late event has no effect. Review Policy counts an approval for H3 and excludes H1. |
@@ -70,8 +70,9 @@ one durable ledger per authority across all its listeners.
   even when a new one is refused. Keep the same guard through the send.
 - **Destination** · No shipped record binds a wait to its destination, so the
   host must. When the writer parks, save its attempt, account, session and route
-  in one write with the wait ID and claim generation. Compare all of them with
-  the current session before each reservation, also after a restart. If anything
+  in one write with the wait ID and claim generation. Before each
+  reservation, also after a restart, compare the wait ID and claim with the
+  current wait, and the rest with the current session. If anything
   is missing or differs, keep the finding visible and send nothing until they
   match again or the writer parks anew.
 - **Activity** · Read `idle` or `active` for that full destination. A session name

@@ -718,9 +718,8 @@ function outstanding(d, ref = '42') {
 const sweep = signal => ({ ...signal, origin: 'sweep', signalId: 'sweep-9' })
 
 async function checkRepairs(t) {
-  for (const check of [sources, separateChecks, rights, heldFinding, unseenFinding, lostCaller, exactReceiver,
-    staleTarget, otherTicket, laterRepair, writerState, failedWake, lockedEndpoint,
-    laterWriter, newClaim]) {
+  for (const check of [sources, separateChecks, rights, heldFinding, unseenFinding, lostCaller, exactReceiver, staleTarget,
+    otherTicket, laterRepair, writerState, failedWake, lockedEndpoint, laterWriter, newClaim]) {
     const root = create(t)
     using client = hostFile(root)
     const d = desk(client)
@@ -857,8 +856,11 @@ async function staleTarget(root, d, raise) {
 // Admission alone is no destination. Only a parking saved with this wait and claim releases the message.
 async function needsParking(root, d, signal) {
   const before = inbox(root)
-  assert.equal((await deliverRepair(root, signal)).status, 'accepted')
-  assert.deepEqual(inbox(root), before)
+  for (const removed of [false, true]) {
+    if (removed) d.change('view/42', null, state => { delete state.parked })
+    assert.ok((await deliverRepair(root, signal)).receipt)
+    assert.deepEqual(inbox(root), before)
+  }
   park(root, d, d.get('view/42'))
   await deliverRepair(root, signal)
   await deliverRepair(root, sweep(signal))
@@ -904,18 +906,17 @@ async function laterRepair(root, d, raise) {
 async function writerState(root, d, raise) {
   await deliverRepair(root, raise(F1))
   const second = raise(F2), key = arrived(root)
+  // Others can share the session name. Their receipts and activity say nothing about this writer.
+  const others = [{ account: 'other' }, { targetAttempt: 'W9' }, { account: 'other', targetAttempt: 'W9' },
+    { route: 'other' }, { session: 'session-other' }].map(other => ({ ...key, ...other }))
+  for (const other of others) witness(root, { ...other, messageId: 'unrelated' }, 'turn-other')
   const held = async (attempt, reading, receipt) => {
     d.change('view/42', null, state => { state.ticket.evidence.attempt = attempt })
     report(root, key, reading)
+    for (const other of others) report(root, other, 'active')
     await deliverRepair(root, second)
     assert.deepEqual([inbox(root), outstanding(d)],
       [[toWriter(F1, 'wake')], [['F1-r1', receipt], ['F2-r1', 'held']]], attempt + ' ' + reading)
-  }
-  // Others can share the session name. Their receipts and activity say nothing about this writer.
-  for (const other of [{ account: 'other' }, { targetAttempt: 'W9' }, { account: 'other', targetAttempt: 'W9' },
-    { route: 'other' }, { session: 'session-other' }]) {
-    witness(root, { ...key, ...other, messageId: 'unrelated' }, 'turn-other')
-    report(root, { ...key, ...other }, 'active')
   }
   await held('waiting', 'active', 'unknown')
   receive(root)
@@ -981,9 +982,10 @@ async function laterWriter(root, d, raise) {
     state.writer.claimGeneration = claimGeneration
     const signal = { ...finding(state, F2), signalId: 'hook-' + attempt + '-' + kind }
     park(root, d, state)
+    if (kind === 'delivered' && attempt === 'W1') report(root, key, 'active')
     assert.equal((await deliverRepair(root, signal)).status, 'accepted')
   }
-  for (const [kind, later] of [['unknown', []], ['failed', []], ['superseded', []], ['delivered', [toWriter(F2, 'wake')]]]) {
+  for (const [kind, later] of [['unknown', []], ['failed', []], ['superseded', []], ['delivered', [toWriter(F2, 'nextTurn')]]]) {
     d.save('listener', saved)
     endpoint(root, db => db.exec('DELETE FROM facts; DELETE FROM inbox WHERE seq > 1'))
     if (kind !== 'unknown') witness(root, key, undefined, kind)
