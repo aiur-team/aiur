@@ -8,9 +8,8 @@ test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
 test('the runtime name and the directory lead to the six-category guide', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('AI Unit Runtime')
-  await expect(page.locator('.yardTitle strong')).toHaveText('opensource')
   await expect(page.locator('.yardTitle p span')).toHaveText([
-    'Formally verified,', 'opensource machinery', 'for your software factory',
+    'Formally verified machinery', 'for your software factory',
   ])
   await expect(page.locator('.yardTitle p a')).toHaveCount(0)
   await expect(page.locator('#catalogTitle')).toHaveText('Components')
@@ -26,6 +25,25 @@ test('the runtime name and the directory lead to the six-category guide', async 
   await page.waitForLoadState('load')
   await expect(page.locator('.catalog-family')).toHaveCount(6)
   await expect(page.locator('.atlas-card')).toHaveCount(ratings.length)
+})
+
+test('the subtitle keeps exactly two lines on phones and desktops in both themes', async ({ page }) => {
+  await page.goto('/')
+  for (const width of [320, 390, 768, 1440]) for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.locator('html').evaluate((html, value) => { html.dataset.theme = value }, theme)
+    await expect(async () => {
+      const lines = await page.locator('.yardTitle p span').evaluateAll(spans => spans.map(span => {
+        const text = document.createRange()
+        text.selectNodeContents(span)
+        const boxes = [...text.getClientRects()]
+        return { rows: boxes.length, inside: boxes.every(box => box.left >= 0 && box.right <= innerWidth), top: boxes[0].top }
+      }))
+      expect(lines.map(({ rows, inside }) => ({ rows, inside })), width + ' ' + theme)
+        .toEqual([{ rows: 1, inside: true }, { rows: 1, inside: true }])
+      expect(lines[1].top).toBeGreaterThan(lines[0].top)
+    }).toPass({ timeout: 5000 })
+  }
 })
 
 test('keyboard selection opens an inline proposal and Back preserves the category', async ({ page }) => {
