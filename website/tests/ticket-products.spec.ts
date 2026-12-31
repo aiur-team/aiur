@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { groups } from './support/groups'
+import { groups, tools } from './support/groups'
 
 test('Follow a ticket combines tool weights and announces the same names as the directory', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -105,4 +105,54 @@ test('each guided load builds the matching 3D product and rewinds to its own inp
     expect(frames, prompt).toEqual([cargo, ...stages, cargo])
     expect(model).toBe(String(id))
   }
+})
+
+test('either gateway and a guided segment open the matching card without leaving the homepage', async ({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('/')
+  const buildings=page.locator('#factory [data-chamber]')
+  await expect(buildings).toHaveCount(12)
+  for(let i=0;i<12;i++){
+    const building=buildings.nth(i)
+    const id=(await building.locator('use[href^="#yd-icon-"]').getAttribute('href'))!.slice('#yd-icon-'.length)
+    await building.locator('use[href^="#yd-icon-"]').click()
+    await expect(page).toHaveURL('/#component/'+tools[id].lead)
+    await expect(page.locator('#componentName')).toHaveText(tools[id].group)
+    await expect(page.locator('#componentName')).toBeInViewport()
+  }
+  await page.setViewportSize({width:390,height:844})
+  await page.locator('#followTicket').click()
+  const item=page.locator('#routeStops a[data-part]').first()
+  const name=await item.getAttribute('aria-label')
+  await item.press('Enter')
+  await expect(page.locator('#componentName')).toHaveText(name!)
+  await expect(page.locator('#componentName')).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#finder')).toBeHidden()
+  await expect(item).toBeFocused()
+  await expect(item).toBeInViewport()
+})
+
+test('a new factory choice replaces the card in view and Escape returns to the chosen station',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('/')
+  const links=page.locator('#factory a:not([tabindex="-1"])')
+  await expect(links).toHaveCount(6)
+  for(const index of [0,1,1]){
+    const link=links.nth(index)
+    await link.focus()
+    await link.press('Enter')
+    await expect(page.locator('#componentName')).toHaveText((await link.getAttribute('aria-label'))!)
+    await expect(page.locator('#close')).toBeFocused()
+    await expect(page.locator('#componentName')).toBeInViewport()
+  }
+  await page.keyboard.press('Escape')
+  await expect(links.nth(1)).toBeFocused()
+  await expect(links.nth(1)).toBeInViewport()
+  await page.locator('#followTicket').click()
+  await expect(links).toHaveCount(0)
+  await expect(page.locator('#routeStops a[data-part]').first()).toBeVisible()
+  await page.locator('#exitTour').click()
+  await expect(links).toHaveCount(6)
 })

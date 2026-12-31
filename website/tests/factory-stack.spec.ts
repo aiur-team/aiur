@@ -287,3 +287,34 @@ for (const width of [320, 390, 826, 1440]) {
     })
   })
 }
+
+test('compact layers animate without grid offsets during close',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('/#component/group-runner')
+  const close=page.locator('#close')
+  await expect(close).toBeVisible()
+  await page.evaluate(()=>document.fonts.ready)
+  const layout=await close.evaluate(el=>{
+    el.click()
+    const row=document.querySelector('#stackMap.reflowing [role=toolbar]')!
+    return [getComputedStyle(row).position,getComputedStyle(row.querySelector('h3')!).margin]
+  })
+  expect(layout).toEqual(['absolute','0px'])
+})
+
+test('compact layers give the entire row to the component names',async({page})=>{
+  for(const width of [360,390,420,492]){
+    await page.setViewportSize({width,height:860})
+    await page.goto('/#components')
+    await page.evaluate(()=>document.fonts.ready)
+    const bad=await page.locator('#stackMap [role=toolbar]').evaluateAll(rows=>rows.filter(row=>{
+      const box=row.getBoundingClientRect()
+      const title=row.querySelector('h3')!.getBoundingClientRect()
+      const entries=row.querySelector('.stackItems')!.getBoundingClientRect()
+      return Math.abs(title.top+title.height/2-box.top)>2 || entries.width<box.width-14 ||
+        entries.top<title.bottom-1 || [...row.querySelectorAll('.stackName')].some(el=>el.scrollWidth>el.parentElement!.clientWidth+1)
+    }).map(row=>row.getAttribute('aria-label')))
+    expect(bad,String(width)).toEqual([])
+  }
+})
