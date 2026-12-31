@@ -35,11 +35,8 @@ const F1 = { id: 'F1', revision: 'F1-r1' }
 const F2 = { id: 'F2', revision: 'F2-r1' }
 
 // A restart reconstructs every client. Only the owners' committed records survive.
-function hostFile(root) {
-  return new DatabaseSync(join(root, 'host.sqlite'), { timeout: 1000 })
-}
-
-function desk(db, mode) {
+function desk(root, mode) {
+  const db = new DatabaseSync(join(root, 'host.sqlite'), { timeout: 1000 })
   db.exec('CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, value BLOB NOT NULL)')
   const get = (id, fallback) => {
     const row = db.prepare('SELECT value FROM journal WHERE id = ?').get(id)
@@ -59,7 +56,7 @@ function desk(db, mode) {
       throw error
     }
   }
-  return { get, save, change, sessions: sessionStore(db, mode) }
+  return { get, save, change, sessions: sessionStore(db, mode), [Symbol.dispose]: () => db.close() }
 }
 
 function initial() {
@@ -129,14 +126,13 @@ function finding(state, row) {
 }
 
 function changeHead(state, head, stop, handoff) {
-  const { attempt } = stop
   state.ticket.publishedHead = head
   state.ticket.evidence.attempt = 'stopped'
   state.ticket.evidence.prs = [{ ...pull(head), state: 'readyForReview', contribution: 'work-' + head }]
   if (head === 'H2') {
     state.ticket.evidence.prs[0].finding = { ...pull('H1'), step: 'make', revision: F2.revision, actionable: true, handled: false }
   }
-  const answers = (head === 'H2' ? [F1] : [F1, F2]).map(f => ({
+  const { attempt } = stop, answers = (head === 'H2' ? [F1] : [F1, F2]).map(f => ({
     ...f, head, outcome: 'fixed', commit: 'fix-' + f.id, test: 'green-' + f.id + head,
   }))
   return prepareReview(state, head, [{
@@ -148,8 +144,7 @@ function changeHead(state, head, stop, handoff) {
 }
 
 async function offer(d, order, recheck, view) {
-  const review = order.work.kind === 'review'
-  const step = review ? 'check' : 'make'
+  const review = order.work.kind === 'review', step = review ? 'check' : 'make'
   const id = review ? order.work.handoff.key : order.work.notification
   const key = 'workflow/' + id
   const attempts = review ? { make: [{ key: 'verified/' + id, verified: true, deadlineMs: 8 }] } : {}
@@ -169,19 +164,28 @@ async function offer(d, order, recheck, view) {
 }
 
 function intentFor(d, key) {
-  const entry = d.get('intent/' + key)
-  const digest = hash(key)
+  const entry = d.get('intent/' + key), digest = hash(key)
   if (entry?.intent?.intentDigest !== digest || entry.binding?.payload?.inputHash !== digest) return null
   return entry
 }
 
+// Reserve and admit one attempt in the real local store.
+function book(d, runner, id, coordinated, limits, signal, holdsClear = () => true) {
+  const intent = { key: coordinated.child, coordinated, intentDigest: hash(id) }
+  const { attempt } = reserveAttempt(intent, runner)
+  assert.ok(attempt)
+  const binding = { attempt, payload: { inputHash: hash(id), limitRef: 'offline', ...limits } }
+  d.save('intent/' + id, { intent, binding, signal })
+  const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear: holdsClear() }
+  assert.deepEqual(reserveAttempt(intent, runner, { ...binding, grant }), { attempt, admitted: true })
+  return binding
+}
+
 // The host serializes these local calls. It never invents a receipt when the destination is unreachable.
 async function pass(root, signal, options = {}) {
-  using db = hostFile(root)
+  using d = desk(root)
   using runner = new DatabaseSync(join(root, 'runner.sqlite'))
-  const d = desk(db)
-  const view = 'view/' + signal.ref
-  const empty = { observations: new Map(), receipts: new Map() }
+  const view = 'view/' + signal.ref, empty = { observations: new Map(), receipts: new Map() }
   let failure
   const host = {
     transact(_, apply) {
@@ -191,17 +195,12 @@ async function pass(root, signal, options = {}) {
       try {
         if (options.change) d.change(view, null, options.change)
         if (!recheck(d.get(view))) return 'refused'
+        if (signal.kind === 'repair' && mustWait(d, signal, await stopsOf(root, d))) return 'refused'
         const start = await offer(d, order, recheck, view)
         const { claimGeneration: generation } = order.work.kind === 'review' ? order.work.handoff : order.work
         const coordinated = { work: signal.ref, generation, child: start.key }
-        const intent = { key: start.key, coordinated, intentDigest: hash(order.key) }
-        const { attempt } = reserveAttempt(intent, runner)
-        assert.ok(attempt)
-        const payload = { inputHash: hash(order.key), revision: signal.pull.head, deadlineMs: start.deadlineMs, limitRef: 'offline' }
-        const binding = { attempt, payload }
-        d.save('intent/' + order.key, { intent, binding, signal })
-        const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear: recheck(d.get(view)) }
-        assert.deepEqual(reserveAttempt(intent, runner, { ...binding, grant }), { attempt, admitted: true })
+        const { attempt } = book(d, runner, order.key, coordinated, { revision: signal.pull.head, deadlineMs: start.deadlineMs },
+          signal, () => recheck(d.get(view)))
         d.change('admissions', [], events => events.push({ key: order.key, attempt, kind: signal.kind, head: signal.pull.head, ref: signal.ref }))
         if (!options.drop) return { key: order.key, attempt }
       } catch (error) { failure = error }
@@ -220,13 +219,10 @@ async function pass(root, signal, options = {}) {
 }
 
 async function reviewerStop(root, receipt, proof) {
-  using client = hostFile(root)
+  using d = desk(root)
   using reservations = new DatabaseSync(join(root, 'runner.sqlite'))
-  const d = desk(client)
-  const entry = intentFor(d, receipt.key)
-  if (!entry) return null
-  const { intent, binding } = entry
-  if (binding.attempt !== receipt.attempt || inspectAdmission(intent, reservations, binding) !== 'admitted') return null
+  const { intent, binding } = intentFor(d, receipt.key) ?? {}
+  if (binding?.attempt !== receipt.attempt || inspectAdmission(intent, reservations, binding) !== 'admitted') return null
   const recovered = await recoverAttempt(intent.key, 0, {
     reservations, sessions: d.sessions,
     access(id, generation) {
@@ -242,8 +238,7 @@ async function reviewerStop(root, receipt, proof) {
 function approval(currentHead, approvedHead) {
   return evaluateReview({
     repository: 'game', pr: 8, head: currentHead, policyRev: 'policy', ticket: '42', linked: [],
-    policy: { repository: 'game', revision: 'policy', mode: 'required', humanOnly: true,
-      owner: 'owner', humans: ['owner'], tickets: [] },
+    policy: { repository: 'game', revision: 'policy', mode: 'required', humanOnly: true, owner: 'owner', humans: ['owner'], tickets: [] },
     author: 'writer', provenance: 'internal', coverage: { reviews: true, threads: true, findings: true },
     approvals: [{ by: 'owner', head: approvedHead }],
   })
@@ -252,8 +247,7 @@ function approval(currentHead, approvedHead) {
 async function profile(d, receipt, revoke) {
   const { key, attempt } = receipt
   const { binding, intent, signal } = intentFor(d, key)
-  const { work, generation } = intent.coordinated
-  const { pull: { id, head }, ref, scope: project } = signal
+  const { work, generation } = intent.coordinated, { pull: { id, head }, ref, scope: project } = signal
   const refused = signal.kind !== 'review'
   assert.equal(ref, work)
   assert.equal(binding.payload.revision, head)
@@ -318,7 +312,7 @@ async function profile(d, receipt, revoke) {
 }
 
 // The writer's session, current rights and the delivery record share one transaction. Sending comes after it.
-function listen(d, signal, receipt, key, target) {
+function listen(d, signal, receipt, key, target, stops) {
   let action
   const { attempt, ref } = signal
   const result = deliver({ ...key, operation: 'dispatch', settingsRevision: 3 }, {
@@ -326,7 +320,7 @@ function listen(d, signal, receipt, key, target) {
       const view = d.get('view/' + ref)
       const allowed = mayDispatchRepair(signal, receipt, view, d.get('ledger')) &&
         row?.binding.generation === view.writer.claimGeneration &&
-        JSON.stringify(address(row, signal, receipt)) === JSON.stringify(key) && isParked(view, key) && !mustWait(d, key, target)
+        JSON.stringify(address(row, signal, receipt)) === JSON.stringify(key) && isParked(view, key) && !mustWait(d, signal, stops, key, target)
       const step = record(d, key, decide, { target, sendUntilMs: allowed ? 40 : undefined })
       action = step.dispatch
       return { result: step.result }
@@ -335,11 +329,23 @@ function listen(d, signal, receipt, key, target) {
   return result.receipt && action
 }
 
-// Another finding must not wake this writer again, or overtake a wake with an unknown outcome.
-function mustWait(d, key, target) {
-  return [...d.get('listener', new Map()).values()].some(({ key: other, issued, status }) =>
-    other.messageId !== key.messageId && other.targetAttempt === key.targetAttempt && issued?.action === 'wake' &&
-    (!['delivered', 'consumed'].includes(status.receipt) || (operation(other) === operation(key) && target !== 'active')))
+// An earlier wake holds this writer until its receipt, and any other writer of the same PR until this one has stopped.
+function mustWait(d, { ref, generation, pull, attempt }, stops, key, target) {
+  const samePull = id => d.get('ledger').observations.values().some(({ key: saved, signal: s }) =>
+    saved === id && s.ref === ref && s.generation === generation && s.pull.id === pull.id)
+  return d.get('listener', new Map()).values().some(({ key: other, issued, status }) => {
+    if (issued?.action !== 'wake' || other.messageId === key?.messageId) return false
+    if (other.targetAttempt !== attempt) return samePull(operation(other)) && !stops.has(other.targetAttempt)
+    return !['delivered', 'consumed'].includes(status.receipt) || (key && operation(other) === operation(key) && target !== 'active')
+  })
+}
+
+// Only Runner's terminal receipt for the exact attempt proves a stop. A message receipt or a newer claim does not.
+async function stopsOf(root, d) {
+  const stops = new Set()
+  for (const { key: { targetAttempt: attempt } } of d.get('listener', new Map()).values())
+    if (await reviewerStop(root, { key: 'writer', attempt })) stops.add(attempt)
+  return stops
 }
 
 async function catchUp(root, head, round) {
@@ -365,12 +371,9 @@ async function catchUp(root, head, round) {
 
 async function rejectDuplicateSource(root, d, admitted, stop) {
   const state = d.get('view/42')
-  const { review, reviewer } = state
-  const handoff = reviewer.handoff
-  const attempt = admitted.receipt.attempt
-  const history = structuredClone(review.previous)
+  const { review, reviewer: { handoff } } = state, { attempt } = admitted.receipt
+  const history = structuredClone(review.previous), extra = { id: 'F3', revision: 'F3-r1' }
   for (const row of history[0].answers) row.head = 'H4'
-  const extra = { id: 'F3', revision: 'F3-r1' }
   history.push({
     handoff, attempt, change: review.current.change, stop,
     report: { attempt, complete: true, findings: [extra] },
@@ -381,23 +384,17 @@ async function rejectDuplicateSource(root, d, admitted, stop) {
   state.ticket.evidence.prs = [{ ...pull('H4'), state: 'readyForReview', contribution: 'work-H4' }]
   assert.ok(prepareReview(state, 'H4', history))
   d.save('view/42', state)
-  const signal = ready('H4', 'third', 3)
-  assert.deepEqual(await pass(root, signal), { status: 'held' })
+  assert.deepEqual(await pass(root, ready('H4', 'third', 3)), { status: 'held' })
   assert.equal(d.get('ledger').receipts.size, 4)
-}
-
-function reopen(root, callback) {
-  using db = hostFile(root)
-  return callback(desk(db))
 }
 
 function create(t) {
   const root = mkdtempSync(join(tmpdir(), 'review-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
+  using d = desk(root, 'create')
   const fresh = initial()
   assert.ok(prepareReview(fresh, 'H1'))
-  using db = hostFile(root)
-  park(root, desk(db, 'create'), fresh)
+  park(root, d, fresh)
   return root
 }
 
@@ -411,10 +408,8 @@ async function checkWithdrawals(t) {
     state => { state.complete = false },
     state => { state.enabled = false },
   ]) {
-    const root = create(t)
-    const admission = await pass(root, ready('H1', 'ready'))
-    using client = hostFile(root)
-    const d = desk(client)
+    const root = create(t), admission = await pass(root, ready('H1', 'ready'))
+    using d = desk(root)
     await profile(d, admission.receipt, revoke)
     assert.deepEqual(d.get('turns', []), [])
     assert.equal(await reviewerStop(root, admission.receipt), null)
@@ -423,28 +418,24 @@ async function checkWithdrawals(t) {
 
 async function checkFreshGeneration(t) {
   const root = create(t)
-  reopen(root, d => d.change('view/42', null, state => {
+  using d = desk(root)
+  d.change('view/42', null, state => {
     state.writer.claimGeneration = '9'
     state.ticket.wait.claimGeneration = '9'
     state.ticket.notifications.clear()
     assert.ok(prepareReview(state, 'H1'))
-  }))
+  })
   const outcome = await pass(root, ready('H1', 'later'))
   assert.equal(outcome.status, 'accepted')
-  const entry = reopen(root, d => d.get('intent/' + outcome.receipt.key))
-  assert.equal(entry.intent.coordinated.generation, '9')
-  using client = hostFile(root)
-  await profile(desk(client), outcome.receipt)
+  assert.equal(d.get('intent/' + outcome.receipt.key).intent.coordinated.generation, '9')
+  await profile(d, outcome.receipt)
 }
 
-async function rejectSwappedIntent(root, hook, alongside) {
-  const key = reopen(root, d => d.get('admissions').find(a => a.ref === hook.ref).key)
-  const id = 'intent/' + key
-  const original = reopen(root, d => d.get(id))
-  const sibling = reopen(root, d => d.get('intent/' + alongside.key))
-  reopen(root, d => d.save(id, sibling))
+async function rejectSwappedIntent(root, d, hook, alongside) {
+  const id = 'intent/' + d.get('admissions').find(a => a.ref === hook.ref).key, original = d.get(id)
+  d.save(id, d.get('intent/' + alongside.key))
   assert.deepEqual(await pass(root, hook), { status: 'pending' })
-  reopen(root, d => d.save(id, original))
+  d.save(id, original)
 }
 
 function finish(d, attempt) {
@@ -458,21 +449,19 @@ function finish(d, attempt) {
 test('a lost ready event, two findings and a lost writer converge on one new review', async t => {
   await checkWithdrawals(t)
   await checkFreshGeneration(t)
-  const root = create(t)
-  const hook = ready('H1', 'lost')
+  const root = create(t), hook = ready('H1', 'lost')
+  using d = desk(root)
   assert.deepEqual(await catchUp(root, 'H1', 1), { status: 'pending' })
   assert.deepEqual(await pass(root, hook, { unavailable: true }), { status: 'pending' })
   const other = initial()
   other.writer.ref = other.ticket.ref = '43'
   other.ticket.evidence.prs[0].id = '9'
   assert.ok(prepareReview(other, 'H1'))
-  reopen(root, d => d.save('view/43', other))
+  d.save('view/43', other)
   const sibling = { ...hook, ref: '43', signalId: 'other', pull: { ...pull('H1'), id: '9' } }
   const alongside = await pass(root, sibling)
   assert.equal(alongside.status, 'accepted')
-  await rejectSwappedIntent(root, hook, alongside.receipt)
-  using client = hostFile(root)
-  const d = desk(client)
+  await rejectSwappedIntent(root, d, hook, alongside.receipt)
   await profile(d, alongside.receipt)
   assert.deepEqual(d.get('turns'), [{ work: '43', prompt: 'Review PR 9 at H1 for ticket 43' }])
   finish(d, alongside.receipt.attempt)
@@ -481,18 +470,15 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   assert.equal(first.status, 'recovered')
   assert.deepEqual(await pass(root, hook), first)
   assert.deepEqual(await pass(root, hook), first)
-  reopen(root, d => d.change('view/42', null, state => {
-    state.review.ready = false
-    state.ticket.evidence.prs[0].state = 'checks'
-  }))
+  const offerReview = open => d.change('view/42', null, state => {
+    state.review.ready = open
+    state.ticket.evidence.prs[0].state = open ? 'readyForReview' : 'checks'
+  })
+  offerReview(false)
   assert.deepEqual(await pass(root, { ...hook, signalId: 'withdrawn' }), { status: 'held' })
-  reopen(root, d => d.change('view/42', null, state => {
-    state.review.ready = true
-    state.ticket.evidence.prs[0].state = 'readyForReview'
-  }))
+  offerReview(true)
   assert.deepEqual(await pass(root, { ...hook, signalId: 'ready-again' }), first)
-  const one = reopen(root, d => d.get('view/42'))
-  const handoff = one.reviewer.handoff
+  const { handoff } = d.get('view/42').reviewer
   await profile(d, first.receipt)
   assert.equal(await reviewerStop(root, first.receipt), null)
   const f1 = d.change('view/42', null, state => finding(state, F1))
@@ -532,8 +518,7 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   const three = structuredClone(two)
   assert.ok(changeHead(three, 'H3', stopped, handoff))
   assert.ok(three.reviewer)
-  const now = ready('H3', 'latest', 2)
-  const original = d.get('ledger')
+  const now = ready('H3', 'latest', 2), original = d.get('ledger')
   d.save('view/42', three)
   d.change('ledger', null, log => { log.receipts.get(first.receipt.key).receipt = null })
   assert.deepEqual(await pass(root, now), { status: 'held' })
@@ -641,19 +626,15 @@ const add = (root, table, row) =>
 const send = (root, key, action, finding) => add(root, 'inbox', { key, action, finding })
 const witness = (root, key, turn, kind = 'consumed') => add(root, 'facts', { key, kind, turn, atMs: 10 })
 
-function rows(root, table) {
-  return endpoint(root, db => db.prepare('SELECT data FROM ' + table + ' ORDER BY seq').all().map(row => deserialize(row.data)))
-}
-
+const rows = (root, table) =>
+  endpoint(root, db => db.prepare('SELECT data FROM ' + table + ' ORDER BY seq').all().map(row => deserialize(row.data)))
 const arrivals = root => rows(root, 'inbox')
 const facts = root => rows(root, 'facts')
-
 const inbox = root => arrivals(root).map(({ key, action, finding }) => [finding, action, key.targetAttempt, key.session])
 const toWriter = (row, action, attempt = 'W1') => [row.revision, action, attempt, 'session-' + attempt]
 
-function report(root, key, state) {
+const report = (root, key, state) =>
   endpoint(root, db => db.prepare('REPLACE INTO activity VALUES (?,?)').run(place(key), state))
-}
 
 // Only an explicit reading for this exact destination counts. Without one, nothing may be sent.
 function activity(root, key) {
@@ -676,8 +657,8 @@ function receive(root) {
 }
 
 function settle(root) {
-  using client = hostFile(root)
-  const d = desk(client), observations = facts(root)
+  using d = desk(root)
+  const observations = facts(root)
   for (const { key } of d.get('listener', new Map()).values()) {
     deliver({ ...key, operation: 'reconcile', settingsRevision: 3 }, {
       transact: (_, __, decide) => d.sessions.transact(key.targetAttempt, () =>
@@ -691,13 +672,12 @@ async function deliverRepair(root, signal, { lose, before } = {}) {
   settle(root)
   const admission = await pass(root, signal)
   if (!admission.receipt || lose === 'admission') return admission
-  using client = hostFile(root)
-  const d = desk(client), { receipt } = admission
-  const key = d.sessions.transact(signal.attempt, row => ({ result: address(row, signal, receipt) }))
+  using d = desk(root)
+  const { receipt } = admission, key = d.sessions.transact(signal.attempt, row => ({ result: address(row, signal, receipt) }))
   const target = key && activity(root, key)
   if (!target) return admission
   before?.(d)
-  const action = listen(d, signal, receipt, key, target)
+  const action = listen(d, signal, receipt, key, target, await stopsOf(root, d))
   if (action && lose !== 'reservation') send(root, key, action, signal.finding)
   return admission
 }
@@ -719,11 +699,10 @@ const sweep = signal => ({ ...signal, origin: 'sweep', signalId: 'sweep-9' })
 
 async function checkRepairs(t) {
   for (const check of [sources, separateChecks, rights, heldFinding, unseenFinding, lostCaller, exactReceiver, staleTarget,
-    otherTicket, laterRepair, writerState, failedWake, lockedEndpoint, laterWriter, newClaim]) {
+    otherTicket, laterRepair, writerState, failedWake, lockedEndpoint, otherWriter, newClaim]) {
     const root = create(t)
-    using client = hostFile(root)
-    const d = desk(client)
-    await check(root, d, row => d.change('view/42', null, state => finding(state, row)))
+    using d = desk(root)
+    await check(root, d, row => d.change('view/42', null, state => finding(state, row)), t)
   }
 }
 
@@ -878,10 +857,8 @@ async function newClaim(root, d, raise) {
 
 async function otherTicket(root, d, raise) {
   await deliverRepair(root, raise(F1), { lose: 'reservation' })
-  const other = initial()
-  other.writer.ref = other.ticket.ref = '43'
-  other.ticket.attempt = 'W2'
-  other.ticket.wait = { ...other.ticket.wait, id: 'park-43', attempt: 'W2' }
+  const other = initial(), wait = { ...other.ticket.wait, id: 'park-43', attempt: 'W2' }
+  Object.assign(other.ticket, { ref: other.writer.ref = '43', attempt: 'W2', wait })
   other.ticket.evidence.prs[0].id = '9'
   const signal = finding(other, F1)
   park(root, d, other)
@@ -890,16 +867,24 @@ async function otherTicket(root, d, raise) {
   assert.deepEqual([outstanding(d), outstanding(d, '43')], [[['F1-r1', 'unknown']], [['F1-r1', 'unknown']]])
 }
 
+// A later repair has its own notice and wait. Nothing about it settles an earlier wake.
+function nextRepair(root, d, head, attempt, row, parked = true) {
+  const state = d.get('view/42'), { ticket, writer: { claimGeneration } } = state
+  const claim = attempt === ticket.attempt ? claimGeneration : String(Number(claimGeneration) + 1)
+  Object.assign(ticket, { attempt, publishedHead: head, wait: { id: 'park-' + attempt + head, attempt, claimGeneration: claim } })
+  ticket.evidence.prs = [{ ...pull(head), state: 'review', contribution: 'work-' + head }]
+  state.writer.claimGeneration = claim
+  const signal = { ...finding(state, row), signalId: 'hook-' + attempt + head }
+  if (parked) park(root, d, state)
+  else d.save('view/42', state)
+  return signal
+}
+
 async function laterRepair(root, d, raise) {
   await deliverRepair(root, raise(F1))
   receive(root)
-  d.change('view/42', null, state => {
-    state.ticket.publishedHead = 'H2'
-    state.ticket.wait.id = 'park-again'
-    state.ticket.evidence.prs = [{ ...pull('H2'), state: 'review', contribution: 'work-2' }]
-  })
   report(root, arrived(root), 'idle')
-  await needsParking(root, d, { ...raise(F1), signalId: 'hook-after-H2' })
+  await needsParking(root, d, nextRepair(root, d, 'H2', 'W1', F1, false))
 }
 
 // Tickets and the endpoint each report the writer. F2 needs both answers and a known first wake.
@@ -928,18 +913,24 @@ async function writerState(root, d, raise) {
   assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F2, 'nextTurn')])
 }
 
-// Activity cannot explain a wake that never arrived. Delivery alone does not show activity.
+// Activity, a new wait or a new head cannot explain a wake that never arrived. Delivery alone does not show activity.
 async function failedWake(root, d, raise) {
   await deliverRepair(root, raise(F1))
   assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
-  const key = arrived(root), saved = d.get('listener'), second = raise(F2)
-  for (const [kind, reading] of [['failed', 'active'], ['superseded', 'active'], ['delivered', null]]) {
+  const key = arrived(root), saved = d.get('listener'), second = raise(F2), view = d.get('view/42')
+  for (const [kind, reading] of [['unknown', 'active'], ['failed', 'active'], ['superseded', 'active'], ['delivered', null]]) {
     report(root, key, reading)
     d.save('listener', saved)
+    d.save('view/42', view)
     endpoint(root, db => db.exec('DELETE FROM facts'))
-    witness(root, key, undefined, kind)
+    if (kind !== 'unknown') witness(root, key, undefined, kind)
     await deliverRepair(root, second)
     assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', kind], ['F2-r1', 'held']]])
+    const known = kind === 'delivered', later = nextRepair(root, d, 'H2', 'W1', F2)
+    report(root, key, 'active')
+    assert.equal((await deliverRepair(root, later)).status, known ? 'accepted' : 'held')
+    assert.deepEqual([d.get('admissions').length, inbox(root).slice(1), outstanding(d).at(-1)],
+      known ? [2, [toWriter(F2, 'nextTurn')], ['F2-r1', 'unknown']] : [1, [], ['F2-r1', 'held']])
   }
 }
 
@@ -968,31 +959,42 @@ async function lockedEndpoint(root, d, raise) {
   assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed'], ['F2-r1', 'unknown']]])
 }
 
-// A later repair has its own notice, wait and head. Only the replacement writer is free of the first wake.
-async function laterWriter(root, d, raise) {
-  await deliverRepair(root, raise(F1))
-  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
-  const key = arrived(root), saved = d.get('listener'), view = d.get('view/42')
-  const repair = async (kind, head, attempt, claimGeneration) => {
-    const state = structuredClone(view), { ticket } = state
-    ticket.attempt = attempt
-    ticket.publishedHead = head
-    ticket.wait = { id: 'park-' + attempt + '-' + kind, attempt, claimGeneration }
-    ticket.evidence.prs = [{ ...pull(head), state: 'review', contribution: 'work-' + head }]
-    state.writer.claimGeneration = claimGeneration
-    const signal = { ...finding(state, F2), signalId: 'hook-' + attempt + '-' + kind }
-    park(root, d, state)
-    if (kind === 'delivered' && attempt === 'W1') report(root, key, 'active')
-    assert.equal((await deliverRepair(root, signal)).status, 'accepted')
-  }
-  for (const [kind, later] of [['unknown', []], ['failed', []], ['superseded', []], ['delivered', [toWriter(F2, 'nextTurn')]]]) {
-    d.save('listener', saved)
-    endpoint(root, db => db.exec('DELETE FROM facts; DELETE FROM inbox WHERE seq > 1'))
-    if (kind !== 'unknown') witness(root, key, undefined, kind)
-    await repair(kind, 'H2-' + kind, 'W1', '5')
-    assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake'), ...later],
-      [['F1-r1', kind], ['F2-r1', later.length ? 'unknown' : 'held']]])
-    await repair(kind, 'H3-' + kind, 'W3', '6')
-    assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), ...later, toWriter(F2, 'wake', 'W3')])
+// The first writer gets a real reservation, so Runner can read its stop.
+function launch(root, d) {
+  using runner = new DatabaseSync(join(root, 'runner.sqlite'))
+  const state = d.get('view/42'), { ticket, writer: { claimGeneration: generation } } = state
+  const { attempt, payload } = book(d, runner, 'writer', { work: ticket.ref, generation, child: 'make' }, { revision: 'H1', deadlineMs: 50 })
+  ticket.attempt = ticket.wait.attempt = attempt
+  park(root, d, state)
+  const { binding: place, session } = d.sessions.transact(attempt, row => ({ result: row }))
+  return { ...payload, binding: place, generation, session, turn: 1, disposition: 'Started', events: [] }
+}
+
+// Neither a receipt nor a newer claim frees another writer. A finding stays visible until the first one has stopped.
+async function otherWriter(_, __, ___, t) {
+  for (const [first, head, row] of [['reservation', 'H2', F1], ['unknown', 'H2', F1], ['failed', 'H1', F2], ['superseded', 'H2', F2],
+    ['delivered', 'H1', F2], ['consumed', 'H2', F1]]) {
+    const root = create(t)
+    using d = desk(root)
+    const started = launch(root, d), { attempt } = started.binding
+    await deliverRepair(root, d.change('view/42', null, state => finding(state, F1)), { lose: first })
+    if (!['reservation', 'unknown'].includes(first)) witness(root, arrived(root), first === 'consumed' ? 'turn-1' : undefined, first)
+    const sent = first === 'reservation' ? [] : [['F1-r1', 'wake', attempt, 'session-' + attempt]]
+    const next = nextRepair(root, d, head, 'W3', row), stopped = { ...started, disposition: 'Terminal', exit: 0 }
+    for (const proof of [null, { ...stopped, binding: { ...started.binding, attempt: 'W9' } }, started]) {
+      d.save('provider/' + attempt, proof)
+      for (const event of [next, sweep(next)]) assert.deepEqual(await deliverRepair(root, event), { status: 'held' })
+      assert.deepEqual([inbox(root), d.get('admissions').length, outstanding(d)],
+        [sent, 1, [['F1-r1', first === 'reservation' ? 'unknown' : first], [row.revision, 'held']]])
+    }
+    // The wake asks again. An admission alone does not release it.
+    for (const [proof, options, status, wakes] of [[stopped, { lose: 'admission' }, 'accepted', []], [started, {}, 'recovered', []],
+      [stopped, {}, 'recovered', [toWriter(row, 'wake', 'W3')]], [stopped, {}, 'recovered', [toWriter(row, 'wake', 'W3')]]]) {
+      d.save('provider/' + attempt, proof)
+      assert.equal((await deliverRepair(root, next, options)).status, status)
+      assert.deepEqual([inbox(root), d.get('admissions').length], [[...sent, ...wakes], 2])
+    }
+    // The second wake is unknown too. The first writer's stop says nothing about it.
+    assert.deepEqual(await deliverRepair(root, nextRepair(root, d, 'H3', 'W5', F2)), { status: 'held' })
   }
 }
