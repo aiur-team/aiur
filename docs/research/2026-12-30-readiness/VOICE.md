@@ -1,5 +1,7 @@
 # Aiur V1 · What changed after the voice review?
 
+> **Follow-up.** Use the [second voice review](SECOND.md) for current answers. The questions below preserve the earlier conversation. The display delay is settled, the broader study is deferred and a verification team can now work independently.
+
 > **Prompt for the voice agent**
 >
 > Be my read-only partner for this product review. Start with a one-minute answer about what I can use, what will probably work by Monday and the fastest way to get there. Give your recommendation on staffing before asking me anything. Then pause. On “next”, take the ten questions in order, one at a time. Let me interrupt or skip ahead and remember our place.

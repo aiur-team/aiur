@@ -1,5 +1,7 @@
 # How to tell whether the factory helped
 
+> **Updated December 31.** Run the [targeted scheduler replay](FIELD.md) and [bounded proof pilot](https://github.com/aiur-team/aiur/pull/10407) first. Defer the matched productivity study until the end-to-end factory works. See the [revised staffing decision](SECOND.md#how-to-speed-up-delivery) for the limits of cloud delegation.
+
 [Readiness](README.md) · [Decisions](DECISIONS.md) · [One ticket](JOURNEY.md) · [Operations](OPERATIONS.md)
 
 **Measure verified delivery and what it cost to get there.** A visible improvement can come from the old path. A correct comparison can still make delivery slower. Keep the result, the actual call and the counterfactual separate.

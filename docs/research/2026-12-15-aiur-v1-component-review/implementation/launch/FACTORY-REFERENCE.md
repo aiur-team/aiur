@@ -2,6 +2,8 @@
 
 The [walkthrough](OVERVIEW.md) explains how the parts fit together. Its sequence is illustrative. Component contracts define what must hold. Use this reference to review one handoff in a large feature or [compare a future build](#compare-an-implementation). The [V0 comparison and operator checks](../integration/OPERATOR-OUTCOMES.md) identify where package behavior still falls short. Repeat this walkthrough against an installed factory before declaring those outcomes complete.
 
+[December 31 caller audit](../../../2026-12-30-readiness/FACTORY.md) traces every displayed action and recovery against the implementation. When revisiting it, name the process that restarts a quiet host, what each receiver actually observed and every simulated input. Keep the [managed project contract](../../../../spec/aiur.md#who-makes-a-managed-project-run) with its owner.
+
 ## Find the owner
 
 1. Pick the requested outcome. The [full example](journeys.json) shows 46 of the [48 components](../integration/GROUPS.md). [SDK](../integration/GROUPS.md#sdk) serves a typed client. [MCP](../integration/GROUPS.md#mcp) serves a tool host. Neither is needed for this game.
