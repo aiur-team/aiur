@@ -1,9 +1,10 @@
 import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
-import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
+import { columns, kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, viewLabel, type Filters, type View } from './build-controls.ts'
 import { agentTags, hasGeneration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
+import { recoveryNotice, retention, type Clock, type Frozen } from './build-recovery.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
 
 /** Full viewer identity plus non-secret planning identifiers. Rotate epoch on each mount or executor change. */
@@ -43,6 +44,8 @@ export type ExecutorView = Pick<BuildView,'stamp'|'current'|'accepts'|'asOfMs'>
 /** Call check after any host code that ran during an update. Build then asks the panel that is shown now to update again. */
 type ExecutorSlot = (context: Pick<Context,'root'|'signal'> & { check: () => void }) => (view: ExecutorView) => void
 type Selection = { id: string, generation: string, opener?: string }
+type Restore = ReturnType<typeof rememberScroll>
+type Held = { life: AbortController, check?: () => number, wait?: (left: number) => void, stop?: () => void, restore?: Restore, focus?: string }
 type Render = { stamp: BuildStamp, all: Board, generations: Map<string,string> }
 
 /**
@@ -76,6 +79,14 @@ export type BuildHost = {
   /** Optional panel below every view. Its signal ends with this access or when the host removes the panel. */
   executor?: ExecutorSlot
   links?: Partial<Record<Page, () => void>>
+  /**
+   * After a lost reading, decide independently whether this viewer may still see this exact snapshot, read-only.
+   * Build asks again while it is shown. `untilMs` is an absolute time on `now()`. A later answer can only shorten it.
+   * Return null when access is unknown, changed or revoked. Without this function Build clears at once.
+   */
+  retain?: (stamp: Readonly<BuildStamp>) => { stamp: BuildStamp, untilMs: number } | null
+  /** Get a new local reading for Build's Reconnect button. Build reads it afterwards. Stop on abort. */
+  reconnect?: (signal: AbortSignal) => Promise<unknown>
 }
 const fields = ['actor','account','project','repository','grantRevision','executor','epoch','grant'] as const
 const revisions = ['generation','activityRevision','expiresAtMs','orderRevision','queueRevision'] as const
@@ -171,11 +182,30 @@ function currentStamp(binding: BuildBinding, pin: BuildStamp | null, live: () =>
   return { ...binding, generation, activityRevision, queueRevision, orderRevision, expiresAtMs }
 }
 
-function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean) {
+// The time of one reading, from when Build first saw its stamp. It never moves back or falls behind the browser's
+// steady timer, so an expiry is final. Time without a readable clock counts too. Only a newer generation gets another clock.
+function lifetime(host: BuildHost, seen: { now?: number, at: number }): Clock {
+  return {
+    /** The latest time without asking the host again. */
+    last: () => Math.floor(seen.now ?? NaN),
+    now() {
+      const value = host.now(), at = performance.now()
+      if (!count(value)) return NaN
+      const now = Math.max(value,(seen.now ?? value) + at - seen.at)
+      seen = { now, at }
+      return Math.floor(now)
+    },
+  }
+}
+
+function snapshot(host: BuildHost, binding: BuildBinding, last: BuildStamp | undefined, live: () => boolean,
+  clock: Clock, seen: (stamp: BuildStamp, clock: Clock) => void) {
   const stamp = currentStamp(binding,host.current(),live)
   if (!stamp) return
   if (last && (stamp.generation < last.generation || stamp.generation === last.generation && !matches(last, stamp))) return
-  const now = host.now()
+  // Its lifetime starts here, even if its time or data fails or it had already ended.
+  if (last?.generation !== stamp.generation) seen(stamp,clock = lifetime(host,{ at:performance.now() }))
+  const now = clock.now()
   if (!live() || !count(now) || now >= stamp.expiresAtMs) return
   const generations = new Map<string,string>()
   const all = read(host, stamp, {}, generations)
@@ -205,7 +235,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   const state = controls(initial)
   let navigation: ReturnType<BuildHistory>
   let last: BuildStamp | undefined, active: AbortController | undefined, timer: number | undefined
-  let selected: (Selection & {continuity:object}) | undefined, panel: AbortController | undefined
+  let selected: (Selection & { continuity: object, close(): void }) | undefined, panel: AbortController | undefined
   let footer: { slot: ExecutorSlot, life: AbortController, update?: ReturnType<ExecutorSlot>, show?: () => void } | undefined
   const links: Partial<Record<Page, () => void>> = {}
   for (const [name, run] of Object.entries(host.links ?? {})) {
@@ -217,28 +247,105 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   root.replaceChildren(frame.root)
   let small = frame.build.clientWidth < 700
 
-  let revision = 0
+  let revision = 0, attempts = 0
+  let clock = lifetime(host,{ now:0, at:0 })
+  // When the current reading was made, by Build's clock. Drawing it again does not make it newer.
+  let madeMs = Infinity
+  const seen = (stamp: BuildStamp, next: Clock) => { last = stamp; clock = next; madeMs = Infinity }
+  let shown: Frozen | undefined
+  let held: Held | undefined
+  const ending = new Set<AbortController>()
   function retire() {
+    // This can refresh Build while the notice still has its focus and reading place. Then the newer view stays.
+    const notice = held
+    notice?.life.abort()
+    if (held !== notice) return
     clearTimeout(timer)
     const old = active, dialog = panel
-    active = panel = undefined
+    active = panel = held = undefined
     frame.build.replaceChildren()
+    // End the ticket first. A board that ends can draw the next one, which opens the ticket again.
+    if (dialog) {
+      ending.add(dialog)
+      dialog.abort()
+      ending.delete(dialog)
+    }
     old?.abort()
-    dialog?.abort()
   }
 
-  function unavailable() {
-    const turn = ++revision
-    selected = undefined
+  // An optional callback that cannot be read must not stop Build from clearing the page.
+  function offers(name: 'retain' | 'reconnect') {
+    try { return typeof host[name] === 'function' } catch { return false }
+  }
+
+  // The host's own answer for the frozen stamp. A grant that Build can see was replaced needs no question.
+  function decide({ stamp }: Frozen, live: () => boolean) {
+    let pin: BuildStamp | null = null
+    try { pin = host.current() } catch { /* The connection can be gone. */ }
+    if (!live() || pin && !same(binding,pin,live) || !live()) return
+    const ask = host.retain
+    if (!live()) return
+    const answer = ask?.call(host,Object.freeze({ ...stamp }))
+    if (answer && live() && matches(stamp,answer.stamp,live)) return answer.untilMs
+  }
+
+  function unavailable(restore?: Restore, focus?: string, before = document.activeElement) {
+    const turn = ++revision, frozen = shown
+    const live = () => turn === revision && alive()
+    shown = undefined
+    restore ??= rememberScroll(frame.build,selected?.opener)
+    if (!focus && before instanceof HTMLElement && frame.build.contains(before)) focus = before.dataset.focus
+    // Closing the view runs host code that can draw a newer board. That board must not get what this loss can end.
+    const kept = { selected, reopen:state.reopen, filters:[...state.filters] }, executor = footer
+    selected = footer = undefined
     state.filters.clear()
     delete state.reopen
-    closeFooter()
-    if (turn !== revision) return false
+    // End the live view first. A panel that asks for access while it closes then gets no, without a second loss.
     retire()
-    if (turn !== revision || !alive()) return false
+    if (executor) {
+      executor.life.abort()
+      checkFooter()
+    }
+    if (!live()) return false
+    let check: (() => number) | undefined
+    if (frozen && offers('retain')) {
+      check = retention(() => decide(frozen,live),frozen.clock.now)
+      if (!check()) check = undefined
+      if (!live()) return false
+    }
+    if (check) {
+      selected = kept.selected
+      if (kept.reopen) state.reopen = kept.reopen
+      for (const [key,value] of kept.filters) state.filters.set(key,value)
+    }
     frame.linkCommands()
-    frame.status.textContent = 'Unavailable'
-    frame.build.append(node('p','kb-unavailable','Build unavailable'))
+    frame.status.textContent = check ? 'Offline snapshot' : 'Unavailable'
+    frame.build.classList.toggle('list-view',false)
+    frame.build.classList.toggle('kanban-view',true)
+    const life = new AbortController(), notice: Held = held = { life, restore: check && restore, focus: check && focus, check: check && (() => {
+      if (held !== notice || !live()) return 0
+      const left = check()
+      // The decision ended. Clear the copy, the selection and the draft's place at once.
+      if (!left && held === notice && live()) unavailable()
+      if (held !== notice) return 0
+      // This answer can end the snapshot before its next check.
+      if (left) notice.wait?.(left)
+      return left
+    }) }
+    const offer = offers('reconnect'), holds = () => held === notice && live()
+    if (!holds()) return false
+    const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, onCheck:wait => { notice.wait = wait }, onTry:stop => { notice.stop = stop },
+      live:holds, refresh, reconnect:offer ? signal => {
+        const run = host.reconnect
+        // Reading the callback can end this session.
+        if (holds()) return run?.call(host,signal)
+      } : undefined })
+    if (control) {
+      // The old key can name a ticket or a group, so it stays out of the page.
+      control.dataset.focus = 'reconnect'
+      // Move only a focus that this loss removed.
+      if (live() && before !== document.activeElement && document.activeElement === document.body) control.focus({ preventScroll:true })
+    }
     return false
   }
 
@@ -253,7 +360,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   function current(owner: AbortController) {
     if (!owns(owner)) return false
     try {
-      const now = host.now()
+      const now = clock.now()
       if (!owns(owner)) return false
       if (last && count(now) && now < last.expiresAtMs && matches(last, host.current(), () => owns(owner))) return owns(owner)
     } catch { /* The host can revoke a grant between input and paint. */ }
@@ -319,17 +426,23 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     panel?.abort()
     if (!current(owner)) return
     const opening = panel = new AbortController()
-    selected = { id: row.id, generation: row.identity.generation, opener, continuity }
     const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
     const valid = () => !opening.signal.aborted && current(owner)
     const close = () => {
+      // Closing needs no access, and the check below can be what finds the loss. A panel that Build ends was not closed.
+      if (selected?.continuity === continuity && !ending.has(opening)) {
+        // A reader can refresh Build while it stops. That refresh opened this ticket again.
+        if (selected !== choice) return selected.close()
+        selected = undefined
+      }
       if (!valid()) return
-      selected = undefined
       opening.abort()
-      if (!current(owner)) return
+      // The end of the panel can draw a newer board. The focus still goes back to this ticket's card there.
+      if (selected || !active || !current(active)) return
       if (origin && frame.build.contains(origin)) origin.focus({ preventScroll: true })
       else if (!restoreFocus(frame.build, opener)) frame.label.focus({ preventScroll: true })
     }
+    const choice = selected = { id: row.id, generation: row.identity.generation, opener, continuity, close }
     const area = node('div')
     frame.main.append(area)
     opening.signal.addEventListener('abort', () => area.remove(), { once: true })
@@ -376,7 +489,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     showFooter(gate)
     if (!current(owner)) return
     const visit = navigation?.begin(state.view,gate.current)
-    const display = { ...state, density: state.density ?? (small ? 'line' : 'full') }
+    const display = { ...state, density: state.density ?? (small ? 'line' as const : 'full' as const) }
     const change = (mutate: () => void, key?: string) => {
       if (!current(owner)) return
       mutate()
@@ -391,6 +504,17 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (!laneIds.has(row.lane)) laneIds.set(row.lane,laneIds.size)
     }
     const hue = (lane?: string) => (176+137.5*(laneIds.get(lane) ?? 0))%360
+    // The snapshot always uses columns. Another view may have shown tickets that Kanban hides.
+    // The board still belongs to the host, which can edit it later. Keep a copy of what this paint shows.
+    let copy: Frozen | undefined
+    try {
+      if (typeof host.retain === 'function') copy = { stamp, board:structuredClone(board), hue, clock, madeMs, display:{ ...display,
+        columns:new Set(state.view === 'Kanban' ? display.columns : columns.map(([key]) => key)) } }
+    } catch { /* A board that cannot be copied leaves no snapshot. */ }
+    // Host code in the lines above can draw a newer board. Its copy stays.
+    if (!owns(owner)) return
+    shown = copy
+    if (!current(owner)) return
     function draw(area: HTMLElement, slot: Slot, toolbar?: BuildView['toolbar']) {
       const filter = (key: 'feature' | 'lane', value: string) => change(() => {
         state.filters.set(key === 'lane' ? 'Lane' : 'Feature', new Set([value]))
@@ -457,20 +581,43 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   }
 
   function refresh(focus?: string) {
+    // Any newer call makes this one obsolete, also when the newer one drew nothing.
+    const attempt = ++attempts
     if (!alive()) return false
+    let checked: ReturnType<typeof snapshot>
+    if (held) {
+      // Keep the notice, its snapshot and its focus in place until a new reading is there.
+      const notice = held, turn = revision
+      const live = () => attempt === attempts && turn === revision && held === notice && alive()
+      try { checked = snapshot(host,binding,last,live,clock,seen) } catch { /* Still offline. */ }
+      // End a pending try first. Its host can refresh Build, and this notice must still be there for that.
+      if (checked) notice.stop?.()
+      if (!live()) return false
+      // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
+      if (notice.check && !notice.check()) notice.restore = notice.focus = undefined
+      if (!checked || attempt !== attempts) return false
+    }
+    const restored = held?.restore
     const activeNode = document.activeElement
-    if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) focus = activeNode.dataset.focus
-    const restoreScroll = rememberScroll(frame.build, selected?.opener ?? focus)
+    if (!focus && activeNode instanceof HTMLElement && frame.build.contains(activeNode)) {
+      focus = activeNode.dataset.focus
+      if (focus === 'reconnect') focus = held?.focus ?? focus
+    }
+    const restoreScroll = restored ?? rememberScroll(frame.build, selected?.opener ?? focus)
     const turn = ++revision
     const live = () => turn === revision && alive()
     retire()
     if (!live()) return false
     try {
-      const data = snapshot(host,binding,last,live)
+      // Paint the reading that was just checked. A second one could be older.
+      const data = checked ?? snapshot(host,binding,last,live,clock,seen)
       if (!live()) return false
-      if (!data) return unavailable()
+      if (!data) return unavailable(restoreScroll,focus,activeNode)
       const owner = active = new AbortController()
       last = data.stamp
+      // A newer plan replaces the older copy, even if its own paint then fails.
+      if (shown && !matches(shown.stamp,last)) shown = undefined
+      madeMs = Math.min(madeMs,clock.last() - data.all.ageMs)
       frame.status.textContent = 'Snapshot'
       paint(data,owner,focus)
       if (!current(owner)) return false
@@ -478,12 +625,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       restore(state.view, owner.signal, () => current(owner), frame.label)
       const expire = () => {
         if (!current(owner)) return
-        const delay = data.stamp.expiresAtMs - host.now()
-        if (owns(owner)) timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
+        // Use the time that was just checked. Another read could fail and leave no timer.
+        const delay = data.stamp.expiresAtMs - clock.last()
+        timer = window.setTimeout(expire, Math.min(2_147_483_647, delay))
       }
       expire()
       return owns(owner)
-    } catch { return live() ? unavailable() : false }
+    } catch { return live() ? unavailable(restoreScroll,focus,activeNode) : false }
   }
 
   const observer = new ResizeObserver(() => {
@@ -504,9 +652,13 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   source.addEventListener('abort',dispose,{ once: true })
   try {
     navigation = host.history?.({ path:host.path, initial, signal:life.signal, open(view) {
-      if (!active || !current(active)) return
+      // Without a board now, the next authorized paint follows this address.
       selected = undefined
       state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
+      if (!active || !current(active)) {
+        if (held) held.focus = 'view:' + state.view
+        return
+      }
       if (refresh('view:' + state.view) && view !== state.view) {
         const note = node('p','','Previous view unavailable. Showing ' + viewLabel(state.view) + '.')
         note.setAttribute('role','status')

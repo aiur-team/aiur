@@ -134,7 +134,8 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
         if (state.status !== 'ready' && state.status !== 'loading' && state.status !== 'closed') reset()
       },
       card: target => same(key,target) && current() ? { key, title } : null,
-      onClose() { if (!signal.aborted && current()) close() },
+      // Report every close. Reading access first could end this ticket and lose the person's choice.
+      onClose() { close() },
     })
     const header = frame(owner.dialog)
     fitViewport(owner.dialog,signal)
