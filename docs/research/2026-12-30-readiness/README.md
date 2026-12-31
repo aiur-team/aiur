@@ -6,6 +6,7 @@
 
 | What to inspect | Start here |
 | --- | --- |
+| What changed since the owner review? | [Voice handoff, speed recommendation and owner decisions](VOICE.md) |
 | Which parts can I use? | [One operation, caller, test and limit for each of 48 groups](OPERATIONS.md) |
 | Where is a person still connecting the parts? | [One ticket through interruption, two findings, one new review and delivery](JOURNEY.md) |
 | How did the ten product questions affect the plan? | [Decisions, owners and remaining work](DECISIONS.md) |
