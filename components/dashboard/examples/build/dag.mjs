@@ -566,12 +566,12 @@ const words = (page, ids) => page.evaluate(ids => {
       parts.push({ range, el })
     }
     const look = () => parts.forEach(({ range, el }, i) => {
-      // Clip by the footer, by the text box if it scrolls, and by a line limit.
+      // Clip by the footer, by the text box if it scrolls, and by a line limit. Only Open excuses that limit.
       const boxes = [foot, ...[p, el].filter(box => getComputedStyle(box).overflowY !== 'visible')].map(box => box.getBoundingClientRect())
       if ([...range.getClientRects()].every(line => boxes.every(box => line.top >= box.top - 1 && line.bottom <= box.bottom + 1))) shown.add(i)
     })
     look()
-    const first = shown.has(0), scrolls = p.scrollHeight > p.clientHeight + 1, limited = [...p.querySelectorAll('b')].some(el => el.scrollHeight > el.clientHeight + 1)
+    const first = shown.has(0), scrolls = p.scrollHeight > p.clientHeight + 1, limited = foot.querySelector('.dag-open') && [...p.querySelectorAll('b')].some(el => el.scrollHeight > el.clientHeight + 1)
     if (scrolls && getComputedStyle(p).overflowY === 'auto') for (p.scrollTop = 0; ; p.scrollTop += 10) { look(); if (p.scrollTop + p.clientHeight >= p.scrollHeight - 1) break }
     const stop = p.matches('[tabindex="0"][role=group][aria-label="Selected ticket"]')
     if (!first || stop !== scrolls || shown.size < parts.length && (scrolls || !limited)) seen.cut.push(id)
@@ -582,18 +582,19 @@ const words = (page, ids) => page.evaluate(ids => {
 }, ids)
 
 const shortIds = scale => async ({ page, phone, $, shot }) => {
+  const open = await $('.dag-n').first().evaluate(el => { el.focus(); return document.querySelectorAll('.dag-open').length }), width = page.viewportSize().width
   await enlarge(page, scale)
   for (const how of ['planned', 'outside']) {
     if (how === 'outside') await page.evaluate(() => window.build.alter('outside'))
     await settle(page)
     const { cut, ...seen } = await words(page)
-    console.log('  short IDs', scale * 100 + '%', how, JSON.stringify(seen), 'cut', cut.length)
+    console.log('  short IDs', width, open ? 'with Open' : 'read only', scale * 100 + '%', how, JSON.stringify(seen), 'cut', cut.length)
     assert.equal(cut.length, 0, how + ': a person can read each selected ticket, not ' + cut.slice(0, 3))
     assert.equal(seen.fits + seen.scrolls, 285)
-    if (scale === 1) assert.equal(seen.scrolls, 0, 'At the usual text size, short text needs no scroll')
+    if (scale === 1 && open) assert.equal(seen.scrolls, 0, 'At the usual text size, short text needs no scroll')
   }
   await search({ page, $ }, '#9064')
-  await shot('short-' + scale)
+  await shot((open ? 'short-' : 'read-only-') + scale)
   if (!phone || scale < 2) return
   // The same with real keys. An update keeps the place in the text, another ticket starts at the top.
   const text = $('.dag-foot p'), top = () => text.evaluate(el => el.scrollTop), map = () => $('.bd-vp').evaluate(el => el.scrollTop)
@@ -627,6 +628,40 @@ const shortIds = scale => async ({ page, phone, $, shot }) => {
   await settle(page)
   assert.equal(await $('.dag-n').count(), 285)
   assert.equal(await top(), 0, 'New access starts at the top')
+}
+// Back and Forward keep the place in the text only for the ticket that it belongs to.
+const textHistory = steps => async ({ page, $, press }) => {
+  const text = $('.dag-foot p')
+  await enlarge(page, 2)
+  await settle(page)
+  const does = {
+    pick:async id => { await search({ page, $ }, '#' + id); await settle(page) },
+    read:y => text.evaluate((el, y) => { el.scrollTop = y }, y),
+    view:async id => { await press(`[data-v=${id}]`); await settle(page) },
+    back:async () => { await page.goBack(); await settle(page) },
+    forward:async () => { await page.goForward(); await settle(page) },
+    lose:() => page.evaluate(() => window.build.lose()),
+    regain:async () => { await page.evaluate(() => window.build.regain()); await settle(page) },
+    update:async () => { await page.evaluate(() => window.build.refresh()); await settle(page) },
+    at:async want => {
+      const [id, y] = want.split(' ')
+      assert.equal(await $('.dag-map').count(), 1, 'The DAG is open')
+      assert.equal(await page.locator('.dag-area > .picked').getAttribute('data-id'), id)
+      assert((await text.innerText()).startsWith('#' + id))
+      assert.equal(await text.evaluate(el => el.scrollTop), Number(y), steps + ' · the place belongs to one ticket')
+    },
+  }
+  for (const step of steps.split(', ')) {
+    const [name, ...rest] = step.split(' ')
+    await does[name](rest.join(' '))
+  }
+}
+const journeys = {
+  'another ticket':'pick 9064, read 300, view list, view dag, pick 9061, back, back, at 9061 0, update, at 9061 0, forward, forward, at 9061 0',
+  'same ticket':'pick 9064, read 300, at 9064 300, view list, back, at 9064 300, update, at 9064 300, forward, back, at 9064 300',
+  'two tickets':'pick 9064, read 300, view list, view dag, pick 9061, read 120, back, back, at 9061 0, forward, forward, at 9061 120',
+  'lost access':'pick 9064, read 300, view list, lose, regain, back, at 9064 0, read 90, update, at 9064 90',
+  'lost access twice':'pick 9064, read 300, view list, view dag, lose, regain, at 9064 0, lose, regain, back, back, at 9064 0',
 }
 const longIds = scale => async tools => {
   const { page, $, press, shot } = tools
@@ -774,6 +809,8 @@ try {
     cases.push(['reach ' + scale * 100 + '%', { width }, reachable(scale)], ['similar long IDs ' + scale * 100 + '%', { width }, longIds(scale)])
   for (const width of [390, 1440]) cases.push(['borderline label', { width }, borderline])
   for (const [width, scale] of [[390, 1], [390, 1.25], [390, 1.5], [390, 2], [1440, 1], [1440, 2]]) cases.push(['short IDs ' + scale * 100 + '%', { width }, shortIds(scale)])
+  for (const width of [320, 390, 1440]) for (const scale of [1, 2]) cases.push(['read-only titles ' + scale * 100 + '%', { width, options:{ readOnly:true } }, shortIds(scale)])
+  for (const [name, steps] of Object.entries(journeys)) cases.push(['text history, ' + name, { width:390 }, textHistory(steps)])
   cases.push(['reach 150%', { width:390 }, reachable(1.5)], ['exact number', {}, exactId], ['search again', {}, again], ['same letters', {}, sameLetters], ['Enter while composing', {}, composing], ['Escape in search', { options:{ executor:true } }, escape])
   cases.push(['keyboard and search', {}, keyboard], ['pointer leaves', {}, left], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
     ['older short Timeline link', { query:'?span=7&trees=1&live=min' }, async tools => {

@@ -313,6 +313,7 @@ function draw(view: BuildView, state: Settings) {
     stop.el.tabIndex = 0
     const { row, el } = mark, key = stateOf(row)
     const words = node('p', 'st-' + key)
+    words.dataset.ticket = mark.key
     // A long ID can differ from another only at its end. Show all of it, and let the text scroll in the same space.
     const name = markOf(row), title = name.length > 12 ? [node('b', 'dag-id', name), node('b', '', row.title)] : [node('b', '', name + ' ' + row.title)]
     words.append(node('i'), ...title,

@@ -70,6 +70,11 @@ working. The tab for Build order now reads **Stack**. Its slot name and link sta
   An ID wider than the map ends in an ellipsis, and the footer shows all of it. The footer text
   of each ticket scrolls if it needs more space, also with the keyboard. On a small screen
   with large text, the heading scrolls away with the map.
+- **Long titles** in text that fits stop after one line, or two on a phone. **Open** shows the
+  complete title in the ticket panel of the host, such as [`ticketPanel`](TICKET.md). The panel in `dag.mjs`
+  is a stub with only the number. A read-only view has no **Open** and never shortens a title.
+- **Back and Forward** keep the place in the footer text only for the same ticket. Lost access
+  clears each such place.
 - **Executor** can cover a part of the map while its panel is open. On a phone, close the panel to
   reach the rest. The host owns this overlay.
 - **Coverage** is part of the heading. An incomplete order says that waves are unknown.
