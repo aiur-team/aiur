@@ -14,6 +14,7 @@ import { resolveSettings } from '@aiur/configuration/resolve'
 import { readQueueGroups } from '@aiur/group-queue/queue'
 import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
+import { sessionStore } from '@aiur/group-runner/store'
 import { openSession } from '@aiur/group-runner/session'
 import { reserveHost } from '@aiur/host-capacity/grants'
 import { projectAction } from '@aiur/project-runtime/context'
@@ -626,8 +627,8 @@ async function reloadWhileRunning(t) {
 }
 
 // The client and worker have separate connections to the same project journal.
-function journal(file, handles) {
-  const db = new DatabaseSync(file)
+function journal(file, handles, mode) {
+  const db = new DatabaseSync(file, { timeout: 1000 })
   handles.push(db)
   db.exec('CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, data BLOB)')
   function read(key) {
@@ -637,12 +638,7 @@ function journal(file, handles) {
   function save(key, data) {
     db.prepare('REPLACE INTO records VALUES (?, ?)').run(key, serialize(data))
   }
-  const sessions = { transact(attempt, decide) {
-    const { result, save: next } = decide(read(attempt))
-    if (next) save(attempt, next)
-    return result
-  } }
-  return { db, read, save, sessions }
+  return { db, read, save, sessions: sessionStore(db, mode) }
 }
 
 function settings(project, revision) {
@@ -751,7 +747,7 @@ function machine(t, fault) {
     const sharedFile = authority ? host.capacity : capacity
     const shared = new DatabaseSync(sharedFile)
     handles.push(shared)
-    const { db, read, save, sessions } = journal(file, handles)
+    const { db, read, save, sessions } = journal(file, handles, authority ? 'reopen' : 'create')
     const target = { host: 'H', project, instance: 'local' }
     const witnesses = authority?.witnesses ?? new Map()
     const registry = () => ({ grantRevision: 'g1', projects: [project], entries: [authority.control()] })

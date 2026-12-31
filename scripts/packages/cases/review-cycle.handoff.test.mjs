@@ -16,6 +16,7 @@ import { reviewRound } from '@aiur/group-workflow/round'
 import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
 import { evaluateReview } from '@aiur/review-policy/policy'
+import { sessionStore } from '@aiur/group-runner/store'
 import { runProfiledTurn } from '@aiur/group-runner/profile'
 
 const hash = text => createHash('sha256').update(text).digest('hex')
@@ -34,7 +35,11 @@ const F1 = { id: 'F1', revision: 'F1-r1' }
 const F2 = { id: 'F2', revision: 'F2-r1' }
 
 // A restart reconstructs every client. Only the owners' committed records survive.
-function desk(db) {
+function hostFile(root) {
+  return new DatabaseSync(join(root, 'host.sqlite'), { timeout: 1000 })
+}
+
+function desk(db, mode) {
   db.exec('CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, value BLOB NOT NULL)')
   const get = (id, fallback) => {
     const row = db.prepare('SELECT value FROM journal WHERE id = ?').get(id)
@@ -54,7 +59,7 @@ function desk(db) {
       throw error
     }
   }
-  return { get, save, change }
+  return { get, save, change, sessions: sessionStore(db, mode) }
 }
 
 function initial() {
@@ -172,7 +177,7 @@ function intentFor(d, key) {
 
 // The host serializes these local calls. It never invents a receipt when the destination is unreachable.
 async function pass(root, signal, options = {}) {
-  using db = new DatabaseSync(join(root, 'host.sqlite'))
+  using db = hostFile(root)
   using runner = new DatabaseSync(join(root, 'runner.sqlite'))
   const d = desk(db)
   const view = 'view/' + signal.ref
@@ -214,17 +219,8 @@ async function pass(root, signal, options = {}) {
   return result
 }
 
-function sessions(d, owns) {
-  return { owns, transact(attempt, decide) {
-    const key = 'role/' + attempt
-    const next = decide(d.get(key))
-    if (next.save) d.save(key, next.save)
-    return next.result
-  } }
-}
-
 async function reviewerStop(root, receipt, proof) {
-  using client = new DatabaseSync(join(root, 'host.sqlite'))
+  using client = hostFile(root)
   using reservations = new DatabaseSync(join(root, 'runner.sqlite'))
   const d = desk(client)
   const entry = intentFor(d, receipt.key)
@@ -232,7 +228,7 @@ async function reviewerStop(root, receipt, proof) {
   const { intent, binding } = entry
   if (binding.attempt !== receipt.attempt || inspectAdmission(intent, reservations, binding) !== 'admitted') return null
   const recovered = await recoverAttempt(intent.key, 0, {
-    reservations, sessions: sessions(d),
+    reservations, sessions: d.sessions,
     access(id, generation) {
       if (id === receipt.attempt && generation === intent.coordinated.generation) return 'status'
     },
@@ -281,13 +277,13 @@ async function profile(d, receipt, revoke) {
       tools: { required: [], permitted: ['read'] }, limits: { turns: 1, callsPerTurn: 1, deadlineMs: 50, spendCap: '0' } },
   }
   const receipts = []
-  const store = sessions(d, (id, epoch) => {
+  const owns = (id, epoch) => {
     const state = d.get('view/' + work)
     const saved = intentFor(d, key)
     return id === attempt && epoch === generation && state?.writer?.claimGeneration === epoch &&
       saved?.binding.attempt === id && saved.intent.coordinated?.work === work &&
       saved.intent.coordinated.generation === epoch && mayDispatchReview(signal, receipt, state, d.get('ledger'))
-  })
+  }
   const provider = {
     async open() { return 'session-' + attempt },
     async find() { return null },
@@ -311,7 +307,7 @@ async function profile(d, receipt, revoke) {
       return { output: 'reviewed' }
     },
   }
-  const result = await runProfiledTurn(input, provider, store, () => 10)
+  const result = await runProfiledTurn(input, provider, { ...d.sessions, owns }, () => 10)
   if (revoke) {
     assert.equal(receipts.length, 2)
     assert.equal(result.kind, 'unsupported', JSON.stringify(result))
@@ -391,7 +387,7 @@ async function rejectDuplicateSource(root, d, admitted, stop) {
 }
 
 function reopen(root, callback) {
-  using db = new DatabaseSync(join(root, 'host.sqlite'))
+  using db = hostFile(root)
   return callback(desk(db))
 }
 
@@ -400,7 +396,8 @@ function create(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const fresh = initial()
   assert.ok(prepareReview(fresh, 'H1'))
-  reopen(root, d => d.save('view/42', fresh))
+  using db = hostFile(root)
+  desk(db, 'create').save('view/42', fresh)
   return root
 }
 
@@ -416,7 +413,7 @@ async function checkWithdrawals(t) {
   ]) {
     const root = create(t)
     const admission = await pass(root, ready('H1', 'ready'))
-    using client = new DatabaseSync(join(root, 'host.sqlite'))
+    using client = hostFile(root)
     const d = desk(client)
     await profile(d, admission.receipt, revoke)
     assert.deepEqual(d.get('turns', []), [])
@@ -436,7 +433,7 @@ async function checkFreshGeneration(t) {
   assert.equal(outcome.status, 'accepted')
   const entry = reopen(root, d => d.get('intent/' + outcome.receipt.key))
   assert.equal(entry.intent.coordinated.generation, '9')
-  using client = new DatabaseSync(join(root, 'host.sqlite'))
+  using client = hostFile(root)
   await profile(desk(client), outcome.receipt)
 }
 
@@ -474,7 +471,7 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   const alongside = await pass(root, sibling)
   assert.equal(alongside.status, 'accepted')
   await rejectSwappedIntent(root, hook, alongside.receipt)
-  using client = new DatabaseSync(join(root, 'host.sqlite'))
+  using client = hostFile(root)
   const d = desk(client)
   await profile(d, alongside.receipt)
   assert.deepEqual(d.get('turns'), [{ work: '43', prompt: 'Review PR 9 at H1 for ticket 43' }])

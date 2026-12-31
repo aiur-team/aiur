@@ -152,6 +152,27 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   assert.deepEqual(process.argv.slice(2), ['--offline'])
   await main()
 } else {
+  test('the native host serializes a session decision and a fresh observer sees only committed state', t => {
+    const { dir } = fresh(t)
+    const writer = stores(dir, false)
+    const observer = stores(dir, true)
+    t.after(() => { observer.reservations.close(); writer.reservations.close() })
+    const key = 'first'
+    const binding = { attempt: key, account: 'local', route: 'trial', role: 'test', model: 'demo' }
+    const saved = { binding, delivered: [], turns: 0, turnOpen: false }
+    const observe = () => observer.sessions.transact(key, state => ({ result: state }))
+    let nested = 0
+    writer.sessions.transact(key, () => {
+      assert.throws(() => writer.sessions.transact(key, () => ({ result: ++nested, save: saved })))
+      assert.equal(observe(), undefined)
+      return { result: true, save: saved }
+    })
+    assert.equal(nested, 0)
+    assert.deepEqual(observe(), saved)
+    assert.throws(() => observer.sessions.transact(key, () => ({ result: false, save: { ...saved, turns: 1 } })))
+    assert.deepEqual(observe(), saved)
+  })
+
   test('a delivered start needs a committed turn for the exact attempt and thread before exit', t => {
     const { dir } = fresh(t)
     const { reservations: db } = stores(dir, false)

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Saved, Store } from '../src/public-session.ts'
+import { sessionStore } from '../src/store.ts'
 import { model } from './local-responses.mts'
 
 const source = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\ntest('trim', () => assert.equal(' x', 'x'))\n"
@@ -68,19 +68,16 @@ export function observer(work: string, job: Job, threadId: string, turnId: strin
   }
 }
 
-/** One serialized client at a time. A new reader has no write connection. */
+/** Create one private writer or observe committed decisions through an independent connection. */
 export function stores(root: string, readOnly: boolean) {
-  const reservations = new DatabaseSync(join(root, 'attempts.db'), { readOnly })
-  if (!readOnly) reservations.exec('CREATE TABLE sessions (attempt TEXT PRIMARY KEY, state TEXT) STRICT')
-  const sessions: Store = {
-    transact(attempt, decide) {
-      const saved = reservations.prepare('SELECT state FROM sessions WHERE attempt=?').get(attempt)
-      const { result, save } = decide(saved && JSON.parse(String(saved.state)) as Saved | undefined)
-      if (save) reservations.prepare('INSERT OR REPLACE INTO sessions VALUES (?, ?)').run(attempt, JSON.stringify(save))
-      return result
-    },
+  const reservations = new DatabaseSync(join(root, 'attempts.db'), { readOnly, timeout: 1000 })
+  try {
+    const sessions = sessionStore(reservations, readOnly ? 'observe' : 'create')
+    return { reservations, sessions }
+  } catch (error) {
+    reservations.close()
+    throw error
   }
-  return { reservations, sessions }
 }
 
 /** A separate read-only handle must see the commitment while the writer is still alive. */

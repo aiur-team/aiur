@@ -25,6 +25,10 @@ This check reads the file and then starts it by path. It cannot detect a replace
 
 Ordinary CI runs the fixture tests without launching Codex. The explicit flag runs the installed client. The version check pins the experimental dynamic tools and legacy history format. A version match only permits the experiment. Check all four rows on the intended host before considering a [supervised trial](./SUPERVISED.md). Other versions stop before the exercise. The example packs and installs just Runner in a private temporary project. It never reads your Codex profile. It removes the project on normal exit or a handled failure.
 
+The writer uses the [transactional session store](./README.md#share-a-session-between-processes)
+on the same private database as admission. The recovery process opens a separate read-only
+connection in `observe` mode. Missing history stops the check. It never creates a replacement table.
+
 ## Distinguish a delivered reply from a lost one
 
 Run both paths with the same installed client and fixed task. The writer keeps a private copy of the native result. It checks the [first-turn reply contract](./README.md#what-the-start-promise-means) independently of Runner. Both IDs must match the first `turn/started` event on the original thread. The event and reply can arrive in either order. A mismatch prevents saving proof.
