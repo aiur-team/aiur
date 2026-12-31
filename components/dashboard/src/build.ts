@@ -1,5 +1,5 @@
 import type { Scope } from '../shell.ts'
-import type { BuildHistory, BuildPresentation } from './build-links.ts'
+import type { BuildHistory, BuildPresentation, TicketKey } from './build-links.ts'
 import { columns, kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
 import { controls, filterBoard, liveButton, toolbar, viewLabel, type Filters, type View } from './build-controls.ts'
 import { agentTags, hasGeneration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
@@ -289,6 +289,14 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (answer && live() && matches(stamp,answer.stamp,live)) return answer.untilMs
   }
 
+  // Only another grant is a refusal. A missing one can also mean a lost connection.
+  function replaced() {
+    try {
+      const pin = host.current()
+      return !!pin && alive() && !same(binding,pin,alive)
+    } catch { return false }
+  }
+
   function unavailable(restore?: Restore, focus?: string, before = document.activeElement) {
     const turn = ++revision, frozen = shown
     const live = () => turn === revision && alive()
@@ -326,14 +334,20 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       if (held !== notice || !live()) return 0
       const left = check()
       // The decision ended. Clear the copy, the selection and the draft's place at once.
-      if (!left && held === notice && live()) unavailable()
+      if (!left && held === notice && live()) {
+        // First the address. Clearing the view runs host code that can draw a newer board with its own ticket.
+        navigation?.drop?.()
+        unavailable()
+      }
       if (held !== notice) return 0
       // This answer can end the snapshot before its next check.
       if (left) notice.wait?.(left)
       return left
     }) }
+    const refused = navigation && (frozen && !check && offers('retain') || replaced())
     const offer = offers('reconnect'), holds = () => held === notice && live()
     if (!holds()) return false
+    if (refused) navigation?.drop?.()
     const control = recoveryNotice({ root:frame.build, signal:life.signal, check:notice.check, frozen:check && frozen, onCheck:wait => { notice.wait = wait }, onTry:stop => { notice.stop = stop },
       live:holds, refresh, reconnect:offer ? signal => {
         const run = host.reconnect
@@ -420,13 +434,16 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     } catch { if (footer === mounted) closeFooter() }
   }
 
+  const keyOf = (row: Ticket): TicketKey =>
+    ({ project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation })
+
   function show(row: Ticket, origin: HTMLElement | undefined, owner: AbortController,
     view: Pick<BuildView,'board'|'hue'>, opener = origin?.dataset.focus, continuity = Object.freeze({})) {
     if (!host.ticket || !current(owner)) return
     panel?.abort()
     if (!current(owner)) return
     const opening = panel = new AbortController()
-    const key = { project: binding.project, repository: binding.repository, ticket: row.id, generation: row.identity.generation }
+    const key = keyOf(row)
     const valid = () => !opening.signal.aborted && current(owner)
     const close = () => {
       // Closing needs no access, and the check below can be what finds the loss. A panel that Build ends was not closed.
@@ -434,6 +451,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
         // A reader can refresh Build while it stops. That refresh opened this ticket again.
         if (selected !== choice) return selected.close()
         selected = undefined
+        navigation?.point?.()
       }
       if (!valid()) return
       opening.abort()
@@ -443,6 +461,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       else if (!restoreFocus(frame.build, opener)) frame.label.focus({ preventScroll: true })
     }
     const choice = selected = { id: row.id, generation: row.identity.generation, opener, continuity, close }
+    // The host's table can refresh or end Build.
+    navigation?.point?.(key)
+    if (!valid()) return
     const area = node('div')
     frame.main.append(area)
     opening.signal.addEventListener('abort', () => area.remove(), { once: true })
@@ -571,9 +592,27 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     if (!current(owner)) return
     const liveRows = state.view === 'Kanban' ? display.columns.has('now') : state.view === 'List' && vp.querySelector('.lr-live')
     if (board.sections.now.length && liveRows) bar.right.append(liveButton(vp,gate.current))
-    visit?.finish()
+    // An address only asks. The ticket must be on the board that this paint was allowed to show.
+    const asked = visit?.ticket?.()
+    if (!current(owner)) return
+    if (asked !== undefined) {
+      const { project, repository, ticket:id, generation } = asked ?? {}
+      selected = id && generation && project === binding.project && repository === binding.repository
+        ? { id, generation, opener:JSON.stringify([id,generation]), continuity:Object.freeze({}), close() {} } : undefined
+    }
+    const row = host.ticket && selected && find(board,selected)
+    // A history that cannot name a ticket never learns which one is open.
+    if (visit?.ticket) visit.finish(row && keyOf(row))
+    else visit?.finish()
+    // A newer paint inside that write has its own ticket.
+    if (!owns(owner)) return
+    if (asked !== undefined && !row) {
+      // One text for every reason, so that it tells nothing about the ticket.
+      const note = node('p','','This ticket link cannot be opened here.')
+      note.setAttribute('role','status')
+      frame.build.prepend(note)
+    }
     if (selected) {
-      const row = find(board,selected)
       if (row) return show(row,undefined,owner,{board,hue},selected.opener,selected.continuity)
       selected = undefined
     }
@@ -593,6 +632,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       // End a pending try first. Its host can refresh Build, and this notice must still be there for that.
       if (checked) notice.stop?.()
       if (!live()) return false
+      // A notice without a snapshot has no check of its own that would see this.
+      if (!checked && navigation && replaced() && live()) navigation.drop?.()
       // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
       if (notice.check && !notice.check()) notice.restore = notice.focus = undefined
       if (!checked || attempt !== attempts) return false
@@ -656,6 +697,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       selected = undefined
       state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
       if (!active || !current(active)) {
+        if (replaced()) navigation?.drop?.()
         if (held) held.focus = 'view:' + state.view
         return
       }

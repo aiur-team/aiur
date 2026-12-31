@@ -101,6 +101,8 @@ On a dedicated `/` or `/build` page, set `host.history = buildLinks(window)` fro
 
 Copy the browser address to share a tab, List grouping or axis settings. For example, `/build?view=gantt&live=min&span=7` opens a week with Live collapsed. The receiving host supplies its own authorized board, tabs and actions. Ticket selection, filters and chat stay private.
 
+To share an open ticket too, pass your own table: `buildLinks(window, { tickets: { refer, resolve } })`. `refer` returns an approved, non-secret reference of 16 to 64 letters, digits, `_` or `-` for one exact ticket, or null. `resolve` returns that ticket or null. Both are local lookups and grant nothing. Build opens the ticket only from the receiver's own authorized board, for the same project, repository, number and generation. Otherwise it shows one neutral message. Closing the ticket, a replaced grant or a refused snapshot removes the reference from the current address. A lost connection keeps it. Older history entries can still hold one, so `resolve` must check every time. Check it with `node components/dashboard/examples/build/links.mjs <consumer> <tools>`.
+
 Arrow keys move focus. Enter, Space or a tap selects a tab. Tab changes push once. Adjustments replace the current entry. Back and Forward restore the tab, focus and local scroll. Reloading a public Build link keeps tab history when the browser confirms the reload. The new mount checks access again and starts with no saved scroll positions.
 
 ## Optional views
