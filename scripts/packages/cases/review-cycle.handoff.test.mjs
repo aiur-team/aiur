@@ -326,7 +326,7 @@ function listen(d, signal, receipt, key, target, stops) {
   return result.receipt && action
 }
 
-// An earlier message holds its writer until its receipt, and any other writer of the same PR until the first one has stopped.
+// An earlier message holds its writer's later repair until its receipt, and any other writer of the same PR until the first one has stopped.
 function mustWait(d, { ref, generation, pull, attempt }, stops, key, target) {
   const samePull = id => d.get('ledger').observations.values().some(({ key: saved, signal: s }) =>
     saved === id && s.ref === ref && s.generation === generation && s.pull.id === pull.id)

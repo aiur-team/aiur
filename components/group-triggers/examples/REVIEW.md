@@ -72,10 +72,12 @@ one durable ledger per authority across all its listeners.
 - **Earlier messages** · No shipped check holds a second writer, so the host must.
   Before the repair admission, and again in the transaction that reserves its
   message, look for issued messages of the same ticket, generation and PR. Include
-  wakes, messages for the next turn, and every notice and claim. For the same writer require its delivery receipt. For
-  another writer require the first one's terminal receipt from Runner, read again
-  just before that transaction. If either
-  is unknown, answer `refused` before reserving anything and keep the finding visible.
+  wakes, messages for the next turn, and every notice and claim. For the same
+  writer's later repair require its delivery receipt. Another finding on the same
+  notice follows the row about a second finding instead. For another writer
+  require the first one's terminal receipt from Runner, read again just before
+  that transaction. If either is unknown, answer `refused` before reserving
+  anything and keep the finding visible.
 - **Destination** · No shipped record binds a wait to its destination, so the
   host must. When the writer parks, save its attempt, account, session and route
   in one write with the wait ID and claim generation. Before each
