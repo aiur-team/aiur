@@ -16,7 +16,7 @@ The package supplies a versioned list of compatible connections. It delegates se
 | Ask for the factory | Read the project, installed operations and requested workflow. Preview the smallest compatible selection and changes by machine. | [Project Setup](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-54.md#interfaces) via `/aiur-init` |
 | Inspect a choice | Explain the owner, effective setting, source and any tighter limit. | [Configuration](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-21.md#interfaces) via `aiur config explain` when available |
 | Apply | Recheck the approved preview and install only missing selections and their required dependencies. Verify each postcondition. | Project Setup and the selected native installers |
-| Start work | Resolve a permitted action against the installed versions. Run a single task directly or let the lead coordinate a larger one. | [Runner](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#interfaces) or [Executor](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-78.md#interfaces) |
+| Start work | Resolve a permitted action against the installed versions. Run a direct task, let a host drive managed work, or add a lead for judgment. | [Runner](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#interfaces) or [Executor](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-78.md#interfaces) |
 
 An agent can complete the setup in one conversation. Installing the entry point alone launches nothing. A request to start work still needs a valid workspace, account, budget and action grants. A supported subscription can suffice.
 
@@ -29,12 +29,20 @@ An agent can complete the setup in one conversation. Installing the entry point 
 
 With a direct installation and a factory installation, the same component version and overrides must resolve to the same behavior. A changed default produces a new effective revision. Preview its effect and preserve explicit overrides. Running attempts keep their approved inputs subject to current restrictions.
 
+## Who makes a managed project run?
+
+The profile can select an optional [Triggers](../research/2026-12-15-aiur-v1-component-review/implementation/components/BO-18.md#interfaces) operation. A trusted host supplies a bounded pass on startup, an authorized event or a scheduled wake. The host also supplies restart and an independent sweep for missed events. Executor can join or leave. An unattended configuration must identify that host and its next check. If no host exists, say that progress needs a manual invocation.
+
+Before advancing a cursor, confirm that the receiver applied the event or durably accepted recovery responsibility. Reconcile uncertain effects at their original owners. Show unresolved work, who can resolve it and when it will be checked. Keep other eligible work moving. The profile never acquires a second queue, receipt store or retry policy.
+
+This is a proposed connection. Prove the [same interrupted review](../research/2026-12-30-readiness/FACTORY.md#which-program-starts-the-next-one) from two hosts before packaging a shared entry point. An optional CLI command must call the same operation as the direct host. A standalone installation must work without the scheduled path.
+
 ## Suggested connections
 
 | What the user wants | Connect when needed | Leave out until requested |
 | --- | --- | --- |
 | One local task | Existing eligible sign-in, Runner, selected role and a permitted workspace | Remote hosts, a tracker, dashboards and device apps |
-| A managed project | Executor uses the project's tracker, planning and claims. Scheduler places ready work within capacity and budget. | Unused providers, unrelated project integrations |
+| A managed project | A host uses the project's tracker, planning and claims. An optional Executor helps with judgment. Scheduler places ready work within capacity and budget. | Unused providers, unrelated project integrations |
 | More machines | Bind each gateway to the same project plan with its own compatible platform artifacts. Verify cross-account delivery and recovery. | Tooling for other machines and local device clients |
 | Review and delivery | Route decisions to Request and changes to the configured checks and review policy. Reuse the project's supported landing path. | Unrequested publishing, extra reviewers and paid services |
 
