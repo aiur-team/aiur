@@ -435,6 +435,20 @@ if (import.meta.main && process.argv[2] === '--compete') {
     })
   }
 
+  test('a changed admission that was read stays seen after it is restored', async t => {
+    const c = resultCase(t, scope)
+    const set = (intent: string) => () => { c.db.exec(`UPDATE attempts SET intent='${intent}'`) }
+    assert.equal(await c.recoverWith({ lookup: set('changed'), 'access 3': set('test') }), 'uncertain')
+    assert.deepEqual(c.calls, { access: 2, lookup: 1 })
+    set('test')()
+    const { exit, lock } = await brieflyLocked(c.file, "UPDATE attempts SET intent='changed'")
+    assert.equal(await c.recoverWith({ 'access 2': lock, 'access 3': set('test') }), 'uncertain')
+    assert.deepEqual(c.calls, { access: 2, lookup: 0 })
+    assert.deepEqual(await exit, [0])
+    set('test')()
+    assert.deepEqual(await c.recover(), c.answer)
+  })
+
   test('only a lock earns another read', async t => {
     const c = resultCase(t)
     const reader = c.source.sessions
