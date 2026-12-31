@@ -1,5 +1,7 @@
 # Aiur V1 product review handoff
 
+**[December 31 research follow-up — full factory integration and parallel verification](2026-12-31-v1-research-handoff.md).** Start here. Trace the docs walkthrough against the dependency graph and installed callers, prioritize practical OGM validation, and give the additional agent stable rules to verify. Return a refreshed January 4 forecast and an answer with evidence, remaining work and ownership for each follow-up. Runner remains open.
+
 **[December 30 research handoff — readiness, recovery and the January 4 forecast](2026-12-30-v1-readiness-handoff.md).** Start with the three milestone estimates, reconcile missing tickets and test one complete workflow. The brief includes all ten discussion topics and the requested report to the owner.
 
 **Earlier discussion · [OpenGameMaker merge research](components/merge.md).** The reviewer asked why branches repeatedly chase main at 6–15 PRs per hour and how Google and Anthropic cope. See the linked evidence, limits and proposed tests. First clarify which process requests branch refreshes. Public core rules showed no native queue requirement despite merge_group support in CI. BO-11 #9100–#9103 and integration/LANDING.md already cover much of the proposed response. Do not infer a particular service is active solely from source. No changes to the pipeline or sign-offs.
