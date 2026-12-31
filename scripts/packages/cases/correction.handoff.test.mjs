@@ -9,14 +9,14 @@ import { claim } from '@aiur/work-claims/claim'
 import { commitEffect } from '@aiur/work-claims/commit'
 
 /** Each check has its own world. One failure does not hide another. */
-const checks = new Map(), check = (name, run) => checks.set(name, run)
+const checks = new Map(), check = (name, run) => checks.set(name, run), worlds = []
 const { coverOutcome, readOutcomes, recordOutcomes, releaseOutcome } = intake
 const project = 'game', saved = ['saved level reopens'], offline = ['saved level reopens offline'], secret = 'Tim asked'
 const request = (needs, check, more) => ({ needs, check, workKey: 'reopen', summary: 'Levels', ...more })
 const first = request(saved, 'Reopen a level'), recheck = request(saved, 'Reopen a level offline')
 
 function world() {
-  const w = { ms: 30, count: 0, grants: { ann: 1, ben: 2 }, receive: true, before: {}, after: {}, version: 0,
+  const w = { ms: 30, count: 0, grants: { ann: 1, ben: 2, sam: 3 }, receive: true, before: {}, after: {}, version: 0,
     ledger: { messages: new Map(), outcomes: new Map() },
     state: { tickets: new Map(), keys: new Map(), effects: new Map(), notices: new Map(), claims: { leases: new Map(), receipts: new Map() } } }
   const next = () => String(++w.count), leases = { transact: (_, decide) => decide(w.state.claims, w.ms) }
@@ -42,20 +42,21 @@ function world() {
     return { store, desk: { tracker: port, tell: port.tell, grant: name => name === login ? w.grants[login] : undefined, approve: async () => true, covers: (needs, t) => needs.filter(need => t.needs.includes(need)) } }
   }
   w.cover = async (login = 'ann', version = w.version, ref = 'O1') => { const { store, desk } = open(login); return coverOutcome({ project, ref, version, actor: login }, store, desk) }
+  /** Sam records and releases, Ann and Ben cover. A message has another revision than the version that it makes. */
   w.say = ({ needs, check, workKey, summary, steps = [{ workKey, needs }] }) => {
-    const { store } = open('ann'), quote = secret + ' ' + ++w.version
-    assert.equal(recordOutcomes({ project, source: 'chat', revision: w.version, by: 'tim', atMs: 1, text: quote, pieces: [{ part: 'a', kind: 'outcome', quote, summary, check, steps }] }, store).kind, 'saved')
-    assert.equal(releaseOutcome({ project, ref: 'O1', version: w.version, by: 'ann', summary, check, steps }, store).kind, 'released')
+    const { store } = open('sam'), quote = secret + ' ' + ++w.version
+    assert.equal(recordOutcomes({ project, source: 'chat', revision: w.version * 10, by: 'tim', atMs: 1, link: 'chat/tim', text: quote, pieces: [{ part: 'tim 1', kind: 'outcome', quote, summary, check, steps }] }, store).kind, 'saved')
+    assert.equal(releaseOutcome({ project, ref: 'O1', version: w.version, by: 'sam', summary, check, steps }, store).kind, 'released')
   }
-  w.cancel = () => assert.equal(recordOutcomes({ project, source: 'chat', revision: ++w.version, by: 'tim', atMs: 1, text: secret, pieces: [{ part: 'a', kind: 'withdrawal', quote: secret }] }, open('ann').store).kind, 'saved')
+  w.cancel = () => assert.equal(recordOutcomes({ project, source: 'chat', revision: ++w.version * 10, by: 'tim', atMs: 1, text: secret, pieces: [{ part: 'tim 1', kind: 'withdrawal', quote: secret }] }, open('sam').store).kind, 'saved')
   /** One outcome of another person. */
   w.other = ({ needs, check, workKey }) => {
-    const { store } = open('ann'), steps = [{ workKey: workKey + ' too', needs }], piece = { part: 'a', kind: 'outcome', quote: secret, summary: 'Lee', check, steps }
-    const [{ ref }] = recordOutcomes({ project, source: 'lee', revision: 1, by: 'lee', atMs: 1, text: secret, pieces: [piece] }, store).outcomes
-    assert.equal(releaseOutcome({ project, ref, version: 1, by: 'ann', summary: 'Lee', check, steps }, store).kind, 'released')
+    const { store } = open('sam'), steps = [{ workKey: workKey + ' too', needs }], piece = { part: 'a', kind: 'outcome', quote: secret, summary: 'Lee', check, steps }
+    const [{ ref }] = recordOutcomes({ project, source: 'lee', revision: 10, by: 'lee', atMs: 1, text: secret, pieces: [piece] }, store).outcomes
+    assert.equal(releaseOutcome({ project, ref, version: 1, by: 'sam', summary: 'Lee', check, steps }, store).kind, 'released')
     return ref
   }
-  w.withdraw = ref => assert.equal(recordOutcomes({ project, source: 'lee', revision: 2, by: 'lee', atMs: 1, text: secret, pieces: [{ part: 'a', kind: 'withdrawal', quote: secret, of: { ref, version: 1 } }] }, open('ann').store).kind, 'saved')
+  w.withdraw = ref => assert.equal(recordOutcomes({ project, source: 'lee', revision: 20, by: 'lee', atMs: 1, text: secret, pieces: [{ part: 'a', kind: 'withdrawal', quote: secret, of: { ref, version: 1 } }] }, open('sam').store).kind, 'saved')
   w.view = ref => intake.readTicketNeeds?.(project, { ref, ...w.state.tickets.get(ref) }, open('ann').store)
   w.ask = async wanted => { w.say(wanted); return w.cover() }
   w.work = (ref, holder) => claim({ repoId: project, workKey: ref, scopes: ['work ' + ref], holder, expectedGeneration: w.state.claims.leases.get(ref)?.generation ?? '0', op: holder + ref, action: 'acquire', ttlMs: 1000 }, leases)
@@ -70,6 +71,18 @@ function world() {
     const reason = checkPickup({ ...who, ref: 'O1', version, ...pin }, { ...who, access: 'publish', complete: true, ledger: w.ledger, link: { ...pin, ...row, project, complete: true } })
     return reason === 'ready' ? { ticket, check, needs: step.needs, claimed: w.work(ticket, actor) !== 'lost' } : reason
   }
+  /**
+   * The words of a message, who said them, its source, link and part names stay in the ledger (`Piece` and `wording` in group-intake/src/outcomes.ts,
+   * "Release" in its OUTCOMES.md). Here nobody has the right to read them, so no saved tracker field and no answer may have them.
+   */
+  w.settled = () => {
+    const all = value => JSON.stringify(value, (_, item) => item instanceof Map ? [...item] : item), named = value => all(value).match(/tim\b|chat/gi) ?? []
+    w.grants.ben = 2
+    const answers = [readOutcomes(project, open('ben').store), ...[...w.state.tickets.keys()].map(w.view)]
+    assert.deepEqual([answers[0].kind, named(w.ledger).length > 0, named(w.state), named(answers)], ['outcomes', true, [], []], 'private words')
+    assert.deepEqual(Object.keys({ ...w.before, ...w.after }), [], 'a planned fault that never happened')
+  }
+  worlds.push(w)
   return w
 }
 /** The first version has a ticket, and Wes works on it. */
@@ -98,13 +111,17 @@ check('a changed check reaches the worker once, and new words stay quiet', async
 })
 
 check('every turn of A, B, A, B reaches the worker', async () => {
-  const { w, ticket } = await started(), other = request(offline, 'Reopen a level offline')
-  for (const [i, wanted] of [other, first, other].entries()) {
-    assert.equal((await w.ask(wanted)).kind, 'covered')
-    await w.cover('ben')
-    assert.deepEqual(w.told(), Array(i + 1).fill('wes ' + ticket))
+  // Once the check and the needs change, once only the check.
+  for (const other of [request(offline, 'Reopen a level offline'), recheck]) {
+    const { w, ticket } = await started()
+    for (const [i, wanted] of [other, first, other, first].entries()) {
+      assert.equal((await w.ask(wanted)).kind, 'covered')
+      await w.cover('ben')
+      assert.deepEqual([w.told(), w.state.tickets.get(ticket).applied.length], [Array(i + 1).fill('wes ' + ticket), i + 1])
+      assert.deepEqual(w.view(ticket).current, [{ ref: 'O1', version: i + 2, check: wanted.check, needs: wanted.needs }])
+    }
+    assert.equal(w.state.tickets.size, 1)
   }
-  assert.equal(w.state.tickets.size, 1)
 })
 
 check('another work key gets its own ticket, and the return to the first key reaches its worker', async () => {
@@ -129,12 +146,16 @@ check('a change after the merge gets one linked correction, and a later change o
   assert.ok(w.work(correction, 'ada').generation)
   assert.equal((await w.ask(request(saved, 'Reopen a level on a phone'))).kind, 'covered')
   await w.cover('ben')
-  assert.deepEqual([w.open(), w.told().filter(line => line === 'ada ' + correction).length], [[correction], 1])
+  // Wes still has the merged ticket and Ada makes the correction, so both hear of it.
+  const told = ['wes ' + correction, 'wes ' + correction, 'ada ' + correction]
+  assert.deepEqual([w.open(), w.told()], [[correction], told])
   // The correction is merged. The same request is then done, and the next change gets its own ticket.
   w.merge(correction)
   assert.deepEqual([(await w.cover()).kind, w.open()], ['covered', []])
   assert.equal((await w.ask(recheck)).kind, 'covered')
-  assert.deepEqual([w.open().length, w.state.tickets.size], [1, 3])
+  await w.cover('ben')
+  const [next, ...more] = w.open()
+  assert.deepEqual([more, w.state.tickets.size, w.state.tickets.get(next).corrects, w.told()], [[], 3, ticket, [...told, 'wes ' + next]])
 })
 
 check('no correction without a merge or a known answer', async () => {
@@ -165,13 +186,12 @@ check('a right that ends partway sends nothing, and the next login finishes once
     assert.ok(w.state.tickets.has(ticket))
   }
   // The recipient has no confirmed access yet. The notice waits in sight and is sent once.
-  const { w } = await started()
+  const { w, ticket } = await started()
   w.receive = null
   assert.equal((await w.ask(recheck)).outcome.steps[0].notice, 'not confirmed')
   w.receive = true
   for (const login of ['ben', 'ann']) assert.equal((await w.cover(login)).outcome.steps[0].notice, 'sent')
-  assert.equal(w.told().length, 1)
-  assert.ok(!JSON.stringify([...w.state.tickets, ...w.state.notices]).includes(secret))
+  assert.deepEqual(w.told(), ['wes ' + ticket])
 })
 
 check('a lost reply or a lost notice is settled by the next login with one change and one notice', async () => {
@@ -207,9 +227,9 @@ check('a ticket that was made for the correction itself needs no second change',
     assert.deepEqual(w.state.tickets, before, arrived)
     w.work(ticket, 'wes')
     if (arrived === 'never sent') { await w.cover('ben'); assert.deepEqual(w.told(), []) }
-    const count = w.told().length
+    const earlier = w.told()
     await w.ask(request(saved, 'Reopen a level on a phone'))
-    assert.deepEqual([w.told().length, w.state.tickets.size], [count + 1, 1], arrived)
+    assert.deepEqual([w.told(), w.state.tickets.size], [[...earlier, 'wes ' + ticket], 1], arrived)
   }
 })
 
@@ -221,7 +241,7 @@ check('the next worker gets the corrected outcome, and an old plan gets nothing'
     assert.equal(w.pickup(1, 'ada'), 'changed')
     assert.deepEqual(w.pickup(2, 'ada'), { ticket, check: recheck.check, needs: saved, claimed: true })
     assert.equal(w.state.tickets.get(ticket).consumers.includes('O1'), true)
-    assert.equal(w.told().length, 1)
+    assert.deepEqual(w.told(), ['wes ' + ticket])
   }
 })
 
@@ -287,7 +307,7 @@ check('a tracker from before this rule keeps its calls, and never confirms a rev
     await fresh.cover()
     w.state = fresh.state
     const own = await fresh.ask(recheck)
-    assert.deepEqual([own.kind, Object.keys([...approved.values()].at(-1)).sort()], [shown ? 'covered' : 'pending', ['consumer', 'needs']])
+    assert.deepEqual([own.kind, w.state.tickets.size, Object.keys([...approved.values()].at(-1)).sort()], [shown ? 'covered' : 'pending', 1, ['consumer', 'needs']])
   }
 })
 
@@ -376,23 +396,29 @@ check('a request that comes back before anything else was filed is no change', a
     const { kind, outcome } = await w.ask({ ...first, summary: 'Levels again' })
     assert.deepEqual([kind, outcome.steps[0].ticket, w.state.tickets.size, w.told()], ['covered', ticket, 1, []])
     // The next real change is still delivered once.
-    assert.equal((await w.ask(recheck)).kind, 'covered')
+    const next = await w.ask(recheck)
     await w.cover('ben')
-    assert.deepEqual([w.told().length, w.state.tickets.size], [1, start === started ? 1 : 2])
+    assert.deepEqual([next.kind, w.told(), w.state.tickets.size], ['covered', ['wes ' + next.outcome.steps[0].ticket], start === started ? 1 : 2])
   }
 })
 
-check('two logins that cover at once make one correction', async () => {
-  const { w, ticket } = await finished()
-  w.say(recheck)
-  w.before.create = () => w.cover('ben')
-  const { kind, outcome } = await w.cover(), [{ ticket: correction }] = outcome.steps
-  assert.deepEqual([kind, w.open(), w.told(), w.state.tickets.get(correction).corrects], ['covered', [correction], ['wes ' + correction], ticket])
+check('two logins that cover at once make one correction, whoever comes first', async () => {
+  for (const [slow, quick] of [['ann', 'ben'], ['ben', 'ann']]) {
+    const { w, ticket } = await finished(), kinds = []
+    w.say(recheck)
+    // The quick login finishes while the slow one is about to create.
+    w.before.create = async () => { kinds.push((await w.cover(quick)).kind, w.open().length) }
+    const { kind, outcome } = await w.cover(slow), [{ ticket: correction }] = outcome.steps
+    assert.deepEqual([kinds, kind, w.open(), w.told(), w.state.tickets.get(correction).corrects], [['covered', 1], 'covered', [correction], ['wes ' + correction], ticket])
+  }
 })
 
 test('a correction reaches its worker or gets one ticket, for every way that it can change', async () => {
   const failed = []
-  for (const [name, run] of checks) await run().catch(error => failed.push(name + ': ' + error.message))
+  for (const [name, run] of checks) {
+    worlds.length = 0
+    await run().then(() => worlds.forEach(w => w.settled())).catch(error => failed.push(name + ': ' + error.message))
+  }
   assert.equal(checks.size, 18)
   assert.deepEqual(failed, [])
 })
