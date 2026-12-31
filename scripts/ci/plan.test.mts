@@ -33,7 +33,7 @@ const family = ['group-providers','group-runner', ...landing]
 const restart = ['configuration','group-queue','group-runner','host-capacity','project-runtime']
 const running = [...new Set([...progress.filter(name => name !== 'group-providers'), ...landing, ...restart])].sort()
 const session = [...running, 'group-usage'].sort()
-const reviewCycle = ['group-runner','group-tickets','group-triggers','group-workflow','message-delivery','repository-mirror']
+const reviewCycle = ['group-runner','group-tickets','group-triggers','group-workflow','message-delivery','repository-mirror','review-policy']
 const reviewingSession = [...new Set([...session, ...reviewCycle, 'spend-limits'])].sort()
 const verify = (path: string) => owner('verify', path)
 const tests = (p: ReturnType<typeof plan>, path: string) => p.tests.some(file => file === path)
@@ -516,7 +516,7 @@ test('review and landing install together only for the affected handoff', () => 
   assert.deepEqual(select('scripts/packages/cases/review-family.handoff.test.mjs').packages, family)
   const recovery = ['group-delivery','group-tickets', ...landing]
   assert.deepEqual(select('scripts/packages/cases/queue-recovery.handoff.test.mjs').packages, recovery)
-  assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, [...new Set([...family, ...recovery])].sort())
+  assert.deepEqual(select(owner('review-policy', 'policy.ts')).packages, [...new Set([...family, ...recovery, ...reviewCycle])].sort())
   const description = ['group-tickets','merge-queue','pr-evidence-check']
   assert.deepEqual(select('scripts/packages/cases/description.handoff.test.mjs').packages, description)
   assert.deepEqual(select(owner('merge-queue', 'src/enqueue.ts')).packages,
@@ -544,7 +544,7 @@ test('recovery cases install only callers of the affected public entry', () => {
   expectRoots(union(recovery, workflowReviews), owner('event-journal', 'retained.ts'))
   expectRoots(reviewCycle, example('review-cycle.handoff'))
   // Triggers packs its Tickets and Workflow peers when it owns the change.
-  const reviewRoots = ['group-runner','group-triggers','message-delivery','repository-mirror']
+  const reviewRoots = ['group-runner','group-triggers','message-delivery','repository-mirror','review-policy']
   expectRoots(reviewRoots, owner('group-triggers', 'review.ts'))
   expectRoots(['group-queue', ...reviewCycle], owner('group-workflow', 'instance.ts'))
   expectRoots(union(reviewRoots, admission, landing, ['group-queue','group-delivery','pr-evidence-check']),
@@ -553,7 +553,7 @@ test('recovery cases install only callers of the affected public entry', () => {
   expectRoots(reviewingSession, runner('src/progress.ts'))
   expectRoots(restart, example('restart-peers.handoff'), owner('project-runtime','src/launch.ts'))
   expectRoots(['group-runner','spend-limits'], example('nonstart.handoff'), owner('spend-limits','settle.ts'))
-  expectRoots([...running, 'spend-limits'], runner('src/recovery.ts'))
+  expectRoots(union(running, reviewCycle, ['spend-limits']), runner('src/recovery.ts'))
   expectRoots(['group-runner', ...landing], runner('src/funded.ts'))
   expectRoots(['group-providers','group-runner'], example('funded.handoff'))
   expectRoots(family, owner('group-providers', 'health.ts'))

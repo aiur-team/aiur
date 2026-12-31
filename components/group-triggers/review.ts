@@ -93,16 +93,36 @@ function request(event: ReviewSignal, view: ReviewSnapshot): Work | 'human' | un
   return { kind: 'review', handoff, change: review.current.change, feedback: review.current.feedback }
 }
 
+function keysFor(signal: ReviewSignal, view: ReviewSnapshot, revision: string) {
+  const { origin, signalId, scope, repoId, ref, generation, pull, kind } = signal
+  const keys = planAction({
+    scope: JSON.stringify([scope, repoId]), subject: JSON.stringify([ref, generation, pull.id]),
+    target: kind, revision, rule: { name: kind }, origin, signalId, enabled: true,
+    windowUtcMs: 0, occurredMs: view.ticket.atMs,
+  })
+  if (typeof keys !== 'string') return keys
+}
+
 function plan(signal: ReviewSignal, view: ReviewSnapshot) {
   const work = request(signal, view)
   if (!work || work === 'human') return work
-  const { origin, signalId, scope, repoId, ref, generation, pull } = signal
-  const keys = planAction({
-    scope: JSON.stringify([scope, repoId]), subject: JSON.stringify([ref, generation, pull.id]),
-    target: work.kind, revision: work.kind === 'review' ? work.handoff.key : work.notification,
-    rule: { name: work.kind }, origin, signalId, enabled: true, windowUtcMs: 0, occurredMs: view.ticket.atMs,
+  const keys = keysFor(signal, view, work.kind === 'review' ? work.handoff.key : work.notification)
+  if (!keys) return
+  const prior = work.kind === 'review' && view.review ? view.review.previous.map(({ handoff, change, attempt }) =>
+    ({ handoff, change, attempt })) : []
+  return { occurrence: keys.occurrenceId, order: { key: keys.operationKey, work }, prior }
+}
+
+// Even a consistent report and stop can belong to a different ticket's worker.
+function matchesHistory(signal: ReviewSignal, view: ReviewSnapshot, receipts: ReviewLedger['receipts']) {
+  if (signal.kind !== 'review') return true
+  return view.review?.previous.every(({ handoff, change, attempt }) => {
+    const keys = keysFor(signal, view, handoff.key)
+    if (!keys) return false
+    const saved = receipts.get(keys.operationKey)
+    return saved?.work.kind === 'review' && saved.receipt?.key === keys.operationKey &&
+      saved.receipt?.attempt === attempt && saved.work.change === change && same(saved.work.handoff, handoff)
   })
-  if (typeof keys !== 'string') return { occurrence: keys.occurrenceId, order: { key: keys.operationKey, work } }
 }
 
 const held = { status: 'held' } as const
@@ -117,7 +137,7 @@ function covers(saved: Work, next: Work) {
 function begin(signal: ReviewSignal, host: ReviewHost) {
   return host.transact(signal, ({ observations, receipts }, view) => {
     const planned = plan(signal, view)
-    if (!planned) return held
+    if (!planned || !matchesHistory(signal, view, receipts)) return held
     if (planned === 'human') return { status: 'human' } as const
     const { occurrence, order } = planned
     const record = { signal, key: order.key }
@@ -165,7 +185,7 @@ export async function reviewPass(input: ReviewSignal, host: ReviewHost) {
       if (reply.key !== key || !text(reply.attempt) || (existing && !same(existing, reply))) return pending
       const receipt = { key, attempt: reply.attempt }
       row.receipt = receipt
-      if (!recheck(view)) return held
+      if (!recheck(view) || !matchesHistory(signal, view, receipts)) return held
       return { status: start.fresh ? 'accepted' : 'recovered', receipt: structuredClone(receipt) } as const
     })
   } catch {

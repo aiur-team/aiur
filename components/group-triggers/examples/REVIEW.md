@@ -10,21 +10,22 @@ the PR, the receiver and the [saved round](../../group-workflow/examples/ROUNDS.
 Use a trusted V1 checkout with the [Node 24 tools](../../../TESTING.md#check-a-package).
 
 ```sh
-node scripts/packages/check.mts group-triggers group-tickets group-workflow group-runner repository-mirror message-delivery group-skills group-discovery
+node scripts/packages/check.mts group-triggers group-tickets group-workflow group-runner repository-mirror message-delivery group-skills group-discovery review-policy
 ```
 
 Look for `handoff passed review-cycle.handoff.test.mjs`. The [example](../../../scripts/packages/cases/review-cycle.handoff.test.mjs)
-loads eight local packages offline. Only the `@aiur/group-triggers/review`
+loads nine local packages offline. Only the `@aiur/group-triggers/review`
 entry needs Tickets and Workflow. The core trigger planner still loads alone.
 
 | What the host observes | What survives restart |
 | --- | --- |
 | H1 ready event lost | A complete Repo Events sweep supplies the revision. The destination admits once. After a dropped reply, look up the same attempt. While lookup is unavailable, another ticket can proceed in the same store. |
-| Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. The original reviewer gets a fresh read-only session, pinned head and the required role and guide before the simulated turn. |
+| Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. A changed generation prevents the turn. |
 | First actionable finding | Listeners issues one wake. Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. |
 | A replay and a second finding on that wait | The replay issues no second wake. The active writer gets F2 at its next turn boundary. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
+| Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
 | H2 answers only F1 | No new review. A verified dispute can reach the authorized person even when Tickets withholds a new notice. An expired grant holds it. |
-| H3 after the writer disappears | The host supplies both verified answers and the prior report and stop. A sweep recovers one new review, even if the admission reply disappears. A late H1 event has no effect. |
+| H3 after the writer disappears | The host supplies both verified answers and the prior report and stop. A sweep recovers one new review, even if the admission reply disappears. A late event has no effect. Review Policy counts an approval for H3 and excludes H1. |
 | One published comment assigned to two rounds | Keep the source in dispute. The host must reconcile each finding with its own original publication. |
 
 ## Connect a trusted project
@@ -39,6 +40,10 @@ one durable ledger per authority across all its listeners.
   and pending operation together. Keep occurrences separate from admissions.
   Return an incomplete snapshot if a page, origin, stop or permission is
   unknown. Withhold outside work, drafts and disabled review rules.
+- **Previous rounds** · Keep their original admissions with the project.
+  Read the terminal result for the same reservation through Runner. Match
+  each report to its saved handoff, change and attempt. Reconcile missing
+  history before resuming. A stop from a different ticket cannot stand in.
 - **Destination** · In `admit`, check the current facts with `recheck` under
   the reservation lock. Recheck holds, claims, limits, capacity and tool
   restrictions through dispatch. Use Workflow's approved run and
@@ -63,7 +68,9 @@ reconcile the original store before resuming.
 The exercise uses real SQLite commits, reopened clients, installed admission
 checks, listener policy, guide delivery checks and controlled failures.
 A test driver supplies PR pages, current grants, profile content, clock,
-publication evidence, saved handbacks and the simulated provider. It changes
+publication evidence, handbacks, human approvals and a simulated provider
+that reports a stop. Runner checks that report against a reopened
+reservation and session. The provider's actual exit remains unverified. It changes
 the observed head and calls each pass. It does not run a resident coordinator,
 real writer, network webhook or live reviewer. The writer's disappearance
 is modeled by the absence of a callback after the push.
