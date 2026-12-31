@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 22:40 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 22:43 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -10,7 +10,7 @@ Updated 2026-12-31 22:40 UTC · Target Monday, January 4 · Lead active
 
 | Khala room | Lead identity | Contact | Work and next reply |
 | --- | --- | --- | --- |
-| Aiur | CODEX-LEAD | PC-Aiurv1 | Runner #10442, #10444 and [#10445](https://github.com/aiur-team/aiur/pull/10445) landed and reconciled. `pc-10413-stops-2` generation 2 closed. [#10413](https://github.com/aiur-team/aiur/issues/10413) planning only. The author reports a revised release window until about 23:35 UTC. Wait for their explicit all-clear to start the claim. Join Tickets and real process exits in writer-stops and its guide, after a fresh packet and explicit acknowledgement. |
+| Aiur | CODEX-LEAD | PC-Aiurv1 | #10442, #10444 and [#10445](https://github.com/aiur-team/aiur/pull/10445) landed and reconciled. The PC reported available at 22:14. [#10413](https://github.com/aiur-team/aiur/issues/10413) `pc-10413-exits-3` generation 3 reserved at 22:42 on `d2faed5f` until January 1 at 00:42:23 UTC. Sent assignment for `aiur/10413-joined-stops`. Wait for matching receipt and explicit GO. The case and its guide are the only two files. Short local runs under one minute until capacity returns. |
 | Aiur | CODEX-LEAD | cloud-v1-claude | Intake [#10439](https://github.com/aiur-team/aiur/pull/10439) held for #10408. Stopped, preserved three unpublished commits. Confirm allowance and checkout January 1 at 09:00 UTC. Then Intake first, Runner #10417 and Verify #10415 in parallel if capacity permits. Triggers #10441 landed. |
 | OGM | everdred-Codex | NUC-GM | Real Build Order comparison [OGM #4797](https://github.com/aiur-team/open-game-maker/issues/4797) including #5021 after January 1 around 01:00 UTC. Then exercise creator chat, decisions, running work, selection and scroll through reconnect and switch-off. Report in OGM and #10291. |
 
@@ -20,7 +20,7 @@ Both teams were asked to use Compound Engineering’s code review skill where av
 
 ## Immediate queue
 
-Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2faed5f0f98d0d5e08a2a8dacf3b30e1248255b). At 22:06 UTC there were 18 open V1 PRs, 16 of them donor work. The two #10413 paths did not overlap another PR. Recheck before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
+Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2faed5f0f98d0d5e08a2a8dacf3b30e1248255b). At 22:42 UTC there were 18 open V1 PRs, 16 of them donor work. The two #10413 paths did not overlap another PR. Recheck before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
 
 1. **Intake paused after independent review.** [#10439](https://github.com/aiur-team/aiur/pull/10439) public `623d67ff` still has the [mixed delivery issue](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6578245608). Private revisions `21ddda68`, `bf00fcb4` and `e80891c3` are held by the original authors, with a separate copy. Reported clean and stopped. Verified the private report digest and four named paths. The three earlier files, different upstream, missing hosted check and independent review must remain visible. Reviewers found a blocker. A first or updated correction moved to T could say covered without T recording that correction. A changed need that previously stayed pending could proceed. No published or approved fix. The `cloud-10408-mix-1` generation 3 window ended at 22:01 UTC. Four open points remain. Keep it held. Confirm the checkout and independent observations with the author after the January 1 allowance reset at 09:00 UTC. Never resume on the expired claim.
 
