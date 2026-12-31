@@ -332,6 +332,29 @@ test('an answer, a file and a landing need only their own result, and never a re
   assert.deepEqual(answer(one(), doorNow({ kind: 'landing', landing: landed })), [null, 'evidence does not match'])
 })
 
+test('a correction needs its own read of the check that actually ran', () => {
+  const next = { ...door, version: 2 }
+  const set = (check: string): PromiseSet => ({
+    ...ticket, version: 'links-2', complete: true, steps: [{ ...next, status: 'active' }],
+    agreements: [{ ...next, agreedMs: 40, end: { ...forPlayers, check } }],
+  })
+  const result = (check: string, receipt: string, observedMs: number): Evidence => ({
+    ...next, observedMs, facts: live(5, { use: { ...live().use!, check, receipt } }),
+  })
+  const sameMeaning = set('color@1')
+  const prior = result('color@1', 'r1', 30)
+  assert.deepEqual(answer(sameMeaning, prior), [null, 'evidence before agreement'])
+  const readAgain = result('color@1', 'r1', 45)
+  assert.deepEqual(answer(sameMeaning, readAgain, structuredClone(readAgain)), [true, 'met'])
+
+  const corrected = set('color@2')
+  assert.deepEqual(answer(corrected, readAgain), [null, 'evidence does not match'])
+  assert.deepEqual(answer(corrected, result('color@1', 'r2', 50)), [null, 'evidence does not match'])
+  const proof = result('color@2', 'r3', 55)
+  const [step] = acceptance(ticket, corrected, [proof]).steps
+  assert.equal(step.met && step.earned?.receipt, 'r3')
+})
+
 test('a promise without a testable end, and evidence from before the agreement, prove nothing', () => {
   const good = doorNow(live())
   assert.deepEqual(answer({ ...one(), agreements: [] }, good), [null, 'no agreed end'])

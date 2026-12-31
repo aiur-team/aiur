@@ -17,6 +17,22 @@ Save one `Agreement` for each outcome step before anyone reads the evidence. It 
 
 Several steps can share a ticket, and one outcome can need several tickets. Give an earlier step a narrow end, such as `landing`. If it waited for the live result of a later step that depends on it, both would wait forever.
 
+## Choose the check before reading the result
+
+For a file or live result, save the immutable definition ID in `end.check`. The check owner supplies `use.check` from the run and `use.receipt` identifies that run. A short label can stay the same across many definitions. Never fill the observed ID from the agreement.
+
+Suppose **Reopen** now means a saved level must reopen offline. Give the new test a different ID.
+
+| Agreement | Independent result | Can this step finish? |
+| --- | --- | --- |
+| `levels.reopen@2` | A new run of `levels.reopen@1` | No. Even a later run checked the wrong behavior. |
+| `levels.reopen@2` | `levels.reopen@2` on an old build or a different file digest | No. The result belongs to another version. |
+| `levels.reopen@2` | A passing `levels.reopen@2` against all current facts | Yes, after an authorized assessment for this agreement. |
+
+A wording correction still needs its own outcome version, agreement and fresh assessment. When the definition still fits, a new authorized read can confirm the same run against an unchanged digest or target revision. Preserve the earliest read time in that assessment. Never change that time on replay. If the owner cannot establish the definition, withhold the result. [Repair](../src/repair.ts) also checks that a recovery run started after a reported failure.
+
+A person or authorized agent chooses what proves the promise. For a landing, the host must identify every required change. For an answer, it must identify the exact request revision.
+
 ## Set `accepted` in the closing transaction
 
 Read the list of links and the facts in the same transaction as the ticket. `read` and `transact` of your `CloseStore` can both use this function.
@@ -136,7 +152,7 @@ Intake's `repeat` compares the time of the message with the proof of the agreed 
 ## Limits
 
 - `repair` trusts the clock, the probe and the owner of each failure. All times must be on one clock. A wrong start time looks like a real one.
-- Every place uses the same agreed check by name. The code cannot see if that check suits a phone.
+- Every place uses the same agreed definition ID. The code cannot see if that check suits a phone.
 - A failure whose time or revision nobody can supply holds its place until its owner replaces or withdraws it. A good check alone does not end it.
 - A second fault between the start and the observation of a check starts no repair of its own until a new check fails.
 - The facts must come from their owners, authenticated and read now. The code compares them. It cannot see that a host passes an old copy, that a check is a poor one, or that `independent` is not true.
@@ -156,5 +172,7 @@ From the V1 root, run `node scripts/packages/check.mts group-intake group-ticket
 The [installed example](../../../scripts/packages/cases/creator-delivery.handoff.test.mjs) links two promises to one ticket. Landing the save code meets the first. Players must reopen a level to meet the second. A lost reply still gives the next authorized reader one closure. A later rollback calls for one repair of the second promise. In a second run the creator reports the fault on a phone. The repair stays open through an early closure, a desktop pass and phone checks that started too early or ran on a lower revision.
 
 The example uses Intake, Tracker, Work Claims and Tickets through their package exports. It reads the generation from Tracker's stored ticket. A second caller can close first. Both callers then see the same closed revision in Tracker.
+
+The installed comparison varies the required and actual definition, the target revision or file digest, and whether the run preceded the agreement. Across 32 examples, copying the expected ID falsely accepts eight. Adding a start-time filter still accepts four wrong results and rejects four valid ones. Reading the definition from the owner matches all 32 expected decisions. This tests the caller with simulated records.
 
 The fixture simulates storage for one message in one project, permissions, the closing grant, clock, release, player check, phone probe and repair list. It neither files a repair nor checks a live game. See the [decision tests](../src/acceptance.test.ts) for other kinds of evidence.

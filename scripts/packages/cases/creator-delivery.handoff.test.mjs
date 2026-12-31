@@ -13,7 +13,8 @@ import { commitEffect } from '@aiur/work-claims/commit'
 const project = 'game', actor = 'coordinator'
 const work = { workKey: 'save', needs: ['save a level'] }
 const start = { kind: 'landing', branch: 'main' }
-const live = { kind: 'live', branch: 'main', target: 'editor', cohort: 'players', check: 'reopen the level' }
+const reopen = 'levels.reopen@1'
+const live = { kind: 'live', branch: 'main', target: 'editor', cohort: 'players', check: reopen }
 
 // One isolated project. The fixture owns the clock, storage and grants. Intake and Tracker own the links.
 function intake() {
@@ -85,13 +86,13 @@ async function sharedTicket() {
   return { ticket, revision, links, agreements, read, edit, cover, ids, original, tracker: desk.tracker, outcomes, clock }
 }
 
-function release(at, enabled) {
+function release(at, enabled, run = { check: reopen, receipt: 'play-' + at }) {
   const target = { target: live.target, at }, build = 'editor-' + at
   return {
     serving: { ...target, build, changes: ['c1'] },
     exposure: { ...target, cohort: live.cohort, enabled },
     use: enabled ? { ...target, build, cohort: live.cohort, independent: true, passed: true,
-      check: live.check, receipt: 'play-' + at } : null,
+      check: run.check, receipt: run.receipt } : null,
   }
 }
 
@@ -274,8 +275,8 @@ function onPhone(at, ranMs, readMs) {
   return {
     row: { ...phone, observedMs: readMs, facts: { kind: 'live', landing: { branch: 'main', landed: true, changes: ['c1'] },
       serving: { ...target, build, changes: ['c1'] }, exposure: { ...target, cohort: phone.cohort, enabled: true },
-      use: { ...target, build, cohort: phone.cohort, independent: true, passed: true, check: live.check, receipt } } },
-    run: { ...phone, at, check: live.check, receipt, ranMs },
+      use: { ...target, build, cohort: phone.cohort, independent: true, passed: true, check: reopen, receipt } } },
+    run: { ...phone, at, check: reopen, receipt, ranMs },
   }
 }
 
@@ -365,9 +366,9 @@ async function repairedOnPhone() {
   // Each run of the probe has a receipt of its own, on the same revision.
   const onDesktop = ranMs => {
     const receipt = 'play-3-' + ranMs
-    state.rollout = release(3, true)
-    state.rollout.use.receipt = receipt
-    return { target: live.target, cohort: live.cohort, at: 3, check: live.check, receipt, ranMs }
+    const run = { target: live.target, cohort: live.cohort, at: 3, check: reopen, receipt, ranMs }
+    state.rollout = release(3, true, run)
+    return run
   }
   const desktop = onDesktop(110)
   assert.equal(look(second, { runs: [desktop] }), 'open')
@@ -527,7 +528,45 @@ async function repairedOnPhone() {
   assert.equal(state.writes, 1)
 }
 
+// Both versions have the display label "Reopen". Only the probe can say which definition ran.
+function compareDefinitions() {
+  const ticket = { scope: project, ref: '42', generation: '1' }
+  const step = { ...ticket, outcome: 'saves', workKey: 'save', version: 2 }
+  const file = { kind: 'file', name: 'level.zip' }
+  const definitions = [reopen, 'levels.reopen@2']
+  const landing = { branch: 'main', landed: true, changes: ['c1'] }
+  let checks = 0, copied = 0, falsePasses = 0, falseRefusals = 0
+
+  for (const end of [live, file]) for (const expected of definitions) {
+    const agreedMs = 30
+    const set = { ...ticket, version: 'links-2', complete: true, steps: [{ ...step, status: 'active' }],
+      agreements: [{ ...step, end: { ...end, check: expected }, agreedMs }] }
+    for (const actual of definitions) for (const current of [true, false]) for (const ranMs of [20, 40]) {
+      const receipt = [end.kind, actual, current, ranMs].join('/')
+      const accepts = check => {
+        const run = { check, receipt }
+        const facts = end.kind === 'file'
+          ? { kind: 'file', file: { name: file.name, digest: 'level-2' },
+              use: { ...run, digest: current ? 'level-2' : 'level-1', independent: true, passed: true } }
+          : { kind: 'live', landing, ...release(2, true, run) }
+        if (!current && end.kind === 'live') facts.use.at = 1
+        return acceptance(ticket, set, [{ ...step, observedMs: 50, facts }]).accepted
+      }
+      const valid = current && actual === expected
+      assert.equal(accepts(actual), valid ? true : null, receipt)
+      checks++
+      // Two weaker callers copy the agreement or try to repair that mistake with a start-time filter.
+      const byLabel = accepts(expected) === true
+      if (byLabel && !valid) copied++
+      if (byLabel && ranMs >= agreedMs && !valid) falsePasses++
+      if (byLabel && ranMs < agreedMs && valid) falseRefusals++
+    }
+  }
+  assert.deepEqual({ checks, copied, falsePasses, falseRefusals }, { checks: 32, copied: 8, falsePasses: 4, falseRefusals: 4 })
+}
+
 test('a merged save feature and a usable one share a ticket but earn different proof', async () => {
+  compareDefinitions()
   await racedClosure()
   for (const race of [false, true]) for (const withdraw of [false, true]) await externallyClosed(race, withdraw)
   await repairedOnPhone()
@@ -535,6 +574,10 @@ test('a merged save feature and a usable one share a ticket but earn different p
   const host = openTracker(pair)
   const { state, close, see } = host
   assert.deepEqual(see().steps.map(step => step.reason ?? step.met), [true, 'not switched on'])
+  assert.equal(close().status, 'withheld')
+  const different = { check: 'levels.reopen@2', receipt: 'offline-2' }
+  state.rollout = release(2, true, different)
+  assert.equal(see().accepted, null, 'a run of a different definition cannot close the ticket')
   assert.equal(close().status, 'withheld')
   state.rollout = release(2, true)
   assert.equal(see().accepted, true)
