@@ -9,7 +9,7 @@ import { readGateReview } from '@aiur/group-workflow/review'
 import { request } from '@aiur/request-service/open'
 import { request as answers } from '@aiur/request-service/respond'
 
-const project = 'demo', creator = { kind: 'user', id: 'creator' }
+const project = 'demo', opener = 'designer', creator = { kind: 'user', id: 'creator' }
 const ask = (revision, request_id = 'layout') => ({
   request_id, revision, key: request_id + '-' + revision, question: 'Which layout?', options: [],
   review: { mode: 'multiple', cards: ['a', 'b', 'c'].map(id => ({ id, label: 'Mock ' + id })) },
@@ -34,7 +34,7 @@ function connect(file) {
     if (crash === 'after') process.kill(process.pid, 'SIGKILL')
     return result
   }
-  const reader = { project, transact: (_, decide) => transact(s => decide(s, creator.id, 1, creator)) }
+  const reader = { project, transact: (_, decide) => transact(s => decide(s, opener, 1)) }
   const writer = crash => ({ project, transact: (_, decide) => transact(s => decide(s, creator), crash) })
   return { db, load, reader, writer }
 }
@@ -98,11 +98,13 @@ test('separate writers keep one whole review through kills, duplicates and a lat
   assert.deepEqual(replies[0].review, kept)
   assert.deepEqual(host.load(), committed)
   assert.equal(verdict(1, optionsHash), 'pending')
-  // The author missed the notice. A fresh reader still finds the work.
+  const notice = (request_id, revision, { receipt }) => ({ request_id, revision, receipt })
+  assert.deepEqual([...committed.notifications.values()].at(-1), notice('layout', 1, replies[0]))
+  // The opener missed the notice. A fresh reader still finds the work under that name, not the reviewer's.
   const fresh = connect(file)
   t.after(() => fresh.db.close())
-  const work = () => request.revisions(fresh.reader, { limit: 5 }).items.map(x => [x.command_id, x.step])
-  assert.deepEqual(work(), [[replies[0].command_id, 'mock']])
+  const work = () => request.revisions(fresh.reader, { limit: 20 }).items.map(x => [x.request_id, x.command_id, x.step, x.author])
+  assert.deepEqual(work(), [['layout', replies[0].command_id, 'mock', opener]])
 
   assert.equal((await send('open', ask(2))).revision, 2)
   assert.deepEqual(work(), [])
@@ -129,28 +131,49 @@ test('separate writers keep one whole review through kills, duplicates and a lat
   assert.equal(host.load().notifications.size, held + 1)
   t.diagnostic('rival winner ' + won)
 
-  // An answer races its replacement. Either order is valid. Neither may touch the new revision.
+  // An answer and its replacement can commit in either order. Neither may touch the new revision.
+  async function prepare(id) {
+    await send('open', ask(1, id))
+    const { optionsHash } = request.read(host.reader, id)
+    return { id, first: { ...input, request_id: id, key: id, optionsHash }, before: host.load() }
+  }
+  async function verify({ id, first, before }, answer, opened) {
+    const after = host.load(), [old, replacement] = after.history.get(id)
+    const added = [notice(id, 2, opened)]
+    if (answer === 'stale') assert.equal(old.reviewCommand, undefined)
+    else {
+      const { request_id, revision, ...command } = answer
+      assert.deepEqual([request_id, revision, command.review], [id, 1, kept])
+      assert.deepEqual(old.reviewCommand, command)
+      added.unshift(notice(id, 1, answer))
+    }
+    // The journal keeps commit order. Exactly these receipts follow the ones that were there before.
+    assert.deepEqual([...after.notifications], [...before.notifications, ...added.map(row => [row.receipt, row])])
+    assert.deepEqual([...after.receipts.values()], [...before.receipts.values(), ...added])
+    assert.deepEqual(replacement.receipt, opened)
+    assert.equal(replacement.reviewCommand, undefined)
+    assert.deepEqual(work().filter(([request]) => request === id), [])
+    assert.deepEqual(await send('review', first), answer)
+    assert.deepEqual(host.load(), after)
+  }
+
+  // Force each order once, so no fault depends on who wins a race.
+  const answered = await prepare('answered-first')
+  const accepted = await send('review', answered.first)
+  await verify(answered, accepted, await send('open', ask(2, answered.id)))
+  // Nobody answered this revision before its replacement. Its first answer is stale, not a retry or a duplicate.
+  const unanswered = await prepare('replaced-first')
+  const replaced = await send('open', ask(2, unanswered.id)), journal = host.load()
+  assert.equal(await send('review', { ...unanswered.first, key: 'first-late-answer' }), 'stale')
+  assert.deepEqual(host.load(), journal)
+  await verify(unanswered, 'stale', replaced)
+
   const seen = { answered: 0, stale: 0 }
   for (const id of ['race-1', 'race-2', 'race-3']) {
-    await send('open', ask(1, id))
-    const old = { ...input, request_id: id, key: id, optionsHash: request.read(host.reader, id).optionsHash }
-    const start = host.load().notifications.size
-    const [answer, opened] = await race([['review', old], ['open', ask(2, id)]])
-    assert.equal(opened.revision, 2)
-    const after = host.load(), [first, second] = after.history.get(id)
-    if (answer === 'stale') assert.equal(first.reviewCommand, undefined)
-    else {
-      assert.deepEqual([answer.review, first.reviewCommand.review], [kept, kept])
-      // Notices keep commit order, so an answer accepted after its replacement is caught.
-      const order = [...after.notifications.keys()]
-      assert.ok(order.indexOf(answer.receipt) < order.indexOf(opened.receipt), 'accepted after its replacement')
-    }
+    const ready = await prepare(id)
+    const [answer, opened] = await race([['review', ready.first], ['open', ask(2, id)]])
+    await verify(ready, answer, opened)
     seen[answer === 'stale' ? 'stale' : 'answered']++
-    assert.equal(after.notifications.size, start + (answer === 'stale' ? 1 : 2))
-    assert.equal(second.reviewCommand, undefined)
-    assert.deepEqual(work().filter(([command]) => command === answer.command_id), [])
-    assert.deepEqual(await send('review', old), answer)
-    assert.deepEqual(host.load(), after)
   }
   t.diagnostic('race orders ' + JSON.stringify(seen))
 })

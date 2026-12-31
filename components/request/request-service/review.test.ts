@@ -255,25 +255,40 @@ test('request changes explicitly without picking a card, preserving every reason
 })
 
 test('a request to review again reaches its author without a verdict, even after the notice is lost', () => {
-  const { state, write, read, pinned } = prepared('multiple')
+  const { state, write, read } = host()
+  const opener: typeof read = { project: 'game', transact: (_, apply) => apply(state, 'designer', 100) }
+  const opened = request.open(opener, { ...question, review: { mode: 'multiple', cards } })
+  const shown = request.read(read, 'layout')
+  assert.ok(typeof opened === 'object' && typeof shown === 'object')
   const review = { ...no, notes: 'Show me more', reviewAgain: true }
-  const work = () => {
-    const page = request.revisions(read, { limit: 5 })
+  const work = (viewer = opener) => {
+    const page = request.revisions(viewer, { limit: 5 })
     assert.ok(typeof page === 'object')
     return page.items
   }
-  assert.deepEqual(work(), [])
-  const command = answers.review(write, { ...pinned, review })
+  const prompts = () => {
+    const page = request.list(read, { limit: 5 })
+    assert.ok(typeof page === 'object')
+    return page.items.length
+  }
+  assert.deepEqual([work(), prompts()], [[], 1])
+  const command = answers.review(write, { request_id: 'layout', revision: 1, key: 'decide', optionsHash: shown.optionsHash, review })
   assert.ok(typeof command === 'object')
-  assert.equal(state.notifications.size, 2)
+  // One notice for the opening and one for the answer. The creator is not asked again.
+  assert.deepEqual([...state.notifications.values()], [opened, { request_id: 'layout', revision: 1, receipt: command.receipt }])
+  assert.equal(prompts(), 0)
   state.notifications.clear()
+  const before = structuredClone(state)
   const [{ reference, ...item }, ...rest] = work()
   assert.deepEqual(rest, [])
   assert.match(reference, /^[0-9a-f]{64}$/)
-  assert.deepEqual(item, { request_id: 'layout', revision: 1, author: 'creator', command_id: command.command_id,
+  assert.deepEqual(item, { request_id: 'layout', revision: 1, author: 'designer', command_id: command.command_id,
     evidenceHash: 'mock-v1', step: 'mock' })
+  assert.equal(command.responder, 'creator')
+  // The listing stays project-wide. Every authorized reader sees the same opener.
+  assert.deepEqual(work(read), work())
   assert.equal('verdict' in command.review, false)
-  assert.equal(state.notifications.size, 0)
+  assert.deepEqual([state, prompts()], [before, 0])
   assert.doesNotMatch(JSON.stringify(work()), /Show me more|decide/)
   const entry = state.history.get('layout')![0]
   entry.input.evidenceHash = 'swapped mock'
