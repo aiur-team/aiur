@@ -2,11 +2,11 @@
 
 31 December 2026 · [Ranking](RULES.md) · [Pilot](PILOT.md) · [#10420](https://github.com/aiur-team/aiur/issues/10420)
 
-**Keep four regression cases.** In [V1 at 8cbb5677](https://github.com/aiur-team/aiur/tree/8cbb5677b3af25c43b115b8bd0ede424b8a6b22c), each deliberate fault passed its existing test file (22 Models cases or eight Verify cases). The four additions passed on the unchanged implementation. On each faulty copy exactly its new case failed. This is a difference in test coverage. No change to either runtime was needed.
+**The first replay added four regression cases.** In [V1 at 8cbb5677](https://github.com/aiur-team/aiur/tree/8cbb5677b3af25c43b115b8bd0ede424b8a6b22c), each deliberate fault below passed its existing test file (22 Models cases or eight Verify cases). The four additions passed on the unchanged implementation. On each faulty copy exactly its new case failed. This is a difference in test coverage. No change to either runtime was needed.
 
 ## Repeat the small check
 
-In a trusted V1 checkout with Node 24, run `node --test components/group-providers/choose.test.ts components/verify/test/table.test.ts`. Expect 24 [Models](../../../components/group-providers/choose.test.ts) and 10 [Verify](../../../components/verify/test/table.test.ts) cases here. To challenge them, use a disposable copy for each change and rerun the affected file.
+In a trusted checkout of [64ab5f84](https://github.com/aiur-team/aiur/tree/64ab5f84c0a2167c5102361053f5f5e5265ccb2d) with Node 24, run `node --test components/group-providers/choose.test.ts components/verify/test/table.test.ts`. The first replay left 24 [Models](../../../components/group-providers/choose.test.ts) and 10 [Verify](../../../components/verify/test/table.test.ts) cases. To challenge them, use a disposable copy for each change and rerun the affected file.
 
 | Change only this decision | What must fail |
 | --- | --- |
@@ -15,9 +15,25 @@ In a trusted V1 checkout with Node 24, run `node --test components/group-provide
 | Skip the validity check on the control's answer. | An omitted answer outside the two named examples must leave the result unverified. |
 | Give the subject the same input object later used for the control. | An edit after computing the answer must never make a correct control look faulty. |
 
+## Independent review and subscription retries
+
+For [#10423](https://github.com/aiur-team/aiur/issues/10423), run `node --test components/review-policy/test/family.test.ts components/group-providers/choose.test.ts components/verify/test/table.test.ts`. On Node 24.22.3 all 49 passed (14 Review, 25 Models, 10 Verify). Each faulty copy below changed one decision in [Review](../../../components/review-policy/policy.ts) or [Models](../../../components/group-providers/choose.ts). Run just its affected test file, first with the tests at 64ab5f84 and then with the revised tests. **Seven of 11 changes escaped the earlier tests. The revised tests caught all 11.**
+
+| Change made separately | Earlier result | Check that fails now |
+| --- | --- | --- |
+| Compare the reviewer family only with the first writer. | Caught | [All writer identities](../../../components/review-policy/test/family.test.ts) already puts a matching family last. |
+| Compare only with the last writer. Reject every multi-writer change. Check for an unknown family only on the first writer. Accept spaces as a family. | Missed all four | The two-writer case rejects a match with the first writer, accepts distinct families, and rejects a second family of `null` or spaces. |
+| Drop the separate author check. | Missed | A service author absent from the writer list can pass with an independent reviewer, but cannot review its own change. |
+| Accept writers on an otherwise valid unassisted report. | Missed | The mechanical change case rejects that contradiction. |
+| Let a retry switch from an exhausted subscription to a funded, approved API route. | Missed | Only a fresh choice can take the paid route. A retry must report exhaustion for the original and exclude the alternative. |
+| Allow a paid retry to switch on exhaustion or on withdrawal of approval, tested separately. | Caught both | The original two paid cases still fail individually. |
+| Remove the retry route check entirely. | Caught by four tests | Five now fail, covering the three funding cases, route identity and catalog changes. |
+
+These checks take canonical model families, service identities, approvals and funding from the host. They exercise decisions only. They cannot establish the truth of those inputs or authorize a review, launch or charge.
+
 ## What the wider comparison adds
 
-Five workers reported these offline experiments against [8254c99d](https://github.com/aiur-team/aiur/tree/8254c99d4713c4a49920f1302d5af74792c3bd80). The counts below describe their runs. The local replay above covers only the four small cases. These studies used fixtures and did not establish field performance or a general proof.
+Five workers reported these offline experiments against [8254c99d](https://github.com/aiur-team/aiur/tree/8254c99d4713c4a49920f1302d5af74792c3bd80). The local checks above only replay selected examples. These studies used fixtures and did not establish field performance or a general proof.
 
 | Rank and owner | Reported observation | Limit or next check |
 | --- | --- | --- |
@@ -25,6 +41,6 @@ Five workers reported these offline experiments against [8254c99d](https://githu
 | 6 · [Merge](../2026-12-15-aiur-v1-component-review/implementation/components/BO-11.md#v1-11-c) | 100 true landings in 151,632 histories, 540 saved-result checks and nine deliberate faults detected. | Two individually convincing mappings can credit different PRs for one squash. Check saved identity across requests. Preserve [independent partial success](../../../components/merge-queue/src/observe-landing.test.ts#L134) when a sibling failed. |
 | 7 · [API](../2026-12-15-aiur-v1-component-review/implementation/components/BO-46.md#v1-46-b) | 297 withdrawal points and a separate-process repeat. Removing the last check disclosed data at 38 points. Returning all fields exposed extra fields at 60. | A withdrawal after the final check depends on the host. Check nested content at its source. The first reference followed the code too closely and missed the missing check. |
 | 8 · [Models](../2026-12-15-aiur-v1-component-review/implementation/components/BO-24.md#v1-24-a) | 4,879,616 combinations of up to three candidates, eight faults detected. | The initial reference allowed lower effort on retry. It was corrected after reading the implementation. Exercise actual funding and account changes before launch. |
-| 11 · [Verify](../../spec/verify.md#typescript) | 1,171,017 comparisons over one to three rows with three possible answers, plus 77 unusual cases. All 14 faults detected after extending the inputs. | The author saw the control helper first. Different successful answers can pass a structural check. Review what the chosen examples mean. |
+| 11 · [Verify](../../spec/verify.md#typescript) | 1,171,017 comparisons over one to three rows with three possible answers, plus 77 unusual cases. The study detected all 14 deliberate faults after extending its own inputs. | How many of the 14 the committed tests alone detect is unknown. The two Verify regressions above cover omitted answers and shared inputs. The author saw the control helper first. Different successful answers can pass a structural check. |
 
 The reported effort was about five minutes each for Budget and Merge, three for API and four each for Models and Verify. Token use and human review time are unknown. Separate readers reproduced the boundary cases for ranks 6, 7, 8 and 11. Repeating a boundary case does not reproduce the entire sweep.
