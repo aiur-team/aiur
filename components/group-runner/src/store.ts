@@ -78,6 +78,8 @@ export function sessionStore(db: DatabaseSync, mode: 'create' | 'reopen' | 'obse
         if (!db.isTransaction) throw Error('Lost session transaction')
         if (save !== undefined) {
           const state = JSON.stringify(checked(attempt, save))
+          // JSON can turn array holes into null or replace a value through toJSON.
+          decodeSession(attempt, state)
           const write = db.prepare('INSERT INTO main.sessions(attempt, state) VALUES (?, ?) ' +
             'ON CONFLICT(attempt) DO UPDATE SET state=excluded.state')
           write.setReadBigInts(false)

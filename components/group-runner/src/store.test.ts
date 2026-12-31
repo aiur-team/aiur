@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { reserveAttempt } from './attempt.ts'
-import { openSession, type Provider, type Saved, type Store } from './public-session.ts'
+import { openSession, type ProgressEvent, type Provider, type Saved, type Store } from './public-session.ts'
 import { sessionStore } from './store.ts'
 
 const binding = { attempt: 'local', account: 'unit', route: 'trial', model: 'm', role: 'worker' }
@@ -118,6 +118,19 @@ if (import.meta.main && process.argv[2] === '--compete') {
     assert.equal(checked, 0)
     replace.run('local', JSON.stringify({ ...first, spent: '42' }))
     assert.deepEqual(await work(store, 'local', undefined, 2), { opens: 0, sends: 1, effect: 'done' })
+  })
+
+  test('an unreadable encoding cannot replace the previous session', t => {
+    const { db, store } = fileStore(t)
+    store.transact('local', () => ({ result: true, save: saved }))
+    const missing = { ...saved, toJSON: () => ({}) }
+    for (const save of [{ ...saved, delivered: new Array<string>(1) },
+      { ...saved, progress: new Array<ProgressEvent>(1) }, missing]) {
+      assert.throws(() => store.transact('local', () => ({ result: 'ready', save })),
+        { message: 'Unreadable saved session' })
+      assert.equal(db.isTransaction, false)
+      assert.deepEqual(store.transact('local', state => ({ result: state })), saved)
+    }
   })
 
   test('a damaged row cannot disclose stored text or poison another attempt', t => {
