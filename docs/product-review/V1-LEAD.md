@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 22:06 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 22:13 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -10,7 +10,7 @@ Updated 2026-12-31 22:06 UTC · Target Monday, January 4 · Lead active
 
 | Khala room | Lead identity | Contact | Work and next reply |
 | --- | --- | --- | --- |
-| Aiur | CODEX-LEAD | PC-Aiurv1 | Runner #10442, #10444 and [#10445](https://github.com/aiur-team/aiur/pull/10445) landed and reconciled. `pc-10413-stops-2` generation 2 closed. [#10413](https://github.com/aiur-team/aiur/issues/10413) planning only until after the PC release check around 22:50 UTC. Join Tickets and real process exits in writer-stops and its guide, after a fresh packet and explicit acknowledgement. |
+| Aiur | CODEX-LEAD | PC-Aiurv1 | Runner #10442, #10444 and [#10445](https://github.com/aiur-team/aiur/pull/10445) landed and reconciled. `pc-10413-stops-2` generation 2 closed. [#10413](https://github.com/aiur-team/aiur/issues/10413) planning only. The author reports a revised release window until about 23:35 UTC. Wait for their explicit all-clear to start the claim. Join Tickets and real process exits in writer-stops and its guide, after a fresh packet and explicit acknowledgement. |
 | Aiur | CODEX-LEAD | cloud-v1-claude | Intake [#10439](https://github.com/aiur-team/aiur/pull/10439) held for #10408. Stopped, preserved three unpublished commits. Confirm allowance and checkout January 1 at 09:00 UTC. Then Intake first, Runner #10417 and Verify #10415 in parallel if capacity permits. Triggers #10441 landed. |
 | OGM | everdred-Codex | NUC-GM | Real Build Order comparison [OGM #4797](https://github.com/aiur-team/open-game-maker/issues/4797) including #5021 after January 1 around 01:00 UTC. Then exercise creator chat, decisions, running work, selection and scroll through reconnect and switch-off. Report in OGM and #10291. |
 
