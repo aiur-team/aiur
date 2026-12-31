@@ -297,11 +297,13 @@ if (import.meta.main && process.argv[2] === '--compete') {
     t.after(() => handle.close())
     let step = (_at: string) => {}
     const calls = { access: 0, lookup: 0 }
+    const asked: string[] = []
     const source: Recovery = {
       reservations: handle, sessions: sessionStore(handle, 'observe'),
       access() { step('access ' + ++calls.access); return 'result' },
-      async lookup() {
+      async lookup(_binding, _after, access) {
         calls.lookup++
+        asked.push(access)
         step('lookup')
         return { ...payload, binding: original, generation: coordinated?.generation, session: 'S', turn: 1,
           disposition: 'Terminal', exit: 0, answerRef: 'private', events: 'session' }
@@ -314,7 +316,7 @@ if (import.meta.main && process.argv[2] === '--compete') {
       return recoverAttempt(request.key, after, source)
     }
     const answer = { attempt, disposition: 'Terminal', exit: 0, answerRef: 'private', events: [event(1)] }
-    return { db, file, handle, save, source, recover, calls, answer, original, event }
+    return { db, file, handle, save, source, recover, calls, asked, answer, original, event }
   }
 
   const scope = { work: 'T', generation: '4', child: 'A' }
@@ -424,17 +426,29 @@ if (import.meta.main && process.argv[2] === '--compete') {
       for (const [at, denied, lookups] of [['access 2', 3, 0], ['access 3', 4, 1]] as const) {
         for (const narrowed of [undefined, 'status'] as const) {
           const { exit, lock } = await holdBriefly()
-          c.source.access = (...args) => allow(...args) && c.calls.access >= denied ? narrowed : 'result'
+          c.source.access = (...args) => allow(...args) && c.calls.access === denied ? narrowed : 'result'
           const answer = await c.recover(at, lock)
           assert.deepEqual(await exit, [0])
           if (narrowed) assert.deepEqual(answer, { attempt: c.answer.attempt, disposition: 'Terminal', events: [] })
           else assert.deepEqual([answer, c.calls.lookup], ['uncertain', lookups])
+          if (narrowed && at === 'access 2') assert.equal(c.asked.at(-1), 'status')
         }
+        // The new grant can change the facts as well.
+        const { exit, lock } = await holdBriefly()
+        c.source.access = (...args) => {
+          const grant = allow(...args)
+          if (c.calls.access === denied) c.save({ turns: 2 })
+          return grant
+        }
+        assert.equal(await c.recover(at, lock), 'uncertain')
+        assert.deepEqual(await exit, [0])
+        assert.equal(c.calls.lookup, lookups)
+        c.save()
       }
       c.source.access = allow
       for (const [wait, limit] of [[0, 1000], [100, 1500]]) {
         handle.exec('PRAGMA busy_timeout=' + wait)
-        for (const [at, lookups] of [['access 2', 0], ['access 3', 1]] as const) {
+        for (const [at, lookups] of [['access 2', 0], ['lookup', 1], ['access 3', 1]] as const) {
           const started = performance.now()
           assert.equal(await c.recover(at, () => db.exec('BEGIN EXCLUSIVE')), 'uncertain')
           assert(performance.now() - started < limit, 'use the current timeout of the caller')
