@@ -605,3 +605,72 @@ test('undoing an unsent turn keeps a retirement that arrived meanwhile, and neve
     assert.partialDeepStrictEqual(f.saved(), { retired: false, ...change, turnOpen: !undone, ...(undone && { turns: 0 }) })
   }
 })
+
+test('a denial learned while the limits are being read survives a missing outer answer', async () => {
+  const f = switching({ guides: 1, optional: 0, paid: false })
+  // Without an earlier answer only the inner reading knows of the denial.
+  f.state.answer = () => undefined
+  const worker = await f.start()
+  assert.ok(worker.kind === 'ready')
+  let inner: ReturnType<typeof worker.turn> | undefined
+  f.state.answer = () => {
+    f.state.answer = () => ['guides']
+    inner = worker.turn('inner')
+    f.state.answer = () => undefined
+    return undefined
+  }
+  assert.deepEqual(await worker.turn('outer'), { kind: 'stopped', reason: 'receiver' })
+  assert.deepEqual(await inner, { kind: 'stopped', reason: 'receiver' })
+  assert.deepEqual([f.events.includes('turn'), f.saved()?.turns, f.saved()?.turnOpen], [false, 0, false])
+})
+
+test('an optional guide blocks turns from its last limit reading on, and every outcome frees the handle', async () => {
+  const outcomes: [string, () => unknown, boolean][] = [['delivered', () => [], true], ['failed', () => [], false],
+    ...denials.map(([name, to]): [string, () => unknown, boolean] => [name, to, false])]
+  for (const [name, last, loaded] of outcomes) {
+    const f = switching({ guides: 1 }), worker = await f.start(), { deliver } = f.adapter
+    assert.ok(worker.kind === 'ready')
+    if (name === 'failed') f.adapter.deliver = async () => { throw Error('private') }
+    let inner: ReturnType<typeof worker.turn> | undefined
+    f.state.answer = () => {
+      if (!f.events.includes('load')) return []
+      f.state.answer = () => []
+      inner = worker.turn('inner')
+      return last()
+    }
+    assert.equal(await worker.loadOptional('o0'), loaded, name)
+    assert.deepEqual(await inner, { kind: 'stopped', reason: 'busy' }, name)
+    assert.equal(f.events.includes('turn'), false, name)
+    Object.assign(f.adapter, { deliver })
+    f.state.answer = () => []
+    assert.equal(await worker.loadOptional('o0'), true, name)
+    assert.equal((await worker.turn('next')).kind, 'done', name)
+  }
+})
+
+test('silence after an answer stops only a job that the limits could touch', async () => {
+  const generation = { generation: '1' }
+  for (const first of [[], ['guides']]) for (const [name, options, extra, expected] of [
+    ['direct', { guides: 0, paid: false }, {}, 'done'], ['guides', { guides: 1, paid: false }, {}, 'stopped'],
+    ['funding', { guides: 0 }, {}, 'stopped'], ['generation', { guides: 0, paid: false }, generation, 'stopped'],
+  ] as const) {
+    if (name === 'guides' && first.length) continue
+    const f = switching(options), label = name + ' after ' + JSON.stringify(first)
+    Object.assign(f.binding, extra)
+    if (name === 'generation') f.store.owns = () => true
+    f.state.answer = () => first
+    const worker = await f.start()
+    assert.ok(worker.kind === 'ready', label)
+    f.state.answer = () => undefined
+    assert.equal((await worker.turn('silent')).kind, expected, label)
+    // An optional guide is a need, so silence stops it in every one of these jobs.
+    f.events.length = 0
+    assert.equal(await worker.loadOptional('o0'), false, label)
+    assert.deepEqual(f.events, [], label)
+    // Silence does not repair an unusable answer. A usable one does.
+    for (const [answer, kind] of [[() => null, 'stopped'], [() => undefined, 'stopped'], [() => [], 'done']] as const) {
+      f.state.answer = answer
+      assert.equal((await worker.turn('later')).kind, kind, label)
+    }
+  }
+})

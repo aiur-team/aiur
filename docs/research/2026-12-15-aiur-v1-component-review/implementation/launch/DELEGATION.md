@@ -204,9 +204,18 @@ Recheck required grants before each delivery and inside the turn reservation, af
 | Declares something unreadable or invalid | Refused as `receiver unknown`, with or without guides. This also stops a resume and the next turn. A need that the list names is still refused by name. An open turn can settle and recovery can still read the attempt. |
 | Declares no such limit | A claim only. Runner can open a session and still waits for every receipt. |
 
-**Opening a session differs from authorizing a turn.** A receipt names a session, so none can exist before opening. An open session can hold no confirmed guide and gives no permission to work. A turn needs current receipts, role, revision, claim and any funding, even if the preview was skipped. Direct jobs without guides are unchanged.
+**Opening a session differs from authorizing a turn.** A receipt names a session, so none can exist before opening. An open session can hold no confirmed guide and gives no permission to work. A turn needs current receipts, role, revision, claim and any funding, even if the preview was skipped. A direct job without guides, a claim generation or funding stays unchanged unless an answer is unreadable or invalid.
 
-**Limits can change while a session is in use.** Runner reads them again right before each open, lookup, guide and turn. An optional guide counts as a need. Within one session handle a missing or unusable answer never lifts an earlier limit. Only a later usable answer does. Nothing keeps that limit after a restart or a resume, where silence means unknown again.
+**Limits can change while a session is in use.** Runner reads them again right before each open, lookup, guide and turn. An optional guide counts as a need. Within one session handle a missing or unusable answer never lifts an earlier limit. Only a later usable answer does.
+
+| Answer within one handle | Job with guides, a claim generation or funding | Direct job without any of them |
+| --- | --- | --- |
+| Never declared | As in the table above. | Runs. |
+| A list, then nothing | Stops, even if the list was empty. | Runs. An optional guide is refused. |
+| Unreadable or invalid, then nothing | Stops. | Stops. |
+| A usable list again | That list decides. | Runs. |
+
+Nothing keeps that limit after a restart or a resume, where silence means unknown again.
 
 If the answer changes after a new attempt is saved but before it opens, Runner answers `uncertain`. The attempt keeps its binding and expiry. Later starts may look it up but never open it again, so it can need a manual decision even though nothing opened. A receiver that changes its mind inside its own call must refuse there.
 

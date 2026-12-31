@@ -142,9 +142,18 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   const { step, limits } = run, { attempt, generation } = binding
 
   // Reading can run adapter code. Do it outside the store, except before a new row, and last before an effect.
-  let answer: ReturnType<typeof readLimits>
-  const ask = () => { answer = nextLimits(answer, readLimits(provider)) }
-  const unmet = (fresh = false, needed = guides.size) => checkReceiver(answer, binding, needed, fresh)
+  let answer: ReturnType<typeof readLimits>, silent = false
+  function ask() {
+    // Adapter code can use this handle meanwhile. Combine with what it learned.
+    const now = readLimits(provider)
+    silent = now === undefined
+    answer = now ?? answer
+  }
+  function unmet(fresh = false, needed = guides.size) {
+    // Silence after an answer stops only a job that the limits could touch.
+    const limited = needed > 0 || generation !== undefined || binding.funding !== undefined
+    return checkReceiver(silent && limited ? nextLimits(answer, undefined) : answer, binding, needed, fresh)
+  }
   function denied(needed?: number) {
     ask()
     return unmet(false, needed).length > 0
@@ -303,9 +312,11 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       if (!canLoad(id) || denied(guides.size + 1)) return false
       const guide = optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
       if (!guide || body === undefined || sha(body) !== guide.digest) return false
-      if (!canLoad(id) || denied(guides.size + 1)) return false
+      if (!canLoad(id)) return false
+      // Block turns first. The last reading can run adapter code.
       delivering = true
       try {
+        if (denied(guides.size + 1)) return false
         await provider.deliver(session, step, { digest: guide.digest, body }, scope)
         return true
       } catch {
