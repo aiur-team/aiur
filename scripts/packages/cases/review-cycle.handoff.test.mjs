@@ -701,7 +701,8 @@ const sweep = signal => ({ ...signal, origin: 'sweep', signalId: 'sweep-9' })
 
 async function checkRepairs(t) {
   for (const check of [sources, separateChecks, rights, unknownWake, heldFinding, unseenFinding, lostCaller, exactReceiver,
-    staleTarget, otherTicket, laterRepair, writerState, failedWake, lockedEndpoint]) {
+    staleTarget, otherTicket, laterRepair, writerState, failedWake, lockedEndpoint,
+    laterWriter]) {
     const root = create(t)
     using client = hostFile(root)
     const d = desk(client)
@@ -918,4 +919,32 @@ async function lockedEndpoint(root, d, raise) {
   other.exec('ROLLBACK')
   await deliverRepair(root, second)
   assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed'], ['F2-r1', 'unknown']]])
+}
+
+// A later repair has its own notice, wait and head. Only the replacement writer is free of the first wake.
+async function laterWriter(root, d, raise) {
+  await deliverRepair(root, raise(F1))
+  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
+  const [{ key }] = arrivals(root), saved = d.get('listener'), view = d.get('view/42')
+  const repair = async (kind, head, attempt, claimGeneration) => {
+    const state = structuredClone(view), { ticket } = state
+    ticket.attempt = attempt
+    ticket.publishedHead = head
+    ticket.wait = { id: 'park-' + attempt + '-' + kind, attempt, claimGeneration }
+    ticket.evidence.prs = [{ ...pull(head), state: 'review', contribution: 'work-' + head }]
+    state.writer.claimGeneration = claimGeneration
+    const signal = { ...finding(state, F2), signalId: 'hook-' + attempt + '-' + kind }
+    park(d, state)
+    assert.equal((await deliverRepair(root, signal)).status, 'accepted')
+  }
+  for (const [kind, later] of [['unknown', []], ['failed', []], ['superseded', []], ['delivered', [toWriter(F2, 'nextTurn')]]]) {
+    d.save('listener', saved)
+    endpoint(root, db => db.exec('DELETE FROM facts; DELETE FROM inbox WHERE seq > 1'))
+    if (kind !== 'unknown') witness(root, key, undefined, kind)
+    await repair(kind, 'H2-' + kind, 'W1', '5')
+    assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake'), ...later],
+      [['F1-r1', kind], ['F2-r1', later.length ? 'unknown' : 'held']]])
+    await repair(kind, 'H3-' + kind, 'W3', '6')
+    assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), ...later, toWriter(F2, 'wake', 'W3')])
+  }
 }
