@@ -12,7 +12,7 @@ const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() 
 
 type Row = Pick<Ticket, 'id' | 'deps' | 'lane' | 'wave'>
 type Place<T> = { row: T, x: number, y: number }
-type Settings = { level?: number, picked?: string, query: string, entered?: string, follow?: boolean }
+type Settings = { level?: number, picked?: string, query: string, entered?: boolean, follow?: boolean }
 
 /** Closed never means merged or released. The board does not supply that evidence. */
 const states = {
@@ -318,23 +318,28 @@ function draw(view: BuildView, state: Settings) {
     words.append(node('i'), ...title,
       node('span', '', [states[key], ...describe(row, unblocks.get(row.id) ?? 0)].join(' · ')))
     foot.append(words)
+    if (view.interactive) {
+      const more = labelled(button('dag-open', 'Open', () => open(row, el)), 'Open ' + name)
+      more.dataset.focus = 'dag:open'
+      foot.append(more)
+    }
+    // Measure last. The button takes room from the text.
     if (words.scrollHeight > words.clientHeight + 1) {
       labelled(words, 'Selected ticket', 'group').tabIndex = 0
       words.dataset.focus = 'dag:words'
     }
-    if (!view.interactive) return
-    const more = labelled(button('dag-open', 'Open', () => open(row, el)), 'Open ' + name)
-    more.dataset.focus = 'dag:open'
-    foot.append(more)
   }
   function search(value: string) {
-    const query = value.trim().toLowerCase()
+    const typed = value.trim(), query = typed.toLowerCase()
+    // Other text starts a new search. An update keeps the place in this one.
+    if (value !== state.query) state.entered = false
     state.query = value
     canvas.classList.toggle('searching', !!query)
     const found = query ? marks.filter(mark => mark.text.includes(query)) : []
-    // The complete ID comes before a longer one that contains it.
-    const exact = found.findIndex(({ row }) => row.id.toLowerCase() === query.replace(/^#/, ''))
-    if (exact > 0) found.unshift(...found.splice(exact, 1))
+    // The complete ID comes first, then the same ID in other letters, then a longer one.
+    const id = typed.replace(/^#/, '')
+    const rank = ({ row }: Mark) => row.id === id ? 0 : row.id.toLowerCase() === id.toLowerCase() ? 1 : 2
+    found.sort((a, b) => rank(a) - rank(b))
     for (const mark of marks) mark.el.classList.toggle('found', found.includes(mark))
     matched.textContent = query ? plural(found.length, 'match', 'matches') : ''
     vp.style.setProperty('--dag-above', px(above()))
@@ -405,8 +410,10 @@ function draw(view: BuildView, state: Settings) {
   }, { signal })
   find.addEventListener('input', () => { if (view.current()) search(find.value) }, { signal })
   find.addEventListener('keydown', event => {
+    // While a person composes text, every key belongs to that text. Safari marks the last one only by its code.
+    if (event.isComposing || event.keyCode === 229) return event.stopPropagation()
     // The first Escape clears the search. The next one belongs to the page.
-    if (event.key === 'Escape' && find.value && !event.isComposing && view.current()) {
+    if (event.key === 'Escape' && find.value && view.current()) {
       event.preventDefault()
       find.value = ''
       search('')
@@ -417,8 +424,8 @@ function draw(view: BuildView, state: Settings) {
     const found = search(find.value)
     if (!found.length) return
     // A new search starts at its first match. Enter again goes on from the selected one.
-    const at = state.entered === state.query ? found.findIndex(item => item.key === state.picked) : -1
-    state.entered = state.query
+    const at = state.entered ? found.findIndex(item => item.key === state.picked) : -1
+    state.entered = true
     const mark = found[(at + 1) % found.length]
     pick(mark)
     reveal(mark)

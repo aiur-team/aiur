@@ -480,6 +480,78 @@ const exactId = async tools => {
   assert.equal(await $('.dag-matches').innerText(), '1 match')
 }
 
+// The same words typed again are a new search. Only a repeated Enter goes on.
+const again = async tools => {
+  const { page, $ } = tools, find = $('.dag-find')
+  const picked = () => page.locator('.dag-area > .picked').getAttribute('data-id')
+  await page.evaluate(() => window.build.alter({ 9343:'10', 9061:'100', 9063:'101' }))
+  await settle(page)
+  for (const clear of ['Escape', 'Backspace']) {
+    assert.equal(await search(tools, '#10'), '10')
+    if (clear === 'Backspace') await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press(clear)
+    assert.equal(await find.inputValue(), '')
+    await page.keyboard.type('#10')
+    await page.keyboard.press('Enter')
+    assert.equal(await picked(), '10', 'After ' + clear + ', the exact number comes first again')
+    await page.keyboard.press('Enter')
+    assert.notEqual(await picked(), '10')
+    // An update between two presses keeps the place.
+    await page.evaluate(() => window.build.refresh())
+    const before = await picked()
+    await find.press('Enter')
+    assert.notEqual(await picked(), before)
+    await find.fill('')
+  }
+}
+
+const sameLetters = async tools => {
+  const { page, $ } = tools
+  // In the map, the longer ID comes first and the exact one last.
+  await page.evaluate(() => window.build.alter({ 9061:'ops-12', 9063:'OPS-1', 9064:'ops-1', 9343:'Ops-2' }))
+  await settle(page)
+  for (const mark of ['', '#']) {
+    for (const id of ['ops-1', 'OPS-1', 'ops-12', 'Ops-2']) assert.equal(await search(tools, mark + id), id, 'The exact letters come first')
+    await search(tools, mark + 'ops-1')
+    const order = ['ops-1']
+    for (let n = 0; n < 2; n++) {
+      await $('.dag-find').press('Enter')
+      order.push(await page.locator('.dag-area > .picked').getAttribute('data-id'))
+    }
+    assert.deepEqual(order, ['ops-1', 'OPS-1', 'ops-12'], 'Then the same ID in other letters, then a longer one')
+    assert.equal(await search(tools, mark + 'ops-2'), 'Ops-2')
+  }
+}
+
+// Enter confirms the text that a person composes. It must not search yet.
+const composing = async tools => {
+  const { page, $ } = tools
+  await search(tools, '#9061')
+  await $('.dag-find').fill('#9064')
+  for (const how of [{ isComposing:true }, { keyCode:229 }]) {
+    const left = await $('.dag-find').evaluate((el, how) => el.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', bubbles:true, cancelable:true, ...how })), how)
+    assert(left, 'The browser keeps this key')
+    assert.match(await foot(page), /#9061/)
+  }
+  await $('.dag-find').press('Enter')
+  assert.match(await foot(page), /#9064/)
+}
+
+// The Open button takes room from the text. Text that no longer fits needs its own Tab stop.
+const borderline = async ({ page, phone, $ }) => {
+  const seen = { fits:0, scrolls:0 }
+  for (let size = 14; size <= 190; size += 4) {
+    const id = 'LONG-' + 'x'.repeat(size - 5)
+    await page.evaluate(id => window.build.alter({ 9064:id }), id)
+    await $('.dag-find').fill(id)
+    await $('.dag-find').press('Enter')
+    const { scrolls, stop } = await $('.dag-foot p').evaluate(el => ({ scrolls:el.scrollHeight > el.clientHeight + 1, stop:el.tabIndex === 0 && el.hasAttribute('tabindex') }))
+    assert.equal(stop, scrolls, size + ' characters: a Tab stop exactly where the text scrolls')
+    seen[scrolls ? 'scrolls' : 'fits']++
+  }
+  assert(seen.scrolls && (phone || seen.fits), JSON.stringify(seen))
+}
+
 const longIds = scale => async tools => {
   const { page, $, press, shot } = tools
   await page.evaluate(names => window.build.alter(names), { 9063:stem + '12', 9064:stem + '1', 9065:stem + '2' })
@@ -581,9 +653,11 @@ const escape = async ({ page, $, press }) => {
   await find.fill('agent runner')
   await find.press('Enter')
   const before = await state(), chosen = await foot(page)
-  await find.dispatchEvent('keydown', { key:'Escape', isComposing:true, bubbles:true })
-  assert.deepEqual(await state(), before, 'Escape belongs to the text composition')
-  assert(await panel.isVisible())
+  for (const how of [{ isComposing:true }, { keyCode:229 }]) {
+    await find.dispatchEvent('keydown', { key:'Escape', bubbles:true, cancelable:true, ...how })
+    assert.deepEqual(await state(), before, 'Escape belongs to the text composition')
+    assert(await panel.isVisible())
+  }
   await page.keyboard.press('Escape')
   assert.deepEqual(await state(), { text:'', matches:'', found:0, focus:'dag-find' }, 'The first Escape clears the search')
   assert(await panel.isVisible(), 'The first Escape keeps the panel')
@@ -622,7 +696,8 @@ try {
   }
   for (const width of [390, 1440]) for (const scale of [1, 2])
     cases.push(['reach ' + scale * 100 + '%', { width }, reachable(scale)], ['similar long IDs ' + scale * 100 + '%', { width }, longIds(scale)])
-  cases.push(['reach 150%', { width:390 }, reachable(1.5)], ['exact number', {}, exactId], ['Escape in search', { options:{ executor:true } }, escape])
+  for (const width of [390, 1440]) cases.push(['borderline label', { width }, borderline])
+  cases.push(['reach 150%', { width:390 }, reachable(1.5)], ['exact number', {}, exactId], ['search again', {}, again], ['same letters', {}, sameLetters], ['Enter while composing', {}, composing], ['Escape in search', { options:{ executor:true } }, escape])
   cases.push(['keyboard and search', {}, keyboard], ['pointer leaves', {}, left], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
     ['older short Timeline link', { query:'?span=7&trees=1&live=min' }, async tools => {
     await shows('Timeline')(tools)

@@ -63,7 +63,8 @@ working. The tab for Build order now reads **Stack**. Its slot name and link sta
   Use the arrow keys, Home, End and Enter. A match has a dotted ring, the selected ticket a solid
   one and the focused ticket a thick one.
 - **Find** a number, an ID or a title, with or without `#`. Enter selects the first match and then
-  the next one. A complete ID comes first. Escape clears the search. The next Escape belongs to the page.
+  the next one. A complete ID comes first, with the same capital letters before others.
+  Changed text starts again at the first match. Escape clears the search. The next Escape belongs to the page.
 - **Text size** sets the space for wave labels, IDs and cards. The Map shrinks its marks to
   12 px at most and then scrolls down. One long ID widens every cell on the IDs level.
   An ID wider than the map ends in an ellipsis, and the footer shows all of it. That text scrolls
