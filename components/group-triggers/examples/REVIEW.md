@@ -77,7 +77,9 @@ one durable ledger per authority across all its listeners.
   notice follows the row about a second finding instead. For another writer
   require the first one's terminal receipt from Runner, read again just before
   that transaction. If either is unknown, answer `refused` before reserving
-  anything and keep the finding visible.
+  anything and keep the finding visible. Give each replacement writer its own claim
+  generation, Runner reservation and saved attempt. Look up each earlier writer by
+  its own attempt, because the stop of one says nothing about another.
 - **Destination** · No shipped record binds a wait to its destination, so the
   host must. When the writer parks, save its attempt, account, session and route
   in one write with the wait ID and claim generation. Before each
@@ -118,7 +120,24 @@ is modeled by the absence of a callback after the push.
 The hold on a second writer lives in this example's driver. A host that omits it
 can still wake two writers. The provider reports the first writer's stop here, so
 its processes remain unchecked. The driver reads all of its stores as current and
-serializes its calls. These cases remain pending in
+serializes its calls.
+
+The driver reserves only the first writer in Runner. It shows a third writer
+waiting for the second, but cannot release it. The separate
+[writer case](../../../scripts/packages/cases/writer-stops.handoff.test.mjs)
+shows both for two replacements, with a new process for every step. It repeats the
+hold in a small host of its own, without Triggers, Tickets or Workflow. That host
+runs one step at a time and reads the stops just before the transaction. It holds
+the repair, not the start of a new writer. Its writers, endpoint and stop reports
+are simulated.
+
+A third finding on the same notice follows the row about a second finding. In a
+trial an active writer got it once for the next turn, even while the second was
+unread. An idle writer got nothing, and the finding stayed listed as held. If the
+first message was for the next turn, an idle writer still gets the second finding
+as a wake. No case pins this behavior.
+
+These cases remain pending in
 [#10413](https://github.com/aiur-team/aiur/issues/10413): an older backup, an original
 sender that resumes after the stop, a wake from another ticket generation, and
 retiring a notice. Until then a held repair can need its owner's decision.
