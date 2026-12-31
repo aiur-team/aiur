@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2026-12-31 22:13 UTC · Target Monday, January 4 · Lead active
+Updated 2026-12-31 22:17 UTC · Target Monday, January 4 · Lead active
 
 [Coordination issue](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -43,6 +43,8 @@ Last verified `v1` was [d2faed5f](https://github.com/aiur-team/aiur/commit/d2fae
 **[Review and recovery after the coordinator stops](review-restart/README.md)** · On `de8ecdf3` two installations each ran 13 disposable project scenarios with 193 fresh reader processes. Four local merges and nine holds per run. The other ticket progressed in every case. Use a distinct observation identity for each finding and finish the original mirror receipt even when the hook already found the admission. The test harness supplies the next reader. Hosting, grant and provider behavior are simulated. Keep #10380 and the live qualification open.
 
 **[After a merge, check what the player received](release-replay/README.md)** · On `d2faed5f`, followed the actual local Git change through a push check, two packed files, offline registry readback and two local game routes. A clean install reproduced all decisions. Of 21 deliberately varied pairs, three passed both routes, 17 passed one, one passed neither. The earlier candidate behaved correctly with a different digest. The intended build misbehaved with wrong host input. A version switch and return required two fresh checks. Of 15 registry scenarios, six selected the new version. All six kept their two original dispatch records. For #10414, a row alone cannot show that a send remains open. The test supplies deployment history, observations, approvals and the next reader. No external rollout or OGM trial.
+
+**[From creator request to ticket closure](creator-journey/README.md)** · Connected Intake, Tracker, Build Order, Claims, review, merge, package readback and player reads on `d2faed5f`. Preserved both actual local ticket identities. The controls ticket required a landing and two valid reads. Three of 21 alternative pairs met every requirement. Two had known failures and 16 were unknown. A caller exited after committing the closure. Two readers recovered one write. The title correction remained open and unreleased. Two installations agreed on this controlled exercise. The first writer, interpretation, timing, job history and service owners were simulated. No OGM deployment or live model. For OGM #4797 check the ranked rows separately from membership in a parallel wave. The two independent tickets appeared in a different order inside the wave.
 
 ## What has actually worked
 
