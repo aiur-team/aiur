@@ -309,7 +309,7 @@ function draw(view: BuildView, state: Settings) {
   area.addEventListener('pointerover', event => {
     if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
     const mark = of(event.target.closest('[data-id]'))
-    if (mark) light(mark)
+    if (mark && view.current()) light(mark)
   }, { signal })
   area.addEventListener('pointerleave', () => light(marks.find(mark => mark.key === state.picked)), { signal })
   area.addEventListener('keydown', event => {

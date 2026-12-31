@@ -57,7 +57,7 @@ window.start = (rows, theme, options = {}) => {
       panel.addEventListener('cancel', event => { event.preventDefault(); close() })
     },
   })
-  return { opened, refresh:build.refresh, dispose:build.dispose, revoke() { life.abort() }, lose() { grant = null; return build.refresh() },
+  return { opened, refresh:build.refresh, dispose:build.dispose, revoke() { life.abort() }, lose() { grant = null; return build.refresh() }, withdraw() { grant = null },
     alter(how) {
       change = value => {
         const all = Object.values(value.result.sections).flat()
@@ -285,6 +285,17 @@ const lost = async ({ page, $, press }) => {
   assert.equal(await $('.aiur-build').count(), 0)
 }
 
+// The grant can end between paint and use, before any refresh.
+const withdrawn = async ({ page, phone, $, press }) => {
+  await press(id(9064))
+  await page.evaluate(() => window.build.withdraw())
+  // Build can remove the map before the browser reports the action as done.
+  await (phone ? press(id(9343)) : $(id(9343)).hover()).catch(() => {})
+  await $('.bd-root').getByText('Build unavailable').waitFor()
+  assert.equal(await $('.dag-map, .dag-foot').count(), 0)
+  assert.deepEqual(await opened(page), [])
+}
+
 const large = async ({ page, $ }) => {
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
   await page.evaluate(() => window.build.refresh())
@@ -294,6 +305,16 @@ const large = async ({ page, $ }) => {
   assert.deepEqual([seen.marks, seen.overlaps, seen.outside], [285, 0, 0])
   assert(seen.page <= 0 && seen.scroll[0] <= 0)
   assert(await $('.bd-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  // A wrapped toolbar changes the space for the map. The view must settle, not redraw in a loop.
+  const redraws = await page.evaluate(async () => {
+    let seen = 0
+    const watch = new MutationObserver(() => { seen++ })
+    watch.observe(document.querySelector('.bd-root'), { childList:true, subtree:true })
+    await new Promise(done => setTimeout(done, 250))
+    watch.disconnect()
+    return seen
+  })
+  assert.equal(redraws, 0)
 }
 
 const shows = view => async ({ $ }) => assert.equal(await $('.bd-vp').getAttribute('data-view'), view)
@@ -309,7 +330,7 @@ try {
   for (const width of [1440, 390]) {
     for (const theme of ['dark', 'light']) cases.push(['whole plan', { width, theme }, whole])
     cases.push(['other views', { width }, before], ['select and open', { width }, select], ['navigation', { width, theme:'light' }, navigation],
-      ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['enlarged text', { width }, large], ['read only', { width, options:{ readOnly:true } }, readOnly])
+      ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['withdrawn before use', { width }, withdrawn], ['enlarged text', { width }, large], ['read only', { width, options:{ readOnly:true } }, readOnly])
   }
   cases.push(['keyboard and search', {}, keyboard], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
     ['saved Build order link', { query:'?view=build-order' }, shows('Build order')], ['host choice', { options:{ view:'Kanban' } }, shows('Kanban')],
