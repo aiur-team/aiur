@@ -200,7 +200,7 @@ async function replaceWriter(root, prior, claim, { start, head, sent, other, sig
   const saved = run(root, 'exited', '42', child.pid, ...end)
   assert.deepEqual(saved, { ...last, disposition: 'Terminal', ...signal ? { stopped: true } : { exit: 0 } })
   assert.deepEqual(run(root, 'look', '42'), { ...before, findings: now().findings })
-  await race?.(root, next)
+  await race?.(root, prior, next)
   await withheld('a pause before the admission', 'before the admission', 'control', '42', 'pause')
   run(root, 'control', '42', 'resume')
   await withheld('a lost grant before the admission', 'before the admission', 'allow', '42', false)
@@ -230,19 +230,24 @@ async function replaceWriter(root, prior, claim, { start, head, sent, other, sig
 }
 
 // Two callers for the same repair after the old writer's saved end. Every row starts from its own copy of the stores.
-async function raceCallers(root, next) {
-  const id = repairId(next), wake = ['42', next.record.attempt, 'wake']
+async function raceCallers(root, prior, next) {
+  const id = repairId(next), { attempt } = next.record, wake = ['42', attempt, 'wake']
   const row = name => {
     const copy = root + '-' + name
     cpSync(root, copy, { recursive: true })
     const effects = () => ({
       admissions: logged(copy, 'admissions').filter(key => key === id).length,
-      wakes: logged(copy, 'wakes').filter(([, attempt]) => attempt === next.record.attempt),
+      messages: logged(copy, 'messages').filter(key => key === id).length,
+      wakes: logged(copy, 'wakes').filter(row => row[1] === attempt),
+      receipt: look(copy, '42').findings['6/F1'],
     })
     return { copy, effects, call: (options = {}) => begin(copy, 'repair', '42', options) }
   }
 
-  // Both are ready. The second one has to wait at the admission and at the message, while another ticket goes on.
+  const nothing = { admissions: 0, messages: 0, wakes: [], receipt: 'held' }
+  const admitted = { ...nothing, admissions: 1 }, sent = { admissions: 1, messages: 1, wakes: [wake], receipt: 'unknown' }
+
+  // Both are ready. The second one has to wait while the first one admits and while it saves the message. Another ticket goes on.
   {
     const { copy, effects, call } = row('pair'), first = call({ stops: ['start', 'admitting', 'before the message', 'deciding'] })
     const second = call({ stops: ['start', 'before the message'] })
@@ -265,15 +270,21 @@ async function raceCallers(root, next) {
     assert.equal((await first.result()).status, 'sent')
     assert.equal((await second.result()).status, 'recorded')
     for (const _ of ['reopened', 'reopened again']) assert.equal(run(copy, 'repair', '42').status, 'recorded')
-    assert.deepEqual(effects(), { admissions: 1, wakes: [wake] })
+    assert.deepEqual(effects(), sent)
+    // The writer's own receipt is a fourth fact. It adds no message and no wake.
+    const reader = startWriter(copy, '42', next.record)
+    await reader.says('started')
+    reader.child.stdin.write('finish\n')
+    await reader.says('finished')
+    assert.deepEqual(effects(), { ...sent, receipt: 'consumed' })
     assert.deepEqual(run(copy, 'look', '45').findings, { '5/F1': 'unknown' })
   }
 
   // A pause either comes first and stops the next action, or waits until this one is saved.
   for (const [inside, after, status, expected] of [
-    ['noticing', 'before the admission', 'withheld', { admissions: 0, wakes: [] }],
-    ['admitting', 'before the message', 'withheld', { admissions: 1, wakes: [] }],
-    ['deciding', 'before the wake', 'sent', { admissions: 1, wakes: [wake] }],
+    ['noticing', 'before the admission', 'withheld', nothing],
+    ['admitting', 'before the message', 'withheld', admitted],
+    ['deciding', 'before the wake', 'sent', sent],
   ]) {
     const { copy, effects, call } = row(inside), caller = call({ stops: [inside, after] })
     await caller.says(inside)
@@ -288,9 +299,26 @@ async function raceCallers(root, next) {
     assert.deepEqual(effects(), expected, inside)
   }
 
+  // Every other change of the ticket or a stop waits for the same lock.
+  {
+    const { copy, effects, call } = row('changes'), caller = call({ stops: ['deciding', 'before the wake'] })
+    await caller.says('deciding')
+    const changes = [
+      ['allow', '42', false], ['observe', '42', 'H2'], ['report', '42', prior.record.attempt, null],
+      ['exited', '42', prior.child.pid, 0, null], ['launch', '42', '9'],
+    ].map(change => begin(copy, ...change))
+    for (const change of changes) await change.says('waiting')
+    caller.go()
+    await caller.says('before the wake')
+    for (const change of changes) await change.result()
+    caller.go()
+    assert.equal((await caller.result()).status, 'sent')
+    assert.deepEqual(effects(), sent)
+  }
+
   // The pause has the lock first. A caller that waits for it must check after it, not before.
-  for (const [point, admissions] of [['before the admission', 0], ['before the message', 1]]) {
-    const { copy, effects, call } = row('pause ' + admissions), caller = call({ stops: [point] })
+  for (const [point, expected] of [['before the admission', nothing], ['before the message', admitted]]) {
+    const { copy, effects, call } = row('pause ' + point), caller = call({ stops: [point] })
     await caller.says(point)
     const pause = begin(copy, 'control', '42', 'pause', true)
     await pause.says('pausing')
@@ -298,7 +326,7 @@ async function raceCallers(root, next) {
     await caller.says('waiting')
     pause.go()
     assert.equal((await caller.result()).status, 'withheld', point)
-    assert.deepEqual(effects(), { admissions, wakes: [] }, point)
+    assert.deepEqual(effects(), expected, point)
   }
 
   // A caller that dies after it saved the message leaves it without a wake. Nobody sends it again.
@@ -308,7 +336,7 @@ async function raceCallers(root, next) {
     caller.child.kill('SIGKILL')
     await caller.ended
     assert.equal(run(copy, 'repair', '42').status, 'recorded')
-    assert.deepEqual(effects(), { admissions: 1, wakes: [] })
+    assert.deepEqual(effects(), { ...sent, wakes: [] })
   }
 
   // A caller that dies inside the lock blocks nobody.
@@ -319,7 +347,7 @@ async function raceCallers(root, next) {
     await second.says('waiting')
     first.child.kill('SIGKILL')
     assert.equal((await second.result()).status, 'sent')
-    assert.deepEqual(effects(), { admissions: 1, wakes: [wake] })
+    assert.deepEqual(effects(), sent)
   }
 
   // Without the lock Runner still admits once and Message Delivery sends once. But the wake follows a saved pause.
@@ -337,7 +365,7 @@ async function raceCallers(root, next) {
     assert.equal((await first.result()).status, 'sent')
     second.go()
     assert.equal((await second.result()).status, 'recorded')
-    assert.deepEqual(effects(), { admissions: 1, wakes: [wake] })
+    assert.deepEqual(effects(), sent)
   }
 }
 
@@ -400,7 +428,7 @@ function admit(host, key, coordinated, revision, unlocked = false) {
   const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear: true }
   const { admitted } = reserveAttempt(intent, host.runner, { attempt, payload, grant })
   // Under the lock nobody asks for an admission that exists.
-  assert.ok(admitted || unlocked)
+  assert.ok(admitted || unlocked && admitted === false)
   if (admitted) log(host.root, 'admissions', key)
   return { attempt, payload }
 }
@@ -527,7 +555,8 @@ function record(host, key, change, entered) {
   return deliver({ ...key, operation: change.observations ? 'reconcile' : 'dispatch', settingsRevision: 3 }, {
     transact(_, __, decide) {
       entered?.()
-      return host.sessions.transact(key.targetAttempt, () => {
+      let added
+      const reply = host.sessions.transact(key.targetAttempt, () => {
         // Read the messages inside this transaction. All tickets share them.
         const messages = host.get('messages', new Map()), saved = messages.get(key.messageId)
         const step = decide({
@@ -538,9 +567,12 @@ function record(host, key, change, entered) {
           adapter: { verified: true, ping: true, queue: true, wake: true, steer: false }, ...change,
         })
         if (step.save) host.save('messages', messages.set(key.messageId, step.save))
+        added = step.save && !saved
         change.dispatched?.(step.dispatch)
         return { result: step.result }
       })
+      if (added) log(host.root, 'messages', key.messageId)
+      return reply
     },
   })
 }
@@ -607,7 +639,9 @@ async function deliverRepair(root, ref, { stops = [], unlocked } = {}) {
     // Read every stop and the ticket again before this part reserves the message.
     if (await mustWait(host, ref, attempt)) return 'held'
     if (!mayRepair(host, wake)) return 'withheld'
-    record(host, key, { sendUntilMs: 40, dispatched: value => { action = value } }, () => at('deciding'))
+    const { receipt } = record(host, key, { sendUntilMs: 40, dispatched: value => { action = value } }, () => at('deciding'))
+    // Without a receipt nothing is known to be saved.
+    assert.ok(receipt)
     if (!action) return 'recorded'
   })
   if (kept) return kept
