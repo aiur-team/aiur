@@ -1,0 +1,22 @@
+{"mode":"healthy","accepted":true,"closure":"Done","checks":["landed","P3","P4"]}
+{"mode":"lost-id","accepted":true,"closure":"Done","checks":["landed","P5","P6"]}
+{"mode":"prior-good","accepted":null,"closure":"withheld","checks":["landed","P7","evidence does not match"]}
+{"mode":"first-patch","accepted":false,"closure":"withheld","checks":["landed","P9","not served"]}
+{"mode":"wrong-input","accepted":false,"closure":"withheld","checks":["landed","P11","check failed"]}
+{"mode":"wrong-instance","accepted":null,"closure":"withheld","checks":["landed","P13","no evidence"]}
+{"mode":"unavailable","accepted":null,"closure":"withheld","checks":["landed","P15","no evidence"]}
+{"mode":"page-lost","accepted":null,"closure":"withheld","checks":["landed","P17","no evidence"]}
+{"mode":"two-matches","accepted":null,"closure":"withheld","checks":["landed","P19","no evidence"]}
+{"mode":"missing","accepted":null,"closure":"withheld","checks":["landed","P21","no evidence"]}
+{"mode":"other-build","accepted":null,"closure":"withheld","checks":["landed","P23","no evidence"]}
+{"mode":"extra-route","accepted":null,"closure":"withheld","checks":["landed","P25","no evidence"]}
+{"mode":"wrong-audience","accepted":null,"closure":"withheld","checks":["landed","P27","no evidence"]}
+{"mode":"tag-swap","accepted":null,"closure":"withheld","checks":["landed","P29","no evidence"]}
+{"mode":"fresh-pair","accepted":true,"closure":"Done","checks":["landed","P32","P33"]}
+{"mode":"gap","accepted":null,"closure":"withheld","checks":["landed","P34","no evidence"]}
+{"mode":"replaced","accepted":null,"closure":"withheld","checks":["landed","P36","no evidence"]}
+{"mode":"permissions","accepted":null,"closure":"withheld","checks":["landed","P38","no evidence"]}
+{"mode":"ends-unhealthy","accepted":null,"closure":"withheld","checks":["landed","P40","no evidence"]}
+{"mode":"earlier-probe","accepted":null,"closure":"withheld","checks":["landed","P42","no evidence"]}
+{"mode":"shared-change","accepted":null,"closure":"withheld","checks":["landed","no evidence","no evidence"]}
+{"mode":"changed-at-commit","reads":2,"writes":0,"earlier":"held","partial":"held","missing":"held"}
