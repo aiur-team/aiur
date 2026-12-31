@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { codexTurn } from '@aiur/group-runner/codex'
 import { previewProfile, runProfiledTurn } from '@aiur/group-runner/profile'
@@ -234,20 +235,23 @@ test('a coordinated role starts only at a receiver that confirms it, and a resta
   const recover = (change = seen => seen) => recoverAttempt(intent.key, 0, { reservations: db, sessions: journal(state), access: () => 'status',
     async lookup() {
       const seen = change(observed)
-      if (!seen || String(seen.tools) !== 'read' || String(seen.guides) !== String(expected)) return
+      if (!isDeepStrictEqual([seen?.tools, seen?.guides], [['read'], expected])) return
       const { tools: _, guides: __, ...facts } = seen
       return { ...facts, generation: seen.binding.generation, disposition: 'Started', events: [] }
     }, async cancel() { cancels++ } })
   assert.deepEqual(await recover(), { attempt, disposition: 'Started', events: [] })
   const wrong = {
     missing: () => undefined, 'missing guide': seen => ({ ...seen, guides: [expected[0]] }), 'missing tools': seen => ({ ...seen, tools: undefined }),
+    'tools as text': seen => ({ ...seen, tools: 'read' }), 'guides as text': seen => ({ ...seen, guides: String(expected) }),
     'other ticket': seen => ({ ...seen, inputHash: hash('Review PR 9') }), 'other guide': seen => ({ ...seen, guides: [expected[0], hash('other')] }),
     'extra tool': seen => ({ ...seen, tools: ['read', 'write'] }), 'other worker': seen => ({ ...seen, binding: { ...seen.binding, account: 'other' } }),
     'other limit': seen => ({ ...seen, limitRef: 'larger' }), 'other session': seen => ({ ...seen, session: 'other' }),
     'stale claim': seen => ({ ...seen, binding: { ...seen.binding, generation: '4' } }), 'stale checkout': seen => ({ ...seen, revision: 'H0' }), 'other turn': seen => ({ ...seen, turn: 2 }),
   }
-  for (const [name, change] of Object.entries(wrong)) assert.equal(await recover(change), 'uncertain', name)
-  // Count from here. A failed assertion inside the read would also end as uncertain.
-  assert.equal(cancels, 0)
-  assert.equal(state.turns.length, 1)
+  for (const [name, change] of Object.entries(wrong)) {
+    assert.equal(await recover(change), 'uncertain', name)
+    // A failed read would also end as uncertain. The original row must still recover, with nothing sent or canceled.
+    assert.deepEqual(await recover(), { attempt, disposition: 'Started', events: [] }, name)
+    assert.deepEqual([state.turns, cancels], [[ticket], 0], name)
+  }
 })
