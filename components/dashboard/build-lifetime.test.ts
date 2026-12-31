@@ -618,20 +618,70 @@ test('a new reading that Build cannot time replaces the older one and loses the 
   }
 })
 
-test('a decision that draws a newer board keeps that board', async t => {
+test('a refresh inside the decision replaces the outer one, which then reads and changes nothing', async t => {
+  t.mock.method(performance,'now',()=>1_000)
+  for (const inner of ['same plan drawn','drawn','drawn, then no data','drawn, then a copy of it','seen without data']) for (const ended of [false,true]) {
+    const h = await display(t), { now, stamp } = h.frame, at = inner+' · '+ended
+    Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
+    const next = (n: number) => supply(h,{ ...stamp, generation:stamp.generation+n, expiresAtMs:now+30_000 })
+    const lose = () => { h.host.read = ()=>null }
+    const cards = () => h.root.querySelectorAll('.bd-card').length
+    let drawn: number[] = [], ask = () => false
+    const { status } = h.host.panels!
+    h.host.panels!.status = view=>{ status!(view); drawn.push(view.stamp.generation-stamp.generation) }
+    h.host.retain = stamp=>ask() ? null : { stamp, untilMs:now+1_000 }
+    next(1)
+    const build = h.mount()
+    lose()
+    build.refresh()
+    // The outer refresh reads the second plan. Its decision then brings the third one.
+    next(2)
+    drawn = []
+    let reads = 0
+    ask = ()=>{
+      ask = ()=>false
+      if (inner !== 'same plan drawn') next(3)
+      if (inner === 'seen without data') lose()
+      build.refresh()
+      if (inner.startsWith('drawn, then')) lose()
+      if (inner === 'drawn, then a copy of it') build.refresh()
+      const { read } = h.host
+      h.host.read = filter=>{ reads++; return read(filter) }
+      return ended
+    }
+    assert.equal(build.refresh(),false,at)
+    assert.equal(reads,0,at)
+    assert.deepEqual(drawn,inner === 'seen without data' ? [] : inner === 'same plan drawn' ? [2] : [3],at)
+    const live = h.view().current()
+    assert.equal(live,inner !== 'drawn, then a copy of it' && inner !== 'seen without data',at)
+    // Without the third plan only a decision that did not end keeps the first copy.
+    assert.equal(cards() > 0,inner !== 'seen without data' || !ended,at)
+    if (inner !== 'same plan drawn') {
+      next(2)
+      assert.equal(build.refresh(),false,at+' refuses the second plan')
+    }
+    next(3)
+    assert.equal(build.refresh(),true,at)
+    assert.equal(h.view().stamp.generation,stamp.generation+3,at)
+    build.dispose()
+  }
+})
+
+test('one good refresh after an ended decision reads the new plan once', async t => {
   t.mock.method(performance,'now',()=>1_000)
   const h = await display(t), { now, stamp } = h.frame
   Object.defineProperty(globalThis,'window',{ configurable:true, value:Object.assign(new EventTarget(),{ setTimeout:()=>0 }) })
   const next = (n: number) => supply(h,{ ...stamp, generation:stamp.generation+n, expiresAtMs:now+30_000 })
   next(1)
-  let ask = (): void => {}
-  h.host.retain = stamp=>{ ask(); return { stamp, untilMs:now+1_000 } }
+  h.host.retain = stamp=>({ stamp, untilMs:now+1_000 })
   const build = h.mount()
   h.host.read = ()=>null
   build.refresh()
-  // The host reads the second plan. Its decision then brings the third one.
+  h.host.retain = ()=>null
   next(2)
-  ask = ()=>{ ask = ()=>{}; next(3); build.refresh() }
+  const { read } = h.host
+  let whole = 0
+  h.host.read = filter=>{ if (!Object.keys(filter).length) whole++; return read(filter) }
   assert.equal(build.refresh(),true)
-  assert.equal(h.view().stamp.generation,stamp.generation+3)
+  assert.equal(whole,1)
 })

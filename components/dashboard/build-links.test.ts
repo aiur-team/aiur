@@ -467,3 +467,32 @@ test('Back in a page of another project changes nothing here',async t=>{
   h.online()
   assert.deepEqual([h.selected(),h.here()],['Kanban',kanban])
 })
+
+test('after Back offline the focus lands on the tab that is selected, and a focus outside Build stays',async t=>{
+  for(const [steps,where,name] of [[['back'],'tab','view:Kanban'],[['back','forward'],'tab','view:List'],
+    [['back'],'card','view:Kanban'],[['back'],'outside',undefined]] as const) for(const seen of ['before','during Back']) {
+    const h=await trip(t), at=steps+' · '+where+' · '+seen
+    h.host.reconnect=async()=>{}
+    h.mounted.refresh()
+    const old=where==='card' ? h.root.all().find(item=>item.dataset.focus?.startsWith('['))! : h.button('view:List')
+    assert(old,at)
+    old.focus()
+    const outside=document.createElement('input')
+    const move=()=>{
+      const control=h.button('reconnect') as {focus():void}|undefined
+      // The browser moves a removed focus to the button by itself.
+      if(where==='outside')outside.focus()
+      else control?.focus()
+    }
+    if(seen==='before')h.offline()
+    else h.host.read=()=>null
+    if(seen==='before')move()
+    for(const step of steps)h[step]()
+    move()
+    assert(h.online(),at)
+    const focus=document.activeElement as HTMLElement
+    if(where==='outside')assert.equal(focus,outside,at)
+    else assert.equal(focus.dataset.focus,name,at)
+    if(where!=='outside')assert.equal(h.selected(),name!.slice(5),at)
+  }
+})

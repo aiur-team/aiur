@@ -575,9 +575,9 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       try { checked = snapshot(host,binding,last,live,clock,seen) } catch { /* Still offline. */ }
       if (!live()) return false
       // Only a snapshot that is still allowed may pass on its filters, ticket and place. An ended one clears them here.
-      const allowed = notice.check?.()
-      if (!checked) return false
-      if (!allowed) checked = undefined
+      notice.check?.()
+      // Host code in that question can draw a board or see a newer stamp. Then this call is obsolete.
+      if (!checked || active || last?.generation !== checked.stamp.generation) return false
     }
     const restored = held?.restore
     const activeNode = document.activeElement
@@ -637,7 +637,10 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       // Without a board now, the next authorized paint follows this address.
       selected = undefined
       state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
-      if (!active || !current(active)) return
+      if (!active || !current(active)) {
+        if (held) held.focus = 'view:' + state.view
+        return
+      }
       if (refresh('view:' + state.view) && view !== state.view) {
         const note = node('p','','Previous view unavailable. Showing ' + viewLabel(state.view) + '.')
         note.setAttribute('role','status')

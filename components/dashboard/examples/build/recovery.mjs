@@ -236,6 +236,7 @@ async function check(width,theme) {
     await frozen()
     await run('a','again')
     await expect($('a','.bd-vp')).toHaveAttribute('data-view','Kanban')
+    await expect($('a','').getByRole('tab',{name:'Kanban',exact:true})).toBeFocused()
     await expect($('a','dialog[open]')).toHaveCount(0)
     await expect(page).toHaveURL(/view=kanban$/)
     await page.goForward()
