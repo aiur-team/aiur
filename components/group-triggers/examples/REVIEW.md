@@ -19,7 +19,7 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 
 | What the host observes | What survives restart |
 | --- | --- |
-| H1 ready event lost | A complete Repo Events sweep supplies the revision. The destination admits once. After a dropped reply, look up the same attempt. While lookup is unavailable, another ticket can proceed in the same store. |
+| H1 ready event lost | A complete Repo Events sweep supplies the revision. The destination admits once. After a dropped reply, look up the same attempt. While lookup is unavailable, ticket 43 runs its own review of PR 9 in the same store. The host checks each prompt against its ticket and revision. |
 | Duplicate hook or a new ready signal | Keep distinct occurrences and one operation. Withdrawing readiness holds the review. Restoring readiness reuses its admission. Runner checks ownership while delivering the brief and guide to a read-only reviewer. Losing permission or readiness, even after guide delivery, prevents the turn. |
 | First actionable finding | Listeners issues one wake. Tickets saves the notice for the parked writer. Workflow checks the step. Runner admits one repair. |
 | A replay and a second finding on that wait | The replay issues no second wake. The active writer gets F2 at its next turn boundary. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |

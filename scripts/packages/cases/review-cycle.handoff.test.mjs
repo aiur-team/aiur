@@ -253,19 +253,22 @@ function approval(currentHead, approvedHead) {
   })
 }
 
-async function profile(d, head, receipt, revoke) {
+async function profile(d, receipt, revoke) {
   const { key, attempt } = receipt
   const { binding, intent, signal } = intentFor(d, key)
-  assert.equal(binding.payload.revision, head)
   const { work, generation } = intent.coordinated
+  const { pull: { id, head }, ref, scope: project } = signal
+  assert.equal(signal.kind, 'review')
+  assert.equal(ref, work)
+  assert.equal(binding.payload.revision, head)
   assert.equal(binding.attempt, attempt)
   const brief = 'Independent review. Read the assigned revision only.'
   const guide = 'Compare approved behavior with this exact commit and report findings.'
   const path = '.agents/skills/review/SKILL.md'
   const pins = [{ id: 'review', action: 'aiur-review', path, sha256: hash(guide), clients: ['codex'] }]
   const input = {
-    project: 'game', ticket: 'Review PR 8 at ' + head,
-    profile: { project: 'game', revision: 'policy', checkout: head, role: 'review', step: 'check', pins,
+    project, ticket: 'Review PR ' + id + ' at ' + head + ' for ticket ' + ref,
+    profile: { project, revision: 'policy', checkout: head, role: 'review', step: 'check', pins,
       blocks: [{ origin: 'role/review', body: brief, digest: hash(brief) }], requiredTools: ['read'],
       guides: [{ origin: 'role/review', query: '/review', operation: 'guide.review', major: 1, id: 'review' }] },
     skills: { client: 'codex', files: new Map([[path, Buffer.from(guide)]]), grants: new Set(['review']),
@@ -304,7 +307,7 @@ async function profile(d, head, receipt, revoke) {
       d.save('provider/' + attempt, {
         ...binding.payload, binding: input.run.binding, generation, session, turn: 1, disposition: 'Started', events: [],
       })
-      d.change('turns', [], turns => turns.push(head))
+      d.change('turns', [], turns => turns.push({ work, prompt }))
       return { output: 'reviewed' }
     },
   }
@@ -415,7 +418,7 @@ async function checkWithdrawals(t) {
     const admission = await pass(root, ready('H1', 'ready'))
     using client = new DatabaseSync(join(root, 'host.sqlite'))
     const d = desk(client)
-    await profile(d, 'H1', admission.receipt, revoke)
+    await profile(d, admission.receipt, revoke)
     assert.deepEqual(d.get('turns', []), [])
     assert.equal(await reviewerStop(root, admission.receipt), null)
   }
@@ -434,7 +437,7 @@ async function checkFreshGeneration(t) {
   const entry = reopen(root, d => d.get('intent/' + outcome.receipt.key))
   assert.equal(entry.intent.coordinated.generation, '9')
   using client = new DatabaseSync(join(root, 'host.sqlite'))
-  await profile(desk(client), 'H1', outcome.receipt)
+  await profile(desk(client), outcome.receipt)
 }
 
 async function rejectSwappedIntent(root, hook, alongside) {
@@ -471,6 +474,12 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   const alongside = await pass(root, sibling)
   assert.equal(alongside.status, 'accepted')
   await rejectSwappedIntent(root, hook, alongside.receipt)
+  using client = new DatabaseSync(join(root, 'host.sqlite'))
+  const d = desk(client)
+  await profile(d, alongside.receipt)
+  assert.deepEqual(d.get('turns'), [{ work: '43', prompt: 'Review PR 9 at H1 for ticket 43' }])
+  finish(d, alongside.receipt.attempt)
+  assert.deepEqual(await reviewerStop(root, alongside.receipt), { attempt: alongside.receipt.attempt, confirmed: true })
   const first = await catchUp(root, 'H1', 1)
   assert.equal(first.status, 'recovered')
   assert.deepEqual(await pass(root, hook), first)
@@ -487,9 +496,7 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   assert.deepEqual(await pass(root, { ...hook, signalId: 'ready-again' }), first)
   const one = reopen(root, d => d.get('view/42'))
   const handoff = one.reviewer.handoff
-  using client = new DatabaseSync(join(root, 'host.sqlite'))
-  const d = desk(client)
-  await profile(d, 'H1', first.receipt)
+  await profile(d, first.receipt)
   assert.equal(await reviewerStop(root, first.receipt), null)
   const f1 = d.change('view/42', null, state => finding(state, F1))
   assert.equal(listen(d, f1, 'idle').wake, true)
@@ -558,7 +565,7 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   const last = await catchUp(root, 'H3', 2)
   assert.equal(last.status, 'recovered')
   assert.notEqual(first.receipt.attempt, last.receipt.attempt)
-  await profile(d, 'H3', last.receipt)
+  await profile(d, last.receipt)
   const liveHead = d.get('view/42').ticket.publishedHead
   assert.equal(approval(liveHead, 'H1').approvedBy, undefined)
   assert.equal(approval(liveHead, 'H3').approvedBy, 'owner')
@@ -567,7 +574,11 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   assert.deepEqual(d.get('admissions').filter(row => row.ref === project.ref).map(row => [row.kind, row.head]), [
     ['review', 'H1'], ['repair', 'H1'], ['review', 'H3'],
   ])
-  assert.deepEqual(d.get('turns'), ['H1', 'H3'])
+  assert.deepEqual(d.get('turns'), [
+    { work: '43', prompt: 'Review PR 9 at H1 for ticket 43' },
+    { work: '42', prompt: 'Review PR 8 at H1 for ticket 42' },
+    { work: '42', prompt: 'Review PR 8 at H3 for ticket 42' },
+  ])
   finish(d, last.receipt.attempt)
   const finalStop = await reviewerStop(root, last.receipt)
   assert.equal(finalStop.attempt, last.receipt.attempt)
