@@ -7,8 +7,8 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { checkpointSweep } from '@aiur/repository-mirror/sweep'
-import { deliver } from '@aiur/message-delivery/receipts'
-import { mayDispatchReview, reviewPass } from '@aiur/group-triggers/review'
+import { deliver, readReceipt } from '@aiur/message-delivery/receipts'
+import { mayDispatchRepair, mayDispatchReview, reviewPass } from '@aiur/group-triggers/review'
 import { reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
 import { resumeStep } from '@aiur/group-workflow/instance'
@@ -117,14 +117,14 @@ function ready(head, id, round = 1) {
 }
 
 function finding(state, row) {
-  const pr = state.ticket.evidence.prs[0]
+  const pr = state.ticket.evidence.prs[0], at = { ...pull(pr.head), id: pr.id }, { ref, attempt, wait } = state.ticket
   pr.state = 'review'
-  pr.finding = { ...pull('H1'), contribution: 'work-1', step: 'make', revision: row.revision, actionable: true, handled: false }
-  const notificationId = notification(state, pull('H1'), row)
+  pr.finding = { ...at, contribution: 'work-1', step: 'make', revision: row.revision, actionable: true, handled: false }
+  const notificationId = notification(state, at, row)
   assert.ok(notificationId)
   return {
-    ...project, kind: 'repair', origin: 'hook', signalId: row.id, pull: pull('H1'),
-    notification: notificationId, finding: row.revision, attempt: 'W1', wait: 'park', step: 'make',
+    ...project, ref, kind: 'repair', origin: 'hook', signalId: 'hook-' + ref + '-' + row.id, pull: at,
+    notification: notificationId, finding: row.revision, attempt, wait: wait.id, step: 'make',
   }
 }
 
@@ -254,7 +254,7 @@ async function profile(d, receipt, revoke) {
   const { binding, intent, signal } = intentFor(d, key)
   const { work, generation } = intent.coordinated
   const { pull: { id, head }, ref, scope: project } = signal
-  assert.equal(signal.kind, 'review')
+  const refused = signal.kind !== 'review'
   assert.equal(ref, work)
   assert.equal(binding.payload.revision, head)
   assert.equal(binding.attempt, attempt)
@@ -308,8 +308,8 @@ async function profile(d, receipt, revoke) {
     },
   }
   const result = await runProfiledTurn(input, provider, { ...d.sessions, owns }, () => 10)
-  if (revoke) {
-    assert.equal(receipts.length, 2)
+  if (revoke || refused) {
+    assert.equal(receipts.length, refused ? 0 : 2)
     assert.equal(result.kind, 'unsupported', JSON.stringify(result))
     assert.deepEqual(result.unmet, ['permissions'])
     return
@@ -317,29 +317,29 @@ async function profile(d, receipt, revoke) {
   assert.equal(result.kind, 'done', JSON.stringify(result))
 }
 
-function listen(d, signal, target) {
-  const key = {
-    source: 'repo-7', channel: 'review', messageId: signal.signalId, digest: hash(JSON.stringify(signal)),
-    recipient: writer.actor, account: 'team', session: 'writer-one', targetAttempt: signal.attempt,
-    route: 'local', addressed: true, fromAgent: true,
-  }
-  return deliver({ ...key, operation: 'dispatch', settingsRevision: 1 }, {
-    transact(_, __, decide) {
-      return d.change('listener', { saved: new Map(), dispatches: [] }, s => {
-        const saved = s.saved.get(key.messageId)
-        const step = decide({
-          lookup: saved ? 'existing' : 'first', saved, origin: key, current: key,
-          nowMs: 10, readByMs: 30, readUntilMs: 40, sendUntilMs: 40,
-          hold: false, target, observations: [], event: { attention: 'immediate', revision: 1 },
-          settings: { channel: key.channel, listener: key.recipient, revision: 1, mode: 'sync', locked: true },
-          adapter: { verified: true, ping: true, queue: true, wake: true, steer: false },
-        })
-        if (step.save) s.saved.set(key.messageId, step.save)
-        if (step.dispatch) s.dispatches.push(step.dispatch)
-        return step.result
-      })
-    },
+// The writer's session, current rights and the delivery record share one transaction. Sending comes after it.
+function listen(d, signal, receipt, key, target) {
+  let action
+  const { attempt, ref } = signal
+  const result = deliver({ ...key, operation: 'dispatch', settingsRevision: 3 }, {
+    transact: (_, __, decide) => d.sessions.transact(attempt, row => {
+      const view = d.get('view/' + ref)
+      const allowed = mayDispatchRepair(signal, receipt, view, d.get('ledger')) &&
+        row?.binding.generation === view.writer.claimGeneration &&
+        JSON.stringify(address(row, signal, receipt)) === JSON.stringify(key) && !mustWait(d, key, target)
+      const step = record(d, key, decide, { target, sendUntilMs: allowed ? 40 : undefined })
+      action = step.dispatch
+      return { result: step.result }
+    }),
   })
+  return result.receipt && action
+}
+
+// Another finding must not wake this writer again, or overtake a wake with an unknown outcome.
+function mustWait(d, key, target) {
+  return [...d.get('listener', new Map()).values()].some(({ key: other, issued, status }) =>
+    other.messageId !== key.messageId && other.targetAttempt === key.targetAttempt && issued?.action === 'wake' &&
+    (!['delivered', 'consumed'].includes(status.receipt) || (operation(other) === operation(key) && target !== 'active')))
 }
 
 async function catchUp(root, head, round) {
@@ -397,7 +397,7 @@ function create(t) {
   const fresh = initial()
   assert.ok(prepareReview(fresh, 'H1'))
   using db = hostFile(root)
-  desk(db, 'create').save('view/42', fresh)
+  park(desk(db, 'create'), fresh)
   return root
 }
 
@@ -496,16 +496,16 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   await profile(d, first.receipt)
   assert.equal(await reviewerStop(root, first.receipt), null)
   const f1 = d.change('view/42', null, state => finding(state, F1))
-  assert.equal(listen(d, f1, 'idle').wake, true)
-  const repair = await pass(root, f1)
+  const repair = await deliverRepair(root, f1)
   assert.equal(repair.status, 'accepted')
-  assert.equal(listen(d, f1, 'idle').wake, true)
-  assert.equal((await pass(root, f1)).status, 'recovered')
+  assert.deepEqual(await deliverRepair(root, sweep(f1)), { ...repair, status: 'recovered' })
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake')])
+  receive(root)
   const f2 = d.change('view/42', null, state => finding(state, F2))
   assert.equal(f2.notification, f1.notification)
-  assert.equal(listen(d, f2, 'active').wake, false)
-  assert.deepEqual(d.get('listener').dispatches, ['wake', 'nextTurn'])
-  assert.deepEqual(await pass(root, f2), { status: 'recovered', receipt: repair.receipt })
+  assert.deepEqual(await deliverRepair(root, f2), { ...repair, status: 'recovered' })
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F2, 'nextTurn')])
+  assert.deepEqual(outstanding(d), [['F1-r1', 'consumed'], ['F2-r1', 'unknown']])
   finish(d, first.receipt.attempt)
   const stopped = await reviewerStop(root, first.receipt)
   assert.deepEqual(stopped, { attempt: first.receipt.attempt, confirmed: true })
@@ -581,4 +581,284 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   assert.equal(finalStop.attempt, last.receipt.attempt)
   await rejectDuplicateSource(root, d, last, finalStop)
   assert.equal(d.get('ledger').receipts.size, 4)
+  await checkRepairs(t)
 })
+
+// The approved writer is parked in its own saved session. The repair admission never becomes the recipient.
+function park(d, state) {
+  const { ref, wait: { attempt } } = state.ticket
+  const binding = { attempt, generation: state.writer.claimGeneration, route: 'local', account: 'team', model: 'maker', role: 'writer' }
+  d.sessions.transact(attempt, () => ({ save: { binding, session: 'session-' + attempt, delivered: [], turns: 1, turnOpen: false } }))
+  d.save('view/' + ref, state)
+}
+
+function address(row, signal, receipt) {
+  if (!row?.session || row.retired) return null
+  const { finding, notification, pull: pr, step } = signal
+  const { account, route, attempt } = row.binding
+  return {
+    source: 'repo-7', channel: 'review', messageId: JSON.stringify([receipt.key, finding]),
+    digest: hash(JSON.stringify([notification, finding, pr.id, pr.head, pr.base, step])),
+    recipient: writer.actor, account, session: row.session, targetAttempt: attempt, route, addressed: true, fromAgent: true,
+  }
+}
+
+const operation = key => JSON.parse(key.messageId)[0]
+
+// Run inside the caller's transaction. Leaving out sendUntilMs refuses a send without closing the message.
+function record(d, key, decide, current) {
+  const box = d.get('listener', new Map()), saved = box.get(key.messageId)
+  const step = decide({
+    lookup: saved ? 'existing' : 'first', saved, origin: key, current: key,
+    nowMs: 10, readByMs: 30, readUntilMs: 40, hold: false, target: 'idle', observations: [],
+    event: { attention: 'immediate', revision: 3 },
+    settings: { channel: key.channel, listener: key.recipient, revision: 2, mode: 'sync', locked: true },
+    adapter: { verified: true, ping: true, queue: true, wake: true, steer: false }, ...current,
+  })
+  if (step.save) d.save('listener', box.set(key.messageId, step.save))
+  return step
+}
+
+// A separate file stands in for the writer's endpoint. It keeps every arrival, including a duplicate.
+function endpoint(root, use) {
+  using db = new DatabaseSync(join(root, 'endpoint.sqlite'))
+  db.exec('CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY, message BLOB); CREATE TABLE IF NOT EXISTS facts (fact BLOB)')
+  return use(db)
+}
+
+function send(root, key, action, finding) {
+  endpoint(root, db => db.prepare('INSERT INTO inbox (message) VALUES (?)').run(serialize({ key, action, finding })))
+}
+
+function arrivals(root) {
+  return endpoint(root, db => db.prepare('SELECT message FROM inbox ORDER BY seq').all().map(row => deserialize(row.message)))
+}
+
+function inbox(root) {
+  return arrivals(root).map(({ key, action, finding }) => [finding, action, key.targetAttempt, key.session])
+}
+
+const toWriter = (row, action, attempt = 'W1') => [row.revision, action, attempt, 'session-' + attempt]
+
+function witness(root, key, turn) {
+  endpoint(root, db => db.prepare('INSERT INTO facts VALUES (?)').run(serialize({ key, kind: 'consumed', turn, atMs: 10 })))
+}
+
+function facts(root) {
+  return endpoint(root, db => db.prepare('SELECT fact FROM facts').all().map(row => deserialize(row.fact)))
+}
+
+// The simulated writer reads its latest message. Only then does the endpoint report it active.
+function receive(root) {
+  const message = arrivals(root).at(-1)
+  assert.ok(message, 'nothing arrived')
+  const { key } = message
+  witness(root, key, 'turn-' + key.targetAttempt)
+  settle(root)
+}
+
+function settle(root) {
+  using client = hostFile(root)
+  const d = desk(client), observations = facts(root)
+  for (const { key } of d.get('listener', new Map()).values()) {
+    deliver({ ...key, operation: 'reconcile', settingsRevision: 3 }, {
+      transact: (_, __, decide) => d.sessions.transact(key.targetAttempt, () =>
+        ({ result: record(d, key, decide, { observations }).result })),
+    })
+  }
+}
+
+// lose names the last step that finished before the caller disappeared. Every call opens the stores again.
+async function deliverRepair(root, signal, { lose, before } = {}) {
+  settle(root)
+  const admission = await pass(root, signal)
+  if (!admission.receipt || lose === 'admission') return admission
+  using client = hostFile(root)
+  const d = desk(client), { receipt } = admission
+  const key = d.sessions.transact(signal.attempt, row => ({ result: address(row, signal, receipt) }))
+  if (!key) return admission
+  before?.(d)
+  const active = facts(root).some(fact => fact.key.session === key.session && !d.get('parked', []).includes(fact.key.messageId))
+  const action = listen(d, signal, receipt, key, active ? 'active' : 'idle')
+  if (action && lose !== 'reservation') send(root, key, action, signal.finding)
+  return admission
+}
+
+// Every finding in the notice stays visible until its own delivery is known.
+function outstanding(d, ref = '42') {
+  const box = d.get('listener', new Map()), admissions = [...d.get('ledger', { receipts: new Map() }).receipts]
+  return [...d.get('view/' + ref).ticket.notifications].filter(([, notice]) => notice.kind === 'repair').flatMap(([id, { findings }]) => {
+    const key = admissions.find(([, { work }]) => work.notification === id)?.[0]
+    return findings.map(finding => {
+      const saved = box.get(JSON.stringify([key, finding]))
+      if (!saved) return [finding, 'held']
+      return [finding, readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: [] }).receipt]
+    })
+  })
+}
+
+const sweep = signal => ({ ...signal, origin: 'sweep', signalId: 'sweep-9' })
+
+async function checkRepairs(t) {
+  for (const check of [sources, separateChecks, rights, unknownWake, heldFinding, unseenFinding, lostCaller, exactReceiver,
+    staleTarget, otherTicket, laterRepair]) {
+    const root = create(t)
+    using client = hostFile(root)
+    const d = desk(client)
+    await check(root, d, row => d.change('view/42', null, state => finding(state, row)))
+  }
+}
+
+async function sources(root, d, raise) {
+  const hook = raise(F1)
+  assert.equal((await deliverRepair(root, sweep(hook))).status, 'accepted')
+  assert.equal((await deliverRepair(root, hook)).status, 'recovered')
+  assert.deepEqual([...d.get('ledger').observations.values()].map(({ signal: s }) => [s.origin, s.signalId, s.finding]),
+    [['sweep', 'sweep-9', 'F1-r1'], ['hook', 'hook-42-F1', 'F1-r1']])
+  assert.deepEqual(d.get('admissions').map(row => [row.kind, row.ref]), [['repair', '42']])
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake')])
+  // An edit changes this digest. Another source of the same finding does not.
+  assert.deepEqual(arrivals(root).map(({ key }) => key.digest),
+    [hash(JSON.stringify([hook.notification, 'F1-r1', '8', 'H1', 'B', 'make']))])
+  receive(root)
+  await deliverRepair(root, { ...hook, signalId: 'hook-again' })
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake')])
+}
+
+async function separateChecks(root, d, raise) {
+  const review = ready('H1', 'hook-ready')
+  const reader = await pass(root, review)
+  const allowed = (check, signal, { receipt }) => check(signal, receipt, d.get('view/42'), d.get('ledger'))
+  assert.deepEqual([mayDispatchReview, mayDispatchRepair].map(check => allowed(check, review, reader)), [true, false])
+  const signal = raise(F1), repair = await pass(root, signal)
+  assert.deepEqual([mayDispatchReview, mayDispatchRepair].map(check => allowed(check, signal, repair)), [false, true])
+  await profile(d, repair.receipt)
+  assert.deepEqual(d.get('turns', []), [])
+}
+
+async function rights(root, d, raise) {
+  const signal = raise(F1), { actions } = d.get('view/42').writer
+  const grant = value => d.change('view/42', null, state => { state.writer.actions = value })
+  grant(['requestReview'])
+  assert.deepEqual(await deliverRepair(root, signal), { status: 'held' })
+  assert.deepEqual([d.get('ledger').receipts.size, d.get('listener'), inbox(root)], [0, undefined, []])
+  grant(actions)
+  assert.equal((await deliverRepair(root, signal, { before: () => grant(['requestReview']) })).status, 'accepted')
+  assert.deepEqual([outstanding(d), d.get('listener'), inbox(root)], [[['F1-r1', 'held']], undefined, []])
+  grant(actions)
+  await deliverRepair(root, signal)
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake')])
+}
+
+async function unknownWake(root, d, raise) {
+  await deliverRepair(root, raise(F1))
+  const second = raise(F2)
+  assert.equal((await deliverRepair(root, second)).status, 'recovered')
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake')])
+  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown'], ['F2-r1', 'held']])
+  receive(root)
+  await deliverRepair(root, second)
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F2, 'nextTurn')])
+}
+
+// Tickets confirms one current finding. F2 can neither replace F1 nor settle it.
+async function heldFinding(root, d, raise) {
+  const first = raise(F1)
+  assert.equal((await deliverRepair(root, first, { lose: 'admission' })).status, 'accepted')
+  const second = raise(F2)
+  assert.deepEqual(await deliverRepair(root, first), { status: 'held' })
+  assert.deepEqual(inbox(root), [])
+  await deliverRepair(root, second)
+  receive(root)
+  assert.deepEqual(await deliverRepair(root, first), { status: 'held' })
+  assert.deepEqual(inbox(root), [toWriter(F2, 'wake')])
+  assert.deepEqual(outstanding(d), [['F1-r1', 'held'], ['F2-r1', 'consumed']])
+  await deliverRepair(root, raise(F1))
+  assert.deepEqual(inbox(root), [toWriter(F2, 'wake'), toWriter(F1, 'nextTurn')])
+}
+
+async function unseenFinding(root, d, raise) {
+  const first = raise(F1), second = raise(F2)
+  assert.deepEqual(await deliverRepair(root, first), { status: 'held' })
+  assert.deepEqual(outstanding(d), [['F1-r1', 'held'], ['F2-r1', 'held']])
+  await deliverRepair(root, second)
+  assert.deepEqual(outstanding(d), [['F1-r1', 'held'], ['F2-r1', 'unknown']])
+}
+
+async function lostCaller(root, d, raise) {
+  const signal = raise(F1)
+  await deliverRepair(root, signal, { lose: 'reservation' })
+  await deliverRepair(root, signal)
+  assert.deepEqual([inbox(root), outstanding(d)], [[], [['F1-r1', 'unknown']]])
+  const second = raise(F2)
+  assert.deepEqual(await deliverRepair(root, signal), { status: 'held' })
+  await deliverRepair(root, second)
+  assert.deepEqual([inbox(root), outstanding(d)], [[], [['F1-r1', 'unknown'], ['F2-r1', 'held']]])
+}
+
+async function exactReceiver(root, d, raise) {
+  const signal = raise(F1), { receipt } = await deliverRepair(root, signal)
+  assert.notEqual(receipt.attempt, 'W1')
+  await deliverRepair(root, signal)
+  const [{ key }] = arrivals(root)
+  for (const wrong of [{ session: 'session-W2' }, { targetAttempt: receipt.attempt }]) witness(root, { ...key, ...wrong }, 'turn-other')
+  settle(root)
+  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
+  // The endpoint saved its receipt, but nobody read it before the next caller started.
+  witness(root, key, 'turn-W1')
+  await deliverRepair(root, signal)
+  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed']]])
+}
+
+async function staleTarget(root, d, raise) {
+  const signal = raise(F1), sessions = d.sessions, saved = sessions.transact('W1', row => ({ result: row }))
+  const replace = row => sessions.transact('W1', () => ({ save: row }))
+  const unsent = async before => {
+    await deliverRepair(root, signal, { before })
+    assert.deepEqual([inbox(root), outstanding(d)], [[], [['F1-r1', 'held']]])
+  }
+  await unsent(() => replace({ ...saved, session: 'session-other' }))
+  replace({ ...saved, retired: true })
+  await unsent()
+  replace({ ...saved, binding: { ...saved.binding, generation: '4' } })
+  await unsent()
+  replace(saved)
+  const view = d.get('view/42')
+  await unsent(() => d.change('view/42', null, state => { state.ticket.publishedHead = 'H2' }))
+  d.save('view/42', view)
+  await deliverRepair(root, signal)
+  replace({ ...saved, session: 'session-other' })
+  await deliverRepair(root, signal)
+  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'unknown']]])
+}
+
+async function otherTicket(root, d, raise) {
+  await deliverRepair(root, raise(F1), { lose: 'reservation' })
+  const other = initial()
+  other.writer.ref = other.ticket.ref = '43'
+  other.ticket.attempt = 'W2'
+  other.ticket.wait = { ...other.ticket.wait, id: 'park-43', attempt: 'W2' }
+  other.ticket.evidence.prs[0].id = '9'
+  const signal = finding(other, F1)
+  park(d, other)
+  await deliverRepair(root, signal)
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake', 'W2')])
+  assert.deepEqual([outstanding(d), outstanding(d, '43')], [[['F1-r1', 'unknown']], [['F1-r1', 'unknown']]])
+}
+
+async function laterRepair(root, d, raise) {
+  await deliverRepair(root, raise(F1))
+  receive(root)
+  const parkAgain = () => d.change('view/42', null, state => {
+    state.ticket.publishedHead = 'H2'
+    state.ticket.wait.id = 'park-again'
+    state.ticket.evidence.prs = [{ ...pull('H2'), state: 'review', contribution: 'work-2' }]
+  })
+  parkAgain()
+  d.save('parked', arrivals(root).map(({ key }) => key.messageId))
+  const later = { ...raise(F1), signalId: 'hook-after-H2' }
+  assert.equal((await deliverRepair(root, later)).status, 'accepted')
+  assert.equal((await deliverRepair(root, sweep(later))).status, 'recovered')
+  assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F1, 'wake')])
+  assert.equal(new Set(arrivals(root).map(({ key }) => key.messageId)).size, 2)
+}

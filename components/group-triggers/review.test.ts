@@ -3,7 +3,7 @@ import test from 'node:test'
 import { advance, type Step } from '../group-workflow/graph.ts'
 import { reviewRound, type ReviewInput } from '../group-workflow/round.ts'
 import { reconcileTicket, type TicketJournal } from '../group-tickets/src/reconcile.ts'
-import { mayDispatchReview, reviewPass, type ReviewHost, type ReviewLedger, type ReviewSignal, type ReviewSnapshot } from './review.ts'
+import { mayDispatchRepair, mayDispatchReview, reviewPass, type ReviewHost, type ReviewLedger, type ReviewSignal, type ReviewSnapshot } from './review.ts'
 
 const project = { scope: 'p', ref: '42', generation: '1', repoId: 'repo' }
 const pull = { id: '8', head: 'H1', base: 'B' }
@@ -80,11 +80,69 @@ test('dispatch checks the same admission and live controls without changing the 
   assert.equal(mayDispatchReview({ ...event, signalId: 'absent' }, receipt, view, ledger), false)
   assert.equal(mayDispatchReview(event, receipt, { ...view, writer: null }, ledger), false)
   assert.equal(mayDispatchReview(event, receipt, { ...view, complete: false }, ledger), false)
+  assert.equal(mayDispatchReview(event, receipt, { ...view, enabled: false }, ledger), false)
   assert.equal(mayDispatchReview(event, receipt, view, { ...ledger, receipts: new Map() }), false)
   const newer = structuredClone(view)
   newer.review!.approved.feedback = newer.review!.current!.feedback = 'changed'
   assert.equal(mayDispatchReview(event, receipt, newer, ledger), false)
   assert.deepEqual(ledger, before)
+})
+
+function raise({ view }: ReturnType<typeof setup>, revision: string, signalId: string): ReviewSignal {
+  const { ticket, writer: grant } = view, wake = { kind: 'wake' as const, pull, attempt: 'W', wait: 'feedback', finding: revision }
+  ticket.evidence = { ...ticket.evidence, prs: [{ ...pull, state: 'review', contribution: 'patch',
+    finding: { ...pull, contribution: 'patch', step: 'make', revision, actionable: true, handled: false } }] }
+  const { notification } = reconcileTicket({ ...writer, ...wake }, { transact: (_, apply) => apply(ticket, grant, 'next') })
+  assert.ok(notification)
+  return { ...project, ...wake, kind: 'repair', step: 'make', notification, origin: 'event', signalId }
+}
+
+test('a review never permits a repair and a repair never permits a review', async () => {
+  const reading = setup(), fixing = setup()
+  const signal = raise(fixing, 'F1-r1', 'comment')
+  for (const [{ host, view, ledger }, event, expected] of [[reading, reading.event, [true, false]], [fixing, signal, [false, true]]] as const) {
+    const got = await reviewPass(event, host)
+    assert.equal(got.status, 'accepted')
+    assert.deepEqual([mayDispatchReview, mayDispatchRepair].map(check => check(event, got.receipt, view, ledger)), expected)
+  }
+})
+
+test('a repair needs its own admission, signal, current finding and live controls', async () => {
+  const kit = setup(), { host, view, ledger } = kit
+  const first = raise(kit, 'F1-r1', 'comment')
+  const got = await reviewPass(first, host)
+  assert.equal(got.status, 'accepted')
+  const { receipt } = got, before = structuredClone(ledger)
+  assert.equal(mayDispatchRepair(first, receipt, view, ledger), true)
+  const refused: Record<string, Parameters<typeof mayDispatchRepair>> = {
+    'another attempt': [first, { ...receipt, attempt: 'other' }, view, ledger],
+    'no attempt': [first, { ...receipt, attempt: '' }, view, ledger],
+    'another operation': [first, { ...receipt, key: 'other' }, view, ledger],
+    'absent signal': [{ ...first, signalId: 'absent' }, receipt, view, ledger],
+    'no writer': [first, receipt, { ...view, writer: null }, ledger],
+    'expired grant': [first, receipt, { ...view, writer: { ...view.writer!, expiresAtMs: 1 } }, ledger],
+    'repair not granted': [first, receipt, { ...view, writer: { ...view.writer!, actions: ['requestReview'] } }, ledger],
+    'incomplete read': [first, receipt, { ...view, complete: false }, ledger],
+    'rule disabled': [first, receipt, { ...view, enabled: false }, ledger],
+    'moved head': [first, receipt, { ...view, ticket: { ...view.ticket, publishedHead: 'H2' } }, ledger],
+    'empty ledger': [first, receipt, view, { ...ledger, receipts: new Map() }],
+    'unresolved admission': [first, receipt, view, { ...ledger,
+      receipts: new Map([[receipt.key, { ...ledger.receipts.get(receipt.key)!, receipt: null }]]) }],
+  }
+  for (const [name, input] of Object.entries(refused)) assert.equal(mayDispatchRepair(...input), false, name)
+  assert.deepEqual(ledger, before)
+})
+
+test('a second finding shares the admission and leaves the first one held', async () => {
+  const kit = setup(), { host, view, ledger, sent } = kit
+  const first = raise(kit, 'F1-r1', 'comment-1')
+  const got = await reviewPass(first, host)
+  assert.equal(got.status, 'accepted')
+  const { receipt } = got, second = raise(kit, 'F2-r1', 'comment-2')
+  assert.equal(mayDispatchRepair(second, receipt, view, ledger), false)
+  assert.deepEqual(await reviewPass(second, host), { status: 'recovered', receipt })
+  assert.deepEqual([first, second].map(signal => mayDispatchRepair(signal, receipt, view, ledger)), [false, true])
+  assert.deepEqual(sent, [receipt.key])
 })
 
 test('a lost reply keeps one operation pending until the correct receipt is observed', async () => {

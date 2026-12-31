@@ -131,15 +131,15 @@ function matchesHistory(signal: ReviewSignal, view: ReviewSnapshot, receipts: Re
  * Runner checks the session and spending limits separately.
  */
 export function mayDispatchReview(signal: ReviewSignal, receipt: Receipt, view: ReviewSnapshot, ledger: ReviewLedger): boolean {
+  return admitted('review', signal, receipt, view, ledger)
+}
+
+function admitted(kind: Work['kind'], signal: ReviewSignal, receipt: Receipt, view: ReviewSnapshot, ledger: ReviewLedger) {
   try {
-    if (signal.kind !== 'review' || !text(receipt.attempt)) return false
-    const current = plan(signal, view)
-    if (!current || current === 'human' || current.order.key !== receipt.key) return false
-    const { key } = receipt
-    const saved = ledger.receipts.get(key)
-    return !!saved && same(saved.receipt, receipt) && same(saved.work, current.order.work) &&
-      same(ledger.observations.get(current.occurrence), { signal, key }) &&
-      matchesHistory(signal, view, ledger.receipts) === true
+    const current = plan(signal, view), { key } = receipt, saved = ledger.receipts.get(key)
+    return signal.kind === kind && text(receipt.attempt) && !!current && current !== 'human' &&
+      current.order.key === key && !!saved && same(saved.receipt, receipt) && covers(saved.work, current.order.work) &&
+      same(ledger.observations.get(current.occurrence), { signal, key }) && matchesHistory(signal, view, ledger.receipts) === true
   } catch {
     return false
   }
@@ -211,4 +211,14 @@ export async function reviewPass(input: ReviewSignal, host: ReviewHost) {
   } catch {
     return pending
   }
+}
+
+/**
+ * Recheck an admitted repair before telling its waiting writer. Never use it to start a reviewer.
+ * Supply the original signal and receipt with a fresh, consistent read under the delivery lock.
+ * The recipient is the attempt in `signal`. `receipt.attempt` names only the repair admission.
+ * @returns Whether this finding may still be sent. An earlier delivery stays with the listener.
+ */
+export function mayDispatchRepair(signal: ReviewSignal, receipt: Receipt, view: ReviewSnapshot, ledger: ReviewLedger): boolean {
+  return admitted('repair', signal, receipt, view, ledger)
 }
