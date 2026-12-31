@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { bindingFields, copyBinding, sameBinding } from './identity.ts'
 import { progressPort, type Progress, type Milestone, type ProgressEvent } from './progress.ts'
-import { preflight, checkReceiver, checkSession, undeclared, type SetupHold } from './checks.ts'
+import { preflight, checkReceiver, checkSession, deniedNeeds, readLimits, type SetupHold } from './checks.ts'
 
 /** @internal Surface the original declarations on the public session entry. */
 export type { Progress, Milestone, ProgressEvent, SetupHold }
@@ -50,9 +50,9 @@ export interface Provider {
   /**
    * Needs that this receiver can never confirm. Runner refuses a run with one of them before any provider call or saved session.
    * Omission means unknown and an empty list is only a claim. Neither is evidence. Each receipt, owner and funding check still applies.
-   * A new funded attempt with guides is refused while this is omitted.
+   * A new funded attempt with guides is refused while this is omitted. An unreadable or invalid answer stops every new attempt, resume and turn.
    */
-  readonly unsupported?: readonly ReceiverNeed[]
+  readonly unsupported?: readonly ReceiverNeed[] | undefined
   /** Optional funded route check. Required whenever the binding carries a reservation fingerprint. */
   funding?(binding: Binding): boolean
   // The adapter must enforce current authority at each effect, including opening an empty session.
@@ -142,18 +142,21 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
 
   if (invalid.length) {
     retireSession(binding, store)
+    // The access check can run host code. Never ask for a hold that this receiver could not use.
+    const declared = settings.setup && readLimits(provider)
     const allowed = settings.setup && store.transact(attempt, saved => ({
       result: (!saved || sameBinding(saved.binding, binding)) &&
+        !checkReceiver(declared, binding, guides.size, !saved).length &&
         typeof admittedAt(undefined, boundDeadline(saved, limits.deadlineMs)) === 'number',
     }))
     return unsupported(invalid, allowed ? settings.setup : undefined)
   }
 
   // A host may reserve its thread on the first funding or open call. Refuse before both.
-  const unmet = checkReceiver(provider, binding, guides.size)
-  if (unmet.length) {
+  const declared = readLimits(provider)
+  if (deniedNeeds(declared, binding, guides.size).length) {
     retireSession(binding, store)
-    return unsupported(unmet)
+    return unsupported(checkReceiver(declared, binding, guides.size, true))
   }
 
   // Store access and receipt checks may outlast a grant or deadline.
@@ -187,12 +190,18 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       return { result: { kind: 'conflict', original: copyBinding(saved.binding) } }
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
+    const refuse = (known: typeof declared) => {
+      const unmet = checkReceiver(known, binding, guides.size, !saved)
+      return unmet.length ? { result: unsupported(unmet), save: saved && { ...saved, retired: true } } : undefined
+    }
+    const unknown = refuse(declared)
+    if (unknown) return unknown
     const deadlineMs = boundDeadline(saved, limits.deadlineMs)
     const start = admittedAt(undefined, deadlineMs)
     if (typeof start === 'string') return { result: unsupported([start]), save: saved && { ...saved, retired: true } }
-    // Receipts need a session. Never open a new funded one for guides on silence alone.
-    const unknown = saved ? undefined : undeclared(provider, binding, guides.size)
-    if (unknown) return { result: unsupported([unknown]) }
+    // The grant check can run adapter code. Read the limits again before a new session, which must exist before any receipt.
+    const changed = saved ? undefined : refuse(readLimits(provider))
+    if (changed) return changed
     const prior = saved ?? { binding, deadlineMs, turns: 0, turnOpen: false }
     return { result: { kind: 'opening', isNew: !saved, session: saved?.session, deadlineMs },
       save: { ...prior, handle, retired: false, delivered: [] } }
@@ -253,10 +262,13 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
 
   // A receipt read can cross a refresh. Count a turn only after the final check.
   function claimTurn(reserve: boolean) {
-    type Admission = Saved | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline'
+    type Admission = Saved | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline' | 'receiver'
+    // Outside the store, since this can run adapter code. The answer can change after the session opened.
+    const unmet = checkReceiver(readLimits(provider), binding, guides.size, false)
     const claim = store.transact<Admission>(attempt, saved => {
       if (saved?.handle !== handle || saved.retired) return { result: 'stale' }
       if (saved.turnOpen) return { result: 'busy' as const }
+      if (unmet.length) return { result: 'receiver' }
       const now = admittedAt()
       if (typeof now === 'string') return { result: now }
       if (saved.turns >= limits.turns) return { result: 'turns' }

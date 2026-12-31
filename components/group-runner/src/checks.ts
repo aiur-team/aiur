@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Binding, Effective, Guide, Provider, Run } from './session.ts'
+import type { Binding, Effective, Guide, Provider, ReceiverNeed, Run } from './session.ts'
 import { copyBinding } from './identity.ts'
 
 type Problem =
@@ -49,15 +49,33 @@ export function preflight(input: Run, binding: Binding, now: number) {
   return { run, guides, invalid, setup }
 }
 
-/** @internal Name what this run needs and its receiver declares it can never confirm. No provider method is called. */
-export function checkReceiver({ unsupported = [] }: Pick<Provider, 'unsupported'>, binding: Binding, guides: number) {
-  const needs = { guides: guides > 0, generation: binding.generation !== undefined, funding: binding.funding !== undefined }
-  return unsupported.filter(need => needs[need]).map(need => 'receiver ' + need)
+const receiverNeeds = ['guides', 'generation', 'funding'] as const satisfies readonly ReceiverNeed[]
+
+type Limits = { known: readonly ReceiverNeed[], valid: boolean } | undefined
+
+/** @internal Read the declaration once, since it can run adapter code. Omitted is undefined. An invalid list keeps the needs that it names. */
+export function readLimits(receiver: Pick<Provider, 'unsupported'>): Limits {
+  try {
+    const value: unknown = receiver.unsupported
+    if (value === undefined) return
+    if (Array.isArray(value)) {
+      const names: unknown[] = [...value], known = receiverNeeds.filter(need => names.includes(need))
+      return { known, valid: names.every(name => known.some(need => need === name)) }
+    }
+  } catch { /* Unreadable. Say nothing about the adapter. */ }
+  return { known: [], valid: false }
 }
 
-/** @internal A funded start with guides needs an explicit declaration. Its truth is still checked by receipts. */
-export function undeclared({ unsupported }: Pick<Provider, 'unsupported'>, binding: Binding, guides: number) {
-  return unsupported === undefined && binding.funding !== undefined && guides > 0 ? 'receiver unknown' : undefined
+/** @internal Name the needs of this run that the receiver says it cannot confirm. */
+export function deniedNeeds(limits: Limits, binding: Binding, guides: number) {
+  const needs = { guides: guides > 0, generation: binding.generation !== undefined, funding: binding.funding !== undefined }
+  return limits?.known.filter(need => needs[need]).map(need => 'receiver ' + need) ?? []
+}
+
+/** @internal Add an unusable answer, which stops any new work. Only a fresh funded attempt with guides needs an answer at all. */
+export function checkReceiver(limits: Limits, binding: Binding, guides: number, fresh: boolean) {
+  const unknown = limits ? !limits.valid : fresh && binding.funding !== undefined && guides > 0
+  return [...deniedNeeds(limits, binding, guides), ...(unknown ? ['receiver unknown'] : [])]
 }
 
 function mismatch(binding: Binding, effective: Effective): Problem | undefined {

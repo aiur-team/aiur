@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ import { recoverAttempt } from '@aiur/group-runner/recovery'
 import { planSkills } from '@aiur/group-skills/manifest'
 
 // Installed owners and a real reservation database. Simulated: claim ownership, both receivers, transport and clock.
-// The confirming receiver shows Runner's rule only. No live client is known to attest these receipts.
+// The confirming receiver keeps its own record, and shows Runner's rule only. No live client is known to attest these receipts.
 const hash = text => createHash('sha256').update(text).digest('hex')
 const brief = 'Independent review. Read the assigned revision only.'
 const guide = 'Compare the approved behavior with this exact commit.'
@@ -40,7 +41,7 @@ function assignment(attempt) {
 
 // A restart keeps this record and nothing else.
 function record() {
-  return { saved: undefined, owner: '5', receipts: [], deliveries: [], turns: [] }
+  return { saved: undefined, owner: '5', opens: 0, receipts: [], deliveries: [], turns: [] }
 }
 
 function journal(state) {
@@ -51,13 +52,21 @@ function journal(state) {
   } }
 }
 
-function receiver(state, { withhold, unsupported, role = 'review', revision = 'H1', delivered = () => {} } = {}) {
+// The receiver writes down what reached it, before its reply is lost. The checkout is its own configured one, reported and not measured.
+function inbox(file) {
+  const db = new DatabaseSync(file)
+  db.exec('CREATE TABLE IF NOT EXISTS dispatched (attempt TEXT PRIMARY KEY, seen TEXT NOT NULL) STRICT')
+  return { save: (attempt, seen) => db.prepare('INSERT INTO dispatched VALUES (?, ?)').run(attempt, JSON.stringify(seen)), close: () => db.close() }
+}
+
+function receiver(state, { withhold, unsupported, role = 'review', revision = 'H1', delivered = () => {}, log } = {}) {
+  let tools, asked
   return {
     ...(unsupported && { unsupported }),
-    async open() { return 'session' },
+    async open() { state.opens++; return 'session' },
     async find() { return null },
-    async restrict(session, rules) { return { ...rules, session, role, model: 'test', revision } },
-    async receipts() { return structuredClone(state.receipts) },
+    async restrict(session, rules) { tools = rules.tools; return { ...rules, session, role, model: 'test', revision } },
+    async receipts(session, query) { asked = { session, ...query }; return structuredClone(state.receipts) },
     async deliver(session, step, { digest, body }, scope) {
       assert.equal(hash(body), digest)
       state.deliveries.push(digest)
@@ -65,8 +74,10 @@ function receiver(state, { withhold, unsupported, role = 'review', revision = 'H
       delivered(state.deliveries.length)
       throw Error('Delivery reply lost')
     },
-    async turn(_, { prompt }) {
+    async turn(session, { prompt, deadlineMs, spendCap }, { binding }) {
       state.turns.push(prompt)
+      const guides = state.receipts.filter(row => row.session === session && row.step === asked.step && row.scope === asked.scope).map(row => row.digest)
+      log?.save(binding.attempt, { binding, session, turn: state.turns.length, inputHash: hash(prompt), revision, deadlineMs, limitRef: spendCap, tools, guides })
       throw Error('Turn reply lost')
     },
   }
@@ -94,20 +105,22 @@ async function refuseNative(attempt, db) {
 }
 
 async function refuseChanges(attempt) {
-  const none = async (change, options, expected, sent) => {
+  const none = async (change, options, expected, sent, opens = 0) => {
     const input = assignment(attempt), state = record()
     change(input, state)
     const { kind, unmet } = await start(input, state, options?.(input, state))
     assert.deepEqual({ kind, unmet }, { kind: 'unsupported', unmet: expected })
-    assert.deepEqual([state.deliveries.length, state.turns], [sent, []])
+    assert.deepEqual([state.deliveries.length, state.turns, state.opens], [sent, [], opens])
+    // A refusal before opening saves no row. One after it keeps the session, retired and without a turn.
+    assert.deepEqual(state.saved && [state.saved.session, state.saved.retired, state.saved.turns], opens ? ['session', true, 0] : undefined)
   }
   await none(input => { input.profile.blocks = [] }, undefined, ['profile'], 0)
   await none(input => { input.skills.files.delete(path) }, undefined, ['missingFile ' + path], 0)
   await none((_, state) => { state.owner = '6' }, undefined, ['permissions'], 0)
-  await none(() => {}, () => ({ revision: 'H2' }), ['checkout'], 0)
+  await none(() => {}, () => ({ revision: 'H2' }), ['checkout'], 0, 1)
   // The claim or the guide grant changes after every body arrived.
-  await none(() => {}, (_, state) => ({ delivered: n => { if (n === 2) state.owner = '6' } }), ['permissions'], 2)
-  await none(() => {}, ({ skills }) => ({ delivered: n => { if (n === 2) skills.grants.clear() } }), ['permissions'], 2)
+  await none(() => {}, (_, state) => ({ delivered: n => { if (n === 2) state.owner = '6' } }), ['permissions'], 2, 1)
+  await none(() => {}, ({ skills }) => ({ delivered: n => { if (n === 2) skills.grants.clear() } }), ['permissions'], 2, 1)
 }
 
 // Neither silence nor a false claim replaces a check at the point of use. The facts change after an accepted preview.
@@ -128,6 +141,33 @@ async function ignoreClaims(attempt) {
       assert.deepEqual([kind, unmet, state.turns], [...expected, []])
     }
   }
+}
+
+// An adapter can fail to answer, or answer nonsense. Neither starts anything new, crashes the caller or loses a saved turn.
+async function survivePoorLimits(attempt) {
+  const limited = (state, get, grant) => {
+    const provider = receiver(state)
+    if (grant) provider.funding = grant
+    return Object.defineProperty(provider, 'unsupported', { get })
+  }
+  const begin = (input, state, get, grant) => runProfiledTurn(input, limited(state, get, grant), journal(state), clock)
+  const poor = [() => { throw Error('Private adapter state') }, () => null, () => 'guides', () => ['guide'], () => ['toString']]
+  const unknown = { kind: 'unsupported', unmet: ['receiver unknown'] }
+  for (const get of poor) {
+    const input = assignment(attempt), state = record()
+    assert.deepEqual(previewProfile(input, clock, limited(state, get)), unknown)
+    assert.deepEqual(await begin(input, state, get), unknown)
+    assert.deepEqual([state.opens, state.deliveries, state.turns, state.saved], [0, [], [], undefined])
+    // The same limits on an existing open turn keep it and send nothing.
+    assert.equal((await begin(input, state, () => [])).kind, 'uncertain')
+    assert.equal((await begin(input, state, get)).kind, 'uncertain')
+    assert.deepEqual([state.opens, state.turns, state.saved.turnOpen, state.saved.turns], [1, [ticket], true, 1])
+  }
+  const input = assignment(attempt), state = record()
+  input.run.binding.funding = 'hold'
+  let limits = []
+  const result = await begin(input, state, () => limits, () => { limits = ['guides']; return true })
+  assert.deepEqual([result, state.opens, state.saved], [{ kind: 'unsupported', unmet: ['receiver guides'] }, 0, undefined])
 }
 
 async function rejectOldReceipts(attempt) {
@@ -161,6 +201,7 @@ test('a coordinated role starts only at a receiver that confirms it, and a resta
   }
   await refuseChanges(attempt)
   await ignoreClaims(attempt)
+  await survivePoorLimits(attempt)
   await rejectOldReceipts(attempt)
 
   const input = assignment(attempt), state = record()
@@ -169,7 +210,12 @@ test('a coordinated role starts only at a receiver that confirms it, and a resta
   const held = await start(input, state, { withhold: expected[1] })
   assert.deepEqual([held.kind, held.missing, state.turns], ['pending', [expected[1]], []])
   // Restart. The kept receipt is read again and only the missing guide is sent.
-  assert.equal((await start(input, state)).kind, 'uncertain')
+  const seenFile = join(root, 'receiver.sqlite')
+  {
+    const log = inbox(seenFile)
+    assert.equal((await start(input, state, { log })).kind, 'uncertain')
+    log.close()
+  }
   assert.deepEqual(state.deliveries, [...expected, expected[1]])
   assert.deepEqual(state.receipts.map(row => row.digest), expected)
   assert.deepEqual(state.turns, [ticket])
@@ -178,11 +224,30 @@ test('a coordinated role starts only at a receiver that confirms it, and a resta
   assert.deepEqual([state.deliveries.length, state.turns.length], [3, 1])
   using db = new DatabaseSync(file, { readOnly: true })
   const { binding } = input.run
-  const receipt = { ...payload, binding, generation: '5', session: 'session', turn: 1, disposition: 'Started', events: [] }
-  const recover = patch => recoverAttempt(intent.key, 0, { reservations: db, sessions: journal(state), access: () => 'status',
-    lookup: async () => ({ ...receipt, ...patch }), cancel: () => assert.fail('A read never cancels') })
+  // A second process reads the receiver's own record. It holds the ticket, tools and guides that arrived.
+  const read = `const { DatabaseSync } = require('node:sqlite'), [file, attempt] = process.argv.slice(1)
+    process.stdout.write(new DatabaseSync(file, { readOnly: true }).prepare('SELECT seen FROM dispatched WHERE attempt=?').get(attempt).seen)`
+  const observed = JSON.parse(execFileSync(process.execPath, ['-e', read, seenFile, attempt], { encoding: 'utf8' }))
+  assert.deepEqual(observed, { binding, session: 'session', turn: 1, ...payload, tools: ['read'], guides: expected })
+  // Runner compares the attempt, ticket, checkout, limits and turn. This host also compares the tools and guides that it approved.
+  let cancels = 0
+  const recover = (change = seen => seen) => recoverAttempt(intent.key, 0, { reservations: db, sessions: journal(state), access: () => 'status',
+    async lookup() {
+      const seen = change(observed)
+      if (!seen || String(seen.tools) !== 'read' || String(seen.guides) !== String(expected)) return
+      const { tools: _, guides: __, ...facts } = seen
+      return { ...facts, generation: seen.binding.generation, disposition: 'Started', events: [] }
+    }, async cancel() { cancels++ } })
   assert.deepEqual(await recover(), { attempt, disposition: 'Started', events: [] })
-  for (const patch of [{ generation: '4' }, { revision: 'H2' }, { session: 'other' }, { turn: 2 }])
-    assert.equal(await recover(patch), 'uncertain')
+  const wrong = {
+    missing: () => undefined, 'missing guide': seen => ({ ...seen, guides: [expected[0]] }), 'missing tools': seen => ({ ...seen, tools: undefined }),
+    'other ticket': seen => ({ ...seen, inputHash: hash('Review PR 9') }), 'other guide': seen => ({ ...seen, guides: [expected[0], hash('other')] }),
+    'extra tool': seen => ({ ...seen, tools: ['read', 'write'] }), 'other worker': seen => ({ ...seen, binding: { ...seen.binding, account: 'other' } }),
+    'other limit': seen => ({ ...seen, limitRef: 'larger' }), 'other session': seen => ({ ...seen, session: 'other' }),
+    'stale claim': seen => ({ ...seen, binding: { ...seen.binding, generation: '4' } }), 'stale checkout': seen => ({ ...seen, revision: 'H0' }), 'other turn': seen => ({ ...seen, turn: 2 }),
+  }
+  for (const [name, change] of Object.entries(wrong)) assert.equal(await recover(change), 'uncertain', name)
+  // Count from here. A failed assertion inside the read would also end as uncertain.
+  assert.equal(cancels, 0)
   assert.equal(state.turns.length, 1)
 })

@@ -201,11 +201,18 @@ Recheck required grants before each delivery and inside the turn reservation, af
 | Declares that it cannot confirm guides | Refused at preview and at use. |
 | Declares nothing, funded | Refused as `receiver unknown` before opening. An existing attempt can still be looked up. |
 | Declares nothing, unfunded | Preview shows `unknown`. Runner can open a session. That is no evidence for a launch or for reserving paid capacity. |
+| Declares something unreadable or invalid | Refused as `receiver unknown`, with or without guides. This also stops a resume and the next turn. A need that the list names is still refused by name. An open turn can settle and recovery can still read the attempt. |
 | Declares no such limit | A claim only. Runner can open a session and still waits for every receipt. |
 
 **Opening a session differs from authorizing a turn.** A receipt names a session, so none can exist before opening. An open session can hold no confirmed guide and gives no permission to work. A turn needs current receipts, role, revision, claim and any funding, even if the preview was skipped. Direct jobs without guides are unchanged.
 
 **The trusted host still decides at open and at upload.** Runner checks the claim, grants, funding and deadline before opening. It cannot tell whether an unmarked adapter creates a remote or billed session. The host must enforce that at `open`. For a hosted run Runner asks for upload approval after opening and before sending any guide. The host must keep the new session empty until then.
+
+**Any session store must serialize.** This holds for a store that the host writes and for one supplied with Runner. It must keep three rules. Breaking them can open the same attempt twice, send its turn twice or leave it stuck without a session.
+
+1. Run each decision for one attempt, from read to save, in one serialized transaction. This holds across connections and processes.
+2. A failed nested begin must not roll back another transaction. In SQLite, for example, `BEGIN IMMEDIATE` can sit before the `try` whose `catch` rolls back.
+3. Limits, grant and funding callbacks must not start the same attempt.
 
 [Replay the offline example](https://github.com/aiur-team/aiur/blob/v1/components/group-runner/test/profile.test.mts) with the code role and Verify. Assignment selection, live provider enforcement and proof of the work remain separate. The standalone caller still accepts direct instructions without the directory.
 

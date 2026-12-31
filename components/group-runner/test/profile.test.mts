@@ -312,6 +312,14 @@ test('a preview names what the intended receiver cannot confirm, as the turn doe
   assert.deepEqual(previewProfile(funded.input, () => 0, silent), unknown)
   assert.deepEqual(await runProfiledTurn(funded.input, silent, funded.store, () => 0), unknown)
   assert.equal(funded.state.starts, 0)
+  for (const get of [() => { throw Error('Private adapter state') }, () => null, () => 'guides', () => ['guide'], () => ['toString']]) {
+    const broken = Object.defineProperty({}, 'unsupported', { get })
+    assert.deepEqual(previewProfile(f.input, () => 0, broken), unknown)
+  }
+  const mixed = Object.defineProperty({ ...f.provider }, 'unsupported', { value: ['guides', 'new-name'] }) as Provider
+  const both = { kind: 'unsupported', unmet: ['receiver guides', 'receiver unknown'] }
+  assert.deepEqual(previewProfile(f.input, () => 0, mixed), both)
+  assert.deepEqual(await runProfiledTurn(f.input, mixed, f.store, () => 0), both)
   const provider: Provider = { ...f.provider, unsupported: ['guides', 'generation'] }
   const refused = { kind: 'unsupported', unmet: ['receiver guides'] }
   assert.deepEqual(previewProfile(f.input, () => 0, provider), refused)

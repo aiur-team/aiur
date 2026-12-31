@@ -3,7 +3,7 @@ import { copyBinding } from './identity.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { findGuide } from '../../group-discovery/catalog.ts'
 import { planSkills, type Entry as Skill } from '../../group-skills/manifest.ts'
-import { checkReceiver, preflight, undeclared } from './checks.ts'
+import { checkReceiver, preflight, readLimits } from './checks.ts'
 import { identified, openSession, retireSession, type Binding, type Guide, type Provider, type Run, type Store } from './session.ts'
 
 /**
@@ -181,11 +181,9 @@ export function previewProfile(input: Assignment, clock: () => number, receiver?
     const { settings, sources, missing } = selected
     const { guides, invalid } = preflight(settings, binding, clock())
     if (invalid.length) return { kind: 'unsupported', unmet: invalid } as const
-    const declared = receiver?.unsupported
-    const refused = checkReceiver({ unsupported: declared }, binding, guides.size)
+    const declared = receiver && readLimits(receiver)
+    const refused = receiver ? checkReceiver(declared, binding, guides.size, true) : []
     if (refused.length) return { kind: 'unsupported', unmet: refused } as const
-    const unknown = receiver && undeclared({ unsupported: declared }, binding, guides.size)
-    if (unknown) return unsupported(unknown)
     step = 'deadline'
     const now = clock()
     if (!(now >= 0 && now < settings.limits.deadlineMs)) return unsupported(step)
