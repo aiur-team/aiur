@@ -54,6 +54,15 @@ For a refusal, it confirms the empty session and original admission without wait
 and after the owner read. A new lock at either check leaves the answer unknown.
 Use the same Runner installation and forward the original callback in a wrapper. A custom store must
 keep the final check immediate and the host must keep authorization valid through disclosure.
+
+A result belongs to one admission and one saved turn. Just before asking the owner, and again after
+the last access check, Runner reads both committed records without waiting. A changed or missing admission,
+binding, session or turn gives `uncertain`, as does a new lock, an open host transaction or a swapped store.
+If the first check fails, the owner is never asked. New progress and the end of the same turn are allowed.
+These are separate reads. They cannot see a change that is made and undone between them, or one made after
+the last read. The host must serialize launches, session changes and access through disclosure.
+Never start the work again because a result is uncertain.
+
 Coordinated work also requires the host's live `owns` check inside the transaction.
 
 A writer takes the lock **before reading**, decides synchronously and commits before returning.

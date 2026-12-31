@@ -48,6 +48,11 @@ function sessionReader(db: DatabaseSync) {
   }
 }
 
+/** @internal The final result check must see the saved session without waiting after a grant. */
+export function savedNow(saved: Saved | undefined) {
+  return { result: saved }
+}
+
 /**
  * Serialize a Runner decision on the host's private SQLite connection. Use a short bounded
  * lock timeout on that connection. A busy lock or a failed commit throws. Reconcile before retry.
@@ -64,7 +69,7 @@ export function sessionStore(db: DatabaseSync, mode: 'create' | 'reopen' | 'obse
   return {
     transact(attempt, decide) {
       if (!validAttemptKey(attempt)) throw Error('Invalid session key')
-      const finalCheck = decide === absentNow
+      const finalCheck = decide === absentNow || decide === savedNow
       if (mode === 'observe' || finalCheck) {
         if (db.isTransaction) throw Error('Uncommitted session view')
         const saved = readCommitted(db, reader => reader === db ? read(attempt) : sessionReader(reader)(attempt),

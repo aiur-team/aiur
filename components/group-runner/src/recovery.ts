@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { absentNow, busyTimeout, readCommitted } from './admission.ts'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
+import { savedNow } from './store.ts'
 import { bindingFields, encodeAdmission, sameBinding, storedText, text, validAdmission, validAttemptKey,
   type Admission } from './identity.ts'
 
@@ -147,6 +148,8 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const generation: string | undefined = scope?.[1]
     const sessions = source.sessions
     const read = () => sessions.transact(attempt, saved => ({ result: structuredClone(saved) }))
+    const admitted = (timeout = 0) =>
+      isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key), timeout))
     // A session read can wait on a writer. A later grant can narrow this read but never widen it.
     const accessFor = (limit: Access): Access | undefined => {
       const grant = source.access(attempt, generation)
@@ -161,8 +164,7 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     if (original === undefined) {
       // A grant callback can replace the admission or record a first session itself.
       const stillEmpty = () => source.sessions === sessions && sessions.transact(attempt, absentNow) &&
-        source.reservations === db && !db.isTransaction &&
-        isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key)))
+        source.reservations === db && !db.isTransaction && admitted()
       if (!source.refusal || !stillEmpty()) return 'uncertain'
       const proof = structuredClone(await source.refusal(attempt))
       if (!matchesRefusal(proof, row, scope)) return 'uncertain'
@@ -176,21 +178,31 @@ export async function recoverAttempt(key: string, after: number, source: Recover
       return { attempt, disposition: 'ProvenNonStart', events: [],
         ...(now === 'result' && { nonStart, requestRef }) }
     }
-    if (original.binding.attempt !== attempt) return 'uncertain'
+    if (original.binding.attempt !== attempt ||
+        (original.binding.generation !== undefined && original.binding.generation !== generation)) return 'uncertain'
+    // Read without waiting, so the grant before it still holds. Progress and the end of a turn may move on.
+    const unchanged = () => {
+      const saved = sessions.transact(attempt, savedNow)
+      if (saved && source.sessions === sessions && source.reservations === db && !db.isTransaction && admitted() &&
+          sameBinding(saved.binding, original.binding) && saved.handle === original.handle &&
+          saved.session === original.session && saved.turns === original.turns && saved.retired === original.retired)
+        return saved
+    }
+    if (!unchanged()) return 'uncertain'
     const owner = await source.lookup({ ...original.binding }, after, access)
-    const current = read()
+    // Spend the caller's lock wait before the last grant check, never after it.
+    if (!read() || !admitted(busyTimeout(db))) return 'uncertain'
     const now = accessFor(access)
-    if (!owner || !now || !current || source.sessions !== sessions || owner.generation !== generation) return 'uncertain'
+    const current = unchanged()
+    if (!owner || !now || !current || owner.generation !== generation) return 'uncertain'
     if ((owner.events === 'session' || current.binding.generation !== undefined) &&
         current.binding.generation !== generation) return 'uncertain'
     const journal = current.progress ?? []
     const record: Receipt = owner.events === 'session'
       ? { ...owner, events: journal, window: { from: 0, through: journal.length } }
       : owner
-    if (current.handle !== original.handle || current.session !== original.session ||
-        current.turns !== original.turns || current.retired !== original.retired) return 'uncertain'
     if (!bindingFields.every(field => text(record.binding[field])) ||
-        !sameBinding(record.binding, original.binding) || !sameBinding(record.binding, current.binding)) return 'uncertain'
+        !sameBinding(record.binding, current.binding)) return 'uncertain'
     if (encodeAdmission(record) !== row.binding ||
         (current.session !== undefined && current.session !== record.session) || !consistent(record)) return 'uncertain'
 
