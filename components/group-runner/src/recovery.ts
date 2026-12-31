@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { DatabaseSync } from 'node:sqlite'
-import { busyTimeout, readCommitted } from './admission.ts'
+import { absentNow, busyTimeout, readCommitted } from './admission.ts'
 import type { ProgressEvent as Event } from './progress.ts'
 import type { Binding, Store } from './session.ts'
 import { bindingFields, encodeAdmission, sameBinding, storedText, text, validAdmission, validAttemptKey,
@@ -145,7 +145,8 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const scope: unknown = row.scope === null ? null : JSON.parse(String(row.scope))
     if (scope !== null && (!Array.isArray(scope) || scope.length !== 3 || !scope.every(text))) return 'uncertain'
     const generation: string | undefined = scope?.[1]
-    const read = () => source.sessions.transact(attempt, saved => ({ result: structuredClone(saved) }))
+    const sessions = source.sessions
+    const read = () => sessions.transact(attempt, saved => ({ result: structuredClone(saved) }))
     // A session read can wait on a writer. A later grant can narrow this read but never widen it.
     const accessFor = (limit: Access): Access | undefined => {
       const grant = source.access(attempt, generation)
@@ -164,7 +165,9 @@ export async function recoverAttempt(key: string, after: number, source: Recover
         if (grant && read() === undefined && source.reservations === db && !db.isTransaction) return grant
       })
       const now = confirmed && accessFor(confirmed)
-      if (!now || source.reservations !== db || db.isTransaction) return 'uncertain'
+      if (!now || source.sessions !== sessions || !sessions.transact(attempt, absentNow) ||
+          source.reservations !== db || db.isTransaction ||
+          !isDeepStrictEqual(row, readCommitted(db, reader => admission(reader, key)))) return 'uncertain'
       const { nonStart, requestRef } = proof
       return { attempt, disposition: 'ProvenNonStart', events: [],
         ...(now === 'result' && { nonStart, requestRef }) }
@@ -175,7 +178,7 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const owner = await source.lookup({ ...original.binding }, after, access)
     const current = read()
     const now = accessFor(access)
-    if (!owner || !now || !current || owner.generation !== generation) return 'uncertain'
+    if (!owner || !now || !current || source.sessions !== sessions || owner.generation !== generation) return 'uncertain'
     if ((owner.events === 'session' || current.binding.generation !== undefined) &&
         current.binding.generation !== generation) return 'uncertain'
     const journal = current.progress ?? []
