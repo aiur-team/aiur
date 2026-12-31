@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { decide, type Snapshot } from './decide.ts'
+import { decide, endKey, type Snapshot } from './decide.ts'
 
 type Target = Pick<Snapshot, 'scope' | 'ref' | 'generation'> & { actor: string }
 type Pull = Snapshot['evidence']['prs'][number]
@@ -196,8 +196,31 @@ export type ReviewGrant = {
   actor: string, role: 'review', readOnly: true, expiresAtMs: number, handoff: ReviewHandoff
 }
 
+// A saved notice cannot fill gaps in the controls reloaded at admission.
+function readableControls({ holds, deferrals = [], evidence }: TicketJournal) {
+  const natural = (n: number) => Number.isSafeInteger(n) && n >= 0
+  const named = (hold: NonNullable<typeof holds.block>) =>
+    text(hold?.version) && text(hold.actor) && text(hold.reason)
+  if (typeof holds !== 'object' || Array.isArray(holds)) return false
+  const { pause, block, timed } = holds
+  if ((pause !== undefined && !named(pause)) || (block !== undefined && !named(block)) ||
+      (timed !== undefined && (!named(timed) || !natural(timed.untilMs) || typeof timed.ownerExited !== 'boolean'))) return false
+  if (!Array.isArray(deferrals) || !Array.from(deferrals).every(hold =>
+    named(hold) && (hold.step === undefined || text(hold.step)) && natural(hold.reviewAtMs) &&
+    endKey(hold.end) && natural(hold.priority?.rank) && text(hold.priority.decision))) return false
+  return Array.from(evidence.steps).every(step => {
+    if (!text(step?.id) || (step.paused !== undefined && !text(step.paused)) ||
+        (step.deferred !== undefined && !text(step.deferred)) ||
+        (step.deferredUntilMs !== undefined && (!step.deferred || !natural(step.deferredUntilMs)))) return false
+    const { requests = [] } = step
+    return Array.isArray(requests) && Array.from(requests).every(q =>
+      text(q?.id) && typeof q.required === 'boolean' && typeof q.answered === 'boolean')
+  })
+}
+
 /**
  * Recheck under the destination lock. Supply the current writer claim and a separate read-only grant.
+ * An unreadable request or deferral withholds review. A valid hold on another step stays local.
  * @param handoff - Read afresh from Workflow. Supply null for a held, stale or incomplete round.
  * @param requested - The original request, including the saved Ticket notification key.
  * @returns The one Workflow run key or null. This check never reserves, starts or transfers ownership.
@@ -218,7 +241,7 @@ export function reviewerKey(current: TicketJournal, writer: Grant | null, grant:
   if (!authorized(input, current, writer) || e?.complete !== true || e.closed !== false ||
       e.owner !== 'self' || e.granted !== true || e.competingOffer !== false || e.proof !== null ||
       ![e.prs, e.children, e.steps, e.labels].every(Array.isArray) ||
-      !Array.from(e.prs).every(pr => text(pr?.id)) || !Array.from(e.steps).every(row => text(row?.id)) ||
+      !Array.from(e.prs).every(pr => text(pr?.id)) || !readableControls(current) ||
       !Array.from(e.labels).every(text) ||
       !Array.from(e.children).every(child => typeof child === 'boolean') ||
       (e.attempt !== 'stopped' && !(e.attempt === 'waiting' && wait)) ||

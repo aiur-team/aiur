@@ -22,6 +22,11 @@ type Pull = {
 
 type Hold = { version: string, actor: string, reason: string }
 
+// The journal slot fixes the scope even if a caller supplies an extra step.
+function ticketHold({ step: _, ...hold }: Hold & { step?: unknown }) {
+  return hold
+}
+
 function expired(deadline: number | undefined, now: number) {
   return deadline !== undefined && Number.isSafeInteger(deadline) && deadline >= 0 &&
     Number.isSafeInteger(now) && now >= deadline
@@ -113,10 +118,10 @@ export function decide(snapshot: Snapshot) {
   if (e.labels.some(label => /^aiur:paused$/i.test(label))) pauses.push({ reason: 'aiur:paused' })
   if (e.labels.some(label => /^aiur:blocked$/i.test(label))) blockers.push({ reason: 'aiur:blocked' })
   const { pause, block, timed } = snapshot.holds ?? {}
-  if (pause) pauses.push({ ...pause })
-  if (block) blockers.push({ ...block })
+  if (pause) pauses.push(ticketHold(pause))
+  if (block) blockers.push(ticketHold(block))
   const waiting = timed && !expired(timed.untilMs, atMs)
-  if (waiting) pauses.push({ ...timed })
+  if (waiting) pauses.push(ticketHold(timed))
   const review: Review[] = []
   for (const { step, version, actor, reason, end, reviewAtMs } of snapshot.deferrals ?? []) {
     // A step name that cannot be read holds the whole ticket.

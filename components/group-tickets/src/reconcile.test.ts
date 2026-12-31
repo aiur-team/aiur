@@ -346,6 +346,71 @@ test('a stopped writer stays stopped and an unrelated pause remains in force dur
   assert.deepEqual(site.state, before)
 })
 
+test('an extra step on a ticket block cannot narrow the block to the writer', () => {
+  const site = reviewSite()
+  const { grant, handoff, requested } = round(site)
+  const manual = { version: 'v2', actor: 'owner', reason: 'manual', step: 'build' }
+  site.state.holds.block = manual
+  assert.equal(reviewerKey(site.state, site.grant, grant, handoff, requested), null)
+  assert.equal(reconcileTicket(wake, site).status, 'withheld')
+})
+
+const approval = { id: 'approval', required: true, answered: false }
+const buildHold = {
+  version: 'd1', actor: 'owner', reason: 'device', step: 'build', reviewAtMs: 20,
+  end: { kind: 'date', atMs: 30 }, priority: { rank: 1, decision: 'p1' },
+} as const
+
+test('an independent hold stays local and a required answer belongs to its own step', () => {
+  const site = reviewSite()
+  const { grant, handoff, requested } = round(site)
+  const receive = () => reviewerKey(site.state, site.grant, grant, handoff, requested)
+  const build = { ...enumerated, id: 'build', requests: [{ ...approval, id: 'device' }] }
+  const review = { ...enumerated, id: 'review' }
+  site.state.deferrals = [buildHold]
+  site.state.evidence.steps = [build, { ...review, requests: [approval] }]
+  assert.equal(receive(), null)
+  site.state.evidence.steps = [build, { ...review, requests: [{ ...approval, answered: true }] }]
+  assert.equal(receive(), 'run-1')
+  site.state.deferrals = [{ ...buildHold, step: 'review' }]
+  assert.equal(receive(), null)
+})
+
+// A JavaScript consumer can reload an invalid row or a sparse list from storage.
+for (const [name, changes] of [
+  ['answered as text', { requests: [{ ...approval, answered: 'false' }] }],
+  ['missing required flag', { requests: [{ id: 'approval', answered: false }] }],
+  ['missing request ID', { requests: [{ ...approval, id: '', answered: true }] }],
+  ['null request', { requests: [null] }],
+  ['sparse requests', { requests: Array(1) }],
+  ['null request list', { requests: null }],
+  ['invalid request list', { requests: {} }],
+  ['null deferral', { deferrals: [null] }],
+  ['sparse deferrals', { deferrals: Array(1) }],
+  ['null deferral list', { deferrals: null }],
+  ['invalid deferral list', { deferrals: {} }],
+  ['missing deferral identity', { deferrals: [{ step: 'build' }] }],
+  ['invalid deferral end', { deferrals: [{ ...buildHold, end: null }] }],
+  ['invalid deferral priority', { deferrals: [{ ...buildHold, priority: null }] }],
+  ['invalid ticket controls', { holds: [] }],
+  ['null manual block', { holds: { block: null } }],
+  ['null timed hold', { holds: { timed: null } }],
+  ['invalid step pause', { paused: false }],
+  ['invalid step deferral', { deferred: null }],
+  ['missing step deferral reason', { deferredUntilMs: 30 }],
+] as const) {
+  test('a saved review waits on unreadable controls · ' + name, () => {
+    const site = reviewSite()
+    const { grant, handoff, requested } = round(site)
+    const review = { ...enumerated, id: 'review' }
+    site.state.evidence.steps = [review]
+    Object.assign('deferrals' in changes || 'holds' in changes ? site.state : review, changes)
+    const before = structuredClone(site.state)
+    assert.equal(reviewerKey(site.state, site.grant, grant, handoff, requested), null)
+    assert.deepEqual(site.state, before)
+  })
+}
+
 test('the current receipt, exact notice and both grants are independently necessary', () => {
   let accepted = 0, previewErrors = 0
   for (let bits = 0; bits < 32; bits++) {
