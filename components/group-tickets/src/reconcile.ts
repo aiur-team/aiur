@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { decide, type Snapshot } from './decide.ts'
+import { decide, endKey, type Snapshot } from './decide.ts'
 
 type Target = Pick<Snapshot, 'scope' | 'ref' | 'generation'> & { actor: string }
 type Pull = Snapshot['evidence']['prs'][number]
@@ -23,7 +23,7 @@ export type TicketIntent = Wake | Control
 type Receipt = { intent: Control, version: string }
 type Notice = {
   kind: 'requestReview' | 'repair', pull: Revision, attempt: string, writer: string,
-  claimGeneration: string, wait?: string, findings: string[]
+  claimGeneration: string, repoId?: string, wait?: string, findings: string[]
 }
 
 /**
@@ -32,6 +32,8 @@ type Notice = {
  * across restarts. A notification proposes work to its owner and never starts a worker.
  */
 export type TicketJournal = Omit<Snapshot, 'evidence'> & {
+  /** Stable code host repository ID. Required when saving and receiving an independent review request. */
+  repoId?: string
   evidence: Omit<Snapshot['evidence'], 'prs'> & { prs: readonly Evidence[] }
   attempt: string | null, publishedHead: string | null
   wait?: { id: string, attempt: string, claimGeneration: string }
@@ -40,7 +42,7 @@ export type TicketJournal = Omit<Snapshot, 'evidence'> & {
 }
 
 type Grant = Target & {
-  actions: readonly (Control['kind'] | Notice['kind'] | 'start')[], claimGeneration?: string, expiresAtMs: number
+  actions: readonly (Control['kind'] | Notice['kind'] | 'start')[], claimGeneration?: string, repoId?: string, expiresAtMs: number
 }
 
 function project(current: TicketJournal) {
@@ -115,11 +117,21 @@ function inspect(current: TicketJournal, input: Wake, grant: Grant) {
   const matches = evidence.prs.filter(pr => pr.id === pull.id)
   const pr = matches[0]
   if (matches.length !== 1 || pr.head !== pull.head || pr.base !== pull.base) return
-  const { action, key, runnable, pauses, blockers } = decide({ ...current, evidence: { ...evidence, prs: [pr] } })
+  const { action, key, runnable, pauses, blockers, coverage } = decide({ ...current, evidence: { ...evidence, prs: [pr] } })
   if ((action !== 'requestReview' && action !== 'repair') || !key || !grant.actions.includes(action)) return
   const f = pr.finding
   if (f && (typeof f.handled !== 'boolean' || typeof f.actionable !== 'boolean')) return
+  if (action === 'requestReview' && (current.repoId !== undefined || grant.repoId !== undefined)) {
+    // A changed contribution can fix just one of several findings. Only Workflow settles the round.
+    if (!text(current.repoId) || current.repoId !== grant.repoId || !coverage.complete || (f !== undefined &&
+        (!f || ![f.head, f.base, f.revision].every(text) || (f.actionable && !f.handled)))) return
+  }
   return { action, attempt, key, pr, pull, f, runnable, pauses, blockers }
+}
+
+function reviewNotice(repoId: string | undefined, pull: Revision, attempt: string, writer: string, claimGeneration: string): Notice {
+  return { kind: 'requestReview', pull, attempt, writer, claimGeneration, findings: [],
+    ...(repoId === undefined ? {} : { repoId }) }
 }
 
 function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
@@ -133,10 +145,10 @@ function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
     // A merge of the base can move the head while leaving the rejected patch intact.
     if (f?.actionable && !f.handled &&
         (!text(f.contribution) || !text(pr.contribution) || f.contribution === pr.contribution)) return locked
-    const history = current.notifications.get(key)
-    if (history) return history.writer === actor && history.attempt === attempt &&
-      history.claimGeneration === claimGeneration ? { status: 'recovered', notification: key } : locked
-    current.notifications.set(key, { kind: action, pull, attempt, writer: actor, claimGeneration, findings: [] })
+    const notice = reviewNotice(current.repoId, pull, attempt, actor, claimGeneration)
+    if (current.notifications.has(key)) return isDeepStrictEqual(current.notifications.get(key), notice)
+      ? { status: 'recovered', notification: key } : locked
+    current.notifications.set(key, notice)
     return { status: 'applied', notification: key }
   }
   const wait = current.wait
@@ -171,6 +183,74 @@ function authorized(input: Target, current: TicketJournal, grant: Grant | null):
   return !!grant && sameTicket(input, current) && sameTicket(input, grant) && grant.actor === input.actor &&
     Array.isArray(grant.actions) && Number.isSafeInteger(current.atMs) && current.atMs >= 0 &&
     Number.isSafeInteger(grant.expiresAtMs) && current.atMs < grant.expiresAtMs
+}
+
+/** Workflow's current receipt for a complete round. The opaque key names its single destination run. */
+export type ReviewHandoff = Pick<Snapshot, 'scope' | 'ref' | 'generation'> & {
+  repoId: string, claimGeneration: string, definition: string, step: string, pull: Revision,
+  round: number, notification: string, writer: string, reviewer: string, key: string
+}
+
+/** Independently authenticated permission to read this exact round as the named reviewer. */
+export type ReviewGrant = {
+  actor: string, role: 'review', readOnly: true, expiresAtMs: number, handoff: ReviewHandoff
+}
+
+// A saved notice cannot fill gaps in the controls reloaded at admission.
+function readableControls({ holds, deferrals = [], evidence }: TicketJournal) {
+  const natural = (n: number) => Number.isSafeInteger(n) && n >= 0
+  const named = (hold: NonNullable<typeof holds.block>) =>
+    text(hold?.version) && text(hold.actor) && text(hold.reason)
+  if (typeof holds !== 'object' || Array.isArray(holds)) return false
+  const { pause, block, timed } = holds
+  if ((pause !== undefined && !named(pause)) || (block !== undefined && !named(block)) ||
+      (timed !== undefined && (!named(timed) || !natural(timed.untilMs) || typeof timed.ownerExited !== 'boolean'))) return false
+  if (!Array.isArray(deferrals) || !Array.from(deferrals).every(hold =>
+    named(hold) && (hold.step === undefined || text(hold.step)) && natural(hold.reviewAtMs) &&
+    endKey(hold.end) && natural(hold.priority?.rank) && text(hold.priority.decision))) return false
+  return Array.from(evidence.steps).every(step => {
+    if (!text(step?.id) || (step.paused !== undefined && !text(step.paused)) ||
+        (step.deferred !== undefined && !text(step.deferred)) ||
+        (step.deferredUntilMs !== undefined && (!step.deferred || !natural(step.deferredUntilMs)))) return false
+    const { requests = [] } = step
+    return Array.isArray(requests) && Array.from(requests).every(q =>
+      text(q?.id) && typeof q.required === 'boolean' && typeof q.answered === 'boolean')
+  })
+}
+
+/**
+ * Recheck under the destination lock. Supply the current writer claim and a separate read-only grant.
+ * An unreadable request or deferral withholds review. A valid hold on another step stays local.
+ * @param handoff - Read afresh from Workflow. Supply null for a held, stale or incomplete round.
+ * @param requested - The original request, including the saved Ticket notification key.
+ * @returns The one Workflow run key or null. This check never reserves, starts or transfers ownership.
+ */
+export function reviewerKey(current: TicketJournal, writer: Grant | null, grant: ReviewGrant | null,
+  handoff: ReviewHandoff | null, requested: ReviewHandoff): string | null {
+  if (!current?.holds || !(current.notifications instanceof Map) ||
+      !handoff || !grant || grant.role !== 'review' || grant.readOnly !== true ||
+      grant.actor !== handoff.reviewer || handoff.writer === handoff.reviewer ||
+      !Number.isSafeInteger(grant.expiresAtMs) || current.atMs >= grant.expiresAtMs ||
+      !isDeepStrictEqual(handoff, requested) || !isDeepStrictEqual(handoff, grant.handoff)) return null
+  const { scope, ref, generation, repoId, claimGeneration, definition, step, round, notification, key, pull } = handoff
+  if (![scope, ref, generation, repoId, claimGeneration, definition, step, notification, key,
+    handoff.writer, handoff.reviewer, current.revision].every(text) ||
+      !Number.isSafeInteger(round) || round < 1 || current.repoId !== repoId) return null
+  const { evidence: e, wait, attempt } = current
+  const input = { kind: 'wake', scope, ref, generation, actor: handoff.writer, claimGeneration, pull, attempt } as const
+  if (!authorized(input, current, writer) || e?.complete !== true || e.closed !== false ||
+      e.owner !== 'self' || e.granted !== true || e.competingOffer !== false || e.proof !== null ||
+      ![e.prs, e.children, e.steps, e.labels].every(Array.isArray) ||
+      !Array.from(e.prs).every(pr => text(pr?.id)) || !readableControls(current) ||
+      !Array.from(e.labels).every(text) ||
+      !Array.from(e.children).every(child => typeof child === 'boolean') ||
+      (e.attempt !== 'stopped' && !(e.attempt === 'waiting' && wait)) ||
+      (wait && (!text(wait.id) || wait.attempt !== attempt || wait.claimGeneration !== claimGeneration))) return null
+  const checked = inspect(current, input, writer)
+  if (checked?.action !== 'requestReview' || checked.key !== notification ||
+      [...checked.pauses, ...checked.blockers].some(hold => hold.step === step)) return null
+  const expected = reviewNotice(repoId, checked.pull, checked.attempt, handoff.writer, claimGeneration)
+  return isDeepStrictEqual(current.notifications.get(notification), expected) ? key : null
 }
 
 type Turn = { step: string } & (Wake | (Target & { kind: 'start', claimGeneration: string }))

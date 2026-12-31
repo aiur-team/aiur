@@ -84,6 +84,19 @@ test('manual holds survive time and independent releases', () => {
   assert.equal(project({ steps: [{ ...enumerated, id: 'test', prerequisites: [{ ...dep, delivered: null }] }] }).eligible, null)
 })
 
+test('a ticket control cannot become a step hold through an extra field', () => {
+  const control = { version: 'v2', actor: 'owner', reason: 'manual', step: 'build' }
+  const timed = { ...control, untilMs: 20, ownerExited: true }
+  const steps = ticket.evidence.steps.concat({ ...enumerated, id: 'docs' })
+  for (const holds of [{ block: control }, { pause: control }, { timed }]) {
+    const view = decide({ ...ticket, holds, evidence: { ...ticket.evidence, steps } })
+    assert.deepEqual([view.action, view.runnable], ['none', []])
+    const [cause] = [...view.pauses, ...view.blockers]
+    assert.equal(cause.step, undefined)
+    assert.equal(cause.reason, 'manual')
+  }
+})
+
 test('a blocked integration does not hold the independent fixture', () => {
   const integration = { ...enumerated, id: 'integration', deferred: 'waiting for device' }
   const view = project({ ...active, steps: [integration, { ...enumerated, id: 'fixture' }] })
