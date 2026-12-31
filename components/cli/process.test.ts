@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { bindOrderShow, orderShow } from '../group-build-order/planner/orderShow.ts'
 import { validateOperation } from '../shared-contracts/src/declaration.ts'
 import { runCli } from './process.ts'
 
@@ -40,6 +41,51 @@ test('a shared shortcut lists alternatives, then the qualified operation loads o
   assert.deepEqual(seen, [])
   assert.deepEqual(await run('queue.list'), [0, { ok: true, value: { sameScope: true, input: {} } }])
   assert.deepEqual(seen, ['example/reads', 'example', 'queue.list', '1', 'load', 'invoke'])
+})
+
+const saved = orderShow.examples[0]
+
+async function show(flags: string[], body: string | Error = JSON.stringify(saved.input)) {
+  const seen: string[] = [], out: string[] = [], err: string[] = []
+  const status = await runCli({
+    selected: [orderShow], validateOperation, scope, argv: ['order', 'show', ...flags, '--json'],
+    stdout: { write: line => out.push(line) }, stderr: { write: line => err.push(line) },
+    async read(source) {
+      seen.push(source.kind)
+      if (body instanceof Error) throw body
+      return body
+    },
+    lookup(ref) {
+      seen.push('lookup')
+      if (ref !== orderShow.cli.entryRef) return
+      const binding = bindOrderShow(validateOperation)
+      return { ...binding, async load() {
+        seen.push('load')
+        const owner = await binding.load()
+        return { ...owner, invoke(input) {
+          seen.push('invoke')
+          return owner.invoke(input)
+        } }
+      } }
+    },
+  })
+  assert.equal(out.length, 1)
+  assert.deepEqual(err, [])
+  return [status, JSON.parse(out[0]), seen]
+}
+
+test('invalid order options reach neither the input stream nor the owner', async () => {
+  for (const flags of [
+    ['--stdin', '--workspace'], ['--stdin', '--stdin'], ['--file=a', '--file=b'], ['--stdin', '--file=a'],
+  ]) assert.deepEqual(await show(flags), [2, { ok: false, code: 'usage' }, []], flags.join(' '))
+  assert.deepEqual(await show(['--stdin']),
+    [0, { ok: true, value: saved.result }, ['lookup', 'load', 'stdin', 'invoke']])
+})
+
+test('an empty or failed stdin read ends the command without a retry or owner call', async () => {
+  const once = ['lookup', 'load', 'stdin']
+  assert.deepEqual(await show(['--stdin'], ''), [2, { ok: false, code: 'usage' }, once])
+  assert.deepEqual(await show(['--stdin'], Error('private detail')), [1, { ok: false, code: 'unavailable' }, once])
 })
 
 test('help renders from metadata alone and does not retry a broken output stream', async () => {

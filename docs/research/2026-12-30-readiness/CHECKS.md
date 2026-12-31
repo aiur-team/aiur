@@ -41,6 +41,19 @@ The fixture ends the claim during target authorization. A denied edit must leave
 
 The [host](../../../components/event-journal/watches.ts) must serialize claim changes and keep authorization valid through commit or disclosure. The fixture uses local SQLite and simulated permissions. The ten [BO-16 model checks](../../formal/BO-16.mts) assume host coordination. Neither run exercises a distributed host or repeats the wider study.
 
+## Validate CLI options before reading stdin
+
+For [#10430](https://github.com/aiur-team/aiur/issues/10430), run `node --test components/cli/*.test.ts` on Node 24.22.3. All 36 unit tests passed on unchanged source. The [process tests](../../../components/cli/process.test.ts) call `runCli` with the real [order show](../../../components/group-build-order/planner/orderShow.ts) declaration and reader. A valid saved order produces one lookup, one load, one stdin read and one invocation.
+
+We changed one decision per disposable copy. The 34 tests at [ab7d712e](https://github.com/aiur-team/aiur/tree/ab7d712ec2a881ccc887e025ddf2f9977cd1023b) missed six faults. The revised tests caught all six.
+
+| Deliberate fault | What caught it |
+| --- | --- |
+| [Before dispatch](../../../components/cli/process.ts), drop `--workspace`, collapse repeated `--stdin`, keep only the last file, or prefer stdin over a conflicting file. | Each of the four commands must return status 2 and `usage` with zero reads, lookups, loads or invocations. |
+| [During input](../../../components/cli/invoke.ts), read again on empty input or retry a failed stdin read. | Both copies read twice despite returning the expected errors. Empty input yields 2 and `usage`. A failed read yields 1 and `unavailable`. Neither invokes the reader. |
+
+The [decoder tests](../../../components/cli/invoke.test.ts) already caught two further faults, dropping `--workspace` inside the decoder and retrying every failed read including files. Both also failed the new checks. The fixture simulates the installer and streams. The host bounds input size and lifetime. Authorization stays with the command owner and is outside this check. The six [BO-45 model checks](../../formal/BO-45.mts) cover command rules separately and assume the parser preserves every argument.
+
 ## What the wider comparison adds
 
 Five workers reported these offline experiments against [8254c99d](https://github.com/aiur-team/aiur/tree/8254c99d4713c4a49920f1302d5af74792c3bd80). The local checks above only replay selected examples. These studies used fixtures and did not establish field performance or a general proof.
