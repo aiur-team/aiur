@@ -521,3 +521,21 @@ test('a new mount keeps working when its host replaced the parent', async t => {
     assert(next.refresh(),name)
   }
 })
+
+test('a reading lives from when Build first saw its stamp, also when its data failed then', async t => {
+  let steady = performance.now()
+  t.mock.method(performance,'now',()=>steady)
+  for (const [kind,fail] of [['null',()=>null],['throws',()=>{ throw Error('Offline') }]] as const) for (const late of [false,true]) {
+    // The wall clock stands still. Only the steady timer moves.
+    const h = await display(t), { read } = h.host, ttl = h.frame.stamp.expiresAtMs - h.frame.now, at = kind+' · '+late
+    h.host.read = fail
+    const build = h.mount()
+    assert.equal(h.calls.length,0,at)
+    steady += late ? ttl : ttl - 1_000
+    h.host.read = read
+    assert.equal(build.refresh(),!late,at)
+    assert.equal(h.calls.includes('draw'),!late,at)
+    steady += 1_000
+    assert.equal(build.refresh(),false,at+' then its end')
+  }
+})

@@ -869,3 +869,124 @@ function readyAge(h: Shown) {
   assert(result.kind === 'ready')
   return result.ageMs
 }
+
+test('a newer reading that arrives expired leaves the shown plan only with a decision for exactly that plan', async t => {
+  const cases: [string,boolean,(h: Shown)=>void][] = [
+    ['decision',true,()=>{}],
+    ['no callback',false,h=>{ delete h.host.retain }],
+    ['refused',false,h=>{ h.host.retain = ()=>null }],
+    ['unknown',false,h=>{ h.host.retain = ()=>{ throw Error('Offline') } }],
+    ['decision for the newer plan',false,h=>{ h.host.retain = ()=>({ stamp:h.link.stamp!, untilMs:h.link.now+60_000 }) }],
+    ['changed grant',false,h=>{ h.link.stamp = { ...h.link.stamp!, grantRevision:'changed' } }],
+  ]
+  for (const [name,kept,change] of cases) {
+    const h = await display(t), base = readyAge(h)
+    h.allow(90_000)
+    h.newer()
+    h.link.now = h.frame.stamp.expiresAtMs
+    change(h)
+    h.asked.length = 0
+    assert.equal(h.view.refresh(),false,name)
+    assert.equal(isLive(h),false,name)
+    if (!kept) { cleared(h,name); continue }
+    assert(h.cards() > 0,name)
+    for (const stamp of h.asked) assert.deepEqual(stamp,h.frame.stamp,name)
+    assert(h.asked.length > 0)
+    const age = () => h.has('bd-offline')[0].all().find(item=>item.textContent.endsWith(' old'))?.textContent
+    assert.equal(age(),duration(base + h.frame.stamp.expiresAtMs - h.frame.now)+' old')
+    // The clock moves back: the age and the expiry stay.
+    h.link.now = h.frame.now
+    assert.equal(h.view.refresh(),false,name)
+    assert.equal(age(),duration(base + h.frame.stamp.expiresAtMs - h.frame.now)+' old')
+    // A later refusal or a changed grant clears it.
+    h.link.stamp = { ...h.link.stamp!, grantRevision:'changed' }
+    h.view.refresh()
+    cleared(h,name+' then a changed grant')
+  }
+})
+
+test('a newer stamp whose data fails cannot bring back the expired older reading', async t => {
+  for (const retained of [false,true]) for (const [kind,fail] of [['null',()=>null],['throws',()=>{ throw Error('Offline') }]] as const) {
+    const h = await display(t), { read } = h.host, at = kind+' · '+retained
+    const old = { stamp:h.link.stamp, answers:h.link.answers }
+    if (retained) h.allow(90_000)
+    h.link.now = h.frame.stamp.expiresAtMs
+    h.newer()
+    h.link.stamp = { ...h.link.stamp!, expiresAtMs:h.frame.stamp.expiresAtMs+30_000 }
+    h.host.read = fail
+    assert.equal(h.view.refresh(),false,at)
+    const age = h.has('bd-offline')[0]?.all().find(item=>item.textContent.endsWith(' old'))?.textContent
+    if (retained) assert.equal(age,duration(readyAge(h)+h.frame.stamp.expiresAtMs-h.frame.now)+' old',at)
+    // The older plan stays only as the read-only copy that the host still allows.
+    assert.equal(h.cards() > 0,retained,at)
+    assert.equal(isLive(h),false,at)
+    h.host.read = read
+    h.link.now = h.frame.now
+    Object.assign(h.link,old)
+    assert.equal(h.view.refresh(),false,at+' replayed')
+    window.dispatchEvent(new Event('focus'))
+    assert.equal(h.has('bd-offline')[0]?.all().find(item=>item.textContent.endsWith(' old'))?.textContent,age,at+' keeps its age')
+    assert.equal(isLive(h),false,at)
+    h.newer(2)
+    assert(h.view.refresh(),at)
+  }
+})
+
+test('no card or group key stays on the page once the board may not be shown', async t => {
+  const keys = (h: Shown) => h.root.all().flatMap(item=>[...Object.values(item.dataset),...item.attrs.values()]).map(String)
+  for (const key of ['card','filter:Lane','ticket:secret:generation']) for (const how of ['no decision','decision ends','refused later']) {
+    const h = await display(t,{ reconnect:async ()=>{} }), at = key+' · '+how
+    if (how !== 'no decision') h.allow(60_000)
+    const target = key === 'card' ? h.has('bd-card')[0] : h.root.all().find(item=>item.dataset.focus === 'view:Kanban')!
+    if (key !== 'card') target.dataset.focus = key
+    const name = target.dataset.focus!
+    assert(name,at)
+    target.focus()
+    h.link.online = false
+    h.view.refresh()
+    const control = h.root.all().find(item=>item.textContent === 'Reconnect')!
+    // The browser moves the focus here by itself. See examples/build/recovery.mjs.
+    control.focus()
+    assert.equal(control.dataset.focus,'reconnect',at+' carries no key')
+    if (how === 'decision ends') { h.link.now += 60_000; [...h.timers.values()].at(-1)!() }
+    if (how === 'refused later') { h.host.retain = ()=>null; h.view.refresh() }
+    cleared(h,at)
+    assert.equal(keys(h).some(item=>item.includes(name)),false,at)
+    h.link.online = true
+    h.link.now = h.frame.now
+    h.newer()
+    assert(h.view.refresh(),at)
+    assert.notEqual((document.activeElement as HTMLElement | null)?.dataset?.focus,name,at+' does not return to the old place')
+  }
+  // With a decision the key stays inside Build and focus returns to the same card.
+  const h = await display(t,{ reconnect:async ()=>{} })
+  h.allow(60_000)
+  const card = h.has('bd-card')[0], name = card.dataset.focus
+  card.focus()
+  h.link.online = false
+  h.view.refresh()
+  h.root.all().find(item=>item.textContent === 'Reconnect')!.focus()
+  h.link.online = true
+  h.newer()
+  assert(h.view.refresh())
+  assert.equal((document.activeElement as HTMLElement | null)?.dataset?.focus,name)
+})
+
+test('a newer stamp from an earlier clock time does not make the snapshot younger or longer', async t => {
+  const h = await display(t), base = readyAge(h)
+  const age = () => h.has('bd-offline')[0].all().find(item=>item.textContent.endsWith(' old'))?.textContent
+  h.allow(25_000)
+  h.link.now += 20_000
+  h.link.online = false
+  h.view.refresh()
+  assert.equal(age(),duration(base+20_000)+' old')
+  h.link.now = h.frame.now
+  h.newer()
+  h.view.refresh()
+  // Returning to the page draws the age again.
+  window.dispatchEvent(new Event('focus'))
+  assert.equal(age(),duration(base+20_000)+' old')
+  h.link.now += 25_000
+  h.view.refresh()
+  cleared(h,'its first end')
+})

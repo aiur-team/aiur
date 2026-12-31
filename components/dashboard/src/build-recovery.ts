@@ -2,10 +2,10 @@
 import { kanban, type Board, type Display } from './build-board.ts'
 import { button, labelled, node } from './build-dom.ts'
 import { duration } from './build-readings.ts'
-import type { BuildStamp } from './build.ts'
+import type { BuildStamp, Clock } from './build.ts'
 
 /** @internal The last authorized board, without readings, slots or handlers. */
-export type Frozen = { stamp: BuildStamp, board: Board, display: Display, hue(lane?: string): number, madeMs: number }
+export type Frozen = { stamp: BuildStamp, board: Board, display: Display, hue(lane?: string): number, clock: Clock, madeMs: number }
 
 // The notice is checked this often while it is open. The host's own end time and page events can close it earlier.
 const checkMs = 5_000
@@ -55,8 +55,6 @@ type Notice = {
   frozen?: Frozen
   /** False once this notice or its session ended or was replaced. */
   live(): boolean
-  /** The time of the last check. */
-  time(): number
   reconnect?: (signal: AbortSignal) => unknown
   /** Read again. Return false when this notice stays. */
   refresh(): boolean
@@ -79,7 +77,7 @@ async function attempt(run: (signal: AbortSignal) => unknown, signal: AbortSigna
 }
 
 /** @internal Say why the live board is gone. Show the frozen one only while the host still allows it. */
-export function recoveryNotice({ root, signal, check, frozen, live, time, reconnect, refresh }: Notice) {
+export function recoveryNotice({ root, signal, check, frozen, live, reconnect, refresh }: Notice) {
   if (!frozen && !reconnect) return void root.append(node('p','kb-unavailable','Build unavailable'))
   const bar = node('div','bd-offline'), words = node('p',frozen ? '' : 'kb-unavailable')
   words.setAttribute('role','status')
@@ -96,7 +94,7 @@ export function recoveryNotice({ root, signal, check, frozen, live, time, reconn
       clearTimeout(timer)
       const left = signal.aborted ? 0 : check()
       if (!left || signal.aborted) return
-      age.textContent = duration(Math.max(0,time() - frozen.madeMs)) + ' old'
+      age.textContent = duration(Math.max(0,frozen.clock.last() - frozen.madeMs)) + ' old'
       timer = window.setTimeout(watch,Math.min(checkMs,left))
     }
     document.addEventListener('visibilitychange',watch,{ signal })

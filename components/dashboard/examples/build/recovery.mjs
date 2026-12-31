@@ -110,6 +110,9 @@ async function check(width,theme) {
     await expect($('a','.bd-card')).toHaveCount(0)
     await expect(bar).toContainText('Build unavailable')
     assert.doesNotMatch(await $('a','.aiur-build').textContent(),/Refine the radar|snapshot/i)
+    // No ticket, group or focus key stays in any attribute either.
+    assert.doesNotMatch(await $('a','.aiur-build').evaluate(item=>item.outerHTML),/Refine the radar|data-id=/)
+    assert.deepEqual(await bar.locator('[data-focus]').evaluateAll(items=>items.map(item=>item.dataset.focus)),['reconnect'])
   }
   try {
     // Two sessions each hold an unsent message. Only the first one loses its connection.
@@ -191,11 +194,13 @@ async function check(width,theme) {
 
     // The decision ends on time and a clock that moves back revives nothing.
     await run('a','allow',60_000)
+    await card().focus()
     await run('a','lose')
     await frozen()
     await run('a','clock',60_000)
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
     await gone()
+    await expect(again).toBeFocused()
     if (captures) await page.screenshot({path:join(captures,`recovery-ended-${width}-${theme}.png`)})
     await run('a','allow',60_000)
     await run('a','clock',0)
