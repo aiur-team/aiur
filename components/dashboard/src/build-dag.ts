@@ -306,6 +306,8 @@ function draw(view: BuildView, state: Settings) {
     for (const { el } of marks) el.classList.toggle('picked', el === mark?.el)
     state.picked = mark?.key
     light(mark)
+    // Focus that returns to the shown ticket keeps the place in its text. Each draw has a new, empty footer.
+    if (mark && foot.querySelector('p')?.dataset.ticket === mark.key) return
     foot.replaceChildren()
     if (!mark) return foot.append(node('p', '', 'Select a ticket to see what it needs and what it unblocks.'))
     stop.el.tabIndex = -1

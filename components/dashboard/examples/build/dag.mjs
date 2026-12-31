@@ -37,6 +37,21 @@ import { buildTimeline } from '@aiur/dashboard/build-timeline'
 import { buildExecutor } from '@aiur/dashboard/build-executor'
 import { publicPlan } from 'example:plan'
 window.start = (rows, theme, options = {}) => {
+  // One ticket for each state that the public plan does not have.
+  const is = options.states
+  if (is) window.prepare = ({ current, activity, tracker, queue }) => {
+    const { executor, repository, grant, revision, members } = current
+    for (const row of [...activity.data.tickets, ...tracker.data]) if ((row.ref ?? row.id) === is.active) row.lifecycle = 'Active'
+    for (const row of tracker.data) {
+      if (row.ref === is.active) row.values.launch = 'confirmed'
+      if (row.ref === is.unranked) row.values.ready = true
+      if (row.ref === is.dropped) row.reason = 'not_planned'
+    }
+    const { generation } = members.find(row => row.id === is.stalled)
+    activity.data.attempts = [{ executor, repository, grant, revision, generation, kind:'ticket', id:is.stalled, stalled:true, provider:'codex' }]
+    const out = [is.open, is.unranked]
+    queue.data = { head:{ ...queue.data.head, order:queue.data.head.order.filter(id => !out.includes(id)) }, bindings:queue.data.bindings.filter(row => !out.includes(row.id)) }
+  }
   const life = new AbortController(), page = publicPlan(rows, Date.parse('2026-12-29T18:39:26Z'), 'sample')
   const opened = []
   let grant = page.stamp, change = value => value
@@ -64,6 +79,8 @@ window.start = (rows, theme, options = {}) => {
     alter(how) {
       change = value => {
         const all = Object.values(value.result.sections).flat()
+        // The public plan gives each open ticket a position. Show the projection without them.
+        if (how === 'projected') return { ...value, result:structuredClone(window.projected) }
         if (how === 'replaced') all.find(row => row.id === '9064').identity.generation = 'new'
         if (typeof how === 'object') {
           const name = id => how[id] ?? id
@@ -80,6 +97,16 @@ const locals = { '../../../build-activity-board/src/planning.ts':'@aiur/build-ac
   '../../../group-build-order/planner/analyzeOrder.ts':'@aiur/group-build-order/analyzeOrder' }
 let example = readFileSync(join(import.meta.dirname, 'public-plan.ts'), 'utf8')
 for (const [path, name] of Object.entries(locals)) example = example.replaceAll(path, name)
+// Let a case change the input of the real projection, and keep its result.
+const imported = 'import { projectPlanning }'
+assert(example.includes(imported))
+example = example.replace(imported, 'import { projectPlanning as project }') + `
+const projectPlanning: typeof project = read => {
+  Object(window).prepare?.(read)
+  const result = project(read)
+  Object(window).projected = structuredClone(result)
+  return result
+}`
 const bundle = await tools('esbuild').build({
   stdin:{ contents:host, resolveDir:resolve(consumer), loader:'ts' }, absWorkingDir:resolve(consumer),
   bundle:true, format:'iife', target:'es2024', write:false, minify:true, metafile:true,
@@ -629,6 +656,72 @@ const shortIds = scale => async ({ page, phone, $, shot }) => {
   assert.equal(await $('.dag-n').count(), 285)
   assert.equal(await top(), 0, 'New access starts at the top')
 }
+// Focus comes back to the ticket when its panel closes, or with the keys. Its text stays where the person was.
+const returning = async ({ page, $, press }) => {
+  const text = $('.dag-foot p'), place = () => text.evaluate(el => [el.dataset.ticket, el.scrollTop])
+  const focused = () => page.evaluate(() => document.activeElement.dataset.id)
+  await enlarge(page, 2)
+  assert.equal(await search({ page, $ }, '#9064'), '9064')
+  await settle(page)
+  const ways = {
+    'Close button':async () => { await press('.dag-open'); await press('#close') },
+    'Escape in the panel':async () => { await $('.dag-open').focus(); await page.keyboard.press('Enter'); await page.locator('dialog').waitFor(); await page.keyboard.press('Escape') },
+    'back to the map with the keys':async () => { await text.focus(); await page.keyboard.press('Shift+Tab') },
+  }
+  for (const [way, go] of Object.entries(ways)) {
+    await text.evaluate(el => { el.scrollTop = el.scrollHeight })
+    const before = await place()
+    assert(before[1] > 20, 'The text scrolls')
+    await go()
+    await settle(page)
+    assert.equal(await page.locator('dialog').count(), 0)
+    assert.equal(await focused(), '9064', way)
+    assert.deepEqual(await place(), before, way + ' keeps the place in the text')
+  }
+  // New data replaces the text at the same place, also with the ticket focused.
+  const old = [await text.innerText(), (await place())[1]]
+  await page.evaluate(() => window.build.alter('outside'))
+  await settle(page)
+  assert.equal(await focused(), '9064')
+  assert(!old[0].includes('Waits for work outside this view') && (await text.innerText()).includes('Waits for work outside this view'))
+  assert.equal((await place())[1], old[1])
+  // Another ticket starts at the top, and so does this one later.
+  for (const id of ['9061', '9064']) {
+    await $(`.dag-area > [data-id="${id}"]`).focus()
+    assert.equal(await $('.picked').getAttribute('data-id'), id)
+    assert.equal((await place())[1], 0, 'A change of ticket starts at the top')
+    assert((await text.innerText()).includes('#' + id))
+    await text.evaluate(el => { el.scrollTop = el.scrollHeight })
+  }
+}
+// Each state comes from the projection. Its mark is different from every other mark and equal to its legend.
+const stateNames = { blocked:'Blocked', stalled:'Stalled', paused:'Paused', held:'Held', active:'In progress', queued:'Queued', unranked:'Unranked', open:'Not queued', closed:'Closed', dropped:'Not planned' }
+const distinct = ids => async ({ page, press, shot }) => {
+  await page.evaluate(() => window.build.alter('projected'))
+  await settle(page)
+  for (const level of ['Map', 'IDs']) {
+    if (level === 'IDs') await press(detail(1))
+    await settle(page)
+    const seen = await page.evaluate(ids => {
+      const look = i => {
+        const { borderWidth, borderStyle, borderColor, borderRadius, backgroundColor, backgroundImage, transform } = getComputedStyle(i)
+        return [borderWidth, borderStyle, borderColor, borderRadius, backgroundColor, backgroundImage, transform.split(',').length].join(' ')
+      }
+      return Object.fromEntries(Object.entries(ids).map(([state, id]) => {
+        const el = document.querySelector(`.dag-area > .dag-n[data-id="${id}"]`), i = el.querySelector('i')
+        return [state, { name:el.getAttribute('aria-label'), shown:i.checkVisibility({ opacityProperty:true, visibilityProperty:true }) && i.getBoundingClientRect().width >= 5,
+          mark:look(i), key:look(document.querySelector(`.dag-key > .st-${state} i`)) }]
+      }))
+    }, ids)
+    for (const [state, { name, shown, mark, key }] of Object.entries(seen)) {
+      assert(name.includes(' · ' + stateNames[state] + ' · '), `${ids[state]} is ${state}: ${name}`)
+      assert(shown, state + ' is visible')
+      assert.equal(mark, key, `${level}: ${state} looks like its legend`)
+    }
+    assert.equal(new Set(Object.values(seen).map(({ mark }) => mark)).size, 10, level + ': ten states, ten marks')
+    await shot('states-' + level)
+  }
+}
 // Back and Forward keep the place in the text only for the ticket that it belongs to.
 const textHistory = steps => async ({ page, $, press }) => {
   const text = $('.dag-foot p')
@@ -805,6 +898,14 @@ try {
     cases.push(['other views', { width }, before], ['select and open', { width }, select], ['navigation', { width, theme:'light' }, navigation],
       ['filters and coverage', { width }, filtered], ['lost access', { width }, lost], ['withdrawn before use', { width }, withdrawn], ['enlarged text', { width }, large], ['long ID', { width }, longId], ['read only', { width, options:{ readOnly:true } }, readOnly])
   }
+  const first = rows.filter(row => !row.need.length).slice(0, 10), given = { blocked:'blocked', paused:'paused', held:'deferred', closed:'closed', dropped:'closed' }
+  const states = Object.fromEntries(Object.keys(stateNames).map((state, i) => [state, String(first[i].n)]))
+  const varied = rows.map(row => {
+    const state = Object.keys(states).find(state => states[state] === String(row.n))
+    return state ? { ...row, state:given[state] ?? 'waiting', closedAt:given[state] === 'closed' ? '2026-12-26T00:45:33Z' : undefined } : row
+  })
+  for (const width of [390, 1440]) for (const theme of ['dark', 'light']) cases.push(['ten states', { width, theme, plan:varied, options:{ states } }, distinct(states)])
+  for (const width of [320, 390]) cases.push(['focus returns', { width }, returning])
   for (const width of [390, 1440]) for (const scale of [1, 2])
     cases.push(['reach ' + scale * 100 + '%', { width }, reachable(scale)], ['similar long IDs ' + scale * 100 + '%', { width }, longIds(scale)])
   for (const width of [390, 1440]) cases.push(['borderline label', { width }, borderline])

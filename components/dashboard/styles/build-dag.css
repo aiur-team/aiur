@@ -63,7 +63,7 @@
   }
   .l1 .dag-n span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .l1.dag-probe .dag-n span { white-space: pre; }
-  .l1 .dag-n i { width: 9px; height: 9px; border-width: 1.5px; }
+  .l1 .dag-n i { width: 9px; height: 9px; }
   .dag-area > .bd-card { position: absolute; margin: 0; padding: 3px; box-sizing: border-box; }
   .build-body .dag-area > .bd-card.line { min-width: 0; }
   .dag-area > .bd-card .bd-in { height: 100%; box-sizing: border-box; }
