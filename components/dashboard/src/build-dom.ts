@@ -46,7 +46,7 @@ function listAnchor(viewport: HTMLElement, focus?: string) {
 }
 
 function capture(root: HTMLElement, order: boolean, focus?: string) {
-  const scrolls = order ? ['.bd-vp', '.aiur-bo-graph-wrap', '.aiur-bo-table-wrap'] : ['.bd-vp', '.kb']
+  const scrolls = order ? ['.bd-vp', '.aiur-bo-graph-wrap', '.aiur-bo-table-wrap'] : ['.bd-vp', '.kb', '.dag-foot p']
   const areas = scrolls.map(key => {
     const el = root.querySelector<HTMLElement>(key)
     return { key, x: el?.scrollLeft ?? 0, y: el?.scrollTop ?? 0, prior: Number(el?.dataset.origin ?? 0) }

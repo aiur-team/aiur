@@ -60,7 +60,7 @@ window.start = (rows, theme, options = {}) => {
       panel.addEventListener('cancel', event => { event.preventDefault(); close() })
     },
   })
-  return { opened, refresh:build.refresh, dispose:build.dispose, revoke() { life.abort() }, lose() { grant = null; return build.refresh() }, withdraw() { grant = null },
+  return { opened, refresh:build.refresh, dispose:build.dispose, revoke() { life.abort() }, lose() { grant = null; return build.refresh() }, withdraw() { grant = null }, regain() { grant = page.stamp; return build.refresh() },
     alter(how) {
       change = value => {
         const all = Object.values(value.result.sections).flat()
@@ -69,6 +69,7 @@ window.start = (rows, theme, options = {}) => {
           const name = id => how[id] ?? id
           for (const row of all) { row.id = row.identity.id = name(row.id); row.deps = row.deps.map(name) }
         }
+        if (how === 'outside') for (const row of all) row.dependency = 'outside'
         if (how === 'partial') { value.result.orderComplete = false; for (const row of all) row.wave = undefined }
         return value
       }
@@ -552,6 +553,81 @@ const borderline = async ({ page, phone, $ }) => {
   assert(seen.scrolls && (phone || seen.fits), JSON.stringify(seen))
 }
 
+// Select every ticket. Its number shows at once, and each word shows at once or after a scroll that a keyboard can do.
+const words = (page, ids) => page.evaluate(ids => {
+  const seen = { fits:0, scrolls:0, cut:[], most:0 }
+  for (const id of ids ?? [...document.querySelectorAll('.dag-area > .dag-n')].map(el => el.dataset.id)) {
+    document.querySelector(`.dag-area > [data-id="${id}"]`).focus()
+    const foot = document.querySelector('.dag-foot'), p = foot.querySelector('p'), shown = new Set(), parts = []
+    for (const el of p.querySelectorAll('b, span')) for (const word of el.textContent.matchAll(/\S+/g)) {
+      const range = document.createRange()
+      range.setStart(el.firstChild, word.index)
+      range.setEnd(el.firstChild, word.index + word[0].length)
+      parts.push({ range, el })
+    }
+    const look = () => parts.forEach(({ range, el }, i) => {
+      // Clip by the footer, by the text box if it scrolls, and by a line limit.
+      const boxes = [foot, ...[p, el].filter(box => getComputedStyle(box).overflowY !== 'visible')].map(box => box.getBoundingClientRect())
+      if ([...range.getClientRects()].every(line => boxes.every(box => line.top >= box.top - 1 && line.bottom <= box.bottom + 1))) shown.add(i)
+    })
+    look()
+    const first = shown.has(0), scrolls = p.scrollHeight > p.clientHeight + 1, limited = [...p.querySelectorAll('b')].some(el => el.scrollHeight > el.clientHeight + 1)
+    if (scrolls && getComputedStyle(p).overflowY === 'auto') for (p.scrollTop = 0; ; p.scrollTop += 10) { look(); if (p.scrollTop + p.clientHeight >= p.scrollHeight - 1) break }
+    const stop = p.matches('[tabindex="0"][role=group][aria-label="Selected ticket"]')
+    if (!first || stop !== scrolls || shown.size < parts.length && (scrolls || !limited)) seen.cut.push(id)
+    seen[scrolls ? 'scrolls' : 'fits']++
+    seen.most = Math.max(seen.most, p.scrollHeight)
+  }
+  return seen
+}, ids)
+
+const shortIds = scale => async ({ page, phone, $, shot }) => {
+  await enlarge(page, scale)
+  for (const how of ['planned', 'outside']) {
+    if (how === 'outside') await page.evaluate(() => window.build.alter('outside'))
+    await settle(page)
+    const { cut, ...seen } = await words(page)
+    console.log('  short IDs', scale * 100 + '%', how, JSON.stringify(seen), 'cut', cut.length)
+    assert.equal(cut.length, 0, how + ': a person can read each selected ticket, not ' + cut.slice(0, 3))
+    assert.equal(seen.fits + seen.scrolls, 285)
+    if (scale === 1) assert.equal(seen.scrolls, 0, 'At the usual text size, short text needs no scroll')
+  }
+  await search({ page, $ }, '#9064')
+  await shot('short-' + scale)
+  if (!phone || scale < 2) return
+  // The same with real keys. An update keeps the place in the text, another ticket starts at the top.
+  const text = $('.dag-foot p'), top = () => text.evaluate(el => el.scrollTop), map = () => $('.bd-vp').evaluate(el => el.scrollTop)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  assert(await text.evaluate(el => el === document.activeElement))
+  const still = await map()
+  await page.keyboard.press('End')
+  // The browser scrolls to the end in steps.
+  await page.waitForFunction(() => { const p = document.querySelector('.dag-foot p'); return p.scrollTop > 100 && p.scrollTop + p.clientHeight >= p.scrollHeight - 1 })
+  assert.equal(await map(), still, 'The keys scroll the text and not the map')
+  // The update comes at once, before the browser reports the scroll.
+  for (const by of [0, -90, 40]) {
+    const place = await text.evaluate((el, by) => { el.scrollTop += by; const place = el.scrollTop; window.build.refresh(); return place }, by)
+    await settle(page)
+    assert(await text.evaluate(el => el === document.activeElement))
+    assert.equal(await top(), place, 'An update keeps the place in the text')
+  }
+  assert(await top() > 100)
+  assert.equal(await search({ page, $ }, '#9061'), '9061')
+  assert.equal(await top(), 0, 'Another ticket starts at the top')
+  await page.evaluate(() => window.build.refresh())
+  await settle(page)
+  assert.deepEqual([await top(), await page.locator('.picked').getAttribute('data-id')], [0, '9061'])
+  // A lost grant removes the text and its place.
+  await text.evaluate(el => { el.scrollTop = 200 })
+  await page.evaluate(() => window.build.lose())
+  assert.equal(await text.count(), 0)
+  assert(!(await $('#host').innerText()).includes('#9061'))
+  await page.evaluate(() => window.build.regain())
+  await settle(page)
+  assert.equal(await $('.dag-n').count(), 285)
+  assert.equal(await top(), 0, 'New access starts at the top')
+}
 const longIds = scale => async tools => {
   const { page, $, press, shot } = tools
   await page.evaluate(names => window.build.alter(names), { 9063:stem + '12', 9064:stem + '1', 9065:stem + '2' })
@@ -697,6 +773,7 @@ try {
   for (const width of [390, 1440]) for (const scale of [1, 2])
     cases.push(['reach ' + scale * 100 + '%', { width }, reachable(scale)], ['similar long IDs ' + scale * 100 + '%', { width }, longIds(scale)])
   for (const width of [390, 1440]) cases.push(['borderline label', { width }, borderline])
+  for (const [width, scale] of [[390, 1], [390, 1.25], [390, 1.5], [390, 2], [1440, 1], [1440, 2]]) cases.push(['short IDs ' + scale * 100 + '%', { width }, shortIds(scale)])
   cases.push(['reach 150%', { width:390 }, reachable(1.5)], ['exact number', {}, exactId], ['search again', {}, again], ['same letters', {}, sameLetters], ['Enter while composing', {}, composing], ['Escape in search', { options:{ executor:true } }, escape])
   cases.push(['keyboard and search', {}, keyboard], ['pointer leaves', {}, left], ['saved Timeline link', { query:'?view=graph' }, shows('Timeline')],
     ['older short Timeline link', { query:'?span=7&trees=1&live=min' }, async tools => {

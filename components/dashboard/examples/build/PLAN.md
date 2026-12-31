@@ -67,8 +67,9 @@ working. The tab for Build order now reads **Stack**. Its slot name and link sta
   Changed text starts again at the first match. Escape clears the search. The next Escape belongs to the page.
 - **Text size** sets the space for wave labels, IDs and cards. The Map shrinks its marks to
   12 px at most and then scrolls down. One long ID widens every cell on the IDs level.
-  An ID wider than the map ends in an ellipsis, and the footer shows all of it. That text scrolls
-  if it needs more space. On a small screen with large text, the heading scrolls away with the map.
+  An ID wider than the map ends in an ellipsis, and the footer shows all of it. The footer text
+  of each ticket scrolls if it needs more space, also with the keyboard. On a small screen
+  with large text, the heading scrolls away with the map.
 - **Executor** can cover a part of the map while its panel is open. On a phone, close the panel to
   reach the rest. The host owns this overlay.
 - **Coverage** is part of the heading. An incomplete order says that waves are unknown.
@@ -102,7 +103,8 @@ in every lane. A simulated DOM exercises the real Dashboard selection and a scop
 The website companion checks the current public snapshot and phone and desktop layouts.
 
 Check the installed DAG with reviewed local packages and tools, as described for the
-[Build viewer](README.md#optional-views):
+[Build viewer](README.md#optional-views). Add the local `@aiur/conversation-widget` package,
+because one check mounts the [Executor panel](README.md#executor-panel). The DAG itself does not need it:
 
 ```sh
 node components/dashboard/examples/build/dag.mjs "$consumer" "$tools"
