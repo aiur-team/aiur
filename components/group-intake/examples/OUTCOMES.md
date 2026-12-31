@@ -29,21 +29,25 @@ A later change of an open correction reaches the holder of the merged ticket and
 
 Without `tellOnce` the worker of the correction is not told, and the step shows `notice: 'not confirmed'`. Tell them yourself. A lost change stays under `unsettled` until a look finds it on its open ticket, also if only the check changed. If the ticket was merged before that look, the change stays there even if it was written. A person has to look.
 
-A first request can be lost before it makes a ticket. Another request can then make the ticket or give it the key, so a ticket with this key does not show that the first one arrived. The first request is settled if its own change is saved on the ticket. Without that, the look back can only infer it:
+A first request can be lost before it makes a ticket. Another request can then make the ticket or give it the key, so a ticket with this key does not show that the first one arrived. The first request is settled if its own change is saved on the ticket. Without that, the look back can only guess:
 
-- Every other request of this outcome counts, also an older, unanswered or dropped one and a correction. It is ruled out only if the ticket lacks one of its exact needs. A request with another key counts only if somebody else uses the first key, too.
+- Every other request of this outcome counts, also an older, unanswered or dropped one and a correction. It is ruled out only if the ticket lacks one of its exact needs. A request with another key counts only if another outcome uses the first key, or if the ticket has a consumer that this ledger does not know.
 - With a readback, the approved content must have the needs of the first request, and no later request with that key may have the same ones.
-- The needs and consumers come from one complete page. The records are read again before the link is saved.
+- The key and one complete page must show the same ticket. The records are read again before the link is saved.
 
-Otherwise the request stays under `unsettled`, and its needs do not count as `superseded` because of it. A person has to look. With `intakeTracker` nothing can clear such an entry today: not another cover, a withdrawal by the other person or a direct call. Only a readback could.
+Otherwise the request stays under `unsettled`, and a person has to look. With `intakeTracker` nothing can clear such an entry today: not another cover, a withdrawal by the other person or a direct call. Only a readback could. A look back reads the key and one page for each open entry, at every cover, and again after each step that the cover had to stop.
 
-The inference is no proof of who made the ticket. It needs three things from the host:
+A guess needs three things from the host: each consumer name means one outcome for all writers, a ticket shows all its needs and never loses one, and needs reach a ticket no later than their consumer. `transferContext` with `intakeTracker` keeps this order. `shelf.copy` alone does not promise it. Without these, a guess can remove an entry from `unsettled` although its request never arrived. It never makes a need `superseded`.
 
-1. Each consumer name means one outcome for all writers.
-2. A ticket shows all its needs and never loses one.
-3. The needs of a request reach a ticket no later than its consumer. `transferContext` with `intakeTracker` keeps this order. `shelf.copy` alone does not promise it.
+### Which needs may be dropped
 
-A host that cannot promise all three must keep these needs as unknown. Example for the first one: version 1 has a step with key K and need N, and its request never arrives. Somebody calls `submitIntake` directly with K, N and the reference of this outcome as `consumer`, and that makes ticket T. Version 2 drops the step. The look back links the step to T, and `readTicketNeeds` calls N `superseded`, although the direct caller still wants it. So never drop a requirement on such a link alone. A direct caller needs its own consumer name. N then stays unknown.
+A need is `superseded` only if a saved result shows that the replaced request itself reached this ticket, and if no unproven or unanswered request may still ask for it. Everything else is `unknown`, and a person must settle it before anybody drops it.
+
+- Such a result is an answered create or extend, the own saved change of a request that was sent, or a ticket under the key of its correction. It holds for this request on this ticket only, also with new words. Equal needs, a consumer name or an approved content are none.
+- Requests of other outcomes count, too, also while they wait for their first cover.
+- `unproven` on the outcome lists the tickets that a replaced request was only matched to.
+- Records from before this rule have no such result and never get one by themselves. Their replaced needs stay `unknown`. So do those of a first create whose reply was lost.
+- If somebody calls `submitIntake` with the name of an outcome and asks for the same need, nothing can tell the two apart. A direct caller needs its own consumer name.
 
 ## Conflicts
 

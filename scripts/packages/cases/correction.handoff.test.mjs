@@ -37,7 +37,7 @@ function world() {
       await early?.()
       const result = await call(...args), fault = w.after[name]
       delete w.after[name]
-      fault?.(result)
+      await fault?.(result)
       return result
     }]))
     return { store, tracker, desk: { tracker: port, tell: port.tell, ...(w.once && { tellOnce: port.tellOnce }), grant: name => name === login ? w.grants[login] : undefined, approve: async () => true, covers: (needs, t) => needs.filter(need => t.needs.includes(need)) } }
@@ -526,11 +526,11 @@ check('a ticket that a later request could have made alone proves nothing about 
   // Did the first request arrive? What is still unsettled at the end, and is its need superseded or unknown?
   for (const [name, tracker, arrived, unsettled, need] of [
     ['never arrived, no saved change in the readback', 'hidden', false, 2, 'unknown'],
-    ['never arrived, the second one is proven', 'shown', false, 1, 'superseded'],
-    ['never arrived, no readback', undefined, false, 1, 'superseded'],
-    ['only its reply was lost, no saved change in the readback', 'hidden', true, 0, 'superseded'],
-    ['only its reply was lost', 'shown', true, 0, 'superseded'],
-    ['only its reply was lost, no readback', undefined, true, 0, 'superseded'],
+    ['never arrived, and the second one is proven', 'shown', false, 1, 'unknown'],
+    ['never arrived, no readback', undefined, false, 1, 'unknown'],
+    ['only its reply was lost, no saved change in the readback', 'hidden', true, 0, 'unknown'],
+    ['only its reply was lost', 'shown', true, 0, 'unknown'],
+    ['only its reply was lost, no readback', undefined, true, 0, 'unknown'],
   ]) {
     const w = world()
     if (tracker) readback(w, tracker === 'shown')
@@ -637,7 +637,7 @@ check('a lost first request is linked only if every other request of its outcome
   // `then` runs before the next version. That version drops A and has the steps of `next`. `last` runs before two more covers.
   for (const [name, arrived, beside, then, next, last, linked, need] of [
     ['Lee joined later, the others are elsewhere', true, [B, C], w => lee(w, ['n1']), [B, C], null, true, 'current'],
-    ['the same, but his reply was lost and he left', true, [B, C], w => lee(w, ['n1'], true), [B, C], (w, ref) => w.withdraw(ref), true, 'superseded'],
+    ['the same, but his reply was lost and he left', true, [B, C], w => lee(w, ['n1'], true), [B, C], (w, ref) => w.withdraw(ref), true, 'unknown'],
     ['nobody else uses the key, another step is on the ticket', true, [both], null, [both], null, true, 'current'],
     ['another step has the same needs', true, [both], w => lee(w, ['n1']), [both], null, false, 'current'],
     ['another step shares one need, but its request was lost', true, [C], async w => { await lee(w, ['n1']); w.before.resolve = lost; w.before.extend = () => { delete w.grants.ben; lost() } }, [step('b', 'n1', 'nb')],
@@ -653,8 +653,8 @@ check('a lost first request is linked only if every other request of its outcome
       async (w, ref) => { await move(w, w.open().find(one => w.state.tickets.get(one).corrects), at(w, shared), true); w.withdraw(ref) }, false, 'unknown'],
     ['an outside caller with its own name', false, [both], w => direct(w, 'outside'), [both], null, false, 'current'],
     ['the same, and nothing asks for it now', false, [both], w => direct(w, 'outside'), [both], w => w.say(plan(C)), false, 'unknown'],
-    // The known limit. This caller uses the name of the outcome, so its ticket looks like the one of the lost request.
-    ['an outside caller with the name of this outcome', false, [B], w => direct(w, 'O1'), [B], null, true, 'superseded'],
+    // This caller uses the name of the outcome, so its ticket looks like the one of the lost request. The need stays in sight.
+    ['an outside caller with the name of this outcome', false, [B], w => direct(w, 'O1'), [B], null, true, 'unknown'],
     ['an outcome that filed nothing itself', false, [both], async w => { const ref = w.other({ needs: ['n1'], check: 'Lee', workKey: 'reopen' }); await direct(w, ref); await w.cover('ben', 1, ref) }, [both], w => w.say(plan(C)), false, 'current'],
   ]) {
     const w = world()
@@ -670,7 +670,159 @@ check('a lost first request is linked only if every other request of its outcome
     for (const login of ['ann', 'ben']) await w.cover(login)
     const { current, superseded, unknown } = w.view(at(w, shared)), has = list => list.includes('n1')
     assert.deepEqual([!!w.ledger.outcomes.get('O1').versions[0].steps[0].ticket, current.some(({ needs }) => has(needs)) ? 'current' : has(superseded) ? 'superseded' : has(unknown) ? 'unknown' : 'gone'], [linked, need], name)
+    // The reader sees that nothing but a guess leads to this ticket.
+    assert.equal(!!w.read().unproven?.includes(at(w, shared)), linked, name)
   }
+})
+
+/** What the worker of the ticket with this work key sees about one need. */
+const sees = (w, workKey, need = 'n1') => { const { current, superseded, unknown } = w.view(at(w, workKey)); return current.some(({ needs }) => needs.includes(need)) ? 'current' : superseded.includes(need) ? 'superseded' : unknown.includes(need) ? 'unknown' : 'gone' }
+const own = step('a', 'n1')
+/** The own request answered, new words changed nothing, and then the step is dropped. */
+async function dropped(...more) {
+  const w = world()
+  w.say(plan(own, ...more))
+  await w.cover()
+  w.say({ ...plan(own, ...more), summary: 'New words' })
+  await w.cover()
+  w.say(plan(C))
+  await w.cover()
+  return w
+}
+check('a need is superseded only by a saved result of its own request, and old records have none', async () => {
+  const w = await dropped()
+  assert.deepEqual([sees(w, 'a'), w.read().unproven], ['superseded', undefined])
+  // An earlier package saved the same records without the result. No later cover adds it.
+  for (const { steps } of w.ledger.outcomes.get('O1').versions) for (const saved of steps) delete saved.proven
+  for (const login of ['ben', 'ann']) await w.cover(login)
+  assert.deepEqual([sees(w, 'a'), sees(w, 'c', 'nc'), w.read().unproven], ['unknown', 'current', [at(w, 'a')]])
+  // A lost reply of an extend: its own saved change is read back, by the next cover or by the look back.
+  for (const again of [true, false]) {
+    const x = world(), ref = (x.say(plan(own)), x.other({ needs: ['n1', 'nb'], check: 'Lee', workKey: 'reopen' }))
+    await x.cover('ben', 1, ref)
+    x.after.extend = unseen(x)
+    await x.cover()
+    if (again) assert.equal((await x.cover()).kind, 'covered')
+    x.withdraw(ref)
+    x.say(plan(C))
+    await x.cover('ben')
+    assert.deepEqual([x.read().unsettled, x.read().unproven, sees(x, 'a')], [[], undefined, 'superseded'])
+  }
+  // The reply of a change is lost, and the next cover reads it back from another place each time.
+  for (const [name, start, act] of [
+    ['a merged ticket', started, async (x, ticket) => { x.after.extend = unseen(x); await x.ask(recheck); x.merge(ticket) }],
+    ['the key of a correction', finished, async x => { x.after.create = unseen(x); await x.ask(recheck) }],
+    ['a readback', async () => ({ w: world() }), async x => { readback(x, true); x.say(first); x.before.create = lost; await x.cover(); x.after.create = unseen(x); await x.ask(recheck) }],
+  ]) {
+    const { w: x, ticket } = await start()
+    await act(x, ticket)
+    const { kind, outcome: { steps: [{ ticket: now }] } } = await x.cover('ben')
+    x.say(plan(C))
+    await x.cover('ben')
+    assert.deepEqual([kind, x.earlier().includes(now), x.read().unproven], ['covered', true, undefined], name)
+  }
+  // The result belongs to one ticket. After a transfer the new ticket has the need, and nothing shows that this request reached it.
+  const x = world()
+  x.say(plan(own))
+  await x.cover()
+  await lee(x, ['nb'])
+  await move(x, at(x, 'a'), at(x, shared))
+  assert.equal((await x.cover()).kind, 'covered')
+  x.say(plan(C))
+  await x.cover()
+  assert.deepEqual([sees(x, 'a'), x.read().unproven], ['unknown', [at(x, 'a')]])
+  // The same, but the step was dropped before the transfer. No record leads to the new ticket.
+  const y = await dropped()
+  await lee(y, ['nb'])
+  await move(y, at(y, 'a'), at(y, shared))
+  assert.equal(sees(y, 'a'), 'unknown')
+})
+
+check('another request that may still ask for a need keeps it in sight', async () => {
+  // In the same outcome: one request answered, the other one has no answer.
+  const w = world()
+  w.say(plan(own, A))
+  w.before.extend = gone(w)
+  await w.cover()
+  w.grants.ann = 1
+  w.say(plan(C))
+  assert.equal((await w.cover()).kind, 'covered')
+  assert.deepEqual([sees(w, 'a'), w.read().unsettled.length], ['unknown', 1])
+  // In another outcome, although it is not on the ticket.
+  for (const [name, act, before, after, left] of [
+    ['his request never arrived', async (x, ref) => { x.before.extend = () => { delete x.grants.ben; lost() }; await x.cover('ben', 1, ref); x.grants.ben = 2 }, 'unknown', 'current', 'unknown'],
+    ['his request was not sent yet', () => {}, 'unknown', 'current', 'superseded'],
+  ]) {
+    for (const leaves of [false, true]) {
+      const x = await dropped(), ref = x.other({ needs: ['n1'], check: 'Lee', workKey: 'reopen' })
+      await act(x, ref)
+      assert.equal(sees(x, 'a'), before, name)
+      if (leaves) x.withdraw(ref); else assert.equal((await x.cover('ben', 1, ref)).kind, 'covered')
+      assert.equal(sees(x, 'a'), leaves ? left : after, name)
+    }
+  }
+})
+
+check('an ordinary cover that only meets the name of its outcome on a ticket proves nothing', async () => {
+  const w = world()
+  w.say(plan(A))
+  await direct(w, 'O1')
+  assert.equal((await w.cover()).kind, 'covered')
+  assert.equal(sees(w, shared), 'current')
+  w.say(plan(C))
+  await w.cover()
+  assert.deepEqual([sees(w, shared), w.read().unproven], ['unknown', [at(w, shared)]])
+  // The same with a change that this caller saved. This outcome never sent one.
+  const x = world(), ref = (x.say(plan(A)), x.other({ needs: ['n1', 'nb'], check: 'Lee', workKey: 'b' }))
+  await x.cover('ben', 1, ref)
+  await direct(x, 'O1')
+  assert.equal((await x.cover()).kind, 'covered')
+  x.withdraw(ref)
+  x.say(plan(C))
+  await x.cover()
+  assert.equal(sees(x, shared), 'unknown')
+})
+
+check('answers that disagree settle nothing, and an older look never replaces a newer one', async () => {
+  // The change was saved. The page shows it, but the key leads nowhere or to another ticket.
+  for (const wrong of [() => null, () => ({ ref: 'T99' })]) {
+    const { w, ticket } = await started()
+    let spoiled = false
+    w.adapt = tracker => ({ ...tracker, resolve: async (...args) => spoiled ? wrong() : tracker.resolve(...args) })
+    w.after.extend = gone(w)
+    await w.ask(recheck)
+    w.grants.ann = 1
+    w.say(plan(C))
+    spoiled = true
+    await w.cover()
+    assert.equal(w.read().unsettled.length, 1)
+    spoiled = false
+    await w.cover()
+    assert.deepEqual([w.read().unsettled, w.ledger.outcomes.get('O1').versions[1].steps[0].ticket], [[], ticket])
+  }
+  // An ordinary cover still finds the change on the page, but without the key it is no proof.
+  const { w: x, ticket } = await started()
+  let spoiled = false
+  x.adapt = tracker => ({ ...tracker, resolve: async (...args) => spoiled ? null : tracker.resolve(...args) })
+  x.after.extend = unseen(x)
+  await x.ask(recheck)
+  spoiled = true
+  assert.equal((await x.cover('ben')).kind, 'covered')
+  spoiled = false
+  x.say(plan(C))
+  await x.cover('ben')
+  assert.deepEqual([x.read().unproven, x.view(ticket).unknown], [[ticket], saved])
+  // Ann has read her page. Then the ticket is closed as a duplicate, and Ben settles the request on the other one.
+  const w = world()
+  w.say(plan(A))
+  w.after.create = unseen(w)
+  await w.cover()
+  const ref = w.other({ needs: ['nb'], check: 'Lee', workKey: 'b' })
+  await w.cover('ben', 1, ref)
+  w.say(plan(C))
+  w.after.search = async () => { await move(w, at(w, shared), at(w, 'b too')); await w.cover('ben') }
+  await w.cover()
+  assert.equal(w.ledger.outcomes.get('O1').versions[0].steps[0].ticket, at(w, 'b too'))
 })
 
 check('a request that was sent during the look back counts, and an unclear page proves nothing', async () => {
@@ -806,6 +958,6 @@ test('a correction reaches its worker or gets one ticket, for every way that it 
     worlds.length = 0
     await run().then(() => worlds.forEach(w => w.settled())).catch(error => failed.push(name + ': ' + error.message))
   }
-  assert.equal(checks.size, 33)
+  assert.equal(checks.size, 37)
   assert.deepEqual(failed, [])
 })

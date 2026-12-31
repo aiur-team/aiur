@@ -22,7 +22,7 @@ export type Piece = { part: string, quote: string } & (
 export type Message = { project: string, source: string, revision: number, by: string, atMs: number, link?: string, text: string, pieces: readonly Piece[] }
 
 /** `filed` is saved right before a request is sent. Without it, no ticket can come from this step. */
-type SavedStep = Step & { corrects?: NonNullable<Submission['corrects']>, conflicts: { ref: string, workKey: string }[], turn: number, ticket?: string, how?: 'new' | 'existing', why?: string, notice?: string, filed?: { by: string, grant?: number } }
+type SavedStep = Step & { corrects?: NonNullable<Submission['corrects']>, conflicts: { ref: string, workKey: string }[], turn: number, proven?: string, ticket?: string, how?: 'new' | 'existing', why?: string, notice?: string, filed?: { by: string, grant?: number } }
 type Version = { source: string, revision: number, part: string, by: string, quote: string, atMs: number, link?: string, summary: string, check: string, steps: SavedStep[], withdrawn: boolean, released?: { by: string, atMs: number } }
 /** The private records of one project. A version is never removed or changed by a later one. */
 export type Ledger = {
@@ -60,6 +60,8 @@ export type Outcome = Seen & {
   earlier: string[]
   /** What is still open for requests of replaced versions that may have been sent. A ticket can exist for each of them. */
   unsettled: string[]
+  /** Tickets that a replaced request was only matched to. Nothing saved shows that this request itself reached them. Records from before this field are here, too. */
+  unproven?: string[]
   original?: Pick<Version, 'source' | 'revision' | 'part' | 'by' | 'atMs' | 'link' | 'quote'>[]
 }
 type Refused = { kind: 'denied' | 'unavailable' }
@@ -105,11 +107,10 @@ function revision(ref: string, versions: readonly Version[], at: number, step: S
 }
 
 /**
- * May a lost first request be linked to the ticket that its key found, without its own saved change? This is an inference and never proves who made the ticket.
+ * May a lost first request be linked to the ticket that its key found, without its own saved change? This is a guess and never proves who made the ticket.
  * Every other request of this outcome can have brought its name to the ticket. One is ruled out only if the ticket, as read once with its consumers, lacks
- * one of its exact needs. A request with another key counts only if somebody else uses this key, too. An approved content is checked for its needs already.
- *
- * `readTicketNeeds` names what the host must promise for this.
+ * one of its exact needs. A request with another key counts only if another outcome uses this key or the ticket has a consumer that this ledger does not know.
+ * An approved content is checked for its needs already.
  */
 function inferable({ outcomes }: Ledger, ref: string, at: number, { workKey, needs }: SavedStep, found: Ticket | 'content'): boolean {
   const { versions } = outcomes.get(ref)!, sent = (step: SavedStep) => !!(step.filed || step.ticket), sorted = (needs: readonly string[]) => [...needs].sort()
@@ -118,6 +119,12 @@ function inferable({ outcomes }: Ledger, ref: string, at: number, { workKey, nee
   const shared = found.consumers.some(name => !outcomes.has(name)) ||
     [...outcomes].some(([name, { versions }]) => name !== ref && versions.some(({ steps }) => steps.some(step => step.workKey === workKey && sent(step))))
   return others.every(other => (other.workKey !== workKey && !shared) || other.needs.some(need => !found.needs.includes(need)))
+}
+
+/** Did this request itself reach this ticket? New words alone are the same request. A match of needs or names is no answer. */
+function reached(versions: readonly Version[], at: number, { workKey }: SavedStep, ticket: string) {
+  const first = since(versions, at, workKey)
+  return versions.some(({ steps }, i) => steps.some(step => step.workKey === workKey && step.proven === ticket) && since(versions, i, workKey) === first)
 }
 
 /** One step of one outcome. Another step can still ask for an older version. */
@@ -159,7 +166,7 @@ export function disputes({ outcomes }: Ledger, ref: string, step: SavedStep) {
 
 function show(ledger: Ledger, ref: string, { wording }: Now): Outcome {
   const { versions } = ledger.outcomes.get(ref)!, { summary, check, withdrawn, steps, released } = versions.at(-1)!, open = wording || !!released
-  const replaced = versions.slice(0, -1).flatMap(version => version.steps), tickets = new Set(replaced.flatMap(step => step.ticket ?? []))
+  const replaced = versions.slice(0, -1).flatMap(version => version.steps), guessed = new Set(versions.slice(0, -1).flatMap(({ steps }, at) => steps.flatMap(step => step.ticket && !reached(versions, at, step, step.ticket) ? step.ticket : []))), tickets = new Set(replaced.flatMap(step => step.ticket ?? []))
   return {
     ref, version: versions.length, ...(open && { summary, check }), withdrawn, released: !!released,
     steps: steps.map(step => {
@@ -168,6 +175,7 @@ function show(ledger: Ledger, ref: string, { wording }: Now): Outcome {
     }),
     earlier: [...tickets].filter(ticket => !steps.some(step => step.ticket === ticket)),
     unsettled: replaced.flatMap(({ why, filed }) => filed && why ? why : []),
+    ...(guessed.size && { unproven: [...guessed] }),
     ...(wording && { original: versions.map(({ source, revision, part, by, atMs, link, quote }) => ({ source, revision, part, by, atMs, ...(link !== undefined && { link }), quote })) }),
   }
 }
@@ -278,32 +286,35 @@ export function releaseOutcome({ project, ref, version, by, summary, check, step
 
 /**
  * What a worker on this ticket must build now. A corrected ticket keeps its earlier needs, and only the ledger knows which ones are still asked for.
- * `current` has each outcome that confirmed this ticket, with its check. `superseded` has the needs that every outcome here replaced or withdrew.
- * `unknown` has the rest: a correction is not released or confirmed, a step is disputed, or somebody outside this ledger asked. Settle these before work on them.
+ * `current` has each outcome that confirmed this ticket, with its check. A need is `superseded` only if a saved result shows that the replaced request itself
+ * reached this ticket, and if no unproven or unanswered request may still ask for it. Everything else is `unknown`: also a correction that is not released or
+ * confirmed, a disputed step, or a request by somebody outside this ledger. Settle these before work on them.
  * Pass the ticket as the tracker shows it, read in the same step as its claim. The answer removes nothing.
  *
- * `superseded` can rest on an inferred link to a first request whose reply was lost, so never drop a requirement on such a link alone. The inference holds only if
- * each consumer name means one outcome for all writers, if a ticket shows all its needs and never loses one, and if needs arrive no later than their consumer,
- * also in `transferContext`. `shelf.copy` alone promises no such order. A host that cannot promise all three must keep these needs as unknown. Example: version 1
- * needs N under key K and its request never arrives. A direct `submitIntake` call with K, N and the name of this outcome makes the ticket. Version 2 drops the step.
- * N is then `superseded`, although that caller still wants it. With its own consumer name N stays unknown.
+ * Records from before this rule have no such result, so their needs stay `unknown`. Each consumer name must mean one outcome for all writers. If somebody else
+ * uses the name of an outcome for the same need, nothing can tell the two requests apart.
  */
 export function readTicketNeeds(project: string, ticket: { ref: string, needs: readonly string[], consumers: readonly string[] }, store: OutcomeStore): Refused |
   { kind: 'needs', current: (Seen & { check: string, needs: readonly string[] })[], superseded: string[], unknown: string[] } {
   return enter(store, project, false, ledger => {
-    const current: (Seen & { check: string, needs: readonly string[] })[] = [], replaced = new Set<string>()
+    const current: (Seen & { check: string, needs: readonly string[] })[] = [], replaced = new Set<string>(), open = new Set<string>()
     let settled = true
     for (const ref of new Set(ticket.consumers)) {
       const versions = ledger.outcomes.get(ref)?.versions, last = versions?.at(-1)
       if (!versions || !last || (!last.withdrawn && !last.released)) { settled = false; continue }
-      for (const step of versions.slice(0, -1).flatMap(({ steps }) => steps)) if (step.ticket === ticket.ref) step.needs.forEach(need => replaced.add(need))
       for (const step of last.steps) {
         if (!step.ticket || step.why || disputes(ledger, ref, step).length || (step.ticket === ticket.ref && !step.needs.every(need => ticket.needs.includes(need)))) settled = false
         else if (step.ticket === ticket.ref) current.push({ ref, version: versions.length, check: last.check, needs: step.needs })
       }
     }
+    // Every request in the ledger can be the reason for a need, not only those of the consumers.
+    for (const { versions } of ledger.outcomes.values()) versions.forEach(({ steps, released }, at) => steps.forEach(step => {
+      const old = at + 1 < versions.length, waits = step.why || !step.ticket
+      if (waits ? step.filed || (!old && released) : step.ticket === ticket.ref && !reached(versions, at, step, ticket.ref)) step.needs.forEach(need => open.add(need))
+      else if (old && step.ticket === ticket.ref) step.needs.forEach(need => replaced.add(need))
+    }))
     const rest = ticket.needs.filter(need => !current.some(({ needs }) => needs.includes(need)))
-    const superseded = settled ? rest.filter(need => replaced.has(need)) : []
+    const superseded = settled ? rest.filter(need => replaced.has(need) && !open.has(need)) : []
     return { kind: 'needs' as const, current, superseded, unknown: rest.filter(need => !superseded.includes(need)) }
   })
 }
@@ -342,6 +353,35 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     return step && !disputes(ledger, ref, step).length ? step : undefined
   }
 
+  /** The tracker with a record of what it showed. The checks after a call use these same answers. */
+  function watch(tracker: Desk['tracker']) {
+    const keys = new Map<string, Awaited<ReturnType<NonNullable<Desk['tracker']['resolve']>>>>(), pages: Awaited<ReturnType<Desk['tracker']['search']>>[] = []
+    const readbacks: Awaited<ReturnType<NonNullable<Desk['tracker']['readCreation']>>>[] = [], { resolve, readCreation } = tracker
+    return { keys, pages, readbacks, tracker: over(tracker, {
+      async search(where) { const page = await tracker.search(where); pages.push(page); return page },
+      ...(resolve && { async resolve(where, key) { const found = await resolve.call(tracker, where, key); keys.set(key, found); return found } }),
+      ...(readCreation && { async readCreation(where, key, name) { const row = await readCreation.call(tracker, where, key, name); readbacks.push(row); return row } }),
+    }) }
+  }
+  type Answers = Omit<ReturnType<typeof watch>, 'tracker'>
+  /** The one row of this ticket on the last page. It must name this outcome. */
+  function rowOf(ticket: string, { pages }: Answers) {
+    const page = pages.at(-1), rows = page?.complete === true ? page.tickets.filter(row => row.ref === ticket) : []
+    return rows.length === 1 && rows[0].project === project && rows[0].consumers.includes(ref) ? rows[0] : undefined
+  }
+  /**
+   * Does the answer show that this request itself reached the ticket? Its own create or extend answered, its own change is saved there, or its correction key leads there.
+   * An approved content names needs and an outcome but no version, so it shows nothing here. A request that was never sent has saved nothing.
+   */
+  function proof(step: SavedStep, revised: Submission['revised'], result: Extract<Result, { ref: string }>, seen: Answers) {
+    if (result.kind !== 'already there') return true
+    const corrects = step.corrects?.ref === result.ref ? undefined : step.corrects, key = stepKey(project, { workKey: step.workKey, ...(corrects && { corrects }) }), found = seen.keys.get(key)
+    if (!step.filed || !found || found === 'unknown' || found.ref !== result.ref) return false
+    // `submitIntake` saves a change under this name.
+    const change = JSON.stringify([key, ref, [...step.needs].sort(), ...(revised?.seen ? [revised.version] : [])]), row = seen.readbacks.at(-1)
+    return !!corrects || [found.done?.applied, row?.key === key && row.ref === result.ref ? row.applied : undefined, rowOf(result.ref, seen)?.applied].some(applied => applied?.includes(change))
+  }
+
   /**
    * Look for the tickets of sent requests that must not be sent again: of replaced, withdrawn and disputed steps.
    * Without an approval `submitIntake` only reads, and it accepts no ticket that does not name this outcome.
@@ -351,34 +391,27 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps }, at, { length }) => steps.flatMap((step, i) =>
       step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects, revised: revision(ref, ledger.outcomes.get(ref)!.versions, at, step) } : [])))
     if (!resolve || !Array.isArray(open)) return
-    const pages: Awaited<ReturnType<Desk['tracker']['search']>>[] = []
     const reader = over(desk, {
       approve: async () => false, tell: async () => 'unavailable',
       grant: (name, where) => enter(store, project, true, () => true) === true ? desk.grant(name, where) : undefined,
       // A finished ticket does not say for whom it was made.
-      tracker: over(desk.tracker, { async search(where) { const page = await desk.tracker.search(where); pages.push(page); return page }, async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
+      tracker: over(desk.tracker, { async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
     })
     for (const { at, i, workKey, needs, turn, corrects, revised } of open) {
-      const look = async (own?: Submission['revised']) => {
-        pages.length = 0
-        const found = await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(corrects ? { corrects } : own && { revised: own }) }, reader)
-        if (!('ref' in found)) return
-        const page = pages.at(-1)
-        // The ticket, its needs and its consumers must come from one complete page.
-        const rows = page?.complete === true ? page.tickets.filter(row => row.ref === found.ref) : []
-        const seen = 'readCreation' in desk.tracker ? 'content' : rows.length === 1 && rows[0].project === project && rows[0].consumers.includes(ref) ? rows[0] : undefined
-        return enter(store, project, true, ledger => {
-          const step = ledger.outcomes.get(ref)!.versions[at].steps[i]
-          // Another host settled it in the meantime, and its answer is newer.
-          if (step.turn !== turn) return
-          // Read again here, because another step can have been sent during the search.
-          if (!corrects && !own && !(seen && inferable(ledger, ref, at, step, seen))) return 'unproven'
-          Object.assign(step, { ticket: found.ref, how: 'existing', turn: turn + 1 })
-          delete step.why
-        })
-      }
-      // Without an inference only its own saved change shows that the first request arrived.
-      if (await look(revised) === 'unproven') await look({ command: command(ref, workKey), version: at + 1, seen: false })
+      const { tracker, ...seen } = watch(reader.tracker), key = stepKey(project, { workKey, ...(corrects && { corrects }) })
+      const found = await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(corrects ? { corrects } : revised && { revised }) }, over(reader, { tracker }))
+      const led = seen.keys.get(key)
+      // The key and the page must show the same ticket. Otherwise a later look decides.
+      if ('ref' in found && led && led !== 'unknown' && led.ref === found.ref) enter(store, project, true, ledger => {
+        const step = ledger.outcomes.get(ref)!.versions[at].steps[i]
+        // Another host settled it in the meantime, and its answer is newer.
+        if (step.turn !== turn) return
+        // Its own saved change comes first. Read the ledger again for a guess, because another step can have been sent during the search.
+        const proven = proof(step, revised, found, seen), row = 'readCreation' in tracker ? 'content' : rowOf(found.ref, seen)
+        if (!corrects && !revised && !proven && !(row && inferable(ledger, ref, at, step, row))) return
+        Object.assign(step, { ticket: found.ref, how: 'existing', turn: turn + 1, ...(proven && { proven: found.ref }) })
+        delete step.why
+      })
     }
   }
 
@@ -413,7 +446,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       return ready.length < outcome.steps.length ? { kind: 'pending', outcome, ready } : { kind: 'covered', outcome }
     }
     if (next.kind !== 'step') return next
-    const { revised } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
+    const { tracker, ...seen } = watch(desk.tracker), { revised } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
     /** Save that a request goes out, so a lost host leaves a visible gap. Then send it at once. */
     const send = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A) => {
       const marked = enter(store, project, true, (ledger, now) => {
@@ -430,7 +463,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       return may && desk.grant(name, where) === grant ? grant : undefined
     }
     const bound = over(desk, { grant: pinned, recorded: async (_, { command, revision }) =>
-      enter(store, project, true, (ledger, now) => !!live(ledger, now, i) && outcomeRecorded(ledger, command, revision) === true) === true, tracker: over(desk.tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
+      enter(store, project, true, (ledger, now) => !!live(ledger, now, i) && outcomeRecorded(ledger, command, revision) === true) === true, tracker: over(tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
     // Without a lookup by key, a lost reply could never be settled.
     let result: Result = desk.tracker.resolve ? await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(revised && { revised }) }, bound) : { kind: 'held', key: workKey, why: 'no safe create' }
     if (revised && result.kind === 'held' && result.why === 'finished without this') {
@@ -451,7 +484,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       else {
         if (step.ticket !== result.ref) step.how = result.kind === 'created' ? 'new' : 'existing'
         checked.set(i, { ticket: result.ref, grant })
-        Object.assign(step, { ticket: result.ref, turn: step.turn + 1, notice: result.notice })
+        Object.assign(step, { ticket: result.ref, turn: step.turn + 1, notice: result.notice, ...(proof(step, revised, result, seen) && { proven: result.ref }) })
         delete step.why
         // The original has the change after all, so no correction carries this step.
         if (step.corrects?.ref === result.ref) delete step.corrects
