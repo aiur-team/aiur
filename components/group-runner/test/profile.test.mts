@@ -587,6 +587,16 @@ test('optional advice stays lazy and requires a separate grant even if the ticke
   assert.deepEqual(next.loaded, ['notes'])
   assert.deepEqual(reads, ['notes'])
   assert.deepEqual(f.deliveries.map(row => row.body), [...expected, 'Look for the saved receipt.'])
+
+  // The receiver stops accepting guides once the required ones arrived. The caller neither reads nor sends more.
+  const g = worker()
+  Object.assign(g.input, { include: ['notes'] })
+  g.input.run.optional = [advice('notes', 'Look for the saved receipt.')]
+  g.input.skills.grants.add('notes')
+  Object.defineProperty(g.provider, 'unsupported', { get: () => g.deliveries.length < expected.length ? [] : ['guides'] })
+  const held = await g.invoke()
+  assert.ok(held.kind === 'stopped' && held.reason === 'receiver')
+  assert.deepEqual([held.loaded, reads, g.deliveries.length, g.prompts], [[], ['notes'], expected.length, []])
 })
 
 test('failed, changed and unknown optional context never substitutes for required content', async () => {

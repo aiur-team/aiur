@@ -760,7 +760,7 @@ test('a coordinated assignment is refused before the host is asked for its threa
   assert.ok(asked > 0)
 
   // The refused refresh follows the ordinary rule and retires only a matching handle. The open turn stays recoverable.
-  assert.equal((await openSession({ ...run, required }, provider, sessions, () => 10_000)).kind, 'unsupported')
+  assert.deepEqual(await openSession({ ...run, required }, provider, sessions, () => 10_000), { kind: 'uncertain' })
   assert.partialDeepStrictEqual(session(), { retired: true, turnOpen: true, turns: 1 })
   assert.equal(calls.starts.length, 1)
 })

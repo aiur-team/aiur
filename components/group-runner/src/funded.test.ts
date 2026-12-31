@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fundedWorker, type FundedProvider } from './funded.ts'
-import { openSession, type GuideReceipt, type Run, type Saved, type Store } from './public-session.ts'
+import { openSession, type GuideReceipt, type Provider, type Run, type Saved, type Store } from './public-session.ts'
 import type { FundedChoice, RouteReport } from '../../group-providers/health.ts'
 
 const route = {
@@ -277,7 +277,7 @@ test('the first limit check runs outside the store and leaves another worker alo
   Object.defineProperty(adapter, 'unsupported', { value: ['guides'] })
   const kept = saved()
   const other = { ...run, binding: { ...run.binding, role: 'reviewer' } }
-  assert.deepEqual(await openSession(other, prepare().provider, store, () => 0), { kind: 'unsupported', unmet: ['receiver guides'] })
+  assert.deepEqual(await openSession(other, prepare().provider, store, () => 0), { kind: 'conflict', original: run.binding })
   assert.deepEqual(saved(), kept)
   assert.equal(observed.opens, 1)
 })
@@ -310,7 +310,7 @@ test('limits that start the same attempt while being read cannot open it twice',
   assert.deepEqual([observed.opens, observed.prompts, saved()?.turns], [1, 1, 1])
 })
 
-test('limits that write or start again during either reading leave one session and no live older handle', async t => {
+test('limits that write or start again during any reading leave one session and no live older handle', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec('CREATE TABLE sessions (attempt TEXT PRIMARY KEY, saved TEXT NOT NULL)')
@@ -327,37 +327,37 @@ test('limits that write or start again during either reading leave one session a
       return result
     } catch (error) { db.exec('ROLLBACK'); throw error }
   } }
-  for (const existing of [false, true]) for (const reading of [1, 2]) for (const action of ['write', 'start']) {
+  // Reading 1 comes before the store. A new attempt reads again inside its first save. Every start reads once more before it acts.
+  const outcomes: Record<string, [outer: string, inner?: string]> = {
+    'new 1 write': ['ready'], 'new 2 write': ['unsupported'], 'new 3 write': ['ready'], 'saved 1 write': ['ready'], 'saved 2 write': ['ready'],
+    'new 1 start': ['ready', 'uncertain'], 'new 2 start': ['ready', 'failed'], 'new 3 start': ['uncertain', 'ready'],
+    'saved 1 start': ['ready', 'uncertain'], 'saved 2 start': ['uncertain', 'ready'],
+  }
+  for (const [label, expected] of Object.entries(outcomes)) {
+    const [state, reading, action] = label.split(' '), existing = state === 'saved'
     db.exec('DELETE FROM sessions')
     const { adapter, observed, prepare } = machine(), { run, provider } = prepare()
     const start = () => openSession(run, provider, sessions, () => 0)
     const older = existing ? await start() : undefined
     let reads = 0, opening = true, inner: Promise<string> | undefined
     Object.defineProperty(adapter, 'unsupported', { get: () => {
-      if (opening && ++reads === reading) {
+      if (opening && ++reads === Number(reading)) {
         if (action === 'start') inner = start().then(({ kind }) => kind, () => 'failed')
         else sessions.transact('other', () => ({ result: undefined, save: { binding: run.binding, delivered: [], turns: 0, turnOpen: false } }))
       }
       return []
     } })
-    const label = [existing ? 'saved' : 'new', reading, action].join(' ')
     const outer = await start()
     opening = false
-    // Only a new attempt has a second reading. It runs inside the store transaction, where SQLite rejects a nested one.
-    const refused = !existing && reading === 2 && action === 'write'
-    if (refused) assert.deepEqual(outer, { kind: 'unsupported', unmet: ['receiver unknown'] }, label)
-    else {
-      assert.ok(outer.kind === 'ready', label)
-      assert.equal((await outer.turn('One')).kind, 'done', label)
-    }
-    assert.equal(await inner, action === 'write' || (existing && reading === 2) ? undefined : reading === 1 ? 'uncertain' : 'failed', label)
-    assert.equal(!!load('other'), action === 'write' && reading === 1, label)
+    assert.deepEqual([outer.kind, await inner], [expected[0], expected[1]], label)
+    // SQLite rejects a nested transaction, so only the reading inside the save loses the other row.
+    assert.equal(!!load('other'), action === 'write' && label !== 'new 2 write', label)
+    if (outer.kind === 'ready') assert.equal((await outer.turn('One')).kind, 'done', label)
     if (existing) {
       assert.ok(older?.kind === 'ready', label)
       assert.deepEqual(await older.turn('Late'), { kind: 'stopped', reason: 'stale' }, label)
-      if (reading === 2) assert.equal(reads, 1, label)
     }
-    assert.deepEqual([observed.opens, observed.prompts], refused ? [0, 0] : [1, 1], label)
+    assert.ok(observed.opens <= 1 && observed.prompts === Number(outer.kind === 'ready'), label)
   }
 })
 
@@ -380,12 +380,7 @@ test('an oversized guide asks for setup only at a receiver that could use it, an
 })
 
 test('a refresh with unreadable or refusing limits retires the old handle, settles its turn and hides the reply', async () => {
-  const refused = (reason: string) => ({ kind: 'unsupported', unmet: ['receiver ' + reason] })
-  const uncertain = { kind: 'uncertain' }, conflict = 'conflict'
-  for (const [get, other, pending] of [
-    [() => { throw Error('private') }, conflict, uncertain], [() => null, conflict, uncertain],
-    [() => ['guides'], 'unsupported', refused('guides')],
-  ] as const) {
+  for (const get of [() => { throw Error('private') }, () => null, () => ['guides']]) {
     const { adapter, observed, prepare, saved, store } = machine(), { run, provider, start } = prepare(), name = String(get)
     const reply = Promise.withResolvers<{ output: string, spent: string }>()
     adapter.turn = () => { observed.prompts++; return reply.promise }
@@ -394,12 +389,12 @@ test('a refresh with unreadable or refusing limits retires the old handle, settl
     const again = (more: Partial<Run> = {}) =>
       openSession({ ...run, ...more }, Object.defineProperty({ ...provider }, 'unsupported', { get }) as typeof provider, store, () => 0)
     const before = structuredClone(saved())
-    assert.equal((await again({ binding: { ...run.binding, role: 'other' } })).kind, other, name)
+    assert.equal((await again({ binding: { ...run.binding, role: 'other' } })).kind, 'conflict', name)
     assert.deepEqual(saved(), before, name + ' leaves another binding alone')
     const turn = old.turn('first')
     await new Promise(setImmediate)
     assert.equal(saved()?.turnOpen, true)
-    assert.deepEqual(await again(), pending, name)
+    assert.deepEqual(await again(), { kind: 'uncertain' }, name)
     reply.resolve({ output: 'private', spent: '3' })
     assert.deepEqual(await turn, { kind: 'done', retired: true }, name)
     assert.deepEqual([saved()?.turnOpen, saved()?.spent, saved()?.turns], [false, '3', 1], name)
@@ -431,7 +426,7 @@ test('an unknown entry never hides a known refusal, and neither reaches the look
 test('limits that change after opening stop the next turn before any provider call and keep the account', async () => {
   const cases: [() => unknown, string][] = [
     [() => { throw Error('private') }, 'receiver'], [() => null, 'receiver'], [() => ['guides'], 'receiver'], [() => ['guides', 'new-name'], 'receiver'],
-    [() => ['generation'], 'done'], [() => undefined, 'done'], [() => [], 'done'],
+    [() => undefined, 'receiver'], [() => ['generation'], 'done'], [() => [], 'done'],
   ]
   for (const [get, expected] of cases) for (const when of ['before the turn', 'during the last check']) {
     const { adapter, observed, prepare, saved, store } = machine(), { run, provider } = prepare(), calls: string[] = [], name = [get, when].join(' ')
@@ -460,5 +455,153 @@ test('limits that change after opening stop the next turn before any provider ca
     Object.defineProperty(adapter, 'unsupported', { value: [], configurable: true })
     assert.equal((await worker.turn('Three')).kind, 'done', name)
     assert.deepEqual([observed.prompts, saved()?.turns], [2, 2], name)
+  }
+})
+
+// Every host check and provider effect in order. The answer can change inside any host check.
+function switching({ guides = 2, optional = 1, paid = true } = {}) {
+  const f = machine(), { run, provider } = f.prepare(), events: string[] = []
+  const body = (text: string) => ({ body: text, digest: createHash('sha256').update(text).digest('hex') })
+  const state = { answer: (): unknown => [], checks: 0, at: 0, to: (): unknown => ['guides'], find: null as string | null }
+  const check = <T>(result: () => T) => { if (++state.checks === state.at) { state.answer = state.to; events.push('switch') } return result() }
+  const { funding: _, ...plain } = run.binding, binding = paid ? run.binding : plain
+  const input: Run = { ...run, binding, maxGuideBytes: 1000, required: Array.from({ length: guides }, (_, i) => body('required ' + i)),
+    optional: Array.from({ length: optional }, (_, i) => ({ id: 'o' + i, digest: body('optional ' + i).digest, about: '',
+      load: async () => { events.push('load'); return 'optional ' + i } })) }
+  const watched: Provider = { ...provider, get unsupported() { return state.answer() as [] },
+    funding: paid ? value => check(() => provider.funding!(value)) : undefined!,
+    async open() { events.push('open'); return 'worker' }, async find() { events.push('find'); return state.find },
+    restrict: async (...input) => ({ ...await f.adapter.restrict(...input) }),
+    async deliver(...input) { events.push('deliver'); return f.adapter.deliver(...input) },
+    async turn() { events.push('turn'); return { output: 'done', spent: String(events.filter(e => e === 'turn').length) } } }
+  if (!paid) delete watched.funding
+  const start = () => openSession(input, watched, f.store, () => check(() => 0), () => check(() => true))
+  const life = async () => {
+    const worker = await start()
+    if (worker.kind !== 'ready') return worker
+    await worker.loadOptional('o0')
+    return worker.turn('go')
+  }
+  return { ...f, state, events, start, life, binding, after: () => events.slice(events.indexOf('switch') + 1) }
+}
+const denials: [string, () => unknown][] = [['guides', () => ['guides']], ['missing', () => undefined], ['unreadable', () => { throw Error('private') }]]
+
+test('an answer that changes in any host check stops the next effect, before opening and through the turn', async () => {
+  const plain = switching()
+  assert.equal((await plain.life()).kind, 'done')
+  assert.deepEqual(plain.events, ['open', 'deliver', 'deliver', 'load', 'deliver', 'turn'])
+  let held = 0
+  for (const [name, to] of denials) for (let at = 1; at <= plain.state.checks; at++) {
+    const f = switching(), label = name + ' at check ' + at
+    Object.assign(f.state, { at, to })
+    const result = await f.life(), row = f.saved()
+    assert.deepEqual(f.after(), [], label)
+    // The checks after the turn only settle it.
+    if (f.events.includes('turn')) { assert.deepEqual([result.kind, row?.turns, row?.spent], ['done', 1, '1'], label); continue }
+    assert.notEqual(result.kind, 'done', label)
+    if (row) assert.deepEqual([row.turns, row.turnOpen, row.spent, row.deadlineMs], [0, false, undefined, 1000], label)
+    if (f.events.includes('open')) continue
+    // Before the save nothing remains. After it the row is a safe hold: only a lookup may follow, never a second open.
+    assert.equal(result.kind, row ? 'uncertain' : 'unsupported', label)
+    if (!row) continue
+    held++
+    assert.deepEqual([row.binding, row.session], [f.binding, undefined], label)
+    f.state.answer = () => []
+    assert.deepEqual(await f.start(), { kind: 'uncertain' }, label)
+    f.state.find = 'worker'
+    assert.equal((await f.start()).kind, 'ready', label)
+    assert.deepEqual(f.events.filter(event => event === 'open' || event === 'find'), ['find', 'find'], label)
+  }
+  assert.ok(held >= denials.length, 'the last clock before opening was covered')
+})
+
+test('an answer that changes in any host check of a resume stops the lookup and every later effect', async () => {
+  const lost = async () => {
+    const f = switching()
+    assert.equal((await f.start()).kind, 'ready')
+    f.store.transact('run1', saved => { const { session: _, ...row } = saved!; return { result: undefined, save: { ...row, spent: '7' } } })
+    f.observed.delivered.length = f.events.length = f.state.checks = 0
+    f.state.find = 'worker'
+    return f
+  }
+  const plain = await lost()
+  assert.equal((await plain.life()).kind, 'done')
+  assert.deepEqual(plain.events, ['find', 'deliver', 'deliver', 'load', 'deliver', 'turn'])
+  for (const [name, to] of denials) for (let at = 1; at <= plain.state.checks; at++) {
+    // The first check comes before the first reading. A handle that never got an answer has no limit to keep.
+    if (name === 'missing' && at === 1) continue
+    const f = await lost(), label = name + ' at check ' + at
+    Object.assign(f.state, { at, to })
+    await f.life()
+    assert.deepEqual(f.after(), [], label)
+    const sent = f.events.includes('turn')
+    assert.deepEqual([f.saved()?.turns, f.saved()?.turnOpen, f.saved()?.spent], sent ? [1, false, '1'] : [0, false, '7'], label)
+    if (!f.events.includes('find')) assert.equal(f.saved()?.retired, true, label)
+  }
+})
+
+test('a denial between two guides stops the second, and one inside the optional read stops its delivery', async () => {
+  const f = switching()
+  const { deliver } = f.adapter
+  f.adapter.deliver = async (...input) => { await deliver(...input); f.state.answer = () => ['guides'] }
+  assert.deepEqual(await f.start(), { kind: 'unsupported', unmet: ['receiver guides'] })
+  assert.deepEqual([f.events, f.saved()?.retired, f.saved()?.turns], [['open', 'deliver'], true, 0])
+
+  // Without a required guide the optional one is the need.
+  for (const paid of [true, false]) {
+    const g = switching({ guides: 0, paid })
+    g.state.answer = () => ['guides']
+    const worker = await g.start()
+    assert.ok(worker.kind === 'ready')
+    assert.equal(await worker.loadOptional('o0'), false)
+    assert.deepEqual(g.events, ['open'])
+    assert.equal((await worker.turn('direct')).kind, 'done')
+  }
+})
+
+test('only a later usable answer lifts a limit, for one handle, and a new handle asks again', async () => {
+  const f = switching({ guides: 1, paid: false }), kinds: string[] = [], worker = await f.start()
+  assert.ok(worker.kind === 'ready')
+  for (const answer of [() => ['guides'], () => undefined, () => { throw Error('private') }, () => null, () => undefined, () => [], () => ['generation']]) {
+    f.state.answer = answer
+    const result = await worker.turn('go')
+    kinds.push(result.kind === 'stopped' ? result.reason : result.kind)
+  }
+  assert.deepEqual(kinds, ['receiver', 'receiver', 'receiver', 'receiver', 'receiver', 'done', 'done'])
+  assert.deepEqual([f.saved()?.turns, f.saved()?.spent, f.saved()?.retired], [2, '2', false])
+
+  // The limit lives in the handle. After a restart silence is unknown again and only the older rules apply.
+  f.state.answer = () => ['guides']
+  assert.equal((await worker.turn('go')).kind, 'stopped')
+  f.state.answer = () => undefined
+  const next = await f.start()
+  assert.ok(next.kind === 'ready')
+  assert.equal((await next.turn('go')).kind, 'done')
+})
+
+test('a known denial makes no host check for new work and leaves an open turn or another binding as it was', async () => {
+  const f = switching()
+  f.state.answer = () => ['guides']
+  assert.deepEqual(await f.start(), { kind: 'unsupported', unmet: ['receiver guides'] })
+  // One clock reading belongs to the local check of the limits of this run.
+  assert.deepEqual([f.state.checks, f.events, f.saved()], [1, [], undefined])
+})
+
+test('undoing an unsent turn keeps a retirement that arrived meanwhile, and never touches another count', async () => {
+  for (const [change, expected] of [
+    [{}, { kind: 'stopped', reason: 'receiver' }], [{ retired: true }, { kind: 'stopped', reason: 'receiver' }], [{ handle: 'other' }, { kind: 'uncertain' }], [{ turns: 5 }, { kind: 'uncertain' }],
+  ] as const) {
+    const f = switching({ optional: 0 }), worker = await f.start()
+    assert.ok(worker.kind === 'ready')
+    f.state.answer = () => {
+      const row = f.saved()!
+      if (!row.turnOpen) return []
+      f.store.transact('run1', saved => ({ result: undefined, save: { ...saved!, ...change } }))
+      return ['guides']
+    }
+    assert.deepEqual(await worker.turn('go'), expected)
+    assert.equal(f.events.includes('turn'), false)
+    const undone = expected.kind === 'stopped'
+    assert.partialDeepStrictEqual(f.saved(), { retired: false, ...change, turnOpen: !undone, ...(undone && { turns: 0 }) })
   }
 })

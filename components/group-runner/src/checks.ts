@@ -66,16 +66,14 @@ export function readLimits(receiver: Pick<Provider, 'unsupported'>): Limits {
   return { known: [], valid: false }
 }
 
-/** @internal Name the needs of this run that the receiver says it cannot confirm. */
-export function deniedNeeds(limits: Limits, binding: Binding, guides: number) {
-  const needs = { guides: guides > 0, generation: binding.generation !== undefined, funding: binding.funding !== undefined }
-  return limits?.known.filter(need => needs[need]).map(need => 'receiver ' + need) ?? []
-}
+/** @internal After any answer, a missing one is unusable instead of undeclared. An unusable answer stops all new work, so it lifts no limit. */
+export const nextLimits = (before: Limits, now: Limits): Limits => now ?? (before && { ...before, valid: false })
 
-/** @internal Add an unusable answer, which stops any new work. Only a fresh funded attempt with guides needs an answer at all. */
+/** @internal Name the limits that this run meets, and an unusable answer. Only a fresh funded attempt with guides needs an answer at all. */
 export function checkReceiver(limits: Limits, binding: Binding, guides: number, fresh: boolean) {
-  const unknown = limits ? !limits.valid : fresh && binding.funding !== undefined && guides > 0
-  return [...deniedNeeds(limits, binding, guides), ...(unknown ? ['receiver unknown'] : [])]
+  const needs = { guides: guides > 0, generation: binding.generation !== undefined, funding: binding.funding !== undefined }
+  const unknown = limits ? !limits.valid : fresh && needs.funding && needs.guides
+  return [...(limits?.known ?? []).filter(need => needs[need]), ...(unknown ? ['unknown'] : [])].map(need => 'receiver ' + need)
 }
 
 function mismatch(binding: Binding, effective: Effective): Problem | undefined {

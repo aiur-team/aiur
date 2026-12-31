@@ -206,6 +206,10 @@ Recheck required grants before each delivery and inside the turn reservation, af
 
 **Opening a session differs from authorizing a turn.** A receipt names a session, so none can exist before opening. An open session can hold no confirmed guide and gives no permission to work. A turn needs current receipts, role, revision, claim and any funding, even if the preview was skipped. Direct jobs without guides are unchanged.
 
+**Limits can change while a session is in use.** Runner reads them again right before each open, lookup, guide and turn. An optional guide counts as a need. Within one session handle a missing or unusable answer never lifts an earlier limit. Only a later usable answer does. Nothing keeps that limit after a restart or a resume, where silence means unknown again.
+
+If the answer changes after a new attempt is saved but before it opens, Runner answers `uncertain`. The attempt keeps its binding and expiry. Later starts may look it up but never open it again, so it can need a manual decision even though nothing opened. A receiver that changes its mind inside its own call must refuse there.
+
 **The trusted host still decides at open and at upload.** Runner checks the claim, grants, funding and deadline before opening. It cannot tell whether an unmarked adapter creates a remote or billed session. The host must enforce that at `open`. For a hosted run Runner asks for upload approval after opening and before sending any guide. The host must keep the new session empty until then.
 
 **Any session store must serialize.** This holds for a store that the host writes and for one supplied with Runner. It must keep three rules. Breaking them can open the same attempt twice, send its turn twice or leave it stuck without a session.
