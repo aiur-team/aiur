@@ -42,6 +42,7 @@
     "dist/build-list.css", "dist/build-timeline.css",
     "dist/build-axis.js", "dist/build-axis.d.ts",
     "dist/build-order.js", "dist/build-order.d.ts",
+    "dist/build-dag.js", "dist/build-dag.d.ts", "dist/build-dag.css",
     "dist/build-gantt.js", "dist/build-gantt.d.ts",
     "dist/build-gantt.css", "dist/build-order.css",
     "dist/build-trace.js", "dist/build-trace.d.ts",
@@ -63,6 +64,7 @@
     "./build-timeline": "web",
     "./build-gantt": "web",
     "./build-order": "web",
+    "./build-dag": "web",
     "./build-executor": "web",
     "./build-ticket-chat": "web",
     "./build-ticket-activity": "web",
@@ -84,6 +86,7 @@
     "./build-priority-owner": ["@aiur/group-queue", "@aiur/build-activity-board"],
     "./build-timeline": ["@aiur/build-activity-board"],
     "./build-gantt": ["@aiur/build-activity-board"],
+    "./build-dag": ["@aiur/build-activity-board"],
     "./build-order": ["@aiur/build-activity-board", "@aiur/group-build-order"],
     "./build-executor": ["@aiur/build-activity-board", "@aiur/ticket-details", "@aiur/conversation-widget"],
     "./build-ticket-chat": ["@aiur/ticket-details", "@aiur/conversation-widget"],
@@ -146,6 +149,8 @@
     "./build-gantt": { "types": "./dist/build-gantt.d.ts", "import": "./dist/build-gantt.js" },
     "./build-gantt.css": "./dist/build-gantt.css",
     "./build-order.css": "./dist/build-order.css",
+    "./build-dag": { "types": "./dist/build-dag.d.ts", "import": "./dist/build-dag.js" },
+    "./build-dag.css": "./dist/build-dag.css",
     "./build.css": "./dist/build.css",
     "./build-fonts.css": "./dist/build-fonts.css"
   }

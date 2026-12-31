@@ -1,7 +1,7 @@
 import type { Scope } from '../shell.ts'
 import type { BuildHistory, BuildPresentation } from './build-links.ts'
 import { kanban, step, ticketPlan, ticketNeighbors, type Board, type Projection, type Ticket } from './build-board.ts'
-import { controls, filterBoard, liveButton, toolbar, type Filters, type View } from './build-controls.ts'
+import { controls, filterBoard, liveButton, toolbar, viewLabel, type Filters, type View } from './build-controls.ts'
 import { agentTags, hasGeneration, reading, timing, type RunReads, type TimingRead } from './build-readings.ts'
 import { node, rememberScroll, restoreFocus } from './build-dom.ts'
 import { shell, usageUnavailable, type Page, type Theme } from './build-shell.ts'
@@ -200,7 +200,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
   if (!initialAccess) return 'invalidRoute' as const
   const binding = initialAccess, life = new AbortController()
   const available = (name: View) => name === 'Kanban' || typeof host.views?.[name] === 'function'
-  const initial = host.view ?? (available('Timeline') ? 'Timeline' : 'Kanban')
+  const initial = host.view ?? (available('DAG') ? 'DAG' : available('Timeline') ? 'Timeline' : 'Kanban')
   if (!available(initial)) return 'invalidRoute' as const
   const state = controls(initial)
   let navigation: ReturnType<BuildHistory>
@@ -415,7 +415,8 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
     const content = node('div','bd-board'), outer = node('div','bd-vpw'), vp = node('div','bd-vp')
     vp.dataset.node = 'bd-vp'
     vp.setAttribute('role','tabpanel')
-    vp.setAttribute('aria-label', state.view)
+    vp.dataset.view = state.view
+    vp.setAttribute('aria-label', viewLabel(state.view))
     outer.append(vp)
     const bar = toolbar({ display, state, menus, current:gate.current, available, change, signal })
     content.append(bar.root,outer)
@@ -507,7 +508,7 @@ export function mountBuild(root: HTMLElement, host: BuildHost) {
       selected = undefined
       state.view = available(view) ? view : available(initial) ? initial : 'Kanban'
       if (refresh('view:' + state.view) && view !== state.view) {
-        const note = node('p','','Previous view unavailable. Showing ' + state.view + '.')
+        const note = node('p','','Previous view unavailable. Showing ' + viewLabel(state.view) + '.')
         note.setAttribute('role','status')
         frame.build.prepend(note)
         frame.label.focus({preventScroll:true})

@@ -46,10 +46,10 @@ function listAnchor(viewport: HTMLElement, focus?: string) {
 }
 
 function capture(root: HTMLElement, order: boolean, focus?: string) {
-  const scrolls = order ? ['.bd-vp', '.aiur-bo-graph-wrap', '.aiur-bo-table-wrap'] : ['.bd-vp', '.kb']
+  const scrolls = order ? ['.bd-vp', '.aiur-bo-graph-wrap', '.aiur-bo-table-wrap'] : ['.bd-vp', '.kb', '.dag-foot p']
   const areas = scrolls.map(key => {
     const el = root.querySelector<HTMLElement>(key)
-    return { key, x: el?.scrollLeft ?? 0, y: el?.scrollTop ?? 0, prior: Number(el?.dataset.origin ?? 0) }
+    return { key, x: el?.scrollLeft ?? 0, y: el?.scrollTop ?? 0, prior: Number(el?.dataset.origin ?? 0), ticket: el?.dataset.ticket }
   })
   return { areas, focus }
 }
@@ -57,18 +57,25 @@ function capture(root: HTMLElement, order: boolean, focus?: string) {
 // A second refresh can interrupt the lazy import before the graph has any height.
 const waiting = new WeakMap<HTMLElement, ReturnType<typeof capture>>()
 
+// Counts the paints that follow lost access. A place in ticket text from before never returns.
+const losses = new WeakMap<HTMLElement, number>()
+
 /** @internal Keep the visible time relative to Live, and restore a delayed order only for the same viewport. */
 export function rememberScroll(root: HTMLElement, focus?: string) {
   const last = root.querySelector<HTMLElement>('.bd-vp')
-  const lastView = last?.getAttribute('aria-label')
+  const lastView = last?.dataset.view
+  if (!last) losses.set(root, (losses.get(root) ?? 0) + 1)
+  const loss = losses.get(root)
   const order = !!last?.classList.contains('bd-bo')
   const saved = (last && waiting.get(last)) ?? capture(root, order, focus)
   const anchor = last && lastView === 'List' ? listAnchor(last,focus) : undefined
   const filters = root.querySelector('.bd-filters')
   const left = filters?.scrollLeft ?? 0, top = filters?.scrollTop ?? 0
   function restore() {
-    for (const { key, x, y, prior } of saved.areas) {
+    for (const { key, x, y, prior, ticket } of saved.areas) {
       const el = root.querySelector<HTMLElement>(key)
+      // History keeps places for each entry, but the selected ticket can be another one by now.
+      if (ticket !== el?.dataset.ticket || ticket && loss !== losses.get(root)) continue
       const start = Number(el?.dataset.origin ?? 0)
       let offset = prior && y < prior ? y * start / prior : y + start - prior
       if (anchor && el && key === '.bd-vp') {

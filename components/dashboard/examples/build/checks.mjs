@@ -82,7 +82,7 @@ export async function controls({page,$,hit,mobile}) {
   assert.equal(await count($,'.aiur-shell__count'),0,'No run reader')
   assert.equal(await count($,'.kb-col'),2)
   assert.equal(await count($,mobile?'.kb .line':'.kb .full'),4)
-  assert.equal(await count($,'.bd-seg.vw button:disabled'),4)
+  assert.equal(await count($,'.bd-seg.vw button:disabled'),5)
   assert.equal(await count($,'.bd-fg:disabled'),2)
   assert.equal(await count($,'.bd-card [href]'),0)
   assert.match(await text($,card(2)),/Blocked/)

@@ -3,10 +3,12 @@ import { clippedLinks, columns, step, subset, ticketKey, type Ticket, type Board
 import { button, labelled, node } from './build-dom.ts'
 import { icon } from './build-icons.ts'
 
-/** @internal */
+/** @internal Slot names and link IDs are public. Change only the visible label. */
 export const views = [
-  ['graph','Timeline'], ['kanban','Kanban'], ['gantt','Gantt'], ['list','List'], ['layers','Build order'],
+  ['dag','DAG'], ['graph','Timeline'], ['kanban','Kanban'], ['gantt','Gantt'], ['list','List'], ['layers','Build order'],
 ] as const
+/** @internal */
+export const viewLabel = (view: View) => view === 'Build order' ? 'Stack' : view
 /** @internal */
 export type View = typeof views[number][1]
 /** @internal */
@@ -48,14 +50,28 @@ export function liveButton(viewport: HTMLElement, current: () => boolean) {
   return live
 }
 
+/** @internal One control in one place for every view. At either end a press keeps the current level. */
+export function detail(names: readonly string[], at: number, choose: (level: number, focus: string) => void) {
+  const group = labelled(node('div', 'bd-seg bd-zoom bd-detail'), 'Detail', 'group')
+  const step = (by: 1 | -1, text: string, title: string) => {
+    const next = Math.max(0, Math.min(names.length - 1, at + by)), focus = 'detail:' + by
+    const el = labelled(button(next === at ? 'end' : '', text, () => choose(next, focus)), title + ', showing ' + names[at])
+    el.title = title
+    el.dataset.focus = focus
+    return el
+  }
+  group.append(step(-1, '−', 'Less detail'), node('span', 'bd-zv', names[at]), step(1, '+', 'More detail'))
+  return group
+}
+
 function tabs({ state, available, change, current }: Render) {
   const list = labelled(node('div', 'bd-seg vw'), 'View', 'tablist')
   const enabled: HTMLButtonElement[] = []
-  for (const [name, label] of views) {
-    const selected = state.view === label
-    const focus = 'view:' + label
-    const choose = () => change(() => { state.view = label }, focus)
-    const el = labelled(button(selected ? 'on' : '', '', available(label) ? choose : undefined), label, 'tab')
+  for (const [name, view] of views) {
+    const selected = state.view === view, label = viewLabel(view)
+    const focus = 'view:' + view
+    const choose = () => change(() => { state.view = view }, focus)
+    const el = labelled(button(selected ? 'on' : '', '', available(view) ? choose : undefined), label, 'tab')
     el.title = el.disabled ? label + ' unavailable' : label
     el.dataset.v = name === 'layers' ? 'build-order' : name
     el.dataset.focus = focus
@@ -83,7 +99,6 @@ function choices(model: Render) {
   const right = node('div', 'bd-bar-r')
   if (model.state.view !== 'Kanban') return right
   const cols = labelled(node('div', 'bd-seg kb-cols'), 'Columns', 'group')
-  const size = labelled(node('div', 'bd-seg'), 'Card size', 'group')
   const { columns: visible, density } = model.display
   for (const [key, label] of columns) {
     const active = visible.has(key)
@@ -99,15 +114,13 @@ function choices(model: Render) {
     el.dataset.focus = focus
     cols.append(el)
   }
-  for (const [key, label, title] of [['line','S','Small cards'],['full','M','Medium cards']] as const) {
-    const focus = 'size:' + key
-    const el = labelled(button(density === key ? 'on' : '', label, () =>
-      model.change(() => { model.state.density = key }, focus)), title)
-    el.title = title
-    el.setAttribute('aria-pressed', String(density === key))
+  const sizes = ['line', 'full'] as const
+  const size = detail(['Small', 'Medium'], sizes.indexOf(density), (level, focus) =>
+    model.change(() => { model.state.density = sizes[level] }, focus))
+  for (const [i, key] of [[0,'line'],[2,'full']] as const) {
+    const el = size.children[i] as HTMLElement
     el.dataset.ksize = key
-    el.dataset.focus = focus
-    size.append(el)
+    el.setAttribute('aria-pressed', String(density === key))
   }
   right.append(cols, size)
   return right
