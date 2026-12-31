@@ -501,6 +501,128 @@ check('a change of an open correction tells each person once, whatever is lost o
   }
 })
 
+check('two people who swap between the notices: one notice names the correction, and pickup needs none', async () => {
+  const { w, ticket, fix } = await changing('wes', 'ada')
+  second(w, 'before', () => { w.hand(ticket, 'ada'); w.hand(fix, 'wes') })
+  assert.equal((await w.cover()).outcome.steps[0].notice, 'sent')
+  // Both duties are done. Ada has the merged ticket now, and only whoever handed it over can tell her.
+  await repeat(w, ['wes ' + fix], 'sent')
+  w.state.notices.clear()
+  assert.deepEqual([w.view(fix).current, w.view(ticket)?.current], [[{ ref: 'O1', version: 3, check: phone.check, needs: saved }], []])
+  w.ms += 2000
+  assert.deepEqual([w.pickup(2, 'ada'), w.pickup(3, 'ada')], ['changed', { ticket: fix, check: phone.check, needs: saved, claimed: true }])
+})
+
+/** A tracker that confirms the approved content of a key. Without `shown` it does not say which changes were saved. */
+const readback = (w, shown) => {
+  const approved = new Map()
+  w.adapt = tracker => ({ ...tracker,
+    async create(...args) { const answer = await tracker.create(...args); if (answer.kind === 'created') approved.set(args[1], structuredClone(args[2])); return answer },
+    async readCreation(where, key, ref) { const { revision, applied } = w.state.tickets.get(ref); return { project: where, key, ref, revision, complete: true, approved: { content: approved.get(key), body: 'text' }, body: 'text', ...(shown && { applied }) } } })
+}
+check('a ticket that a later request could have made alone proves nothing about the first one', async () => {
+  const away = request(offline, 'Reopen offline', { workKey: 'offline' })
+  // Did the first request arrive? What is still unsettled at the end, and is its need superseded or unknown?
+  for (const [name, tracker, arrived, unsettled, need] of [
+    ['never arrived, no saved change in the readback', 'hidden', false, 2, 'unknown'],
+    ['never arrived, the second one is proven', 'shown', false, 1, 'superseded'],
+    ['never arrived, no readback', undefined, false, 1, 'superseded'],
+    ['only its reply was lost, no saved change in the readback', 'hidden', true, 0, 'superseded'],
+    ['only its reply was lost', 'shown', true, 0, 'superseded'],
+    ['only its reply was lost, no readback', undefined, true, 0, 'superseded'],
+  ]) {
+    const w = world()
+    if (tracker) readback(w, tracker === 'shown')
+    w.say(first)
+    w[arrived ? 'after' : 'before'].create = gone(w)
+    await w.cover()
+    w.grants.ann = 1
+    await w.ask(recheck)
+    const [ticket] = w.open()
+    await w.cover('ben')
+    assert.equal((await w.ask(away)).kind, 'covered', name)
+    for (const login of ['ben', 'ann']) await w.cover(login)
+    const { superseded, unknown } = w.view(ticket)
+    assert.deepEqual([w.read().unsettled.length, superseded, unknown], [unsettled, need === 'superseded' ? saved : [], need === 'unknown' ? saved : []], name)
+  }
+})
+
+check('a separate later request, or a key that somebody else gave the ticket, proves nothing either', async () => {
+  const away = (workKey, check = 'Elsewhere') => request(offline, check, { workKey })
+  // The same words come back after other work was filed. That request makes the ticket, and the readback hides its change.
+  const w = world()
+  readback(w, false)
+  w.say(first)
+  w.before.create = gone(w)
+  await w.cover()
+  w.grants.ann = 1
+  await w.ask(away('one'))
+  await w.ask(first)
+  const made = w.state.keys.get(JSON.stringify([project, 'reopen']))
+  assert.equal((await w.ask(away('two'))).kind, 'covered')
+  await w.cover('ben')
+  assert.deepEqual([w.view(made).unknown, w.read().unsettled.length], [saved, 2])
+  // Another step of Tim made the ticket. Lee joined it with the key of the first request, lost the reply and withdrew.
+  const x = world(), shared = 'reopen too'
+  x.say({ ...first, workKey: shared })
+  x.before.create = gone(x)
+  await x.cover()
+  x.grants.ann = 1
+  const { outcome: { steps: [{ ticket }] } } = await x.ask(away('one')), lee = x.other({ needs: [...offline, ...saved], check: 'Lee', workKey: 'reopen' })
+  x.after.extend = gone(x)
+  await x.cover('ann', 1, lee)
+  x.grants.ann = 1
+  assert.equal(x.state.keys.get(JSON.stringify([project, shared])), ticket)
+  x.withdraw(lee)
+  for (const login of ['ben', 'ben']) assert.equal((await x.cover(login)).kind, 'covered')
+  assert.deepEqual([x.view(ticket).unknown, x.read().unsettled.length], [saved, 1])
+})
+
+check('a first request with its own proof is still settled after a later one was sent', async () => {
+  // It joined the ticket of somebody else, so its change has a name there. The next login could not look, and sent the second request.
+  for (const joined of [true, false]) {
+    const w = world()
+    w.say(first)
+    if (joined) await w.cover('ben', 1, w.other({ needs: saved, check: 'Lee', workKey: 'reopen' }))
+    w.after[joined ? 'extend' : 'create'] = gone(w)
+    await w.cover()
+    w.say(recheck)
+    w.before.resolve = lost
+    assert.equal((await w.cover('ben')).kind, 'covered')
+    // Without a name the ticket looks the same as one that the second request made. A person has to look.
+    assert.deepEqual([(await w.cover('ben')).outcome.unsettled.length, w.state.tickets.size], [joined ? 0 : 1, 1])
+  }
+  // The later request has another key and nobody else uses the first one, so only the first request can have made its ticket.
+  const only = world()
+  only.say(first)
+  only.after.create = gone(only)
+  await only.cover()
+  only.say(request(offline, 'Reopen offline', { workKey: 'offline' }))
+  only.before.resolve = lost
+  await only.cover('ben')
+  assert.deepEqual([(await only.cover('ben')).outcome.unsettled, only.state.tickets.size], [[], 2])
+  // The first create arrives late, right before the second one. The approved content has its needs and not the new ones.
+  const w = world(), key = JSON.stringify([project, 'reopen'])
+  readback(w, false)
+  w.say(first)
+  w.before.create = lost
+  await w.cover()
+  w.say(request(offline, 'Reopen offline'))
+  w.before.create = async () => { await w.desk('ben').tracker.create(project, key, { needs: saved, consumer: 'O1' }) }
+  assert.equal((await w.cover()).kind, 'pending')
+  assert.deepEqual([w.state.tickets.size, (await w.cover('ben')).outcome.unsettled], [1, []])
+})
+
+check('a written change stays unsettled if its ticket was merged before the next look', async () => {
+  const { w, ticket } = await started()
+  w.after.extend = gone(w)
+  await w.ask(recheck)
+  w.merge(ticket)
+  w.say(phone)
+  for (const login of ['ben', 'ben']) assert.deepEqual([(await w.cover(login)).kind, w.read().unsettled.length], ['covered', 1])
+  assert.equal(w.state.tickets.get(ticket).applied.length, 1)
+})
+
 check('a person who heard of another ticket still hears of the correction', async () => {
   const { w, ticket, fix } = await changing('wes', 'wes'), message = { project, key: 'k2', to: 'wes', generation: '1', owned: fix, ref: fix, other: 'k1' }, { tell, tellOnce } = w.desk('ann')
   assert.equal(await tell({ ...message, key: 'k1', owned: ticket, ref: ticket, generation: w.state.claims.leases.get(ticket).generation }), 'sent')
@@ -574,6 +696,6 @@ test('a correction reaches its worker or gets one ticket, for every way that it 
     worlds.length = 0
     await run().then(() => worlds.forEach(w => w.settled())).catch(error => failed.push(name + ': ' + error.message))
   }
-  assert.equal(checks.size, 25)
+  assert.equal(checks.size, 30)
   assert.deepEqual(failed, [])
 })

@@ -104,6 +104,19 @@ function revision(ref: string, versions: readonly Version[], at: number, step: S
   return filed.length ? { command: command(ref, step.workKey), version, seen: filed.some(old => same(sorted(old.needs), sorted(step.needs))) } : undefined
 }
 
+/**
+ * Could the ticket of this first request exist without it? A later request with this key can have made it alone. Or another outcome uses the key, and
+ * another step brought this outcome to the ticket. Then only its own saved change proves that it arrived. An approved content names its outcome
+ * and needs but no check, so it is still a proof if no later request with this key has the same needs.
+ */
+function unproven({ outcomes }: Ledger, ref: string, at: number, { workKey, needs }: SavedStep, content: boolean): Submission['revised'] {
+  const { versions } = outcomes.get(ref)!, equal = (other: readonly string[]) => same([...other].sort(), [...needs].sort())
+  const shared = !content && [...outcomes].some(([name, other]) => name !== ref && other.versions.some(({ steps }) => steps.some(step => step.workKey === workKey && (step.filed || step.ticket))))
+  const alone = versions.some(({ steps }, i) => steps.some(step => step.filed && (step.workKey !== workKey ? shared :
+    since(versions, i, workKey) > at + 1 && (!content || equal(step.needs)))))
+  return alone ? { command: command(ref, workKey), version: at + 1, seen: false } : undefined
+}
+
 /** One step of one outcome. Another step can still ask for an older version. */
 const command = (ref: string, workKey: string) => JSON.stringify(['outcome', ref, workKey])
 
@@ -325,9 +338,9 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
    * Without an approval `submitIntake` only reads, and it accepts no ticket that does not name this outcome.
    */
   async function lookBack() {
-    const { resolve } = desk.tracker
+    const { resolve, readCreation } = desk.tracker
     const open = enter(store, project, true, ledger => (ledger.outcomes.get(ref)?.versions ?? []).flatMap(({ steps }, at, { length }) => steps.flatMap((step, i) =>
-      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects, revised: revision(ref, ledger.outcomes.get(ref)!.versions, at, step) } : [])))
+      step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects, revised: revision(ref, ledger.outcomes.get(ref)!.versions, at, step) ?? unproven(ledger, ref, at, step, !!readCreation) } : [])))
     if (!resolve || !Array.isArray(open)) return
     const reader = over(desk, {
       approve: async () => false, tell: async () => 'unavailable',
