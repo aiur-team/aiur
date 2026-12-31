@@ -1,0 +1,44 @@
+{"mode":"unmapped","tree":"c9a2b412bbc1dee9dc16ba2b6540bd78d6d29625","decision":"no confirmed landing","packages":0}
+{"mode":"no-push","verdict":"missing","build":false,"repairKeys":0,"dispatches":0}
+{"mode":"wrong-tip","verdict":"missing","build":false,"repairKeys":0,"dispatches":0}
+{"mode":"partial","verdict":"unknown","build":false,"repairKeys":0,"dispatches":0}
+{"mode":"order-unknown","verdict":"unknown","build":false,"repairKeys":0,"dispatches":0}
+{"mode":"new-failure","verdict":"fail","build":false,"repairKeys":1,"dispatches":0}
+{"mode":"original","verdict":"pass","build":true,"repairKeys":0,"dispatches":0}
+{"mode":"build","approval":"separate","targets":["@fixture/controls","@fixture/player"],"omitted":["manual"]}
+{"mode":"ordinary","decisions":["promoted","current","current"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":1,"final":2}
+{"mode":"no-approval","decisions":["unapproved","unapproved","unapproved"],"requested":[0,0],"accepted":[0,0],"stored":0,"exact":false,"selected":0,"final":1}
+{"mode":"old-approval","decisions":["unapproved","unapproved","unapproved"],"requested":[0,0],"accepted":[0,0],"stored":0,"exact":false,"selected":0,"final":1}
+{"mode":"conflict","decisions":["digestConflict","digestConflict","digestConflict"],"requested":[0,0],"accepted":[0,0],"stored":0,"exact":false,"selected":0,"final":1}
+{"mode":"silent-registry","decisions":["pending","pending","pending"],"requested":[0,0],"accepted":[0,0],"stored":0,"exact":false,"selected":0,"final":1}
+{"mode":"different-tag","decisions":["pending","pending","pending"],"requested":[1,0],"accepted":[1,0],"stored":1,"exact":false,"selected":0,"final":1}
+{"mode":"reserve-exit","decisions":[72,"pending","pending"],"requested":[0,2],"accepted":[0,0],"stored":1,"exact":false,"selected":0,"final":1}
+{"mode":"control-exit","decisions":[73,"promoted","current","current"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":1,"final":2}
+{"mode":"player-exit","decisions":[73,"promoted","current","current"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":1,"final":2}
+{"mode":"selection-exit","decisions":[74,"current","current"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":1,"final":2}
+{"mode":"delayed","decisions":["pending","pending","promoted","current","current"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":1,"final":2}
+{"mode":"reply-missing","decisions":["pending","pending","pending"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":false,"selected":0,"final":1}
+{"mode":"refused-once","decisions":["pending","promoted","current","current"],"requested":[1,2],"accepted":[1,1],"stored":2,"exact":true,"selected":1,"final":2}
+{"mode":"no-conditional-write","decisions":["withheld","withheld","withheld"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":0,"final":1}
+{"mode":"takeover","decisions":["stale","stale","stale"],"requested":[1,1],"accepted":[1,1],"stored":2,"exact":true,"selected":0,"final":3}
+{"mode":"healthy","A":"matched locally","B":"matched locally","exact":true,"works":true,"joint":true,"reads":2,"requestsForRollout":0}
+{"mode":"lost-id","A":"matched locally","B":"matched locally","exact":true,"works":true,"joint":true,"reads":2,"requestsForRollout":0}
+{"mode":"prior-good","A":"matched locally","B":"different build","exact":false,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"first-patch","A":"matched locally","B":"different build","exact":false,"works":false,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"wrong-input","A":"matched locally","B":"wrong behavior","exact":true,"works":false,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"wrong-instance","A":"matched locally","B":"different route or instance","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"unavailable","A":"matched locally","B":"no player read","exact":false,"works":false,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"page-lost","A":"matched locally","B":"incomplete history","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"two-matches","A":"matched locally","B":"ambiguous operation","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"missing","A":"matched locally","B":"missing operation","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"other-build","A":"matched locally","B":"different controller build","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"extra-route","A":"matched locally","B":"different exposure","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"wrong-audience","A":"matched locally","B":"different exposure","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"tag-swap","A":"matched locally","B":"changed or missing history","exact":true,"works":true,"joint":false,"reads":3,"requestsForRollout":0}
+{"mode":"fresh-pair","A":"matched locally","B":"matched locally","exact":true,"works":true,"joint":true,"reads":2,"requestsForRollout":0}
+{"mode":"gap","A":"matched locally","B":"changed or missing history","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"replaced","A":"matched locally","B":"different operation","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"permissions","A":"matched locally","B":"no current decision","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"ends-unhealthy","A":"matched locally","B":"status incomplete","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"earlier-probe","A":"matched locally","B":"outside interval","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
+{"mode":"shared-change","A":"changed or missing history","B":"changed or missing history","exact":true,"works":true,"joint":false,"reads":2,"requestsForRollout":0}
