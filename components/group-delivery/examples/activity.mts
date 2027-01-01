@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { replay, validOperation, type Batch, type Context, type Permit, type Step } from '../../group-telemetry/examples/invocations.mts'
 import { readMeasurement, type MeasurementReceipt } from '../src/measure.ts'
-import type { Money } from '../../group-usage/price.ts'
+import { sums, type Money } from '../../group-usage/price.ts'
 
 /** Owner-confirmed links. Attempt numbers are public ordinals, never the private identity or the answer. */
 type Child = {
@@ -179,7 +179,10 @@ function relationship(parent: Context, child: Child, permits: Permit) {
 }
 
 type Note = { relation?: string, inspect: boolean, recovered: boolean, usage?: string }
-type ChildReading = { scope: Context, note: Note }
+type ChildReading = { scope: Context, note: Note, charge?: Money }
+
+// Usage writes equal amounts alike, so 0.7500 and 0.75 agree and no digit is lost. A label is only equal to itself.
+const value = ({ note, charge }: ChildReading) => charge ? JSON.stringify(sums([{ name: charge.currency, amount: charge.amount }])) : note.usage
 
 // A retried lookup can return the same child's one charge. Disagreement leaves attribution unknown.
 function reconcileCharges(children: ChildReading[]) {
@@ -187,7 +190,7 @@ function reconcileCharges(children: ChildReading[]) {
   for (const group of attempts.values()) {
     const rows = group.filter(({ note }) => note.usage !== undefined)
     if (rows.length < 2) continue
-    const conflict = rows.some(({ note }) => note.usage !== rows[0]!.note.usage)
+    const first = value(rows[0]!), conflict = rows.some(row => value(row) !== first)
     for (const { note } of rows.slice(conflict ? 0 : 1)) note.usage = conflict ? undefined : 'same child'
   }
 }
@@ -209,13 +212,17 @@ function annotations(ticket: Ticket, steps: Step[], permits: Permit) {
     const relation = child && relationship(context, child, permits)
     if (child && !relation) return
     const note: Note = { relation, inspect: inspect === true, recovered: recovered === true && step.outcome === 'passed' }
-    if (child) children.push({ scope: child.context, note })
+    const row: ChildReading | undefined = child && { scope: child.context, note }
+    if (row) children.push(row)
     if (!ledger || child?.state === 'queued' || child?.state === 'unknown') return note
     if (charge === 'unpriced') note.usage = 'unpriced'
     else if (charge === 'included') note.usage = relation ? 'included in parent' : undefined
     else if (charge && typeof charge.currency === 'string' && /^[A-Z]{3}$/.test(charge.currency) && typeof charge.amount === 'string' &&
-        /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(charge.amount))
+        /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(charge.amount)) {
       note.usage = charge.currency + ' ' + charge.amount
+      // Permission checks of later children can run host code. Compare what is shown.
+      if (row) row.charge = { ...charge }
+    }
     return note
   })
   reconcileCharges(children)

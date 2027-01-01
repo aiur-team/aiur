@@ -3,7 +3,7 @@ import test from 'node:test'
 import { freezeMeasurement, type Fact } from '../src/measure.ts'
 import { analyzeOrder } from '../../group-build-order/planner/analyzeOrder.ts'
 import { recordOperations, type Context } from '../../group-telemetry/examples/invocations.mts'
-import { activity, compare, describe, type Evidence, type Ticket } from './activity.mts'
+import { activity, compare, describe, readout, type Evidence, type Ticket } from './activity.mts'
 
 const permits = () => true
 const expected = ['build-order.analyzeOrder']
@@ -501,4 +501,77 @@ test('retries retain separate operations while one child has one observed charge
   assert.match(describe(report([first, { ...retry, child: distinct }])), /2 priced/)
   const free = { ...charge, amount: '0' }
   assert.equal(describe(report([{ ...first, charge: free }, { ...retry, charge: free }])).match(/USD 0\b/g)?.length, 1)
+})
+
+test('equal amounts of one child agree in any spelling, and everything else stays apart', async () => {
+  const ticket = await example('parent', 90, 1)
+  const { context } = ticket
+  const child = { context: { ...context, run: 'private-run', attempt: 'child' }, parent: 1, attempt: 2, state: 'returned' } as const
+  type Charge = Evidence['charge']
+  const usd = (amount: string) => ({ currency: 'USD', amount })
+  // The last argument changes the order of the evidence and repeats each record, as a mirror does. Neither may change the reading.
+  function read(first: Charge, retry: Charge, mirrored = false) {
+    const steps: Evidence[] = [{ ...header, atMs: 10, child, charge: first }, { ...header, trigger: 'retry', atMs: 11, child: structuredClone(child), charge: retry }]
+    const { batches } = ticket
+    const view = activity({ ...ticket, batches: mirrored ? [...batches, ...batches] : batches,
+      evidence: { context, usageSnapshot: 'private-usage', steps: mirrored ? steps.reverse() : steps } }, permits)!
+    assert.deepEqual([view.counts?.called, view.counts?.retries], [2, 1])
+    // The third step is a manual note and never has a charge.
+    return { charges: readout(view).charges, usage: view.notes.slice(0, 2).map(note => note?.usage) }
+  }
+  const one = 'Reported charges · 1 priced · 1 repeated child link', unknown = 'Charges unknown'
+  const rows: [Charge, Charge, string, (string | undefined)[]][] = [
+    // The spelling of the first call is shown.
+    [usd('0.7500'), usd('0.75'), one, ['USD 0.7500', 'same child']],
+    [usd('0.75'), usd('0.7500'), one, ['USD 0.75', 'same child']],
+    [usd('0'), usd('0.00'), one, ['USD 0', 'same child']],
+    [usd('0.00'), usd('0'), one, ['USD 0.00', 'same child']],
+    [usd('10'), usd('10.0'), one, ['USD 10', 'same child']],
+    // Binary floating point cannot tell these two apart.
+    [usd('0.75000000000000001'), usd('0.75'), unknown, [undefined, undefined]],
+    [usd('9007199254740993'), usd('9007199254740992.0'), unknown, [undefined, undefined]],
+    [usd('10'), usd('1.0'), unknown, [undefined, undefined]],
+    [usd('0.75'), { currency: 'EUR', amount: '0.75' }, unknown, [undefined, undefined]],
+    [usd('0'), { currency: 'EUR', amount: '0.00' }, unknown, [undefined, undefined]],
+    // A known zero is a price. No price, usage of the parent and no record are not.
+    [usd('0'), 'unpriced', unknown, [undefined, undefined]],
+    [usd('0.00'), 'included', unknown, [undefined, undefined]],
+    ['unpriced', 'included', unknown, [undefined, undefined]],
+    ['unpriced', 'unpriced', 'Reported charges · 1 unpriced · 1 repeated child link', ['unpriced', 'same child']],
+    ['included', 'included', 'Reported charges · 1 included in parent · 1 repeated child link', ['included in parent', 'same child']],
+    [usd('0.7500'), undefined, 'Reported charges · 1 priced · 1 unknown', ['USD 0.7500', undefined]],
+    [undefined, usd('0.00'), 'Reported charges · 1 priced · 1 unknown', [undefined, 'USD 0.00']],
+    [undefined, undefined, unknown, [undefined, undefined]],
+    // An amount that is not a plain decimal is no record.
+    [usd('0.75'), usd('.75'), 'Reported charges · 1 priced · 1 unknown', ['USD 0.75', undefined]],
+  ]
+  for (const [first, retry, charges, usage] of rows) for (const mirrored of [false, true])
+    assert.deepEqual(read(first, retry, mirrored), { charges, usage }, JSON.stringify([first, retry, mirrored]))
+})
+
+test('every record of one child counts, its charge is read once, and the notes carry only public fields', async () => {
+  const context = { project: 'private', run: 'parent', attempt: 'original', mode: 'live' } as const satisfies Context
+  let time = 10
+  const log = recordOperations(context, permits, () => time++)
+  for (const trigger of ['agent', 'retry', 'retry'] as const) await log.call({ ...header, trigger }, () => 'same child')
+  const batch = log.snapshot()!, child = { context: { ...context, run: 'private-run' }, parent: 1, attempt: 2, state: 'returned' } as const
+  function read(amounts: string[], during = (_check: number, _charges: { currency: string, amount: string }[]) => {}) {
+    const charges = amounts.map(amount => ({ currency: 'USD', amount }))
+    const calls = batch.events.filter(({ outcome }) => outcome === 'running')
+    let checks = 0
+    const view = activity({ context, batches: [batch], expected: [header.key], coverage: 'complete', evidence: { context, usageSnapshot: 'private-usage',
+      steps: calls.map(({ key, atMs, trigger, via }, i) => ({ key, atMs, trigger, via, child, charge: charges[i] })) } }, scope => {
+      if (scope.run === child.context.run) during(++checks, charges)
+      return true
+    })!
+    assert.deepEqual([view.counts?.called, view.counts?.retries], [3, 2])
+    for (const note of view.notes) assert.deepEqual(Object.keys(note!).sort(), ['inspect', 'recovered', 'relation', 'usage'])
+    return view.notes.map(note => note!.usage)
+  }
+  assert.deepEqual(read(['0.75', '0.750', '0.7500']), ['USD 0.75', 'same child', 'same child'])
+  for (const amounts of [['0.75', '0.750', '0.80'], ['0.75', '0.80', '0.750'], ['0.80', '0.75', '0.750']])
+    assert.deepEqual(read(amounts), [undefined, undefined, undefined], amounts.join(' '))
+  // The host changes the first charge while the second child is checked. The value that was read first stays.
+  const changed = read(['0.75', '0.750', '0.7500'], (check, charges) => { if (check === 2) charges[0]!.amount = '0.80' })
+  assert.deepEqual(changed, ['USD 0.75', 'same child', 'same child'])
 })
