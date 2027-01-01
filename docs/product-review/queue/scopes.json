@@ -74,6 +74,17 @@
     ],
     "needs": {}
   },
+  "10456": {
+    "files": [
+      "components/donate/host.mts",
+      "components/donate/host.test.mts",
+      "components/donate/HOST.md"
+    ],
+    "needs": {
+      "9168": 9700
+    },
+    "ownerAction": "Maintainer only. Offline host and simulated service. No trial or live publication."
+  },
   "10458": {
     "files": [
       "components/group-build-order/test/ready-work.test.ts"

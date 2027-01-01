@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.20",
+  "revision": "2027-01-01.21",
   "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
-  "taken": "2027-01-01 05:17:58 UTC",
+  "taken": "2027-01-01 05:19:51 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -96,7 +96,7 @@
     "9343"
   ],
   "holds": [
-    "10456",
+    "10494",
     "10493",
     "10487",
     "10417",
@@ -121,6 +121,8 @@
     "10371",
     "10372",
     "10233",
+    "10491",
+    "10492",
     "10238",
     "10296",
     "10405",
@@ -1690,17 +1692,21 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8273185650"
       ],
-      "question": "Can a returning worker distinguish an unanswered request from a final refusal if the first candidate changes before confirmation?",
+      "question": "Can the same host recover an edit between pages and an interrupted delivery without a second comment register?",
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
-      "scope": "Donate + queue",
-      "outcome": "The shared reader landed in #10464. Show the same work from both clients using one claims desk, including a return and the next independent ticket.",
-      "holds": [
-        "Awaiting exact return files",
-        "active · Cloud A"
+      "scope": "Bounded pickup host",
+      "outcome": "Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Join #10493 and #10494 before a two-ticket trial.",
+      "holds": [],
+      "files": [
+        "components/donate/host.mts",
+        "components/donate/host.test.mts",
+        "components/donate/HOST.md"
       ],
-      "files": [],
-      "needs": {}
+      "needs": {
+        "9168": 9700
+      },
+      "ownerAction": "Maintainer only. Offline host and simulated service. No trial or live publication."
     },
     "10457": {
       "question": "Which saved evidence distinguishes a historical running view from a new running claim after a lost end?",
@@ -1844,7 +1850,9 @@
       "title": "Usage · never call a ticket total complete after older usage was retired",
       "scope": "Usage coverage",
       "outcome": "For a retained ticket after partial compaction, keep the totals readable and mark coverage incomplete. Check the previous complete case and a missing ticket. Stop if another caller must change.",
-      "holds": [],
+      "holds": [
+        "active · Cloud lead"
+      ],
       "files": [
         "components/group-usage/ticket.ts",
         "components/group-usage/ticket.test.ts"
@@ -1858,7 +1866,9 @@
       "title": "Request · never call an author’s revision list complete when an answer is damaged",
       "scope": "Request coverage",
       "outcome": "Keep intact review rows. Show incomplete coverage across pages when a blocking answer is lost. Test an unanswered question, a replaced answer and a known project gap.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud C"
+      ],
       "files": [
         "components/request/request-service/open.ts",
         "components/request/request-service/review.test.ts"
@@ -1891,7 +1901,9 @@
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
       "outcome": "Withdraw a stale request before the next pickup. Use landed #10490 and after #10493 compare both real callers on one desk through restart. No extra ranking or claim store.",
-      "holds": [],
+      "holds": [
+        "active · Cloud B"
+      ],
       "files": [
         "components/donate/plan.mjs",
         "components/donate/plan.test.mjs",
