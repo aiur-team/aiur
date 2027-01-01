@@ -1,6 +1,6 @@
 # V1 delivery research
 
-**January 1, 2027 · 82 of 104 research notes · Research in progress**
+**January 1, 2027 · 98 of 104 research notes · Research in progress**
 
 [All 104 roles and priorities](order.md) · [Waves and capacity](validation.md) · [Graph](graph.json)
 
@@ -109,8 +109,11 @@ Each of the 104 issues belongs to one of the following 14 areas. Use the [curren
 | 65 | [#10237](https://github.com/aiur-team/aiur/issues/10237) | [Request and Inbox](../../research/2027-01-01-v1-work/10237.md) | review | 3 |
 | 66 | [#10405](https://github.com/aiur-team/aiur/issues/10405) | [Proof inventory](../../research/2027-01-01-v1-work/10405.md) | research | 3 |
 | 67 | [#10153](https://github.com/aiur-team/aiur/issues/10153) | [V1 verification](../../research/2027-01-01-v1-work/10153.md) | lead | 3 |
+| 68 | [#9095](https://github.com/aiur-team/aiur/issues/9095) | [Tickets worker](../../research/2027-01-01-v1-work/9095.md) | review | 3 |
+| 69 | [#9133](https://github.com/aiur-team/aiur/issues/9133) | [Workflow gate](../../research/2027-01-01-v1-work/9133.md) | review | 3 |
 | 70 | [#10720](https://github.com/aiur-team/aiur/issues/10720) | [Hidden reading mark](../../research/2027-01-01-v1-work/10720.md) | code | 2 |
 | 71 | [#10234](https://github.com/aiur-team/aiur/issues/10234) | [Delivery evidence](../../research/2027-01-01-v1-work/10234.md) | research | 4 |
+| 72 | [#9346](https://github.com/aiur-team/aiur/issues/9346) | [Executor fallback](../../research/2027-01-01-v1-work/9346.md) | review | 2 |
 | 73 | [#10236](https://github.com/aiur-team/aiur/issues/10236) | [Repair intake](../../research/2027-01-01-v1-work/10236.md) | research | 3 |
 | 74 | [#10239](https://github.com/aiur-team/aiur/issues/10239) | [Missed checks](../../research/2027-01-01-v1-work/10239.md) | research | 4 |
 | 75 | [#9351](https://github.com/aiur-team/aiur/issues/9351) | [OGM questions](../../research/2027-01-01-v1-work/9351.md) | research | 3 |
@@ -118,11 +121,24 @@ Each of the 104 issues belongs to one of the following 14 areas. Use the [curren
 | 77 | [#10262](https://github.com/aiur-team/aiur/issues/10262) | [Donate notice test](../../research/2027-01-01-v1-work/10262.md) | review | 1 |
 | 78 | [#10332](https://github.com/aiur-team/aiur/issues/10332) | [Website evidence](../../research/2027-01-01-v1-work/10332.md) | review | 2 |
 | 79 | [#10452](https://github.com/aiur-team/aiur/issues/10452) | [Website layout](../../research/2027-01-01-v1-work/10452.md) | design | 1 |
+| 80 | [#9179](https://github.com/aiur-team/aiur/issues/9179) | [Run Telemetry](../../research/2027-01-01-v1-work/9179.md) | review | 2 |
+| 81 | [#9202](https://github.com/aiur-team/aiur/issues/9202) | [Project Runtime](../../research/2027-01-01-v1-work/9202.md) | review | 2 |
 | 82 | [#9419](https://github.com/aiur-team/aiur/issues/9419) | [Updates](../../research/2027-01-01-v1-work/9419.md) | code | 3 |
 | 83 | [#9422](https://github.com/aiur-team/aiur/issues/9422) | [Factory assembly](../../research/2027-01-01-v1-work/9422.md) | code | 4 |
+| 84 | [#9206](https://github.com/aiur-team/aiur/issues/9206) | [Machine Gateway](../../research/2027-01-01-v1-work/9206.md) | review | 2 |
+| 85 | [#9183](https://github.com/aiur-team/aiur/issues/9183) | [Run Snapshots](../../research/2027-01-01-v1-work/9183.md) | review | 2 |
+| 86 | [#9187](https://github.com/aiur-team/aiur/issues/9187) | [Analytics](../../research/2027-01-01-v1-work/9187.md) | review | 2 |
+| 87 | [#9210](https://github.com/aiur-team/aiur/issues/9210) | [Fleet View](../../research/2027-01-01-v1-work/9210.md) | review | 3 |
 | 90 | [#9354](https://github.com/aiur-team/aiur/issues/9354) | [Provider option](../../research/2027-01-01-v1-work/9354.md) | research | 3 |
 | 91 | [#9820](https://github.com/aiur-team/aiur/issues/9820) | [V0 Listener CI](../../research/2027-01-01-v1-work/9820.md) | research | 2 |
 | 92 | [#10107](https://github.com/aiur-team/aiur/issues/10107) | [V0 lifecycle CI](../../research/2027-01-01-v1-work/10107.md) | research | 2 |
 | 93 | [#10133](https://github.com/aiur-team/aiur/issues/10133) | [Design export](../../research/2027-01-01-v1-work/10133.md) | design | 2 |
+| 96 | [#9258](https://github.com/aiur-team/aiur/issues/9258) | [Transcripts](../../research/2027-01-01-v1-work/9258.md) | review | 2 |
+| 97 | [#9278](https://github.com/aiur-team/aiur/issues/9278) | [Release Manager](../../research/2027-01-01-v1-work/9278.md) | review | 2 |
+| 98 | [#9282](https://github.com/aiur-team/aiur/issues/9282) | [Activity Board](../../research/2027-01-01-v1-work/9282.md) | review | 3 |
+| 99 | [#9301](https://github.com/aiur-team/aiur/issues/9301) | [Editor preview](../../research/2027-01-01-v1-work/9301.md) | review | 3 |
+| 100 | [#9314](https://github.com/aiur-team/aiur/issues/9314) | [Device Pairing](../../research/2027-01-01-v1-work/9314.md) | review | 3 |
+| 101 | [#9317](https://github.com/aiur-team/aiur/issues/9317) | [Push Relay](../../research/2027-01-01-v1-work/9317.md) | review | 3 |
+| 104 | [#9343](https://github.com/aiur-team/aiur/issues/9343) | [Fleet acceptance](../../research/2027-01-01-v1-work/9343.md) | lead | 3 |
 
 Worker roles and sizes are planning estimates. One is a localized change and five is an outcome across systems. A role identifies the kind of help needed. The actual evidence owner, permission and equipment are separate. See the holds on the shared page before taking any action.
