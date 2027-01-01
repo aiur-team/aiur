@@ -157,7 +157,8 @@ export function ticketPanel(reader: DetailReader, now: () => number, options: Ti
       const target = detail.attempt.status === 'current' ? detail.attempt.value : null
       const scope = JSON.stringify([key.project,key.repository,key.ticket,key.generation,viewer?.actor,viewer?.account,
         viewer?.instance,viewer?.grant,viewer?.grantRevision,target?.worker,target?.id])
-      if (reading.scope !== scope || !state.live) reset()
+      // A saved ticket never had a stream. A lost or failed one gives up the place.
+      if (reading.scope !== scope || !state.live && !(saved && reader.subscribe === undefined)) reset()
       reading.scope = scope
       const number = '#'+key.ticket
       const meta = node('div','bm-meta'), tools = node('div','bm-native')
