@@ -76,9 +76,11 @@ function holdOf(key: string, row: Pick<Saved, 'observation'>, { repo, branch }: 
   if (seen.kind !== 'pending' && seen.kind !== 'uncertain') return
   const { provider, generation, base, policyRev, members } = intent, { kind: state, requestId } = seen
   const entry = seen.kind === 'uncertain' ? seen.entry : undefined
+  // As at admission, each pull request is named once. `every` skips a missing member, and a saved list can keep that hole.
   if (![provider, base, policyRev].every(text) || !count(generation, 1) || !optional(requestId) || !optional(entry) ||
       (state === 'pending' && !requestId) || !Array.isArray(members) || !members.length ||
-      !members.every(member => count(member?.pr, 1) && text(member.head))) return
+      !Array.from(members).every(member => count(member?.pr, 1) && text(member.head)) ||
+      new Set(members.map(member => member.pr)).size < members.length) return
   return { key, target: { provider, generation, repo, branch, base, policyRev }, members: members.map(({ pr, head }) => ({ pr, head })),
     state, ...(requestId && { requestId }), ...(entry && { entry }),
     submission: state === 'pending' ? 'acknowledged' : 'may have been submitted',

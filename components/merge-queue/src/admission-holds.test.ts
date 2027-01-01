@@ -37,7 +37,9 @@ function setup(t: TestContext) {
     try { return step(db) } finally { db.close() }
   }
   use(owner, db => { db.exec('CREATE TABLE record (data BLOB)'); db.prepare('INSERT INTO record VALUES (?)').run(serialize({ operations: new Map() })) })
-  use(pins, db => db.exec('CREATE TABLE pin (id TEXT, seq INTEGER, key TEXT, data BLOB, PRIMARY KEY (id, seq))'))
+  // The key finds its place by the second index, and the size is counted once, at the pin.
+  use(pins, db => db.exec('CREATE TABLE pin (id TEXT, seq INTEGER, key TEXT, data BLOB, PRIMARY KEY (id, seq), UNIQUE (id, key)) STRICT; CREATE TABLE snapshot (id TEXT PRIMARY KEY, size INTEGER) STRICT'))
+  const sql = { size: 'SELECT size FROM snapshot WHERE id = ?', place: 'SELECT seq FROM pin WHERE id = ? AND key = ?', page: 'SELECT key, data FROM pin WHERE id = ? AND seq > ? ORDER BY seq LIMIT ?' }
   const calls = { lookup: 0, landing: 0, enqueue: 0, changes: 0, read: 0, rows: 0 }
   const load = () => use(owner, db => deserialize(db.prepare('SELECT data FROM record').get()!.data as Uint8Array) as QueueRecord)
   const store: QueueStore = { transact(decide) {
@@ -56,19 +58,24 @@ function setup(t: TestContext) {
     /** Copy the record of now under its own name. */
     pin(id: string) {
       const rows = [...load().operations]
-      use(pins, db => rows.forEach(([key, row], seq) => db.prepare('INSERT INTO pin VALUES (?,?,?,?)').run(id, seq, key, serialize(row))))
+      use(pins, db => {
+        rows.forEach(([key, row], seq) => db.prepare('INSERT INTO pin VALUES (?,?,?,?)').run(id, seq, key, serialize(row)))
+        db.prepare('INSERT INTO snapshot VALUES (?,?)').run(id, rows.length)
+      })
     },
     drop: (id: string) => use(pins, db => db.prepare('DELETE FROM pin WHERE id = ?').run(id)),
     /** Each view counts for itself. Every read opens the file again, as after a restart. */
-    view: (id: string, patch: Partial<HoldView> = {}): HoldView => ({ id, target, size: use(pins, db => Number(db.prepare('SELECT count(*) n FROM pin WHERE id = ?').get(id)!.n), true),
+    view: (id: string, patch: Partial<HoldView> = {}): HoldView => ({ id, target, size: use(pins, db => Number(db.prepare(sql.size).get(id)!.size), true),
       read: (after, max) => use(pins, db => {
-        const from = after === undefined ? -1 : db.prepare('SELECT seq FROM pin WHERE id = ? AND key = ?').get(id, after)?.seq
+        const from = after === undefined ? -1 : db.prepare(sql.place).get(id, after)?.seq
         calls.read++
         if (from === undefined) return undefined
-        const rows = db.prepare('SELECT key, data FROM pin WHERE id = ? AND seq > ? ORDER BY seq LIMIT ?').all(id, from, max)
+        const rows = db.prepare(sql.page).all(id, from, max)
         calls.rows += rows.length
         return rows.map(({ key, data }) => [String(key), deserialize(data as Uint8Array) as Row] as const)
       }, true), ...patch }),
+    /** How SQLite finds the rows of each question. */
+    plans: () => use(pins, db => Object.values(sql).map(text => db.prepare('EXPLAIN QUERY PLAN ' + text).all(...Array(text.split('?').length - 1).fill(1)).map(row => row.detail).join()), true),
     hash: () => [owner, pins].map(file => createHash('sha256').update(readFileSync(file)).digest('hex')).join() }
 }
 
@@ -139,6 +146,11 @@ test('200 settled records before one missing receipt: empty pages stay incomplet
   const first = admissionHolds(w.view('S1'), { visit: 50, rows: 5 })
   assert.deepEqual([first.holds, first.examined, first.complete, typeof first.next, first.gap], [[], 50, false, 'string', undefined])
   assert.deepEqual([w.calls.read, w.calls.rows], [1, 50])
+  // No question scans or sorts the snapshot. This is the work of this fixture, and a real host has to show its own.
+  for (const [i, by] of ['(id=?)', '(id=? AND key=?)', '(id=? AND seq>?)'].entries()) {
+    const plan = w.plans()[i]
+    assert.ok(plan.startsWith('SEARCH ') && plan.endsWith(by), plan)
+  }
   // A lost answer: the same cursor gives the same page, also from another process with other limits before it.
   const second = admissionHolds(w.view('S1'), { visit: 50, rows: 5 }, first.next)
   assert.deepEqual(admissionHolds(w.view('S1'), { visit: 50, rows: 5 }, first.next), second)
@@ -264,6 +276,12 @@ test('missing, cut or damaged input is never a complete answer', async t => {
     (o: any) => { o.intent.members = [] },
     (o: any) => { o.intent.members = null },
     (o: any) => { o.intent.members = [null] },
+    (o: any) => { o.intent.members = new Array(1) },
+    (o: any) => { o.intent.members = new Array(3) },
+    (o: any) => { const members = [{ pr: 1, head: 'h1' }]; members[2] = { pr: 3, head: 'h3' }; o.intent.members = members },
+    (o: any) => { o.intent.members = [{ pr: 1, head: 'h1' }, { pr: 1, head: 'h1' }] },
+    (o: any) => { o.intent.members = [{ pr: 1, head: 'h1' }, { pr: 2, head: 'h2' }, { pr: 1, head: 'h3' }] },
+    (o: any) => { o.intent.members = { length: 1, 0: { pr: 1, head: 'h1' } } },
     (o: any) => { o.intent.members = [{ pr: 1.5, head: 'h' }] },
     (o: any) => { o.intent.members = [{ pr: 1, head: '' }] },
   ].map(change)]
@@ -274,6 +292,18 @@ test('missing, cut or damaged input is never a complete answer', async t => {
     assert.deepEqual([page.gap, page.holds.map(hold => hold.key), page.examined, page.complete, page.next], ['damaged record', ['c'], 1, false, undefined], JSON.stringify(item))
     assert.ok(!JSON.stringify(page).includes('private'))
   }
+})
+
+test('a saved batch without its members cannot end as a complete pass', async t => {
+  const w = setup(t)
+  await w.send('batch', [1, 2], lost)
+  // Saving keeps the missing slots, so the record comes back with them.
+  w.edit(rows => { const row = rows.get('batch')!; row.observation = { ...row.observation, intent: { ...row.observation.intent, members: new Array(2) } } })
+  w.pin('S')
+  const { members } = w.load().operations.get('batch')!.observation.intent
+  assert.deepEqual([members.length, Object.keys(members)], [2, []])
+  const { pages, keys } = walk(w.view('S'))
+  assert.deepEqual([keys, pages.map(({ gap, complete, seen }) => [gap, complete, seen])], [[], [['damaged record', false, 0]]])
 })
 
 /** A snapshot of uncertain records that says this size, whatever it really has. */
