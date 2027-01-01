@@ -305,15 +305,54 @@
     },
     "ownerAction": "A project worker edits the tracker and the installed check together. A separate Intake replay will follow this handback."
   },
-  "10663": {
+  "10671": {
     "files": [
-      "components/group-triggers/examples/request-source.mts",
-      "components/group-triggers/examples/request-source.test.mts"
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts"
     ],
     "needs": {
-      "9127": 9539,
-      "9128": 9548,
-      "10583": 10614
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10553": 10594,
+      "10603": 10628
     }
+  },
+  "10672": {
+    "files": [
+      "scripts/packages/cases/held-repair.handoff.test.mjs"
+    ],
+    "needs": {
+      "9128": 9548,
+      "9129": 9647,
+      "10625": 10655
+    },
+    "ownerAction": "One project writer for the installed case under scripts. An independent reader can verify the trace and counts."
+  },
+  "10673": {
+    "files": [
+      "components/donate/dispatch.mjs",
+      "components/donate/donate.mjs",
+      "components/donate/cli.test.mjs"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    },
+    "ownerAction": "Project writer for the pickup adapter. Use local fixtures only."
+  },
+  "10674": {
+    "files": [
+      "components/group-intake/src/submit.ts",
+      "components/group-intake/src/outcomes.ts",
+      "components/group-intake/src/outcomes.test.ts",
+      "components/group-tracker/src/submission.ts",
+      "scripts/packages/cases/correction-notices.handoff.test.mjs"
+    ],
+    "needs": {
+      "9088": 9450
+    },
+    "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
   }
 }
