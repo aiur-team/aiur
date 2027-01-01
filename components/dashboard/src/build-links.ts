@@ -151,12 +151,48 @@ export function buildLinks(browser: Window, { tickets:links }: { tickets?: Ticke
     const positions = new Map<number,Scroll>()
     let cursor = resume?.cursor ?? 0, displayed = cursor, target = cursor
     let previous: View | undefined
-    let last = '', enabled = true
+    let last = ''
+    // The address that an entry of this mount should have after the browser refused to write it. Only a later paint or action writes it.
+    const owed = new Map<number,string>()
+    // What the entry was when a write was refused. If even the first one was, it has no mark yet, but until it changes it is still ours.
+    // Another owner can add an entry with the same state and address, so the length counts too.
+    let claim: ReturnType<typeof seen>
+    function seen() {
+      try { return { state:browser.history.state as unknown, href:browser.location.href, length:browser.history.length } } catch { /* Then nothing is ours. */ }
+    }
+
+    // The entry of this mount, as it should be.
+    function own() {
+      const page = entry(browser,path,initial,links), now = claim && seen()
+      const index = page?.aiurBuild === marker ? page.cursor :
+        now && claim!.state === now.state && claim!.href === now.href && claim!.length === now.length ? cursor : undefined
+      if (index === undefined) return
+      const due = owed.get(index), search = due === undefined ? browser.location.search : due.slice(path.length)
+      return { cursor:index, settings:decode(search,initial), reference:links && named(search) }
+    }
+    // A browser that limits writes can also ignore one without an error.
+    const wrote = (url: string) => browser.history.state?.aiurBuild === marker && browser.location.href === browser.location.origin + url
+    function replace(index: number, url: string) {
+      try {
+        browser.history.replaceState({ aiurBuild:marker,cursor:index },'',url)
+        if (wrote(url)) {
+          owed.delete(index)
+          claim = undefined
+          last = url
+          return true
+        }
+      } catch { /* Refused. */ }
+      claim = seen()
+      owed.set(index,url)
+      // Also the address that is still there has to be written again, if it becomes right again.
+      last = ''
+      return false
+    }
 
     function restore(event: PopStateEvent) {
-      if (!enabled || signal.aborted || event.state?.aiurBuild !== marker) return
-      const page = entry(browser,path,initial,links)
-      if (!page || page.aiurBuild !== marker || page.cursor !== event.state.cursor) return
+      if (signal.aborted || event.state?.aiurBuild !== marker) return
+      const page = own()
+      if (!page || page.cursor !== event.state.cursor) return
       const index = page.cursor
       if (index !== cursor && !positions.has(index) && (!resume || Math.abs(index-cursor) >= browser.history.length)) return
       target = index
@@ -165,7 +201,14 @@ export function buildLinks(browser: Window, { tickets:links }: { tickets?: Ticke
       open(requested.view)
     }
     browser.addEventListener('popstate',restore,{signal})
-    signal.addEventListener('abort',()=>positions.clear(),{once:true})
+    signal.addEventListener('abort',()=>{
+      positions.clear()
+      // The last chance. The next mount reads only the address. The grant can be gone, so a ticket that is not there yet stays out.
+      const page = own()
+      if (!page || !owed.has(page.cursor)) return
+      const { cursor, settings, reference } = page, same = links && reference === named(browser.location.search)
+      replace(cursor,address(path,initial,settings.view,settings,same ? reference : undefined))
+    },{once:true})
     // The host's table can refresh Build. Then the newer paint has already named its own ticket.
     function name(ticket: TicketKey | undefined) {
       const turn = ++points, next = links && ticket && refer(links,ticket)
@@ -175,13 +218,8 @@ export function buildLinks(browser: Window, { tickets:links }: { tickets?: Ticke
     }
     // Needs no grant and asks no host, because it only removes.
     function erase() {
-      const page = links && enabled && !signal.aborted && entry(browser,path,initial,links)
-      if (!page || page.aiurBuild !== marker || !page.reference) return
-      const url = address(path,initial,page.settings.view,page.settings)
-      try {
-        browser.history.replaceState({ aiurBuild:marker, cursor:page.cursor },'',url)
-        last = url
-      } catch { enabled = false }
+      const page = links && !signal.aborted && own()
+      if (page && (page.reference || owed.has(page.cursor))) replace(page.cursor,address(path,initial,page.settings.view,page.settings))
     }
     return {
       point(ticket) {
@@ -207,23 +245,27 @@ export function buildLinks(browser: Window, { tickets:links }: { tickets?: Ticke
         let ready = false
         let settings: Settings = {}
         function record() {
-          if (!enabled || signal.aborted || !current()) return
+          if (signal.aborted || !current()) return
           try {
-            if (browser.location.pathname !== path || previous && browser.history.state?.aiurBuild !== marker) return
+            if (browser.location.pathname !== path || previous && !own()) return
             const url = address(path,initial,view,settings,reference)
             const push = previous && previous !== view && !arriving
             const index = push ? cursor + 1 : arriving ? target : cursor
             if (!Number.isSafeInteger(index)) return
-            const state = { aiurBuild:marker,cursor:index }
             if (!current()) return
             if (push) {
-              browser.history.pushState(state,'',url)
-              for (const saved of positions.keys()) if (saved >= index) positions.delete(saved)
-            } else if (arriving || last !== url) browser.history.replaceState(state,'',url)
+              // Back must not find a closed ticket in the entry that stays behind.
+              const due = owed.get(cursor)
+              if (due !== undefined && !replace(cursor,due)) return
+              browser.history.pushState({ aiurBuild:marker,cursor:index },'',url)
+              if (!wrote(url)) return
+              for (const saved of [...positions.keys(),...owed.keys()]) if (saved >= index) { positions.delete(saved); owed.delete(saved) }
+              last = url
+            } else if (arriving || last !== url) replace(index,url)
+            // Back and Forward have already moved here, also if the write was refused.
             cursor = index
             previous = view
-            last = url
-          } catch { enabled = false }
+          } catch { /* The next paint tries again. */ }
         }
         return {
           restore,
