@@ -125,7 +125,25 @@ test('the donor route distinguishes a queued ticket from permission to edit', ()
     assert(pickup.includes(phrase), phrase)
   const empty = pickup.split('\n').find(line => line.startsWith('| No available Donate task |'))
   assert.match(empty, /pickup status.*planning.*pickup.*unknown/)
-  assert.match(pickup, /Confirm the review with the contributor first.*verified project owner or collaborator/)
+  assert.match(pickup, /verified project owner or collaborator/)
+  assert.match(pickup, /permission.*share|share.*permission/i)
   for (const id of ['BO-29', 'BO-40'])
     assert(read(plan + 'components/' + id + '.md').includes('/v1/docs/spec/public-build-queue.md'), id)
+})
+
+test('a returning worker continues from the shared queue after a report or interruption', () => {
+  const pickup = section('Donate work')
+  for (const entry of ['AGENTS.md', 'CLAUDE.md'])
+    assert(read(entry).includes('CONTRIBUTING.md#continue-authorized-work'), entry)
+  const resume = pickup.split('### Continue authorized work\n')[1]?.split('\n### ')[0]
+  assert(resume, 'returning workers need a direct route')
+  assert.match(resume, /same Build Order and Build Queue/)
+  assert.match(resume, /same turn/)
+  assert.match(resume, /checkpoint.*pending request/i)
+  assert.match(resume, /stop request.*limit/i)
+  assert.doesNotMatch(pickup, /Confirm the review with the contributor first/)
+  for (const prefix of ['| Shared pickup', '| No available', '| A failed check']) {
+    const row = pickup.split('\n').find(line => line.startsWith(prefix))
+    assert.match(row, /independent work/, prefix)
+  }
 })
