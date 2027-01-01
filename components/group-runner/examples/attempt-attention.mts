@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 import { readCommitted } from '../src/admission.ts'
@@ -95,27 +96,51 @@ export type ListHost = Host & {
   view(project: string): View | undefined
 }
 
-/** One attempt whose start nobody confirmed, as it was when this pass read it. No record says since when. */
-type Found = { attempt: string, coordinated?: Known['intent']['coordinated'], status: Status }
+/** One attempt whose start nobody confirmed, as it was when its page was read. No record says since when. */
+export type Open = { attempt: string, coordinated?: Known['intent']['coordinated'], status: Status }
+export type Gap = 'the records cannot be read' | 'the owner cannot vouch for the records' | 'the records changed during this pass' | 'the history was replaced' |
+  'earlier records are missing' | 'a record is unreadable' | 'an earlier page is missing'
 /**
- * `earlier` says that an earlier request read it. It can be settled by now, also in a complete pass. Before anybody acts on it, check it
- * again with `findAttempt` and `showAttempt`.
+ * Where a pass goes on, as plain JSON for the next request or the next process. It names record keys that this viewer may not see, so it
+ * stays with the host. It holds no attempts. The caller keeps those of the earlier pages.
  */
-export type Open = Found & { earlier?: true }
-const gapTexts = ['the records cannot be read', 'the owner cannot vouch for the records', 'the records changed during this pass', 'the history was replaced',
-  'earlier records are missing', 'a record is unreadable'] as const
-export type Gap = typeof gapTexts[number]
+export type Mark = { project: string, viewer: string, pass: string, part: number, history?: string, state?: string, last?: string, after?: string, gap?: true }
+/** What one request found. It never holds more attempts than the limit of the request. */
+export type Page = {
+  /** One pass, and the number of this page in it, from 1. */
+  pass: string, part: number, open: Open[], gaps: Gap[]
+  /** This request got no further, and its mark is the old one. Nothing of this page belongs to the pass. Do not loop on it. */
+  again: boolean
+  /**
+   * The pass has ended, and none of its pages had a gap. Only all pages from 1 to `part` together say what waits, so an empty last page
+   * alone never means that nothing does. It also depends on the owner's `state`: a change that the owner does not notice is missing here.
+   */
+  complete: boolean
+}
+/** What the caller keeps of one pass, as plain JSON next to the mark. It grows with the open attempts. */
+export type Kept = {
+  pass: string, parts: number, gaps: Gap[], complete: boolean
+  /** `earlier` says that an earlier page read it, so it can be settled by now. Check it again with `findAttempt` and `showAttempt` before anybody acts on it. */
+  open: (Open & { earlier?: true })[]
+}
+
 /**
- * Where a pass goes on, as plain JSON for the next request or the next process. It holds record keys and attempts that this viewer may
- * not see, so it stays with the host. It is no journal. Without it, a new pass reads everything again. An unchanged mark means that this
- * request got no further, so do not loop on it.
+ * Join the next page to the earlier ones of its pass. It saves nothing. A new pass begins empty, so keep the old result for as long as it is needed.
+ * Each page was checked for access only when it was delivered. So whoever shows kept attempts later has to ask for the access again,
+ * and `showAttempt` does that.
  */
-export type Mark = { project: string, viewer: string, history?: string, state?: string, last?: string, after?: string, open: Found[], gaps: Gap[] }
-/**
- * `complete` covers the whole pass. An empty list says only then that nothing waits. It depends on the owner's `state`: a change that the
- * owner does not notice is missing here, and the pass still looks complete.
- */
-export type Page = { open: Open[], gaps: Gap[], complete: boolean }
+export function addPage(kept: Kept | undefined, page: Page): Kept {
+  const before: Kept = kept?.pass === page.pass ? kept : { pass: page.pass, parts: 0, open: [], gaps: [], complete: false }
+  if (page.again) return { ...before, open: before.open.map(one => ({ ...one, earlier: true })) }
+  const open = new Map<string, Kept['open'][number]>(), gaps = new Set([...before.gaps, ...page.gaps])
+  // The same page can come twice, if its first reply was lost.
+  if (page.part !== before.parts + 1 && page.part !== before.parts) gaps.add('an earlier page is missing')
+  const replaced = page.gaps.includes('the history was replaced')
+  // Nobody can say any more what became of an attempt in the old records.
+  for (const one of before.open) open.set(one.attempt, { ...one, ...replaced && { status: 'Start not resolved' }, earlier: true })
+  for (const one of page.open) open.set(one.attempt, one)
+  return { pass: page.pass, parts: page.part, open: [...open.values()], gaps: [...gaps], complete: page.complete && !gaps.size }
+}
 
 /** The texts without an answer from the owner. A start that the owner confirmed as queued is not open. */
 const openTexts: readonly Status[] = ['Admitted, no confirmed start', 'Opening saved, not confirmed', 'Start not resolved']
@@ -174,28 +199,27 @@ function scopeOf(scope: string | null) {
 }
 
 /** A damaged mark, or one of another project or viewer, would hide records. So it ends the request. */
-function checkMark(mark: Mark, project: string, viewer: string) {
-  const texts = [mark.history, mark.state, mark.last, mark.after].every(one => one === undefined || typeof one === 'string')
-  if (mark.project !== project || mark.viewer !== viewer || !texts || ![mark.last, mark.after].every(place => /^(?:[0-9A-F]{2})*$/.test(place ?? '')) || (mark.after !== undefined && mark.last === undefined) || (mark.last !== undefined && mark.history === undefined) ||
-      !Array.isArray(mark.open) || !mark.open.every(one => validAttemptKey(one?.attempt) && openTexts.includes(one.status)) ||
-      !Array.isArray(mark.gaps) || !mark.gaps.every(gap => gapTexts.includes(gap))) throw Error('Not a mark of this project and viewer')
+function checkMark({ project, viewer, pass, part, history, state, last, after, gap }: Mark, host: { project: string, viewer: string }) {
+  const places = [last, after].every(place => place === undefined || (typeof place === 'string' && /^(?:[0-9A-F]{2})*$/.test(place)))
+  const begun = [history, last, after].every(one => one !== undefined), fresh = [history, state, last, after].every(one => one === undefined)
+  if (project !== host.project || viewer !== host.viewer || !places || !(begun || fresh) || ![history, state].every(one => one === undefined || typeof one === 'string') || typeof pass !== 'string' ||
+      !Number.isSafeInteger(part) || (begun ? part < 2 : part !== 1) || (gap !== undefined && gap !== true)) throw Error('Not a mark of this project and viewer')
 }
 
 /**
- * Show the attempts of one project whose start nobody confirmed, a bounded number of records at a time. It saves nothing.
+ * Show the attempts of one project whose start nobody confirmed, one page of records at a time. It saves nothing.
  * A pass ends at the last key that existed when it began. What comes in meanwhile makes it incomplete, and the next pass finds it.
- * @param limit - The records that one request reads. The owner of each is asked at most once. Open attempts of earlier requests keep
- * their text until the next pass, and only the access to them is checked again.
+ * @param limit - The records that one request reads, so also the most attempts on its page. The owner of each is asked at most once.
  * @param mark - From the previous request of this pass. Leave it out to begin.
- * @param show - Runs right after the last check.
+ * @param show - Runs right after the last check. Give the page to `addPage`.
  * @returns 'withheld' without access, whatever the records are like. Otherwise `next` if the pass is not finished.
  */
 export async function showOpenAttempts({ project, limit = 200, mark }: { project: string, limit?: number, mark?: Mark }, host: ListHost, show: (page: Page) => undefined) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw Error('Invalid limit')
   const { viewer } = host
   if (!viewer?.trim()) throw Error('Invalid viewer')
-  const from: Mark = structuredClone(mark ?? { project, viewer, open: [], gaps: [] })
-  checkMark(from, project, viewer)
+  const from: Mark = structuredClone(mark ?? { project, viewer, pass: randomUUID(), part: 1 })
+  checkMark(from, { project, viewer })
   function ask<T>(question: () => T) { try { return question() } catch { return } }
   const listed = () => ask(() => host.list(project)) === true
   // Only undefined is a clear no, and a no is never mentioned. A failed or other answer may hide an open attempt.
@@ -207,7 +231,7 @@ export async function showOpenAttempts({ project, limit = 200, mark }: { project
     } catch { /* As unclear as another answer. */ }
     unclear = true
   }
-  const visible = ({ attempt, coordinated }: Pick<Found, 'attempt' | 'coordinated'>) => access(project, attempt, coordinated?.generation) !== undefined
+  const visible = ({ attempt, coordinated }: Pick<Open, 'attempt' | 'coordinated'>) => access(project, attempt, coordinated?.generation) !== undefined
   // A host can keep its state private, so each call goes to the host itself.
   const one: Host = { reservations: host.reservations, sessions: host.sessions, access, history: project => host.history(project),
     lookup: (...request) => host.lookup(...request), refusal: attempt => host.refusal(attempt) }
@@ -215,57 +239,47 @@ export async function showOpenAttempts({ project, limit = 200, mark }: { project
   const view = () => { const now = ask(() => host.view(project)); return now?.state?.trim() ? now : undefined }
   if (!listed()) return 'withheld'
 
-  const history = name()
-  let next = from, now: Gap | undefined, done = false, current: ReadonlySet<string> = new Set()
-  if (history === undefined) now = 'the owner cannot vouch for the records'
-  else {
-    if (from.history !== undefined && from.history !== history) {
-      // The old references stay visible. Nobody can say any more what became of them, unless the new records hold them too.
-      next = { project, viewer, open: from.open.map(one => ({ ...one, status: 'Start not resolved' })), gaps: [...from.gaps, 'the history was replaced'] }
+  const history = name(), gaps = new Set<Gap>()
+  /** Read one page, or return the reason why this request gets no further. */
+  async function read(history: string) {
+    // New records have to be read from their first key. The page still counts on, because the caller keeps what the old ones showed.
+    const replaced = from.history !== undefined && from.history !== history, here = replaced || from.history === undefined
+      ? { project, viewer, pass: from.pass, part: from.part, history, state: view()?.state } : from
+    const { rows, end, lost } = readRows(host.reservations, here, limit), found: Open[] = []
+    if (replaced) gaps.add('the history was replaced')
+    if (lost) gaps.add('the records changed during this pass')
+    for (const row of rows) {
+      // Nothing may start on a reservation alone.
+      if (row.binding === null) continue
+      const known = decode(row)
+      if (!known) {
+        // If the attempt can still be read, its own access decides whether this viewer hears of it.
+        if (!validAttemptKey(row.attempt) || visible({ attempt: row.attempt!, coordinated: ask(() => scopeOf(row.scope)) })) gaps.add('a record is unreadable')
+        continue
+      }
+      const { binding: { attempt }, intent: { coordinated } } = known
+      await showAttempt({ project, history, ...known }, one, status => {
+        if (openTexts.includes(status)) found.push({ attempt, ...coordinated && { coordinated }, status })
+      })
     }
-    if (next.history === undefined) next = { ...next, history, state: view()?.state }
-    try {
-      const { rows, end, lost } = readRows(host.reservations, next, limit), open = new Map(next.open.map(one => [one.attempt, one])), gaps = new Set(next.gaps), read = new Set<string>()
-      if (lost) gaps.add('the records changed during this pass')
-      for (const row of rows) {
-        // Nothing may start on a reservation alone.
-        if (row.binding === null) continue
-        const known = decode(row)
-        if (!known) {
-          // If the attempt can still be read, its own access decides whether this viewer hears of it.
-          if (!validAttemptKey(row.attempt) || visible({ attempt: row.attempt!, coordinated: ask(() => scopeOf(row.scope)) })) gaps.add('a record is unreadable')
-          continue
-        }
-        const { binding: { attempt }, intent: { coordinated } } = known
-        await showAttempt({ project, history, ...known }, one, status => {
-          open.delete(attempt)
-          read.add(attempt)
-          if (openTexts.includes(status)) open.set(attempt, { attempt, ...coordinated && { coordinated }, status })
-        })
-      }
-      if (unclear) gaps.add('the owner cannot vouch for the records')
-      // Under another name these answers say nothing. The next request reads the same records again.
-      if (name() !== history) now = 'the owner cannot vouch for the records'
-      else {
-        const after = rows.at(-1)?.place ?? undefined
-        current = read
-        done = rows.length < limit || after === end
-        next = { ...next, last: end, after: after ?? next.after, open: [...open.values()], gaps: [...gaps] }
-      }
-    } catch { now = 'the records cannot be read' }
+    // Under another name these answers say nothing. The next request reads the same records again.
+    if (name() !== history) return 'the owner cannot vouch for the records'
+    const after = rows.at(-1)?.place ?? undefined, done = rows.length < limit || after === end, open = found.filter(visible)
+    // Ask for the view after everything else, so that it also covers the access to each attempt.
+    const seen = view()
+    if (unclear || here.state === undefined || !seen) gaps.add('the owner cannot vouch for the records')
+    else if (seen.state !== here.state) gaps.add('the records changed during this pass')
+    if (seen && seen.fromStart !== true) gaps.add('earlier records are missing')
+    const next: Mark = { ...here, part: here.part + 1, last: end, after: after ?? here.after, ...gaps.size && { gap: true as const } }
+    return { open, done, next }
   }
-
-  const open = next.open.filter(visible).map(found => current.has(found.attempt) ? found : { ...found, earlier: true as const })
-  // Ask for the view after everything else, so that it also covers the access to each attempt.
-  const seen = view(), gaps = new Set(next.gaps)
-  if (next.state === undefined || !seen) now ??= 'the owner cannot vouch for the records'
-  else if (seen.state !== next.state) gaps.add('the records changed during this pass')
-  if (seen && seen.fromStart !== true) gaps.add('earlier records are missing')
-  next = { ...next, gaps: [...gaps] }
-  // The mark still holds an attempt whose access is unclear only now.
-  if (unclear) now ??= 'the owner cannot vouch for the records'
-  if (now) gaps.add(now)
+  const result = history === undefined ? 'the owner cannot vouch for the records' as const : await read(history).catch(() => 'the records cannot be read' as const)
   if (!listed()) return 'withheld'
-  show({ open, gaps: [...gaps], complete: done && !gaps.size })
+  if (typeof result === 'string') {
+    show({ pass: from.pass, part: from.part, open: [], gaps: [result], again: true, complete: false })
+    return { next: from }
+  }
+  const { open, done, next } = result
+  show({ pass: from.pass, part: from.part, open, gaps: [...gaps], again: false, complete: done && !next.gap })
   return done ? {} : { next }
 }
