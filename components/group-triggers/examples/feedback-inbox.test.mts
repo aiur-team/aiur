@@ -24,7 +24,7 @@ const done = { state: 'complete', cursor: at(9), undelivered: 0 }
 
 type State = Inbox & {
   ticket: ReviewSnapshot['ticket'], complete: boolean, booked: { key: string, attempt: string }[]
-  messages: Map<string, NonNullable<DeliveryState['saved']>>, reads: DeliveryState['observations'][number][], sent: string[]
+  messages: Map<string, NonNullable<DeliveryState['saved']>>, reads: DeliveryState['observations'][number][], sent: string[], stale?: string
 }
 
 function initial(): State {
@@ -61,11 +61,11 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       return receipt
     }),
     lookup: async key => inbox.read().booked.find(row => row.key === key) ?? null,
-    send(state, id, receipt, allowed) {
+    enqueue(state, id, receipt, allowed) {
       const { objectId, normalizedHash } = state.findings.get(id)!.change
       const key: Direction = { source: 'repo-7', channel: 'review', messageId: id, digest: receipt.key + normalizedHash, recipient: 'writer',
         account: 'local', session: 's1', targetAttempt: 'W1', route: 'fixture', addressed: true, fromAgent: true }
-      const result = deliver({ ...key, operation: 'dispatch', settingsRevision: 3 }, { transact(_, __, decide) {
+      const result = deliver({ ...key, operation: 'dispatch', settingsRevision: state.stale === objectId ? 2 : 3 }, { transact(_, __, decide) {
         const saved = state.messages.get(id)
         const step = decide({ lookup: saved ? 'existing' : 'first', saved, origin: key, current: key, nowMs: 10, readByMs: 30, readUntilMs: 40,
           sendUntilMs: allowed ? 40 : undefined, hold: false, target: 'idle', observations: state.reads,
@@ -79,7 +79,8 @@ function open(root: string, more: Partial<Host<State>> = {}) {
     },
     delivery({ messages, reads }, id) {
       const saved = messages.get(id)
-      if (!saved) return
+      // A saved preview was never issued, so nothing waits for its reader.
+      if (!saved || (!saved.issued && saved.status.receipt === 'unknown')) return
       const read = readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: reads })
       return typeof read === 'string' ? read : read.receipt
     },
@@ -97,17 +98,18 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       }, 1),
     reconcile: async () => (await reconcileFindings(inbox, host)).map(({ id, status }) => name(id) + ' ' + status),
     open: () => unresolved(inbox.read(), host).map(name),
-    /** The writer's own turn is the only proof of a read. */
-    reads: (finding: string) => inbox.change(({ messages, reads }) => {
+    /** The writer's own turn is the only proof of a read. Any other end of the message proves none. */
+    reads: (finding: string, ...ends: ('failed' | 'superseded')[]) => inbox.change(({ messages, reads }) => {
       const [, { key }] = [...messages].find(([id]) => name(id) === finding)!
-      reads.push({ key, kind: 'consumed', turn: 'turn ' + finding, atMs: 10 })
+      for (const kind of ends) reads.push({ key, kind, atMs: 10 })
+      if (!ends.length) reads.push({ key, kind: 'consumed', turn: 'turn ' + finding, atMs: 10 })
     }),
     close() { inbox.close(); mirror.close() },
   }
 }
 
 // The writer got F1 on H1, fixed it, published H2 and waits again. Nobody has seen F2 yet.
-async function start(t: TestContext, read = true) {
+async function start(t: TestContext, read = true, wait?: string) {
   const root = mkdtempSync(join(tmpdir(), 'inbox-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const run = open(root)
@@ -115,13 +117,13 @@ async function start(t: TestContext, read = true) {
   assert.deepEqual(await run.sweep([F1]), done)
   assert.deepEqual(await run.reconcile(), ['F1 unknown'])
   if (read) run.reads('F1')
-  publish(run)
+  publish(run, wait)
   run.close()
   return root
 }
-const publish = ({ inbox }: ReturnType<typeof open>) => inbox.change(({ ticket }) => {
+const publish = ({ inbox }: ReturnType<typeof open>, wait = 'park-2') => inbox.change(({ ticket }) => {
   ticket.publishedHead = 'H2'
-  ticket.wait = { ...ticket.wait!, id: 'park-2' }
+  ticket.wait = { ...ticket.wait!, id: wait }
   ticket.evidence = { ...ticket.evidence, prs: [{ ...ticket.evidence.prs[0], head: 'H2' }] }
 })
 const page = [F1, F2, F3]
@@ -143,7 +145,7 @@ test('control: a host that acknowledges only a sent message never gets to F3', a
   run.close()
 })
 
-test('F3 is booked and sent once after a stop at each point and two replays of both sources, and F2 stays open', async t => {
+test('F3 is booked and sent once after a stop around the save or the acknowledgement and two replays of both sources, and F2 stays open', async t => {
   const stop = () => { throw Error('stopped') }
   for (const [point, saved, undelivered] of [['before the save', ['F1'], 2], ['after the save', ['F1', 'F2'], 2], ['after the acknowledgement', ['F1', 'F2', 'F3'], 0]] as const) {
     const root = await start(t), first = open(root)
@@ -176,6 +178,16 @@ test('F3 is booked and sent once after a stop at each point and two replays of b
   }
 })
 
+test('F3 stays withheld while the ticket still has the wait of H1, and goes out with the new wait', async t => {
+  const run = open(await start(t, true, 'park-1'))
+  assert.deepEqual(await run.sweep(page), done)
+  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 withheld'])
+  publish(run)
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  assert.deepEqual(run.inbox.read().sent, ['F1', 'F3'])
+  run.close()
+})
+
 test('a pause or partial evidence holds F3 until it ends', async t => {
   for (const [name, hold, end] of [
     ['pause', ({ ticket }: State) => { ticket.holds.pause = { actor: 'owner', version: '1', reason: 'wait' } }, ({ ticket }: State) => { delete ticket.holds.pause }],
@@ -202,6 +214,27 @@ test('a second finding of the same repair waits until the first is read, and an 
   for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F4 unknown'])
   const { sent, booked } = run.inbox.read()
   assert.deepEqual([sent, booked.length], [['F1', 'F3', 'F4'], 2])
+  run.close()
+})
+
+test('a failed, superseded or contradicting delivery resolves nothing and releases nothing', async t => {
+  for (const ends of [['failed'], ['superseded'], ['failed', 'superseded']] as const) {
+    const run = open(await start(t))
+    assert.deepEqual(await run.sweep([...page, F4]), done)
+    await run.reconcile()
+    run.reads('F3', ...ends)
+    for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 ' + (ends[1] ? 'conflict' : ends[0]), 'F4 locked'])
+    assert.deepEqual([run.inbox.read().sent, run.open()], [['F1', 'F3'], ['F2', 'F3', 'F4']])
+    run.close()
+  }
+})
+
+test('a message that was never issued does not hold the next finding of its repair', async t => {
+  const run = open(await start(t))
+  run.inbox.change(state => { state.stale = 'F3' })
+  assert.deepEqual(await run.sweep([...page, F4]), done)
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 stale', 'F4 unknown'])
+  assert.deepEqual(run.inbox.read().sent, ['F1', 'F4'])
   run.close()
 })
 
@@ -263,6 +296,23 @@ test('a booking with a lost reply stays open until it is found, and is not booke
   base.close()
 })
 
+test('a stop before the booking recovers if the host promises one booking for each repair', async t => {
+  const root = await start(t), base = open(root)
+  let stopped = false
+  const run = open(root, { booksRepairOnce: true, async admit(order, recheck) {
+    if (stopped) return await base.host.lookup(order.key) ?? base.host.admit(order, recheck)
+    stopped = true
+    throw Error('stopped')
+  } })
+  assert.deepEqual(await run.sweep(page), done)
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 pending'])
+  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  const { sent, booked } = run.inbox.read()
+  assert.deepEqual([sent, booked.length], [['F1', 'F3'], 2])
+  run.close()
+  base.close()
+})
+
 test('a head that moves after the booking, or facts that cannot be read, stop only that finding', async t => {
   const root = mkdtempSync(join(tmpdir(), 'inbox-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -280,19 +330,38 @@ test('a head that moves after the booking, or facts that cannot be read, stop on
   run.close()
   base.close()
 
-  const other = await start(t), plain = open(other), broken = open(other, { facts(state, id) {
-    if (state.findings.get(id)!.change.objectId === 'F2') throw Error('no answer')
-    return plain.host.facts(state, id)
-  } })
-  assert.deepEqual(await broken.sweep(page), done)
-  assert.deepEqual(await broken.reconcile(), ['F2 Error: no answer', 'F3 unknown'])
-  broken.close()
-  plain.close()
+  for (const part of ['facts', 'delivery'] as const) {
+    const other = await start(t), plain = open(other), broken = open(other, { [part](state: State, id: string) {
+      if (state.findings.get(id)!.change.objectId === 'F2') throw Error('no answer')
+      return plain.host[part](state, id)
+    } })
+    assert.deepEqual(await broken.sweep(page), done)
+    assert.deepEqual(await broken.reconcile(), ['F2 Error: no answer', 'F3 unknown'], part)
+    broken.close()
+    plain.close()
+  }
 })
 
-test('an event is saved once, and other content under its ID is refused', async t => {
-  const { inbox, close } = open(await start(t)), saved = inbox.read().findings.size
-  assert.deepEqual([inbox.receive('e', F2), inbox.receive('e', F2), inbox.receive('e', F3)], [true, true, false])
-  assert.deepEqual([inbox.read().findings.size, inbox.read().findings.get('e')], [saved + 1, { change: F2 }])
-  close()
+test('a lost sweep journal repeats known events from the other source, and F3 still gets through', async t => {
+  const root = await start(t), first = open(root)
+  assert.deepEqual(await first.sweep([F1, F2]), done)
+  first.close()
+  rmSync(join(root, 'mirror.sqlite'))
+  const run = open(root)
+  // The webhook names no head here. The saved change keeps the one from the sweep.
+  run.hook({ ...F2, head: undefined })
+  assert.deepEqual(await run.sweep(page), done)
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  const { findings, sent } = run.inbox.read()
+  assert.deepEqual([[...findings.values()].map(row => row.change), sent], [[{ ...F1, source: 'hook' }, F2, F3], ['F1', 'F3']])
+  run.close()
+})
+
+test('contradicting content under a known ID is refused, and a deletion is never offered', async t => {
+  const run = open(await start(t)), { receive, read } = run.inbox
+  assert.deepEqual([receive('e', F3), receive('e', F3), receive('e', { ...F3, normalizedHash: 'other' }), receive('e', { ...F3, head: 'H1' })], [true, true, false, false])
+  assert.deepEqual(read().findings.get('e'), { change: F3 })
+  receive('gone', { ...F4, deleted: true })
+  assert.deepEqual(await run.reconcile(), ['F3 unknown', 'F4 withheld'])
+  run.close()
 })

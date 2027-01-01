@@ -1,10 +1,10 @@
 // Save every finding before the sweep is acknowledged, then reconcile each open one alone. An old finding that stays held
-// then stops no later one. Real: Tickets, Triggers and one SQLite file. The host supplies the facts, the booking and the send.
+// then stops no later one. Real: Tickets, Triggers and one SQLite file. The host supplies the facts, the booking and the outbox.
+// Tickets keeps one repair notice per wait. So a later finding on a new head also needs a new wait, or it stays withheld.
 import { DatabaseSync } from 'node:sqlite'
-import { isDeepStrictEqual } from 'node:util'
 import { deserialize, serialize } from 'node:v8'
 import { reconcileTicket } from '../../group-tickets/src/reconcile.ts'
-import type { Observation } from '../../repository-mirror/observe.ts'
+import { observe, type Observation } from '../../repository-mirror/observe.ts'
 import { mayDispatchRepair, reviewPass, type ReviewHost, type ReviewLedger, type ReviewSignal, type ReviewSnapshot } from '../review.ts'
 
 type Repair = Extract<ReviewSignal, { kind: 'repair' }>
@@ -14,12 +14,19 @@ type Finding = { change: Observation, signal?: Repair, receipt?: Receipt }
 /** The key is the event ID from the sweep. It contains the repository and its scope, and it is also the finding's revision. */
 export type Inbox = { findings: Map<string, Finding>, ledger: ReviewLedger }
 
+/** Limit the time of `admit` and `lookup`, because a pass waits for them. See `ReviewHost` for a stop before the booking. */
 export type Host<S extends Inbox> = Pick<ReviewHost, 'admit' | 'lookup' | 'booksRepairOnce'> & {
-  /** Fresh facts with this finding on its pull request, at the head where it was written. Keep the saved notifications map. */
+  /**
+   * Fresh facts with this finding on its pull request, at the head where it was written. Keep the saved notifications map.
+   * An edited, deleted or handled comment is no longer actionable.
+   */
   facts(state: S, id: string): ReviewSnapshot
-  /** Send at most once, and only if allowed. Save that in `state`. Return what is known about the message. */
-  send(state: S, id: string, receipt: Receipt, allowed: boolean): string
-  /** What is proven about a message that was sent, or undefined. */
+  /**
+   * Put at most one message in an outbox in `state`, and only if allowed. Return what is known about it.
+   * This runs before the commit, so send nothing here. Submit from the outbox afterwards, as `DeliveryStore` describes.
+   */
+  enqueue(state: S, id: string, receipt: Receipt, allowed: boolean): string
+  /** What is proven about the message, or undefined while none was issued. */
   delivery(state: S, id: string): string | undefined
 }
 
@@ -40,13 +47,21 @@ export function openInbox<S extends Inbox>(file: string, first: S) {
   }
   return {
     read, change, close: () => db.close(),
-    /** For `deliver` of the sweep. True means saved, not sent. Other content under a known ID is refused. */
+    /**
+     * For `deliver` of the sweep, with findings only. True means saved, not sent. A webhook and a sweep can report the same
+     * event with other details. Contradicting content under a known ID is refused, and the sweep shows it as undelivered.
+     */
     receive: (id: string, input: Observation) => change(({ findings }) => {
       const known = findings.get(id)
       if (!known) findings.set(id, { change: input })
-      return !known || isDeepStrictEqual(known.change, input)
+      return !known || repeats(input, known.change)
     }),
   }
+}
+
+function repeats(input: Observation, known: Observation) {
+  const seen = observe(input, () => known)
+  return typeof seen !== 'string' && seen.action === 'duplicate'
 }
 
 /** Findings without proof that the writer read them. A newer head or a newer finding is no such proof. */
@@ -57,9 +72,11 @@ export function unresolved<S extends Inbox>(state: S, host: Host<S>) {
 /** Give each open finding one try, in the order of arrival. The host must run this after every sweep and after a restart. */
 export async function reconcileFindings<S extends Inbox>(inbox: ReturnType<typeof openInbox<S>>, host: Host<S>) {
   const lines: { id: string, status: string }[] = []
-  for (const id of unresolved(inbox.read(), host)) {
+  for (const id of inbox.read().findings.keys()) {
     // A fault with one finding is reported. It must not stop the next one.
-    try { lines.push({ id, status: await attempt(id, inbox, host) }) } catch (error) { lines.push({ id, status: String(error) }) }
+    try {
+      if (host.delivery(inbox.read(), id) !== 'consumed') lines.push({ id, status: await attempt(id, inbox, host) })
+    } catch (error) { lines.push({ id, status: String(error) }) }
   }
   return lines
 }
@@ -70,9 +87,9 @@ async function attempt<S extends Inbox>(id: string, { change }: ReturnType<typeo
     return row.signal ??= offer(id, row.change, host.facts(state, id))
   })
   if (!signal) return 'withheld'
-  const { admit, lookup, booksRepairOnce } = host
   const result = await reviewPass(signal, {
-    transact: (_, apply) => change(state => apply(state.ledger, host.facts(state, id))), admit, lookup, booksRepairOnce,
+    transact: (_, apply) => change(state => apply(state.ledger, host.facts(state, id))),
+    admit: (order, recheck) => host.admit(order, recheck), lookup: key => host.lookup(key), booksRepairOnce: host.booksRepairOnce,
   })
   const receipt = 'receipt' in result && result.receipt
   if (!receipt) return result.status
@@ -81,7 +98,7 @@ async function attempt<S extends Inbox>(id: string, { change }: ReturnType<typeo
     // The writer reads the findings of one repair in turn. Another repair has its own wait and is independent.
     const unread = [...state.findings].some(([other, row]) => other !== id && row.receipt?.key === receipt.key &&
       ![undefined, 'consumed'].includes(host.delivery(state, other)))
-    return host.send(state, id, receipt, !unread && mayDispatchRepair(signal, receipt, host.facts(state, id), state.ledger))
+    return host.enqueue(state, id, receipt, !unread && mayDispatchRepair(signal, receipt, host.facts(state, id), state.ledger))
   })
 }
 
@@ -89,7 +106,7 @@ async function attempt<S extends Inbox>(id: string, { change }: ReturnType<typeo
 function offer(id: string, change: Observation, { ticket, writer }: ReviewSnapshot): Repair | undefined {
   const pr = ticket.evidence.prs.find(({ finding }) => finding?.revision === id), found = pr?.finding
   const { scope, ref, generation, attempt, wait } = ticket
-  if (!writer?.claimGeneration || !attempt || !wait || !found?.step || found.head !== change.head) return
+  if (!writer?.claimGeneration || !attempt || !wait || !found?.step || found.head !== change.head || change.deleted) return
   const { actor, claimGeneration } = writer
   const wake = { kind: 'wake' as const, pull: { id: pr!.id, head: found.head, base: found.base }, attempt, wait: wait.id, finding: id }
   const { notification } = reconcileTicket({ scope, ref, generation, actor, claimGeneration, ...wake },
