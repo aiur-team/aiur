@@ -311,20 +311,6 @@
     },
     "ownerAction": "Project worker for the host after the preceding files are released. Independent readers can compare the matrix offline."
   },
-  "10718": {
-    "files": [
-      "components/group-tickets/src/acceptance.ts",
-      "components/group-tickets/src/acceptance.test.ts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9094": 9897,
-      "10366": 10402,
-      "10541": 10577,
-      "10584": 10612,
-      "10679": 10685
-    }
-  },
   "10720": {
     "files": [
       "components/dashboard/src/build-ticket-reading.ts",
@@ -434,6 +420,20 @@
       "9094": 9897,
       "10541": 10577,
       "10679": 10685
+    }
+  },
+  "10738": {
+    "files": [
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9172": 9701,
+      "10553": 10594,
+      "10603": 10628,
+      "10671": 10676,
+      "10700": 10706
     }
   }
 }

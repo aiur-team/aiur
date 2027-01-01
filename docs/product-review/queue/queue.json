@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.113",
-  "base": "2d53eb1d8e8ed0bbb0462db387698b2db6b0ea69",
-  "taken": "2027-01-01 13:27:59 UTC",
+  "revision": "2027-01-01.114",
+  "base": "bc438b473f50b22ad550be51255afa6b3b62a142",
+  "taken": "2027-01-01 13:38:12 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -31,6 +31,7 @@
     "10724",
     "10725",
     "10735",
+    "10738",
     "10447",
     "10461",
     "10488",
@@ -62,7 +63,6 @@
     "10559",
     "10634",
     "10696",
-    "10718",
     "10722",
     "10732",
     "10734",
@@ -158,8 +158,9 @@
     "10559",
     "10634",
     "10696",
-    "10718",
     "10722",
+    "10732",
+    "10734",
     "10376",
     "10235",
     "10237",
@@ -289,7 +290,6 @@
     "10698": 1,
     "10708": 1,
     "10717": 1,
-    "10718": 2,
     "10720": 2,
     "10722": 2,
     "10724": 1,
@@ -298,7 +298,8 @@
     "10732": 2,
     "10734": 2,
     "10735": 1,
-    "10736": 2
+    "10736": 2,
+    "10738": 1
   },
   "waves": [
     [
@@ -337,7 +338,6 @@
       "10696",
       "10698",
       "10708",
-      "10718",
       "10722",
       "10724",
       "10725",
@@ -346,6 +346,7 @@
       "10734",
       "10735",
       "10736",
+      "10738",
       "9318",
       "9321",
       "9349",
@@ -608,7 +609,6 @@
       9064
     ],
     "10234": [
-      10718,
       10408,
       10431
     ],
@@ -668,6 +668,7 @@
     "10538": [
       10686,
       10717,
+      10738,
       10494,
       10456,
       10600,
@@ -1333,11 +1334,10 @@
       "offered": true,
       "title": "Tickets · close each creator outcome on the promised evidence and detect regressions",
       "scope": "Delivery evidence",
-      "outcome": "#10718 checks one receipt on two different checks. Keep the real build, audience and delivered revision distinct from a merge.",
+      "outcome": "#10733 landed. Check a target-wide revision on a redeploy in #10736. Verify the real serving build and audience separately.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10718, #10408, #10431",
-        "PR #10733",
+        "Waiting for #10408, #10431",
         "waiting · integration"
       ],
       "files": [],
@@ -1894,10 +1894,10 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "Reconcile the refreshed publisher #10717, command #10602 and project caller on the same observations. Preserve the fixed trial and the existing claim.",
+      "outcome": "Check the internal Scheduler caller #10738 separately from command #10602 and publication #10717. Retain both current observations.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10686, #10717, #10494, #10456, #10600, #10602",
+        "Waiting for #10686, #10717, #10738, #10494, #10456, #10600, #10602",
         "PR #10702, #10713",
         "assessment · Cloud lead"
       ],
@@ -2267,29 +2267,6 @@
       },
       "ownerAction": "Project worker for the host after the preceding files are released. Independent readers can compare the matrix offline."
     },
-    "10718": {
-      "question": "Can the door and bell promises both earn credit for a single receipt that names two different live checks in the same place?",
-      "offered": true,
-      "title": "Tickets · Withhold closure when two different checks claim the same run",
-      "scope": "One run per receipt",
-      "outcome": "Stopped #10733 at 715edbc3. Compare historical repairs and the current revision separately.",
-      "holds": [
-        "PR #10733",
-        "review · project reviewer"
-      ],
-      "files": [
-        "components/group-tickets/src/acceptance.ts",
-        "components/group-tickets/src/acceptance.test.ts"
-      ],
-      "needs": {
-        "9092": 9453,
-        "9094": 9897,
-        "10366": 10402,
-        "10541": 10577,
-        "10584": 10612,
-        "10679": 10685
-      }
-    },
     "10720": {
       "question": "Can a withdrawn message silently restore an obsolete scroll position if the Conversation tab was hidden when it disappeared?",
       "offered": true,
@@ -2381,9 +2358,10 @@
       "offered": true,
       "title": "Analytics · Keep one known child charge when a retry formats the same amount differently",
       "scope": "Repeated child charge",
-      "outcome": "Generation 1 through 15:20 UTC. audit-unresolved reads. Compare retries with equal exact charge values and different spellings.",
+      "outcome": "Stopped #10737 at 07117597. Activity uses exact amounts from Usage. Keep actual consumer proof in #9187.",
       "holds": [
-        "active · proof-p3"
+        "PR #10737",
+        "review · project reviewer"
       ],
       "files": [
         "components/group-delivery/examples/activity.mts",
@@ -2399,8 +2377,10 @@
       "offered": true,
       "title": "Workflow · Hold a creator choice that names two different design versions",
       "scope": "One design per choice",
-      "outcome": "Require an unambiguous primary design before the handoff. Preserve a held choice on replay until the creator approves a corrected round.",
-      "holds": [],
+      "outcome": "Generation 1 through 15:28 UTC. C reads the single approved design and reversed order.",
+      "holds": [
+        "active · cloud-j"
+      ],
       "files": [
         "components/group-workflow/examples/chosen-input.mts",
         "components/group-workflow/examples/chosen-input.test.mts"
@@ -2419,8 +2399,10 @@
       "offered": true,
       "title": "Triggers · Surface a changed repair on the same head after a missed audit",
       "scope": "Missed repair correction",
-      "outcome": "Keep the same promise identity and report a changed review decision once, even if the PR head is unchanged after a missed day.",
-      "holds": [],
+      "outcome": "Generation 1 through 15:28 UTC. Preserve the identity of the promise and use the current Tickets action. test-t2 reads.",
+      "holds": [
+        "active · cloud-proof"
+      ],
       "files": [
         "components/group-triggers/examples/promise-source.mts",
         "components/group-triggers/examples/promise-source.test.mts"
@@ -2466,6 +2448,26 @@
         "9094": 9897,
         "10541": 10577,
         "10679": 10685
+      }
+    },
+    "10738": {
+      "question": "How can a worker continue after an unrelated landing while detecting that its previously approved files or prerequisite receipts changed?",
+      "offered": true,
+      "title": "Scheduler · Recheck an existing project assignment with current terms on its original base",
+      "scope": "Project command recheck",
+      "outcome": "Connect the internal project caller to recheckConfirmed. Compare current approval with current publication and regenerate the task at the original base.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts"
+      ],
+      "needs": {
+        "9168": 9700,
+        "9172": 9701,
+        "10553": 10594,
+        "10603": 10628,
+        "10671": 10676,
+        "10700": 10706
       }
     }
   },
@@ -2564,15 +2566,26 @@
       "packetDigest": "16749e0a02ccc343b7cc5dac3ac5b95d59b52a51a181a0e1a4cea36bdd051af8"
     },
     {
-      "issue": 10726,
-      "op": "9f6f4d0b994206d8cfbed052f03a5a7ff2944096b4948cc21fe54816836aabff",
+      "issue": 10732,
+      "op": "96a02ca48807a1092494efe5c96ab8dd664f7cc3499452dfeacaa0875593c384",
       "generation": "1",
-      "expiresAtMs": 1798816847070,
+      "expiresAtMs": 1798817313652,
       "files": [
-        "components/group-delivery/examples/activity.mts",
-        "components/group-delivery/examples/activity.test.mts"
+        "components/group-workflow/examples/chosen-input.mts",
+        "components/group-workflow/examples/chosen-input.test.mts"
       ],
-      "packetDigest": "a4f1ee0ecaba2ebd04a91fbd95bf84c9ff1300e05ca9e9e6331000c35c2d974c"
+      "packetDigest": "d1a30da5578b6ce63833a7c64395ceea18ce009f5dd2d49c6d7ae888498a0eb6"
+    },
+    {
+      "issue": 10734,
+      "op": "4496c14417c7c68f103ac1e381b44f321cb744310551b9bd6584f909feb33d45",
+      "generation": "1",
+      "expiresAtMs": 1798817313843,
+      "files": [
+        "components/group-triggers/examples/promise-source.mts",
+        "components/group-triggers/examples/promise-source.test.mts"
+      ],
+      "packetDigest": "32356b2af0409ef48208a31d0d813fe4db209740e1b7fd2efb38d9d42ec837b0"
     }
   ]
 }
