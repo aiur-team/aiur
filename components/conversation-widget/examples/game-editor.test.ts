@@ -16,9 +16,11 @@ type Call = { id: number, name: string, args: unknown[] }
 type Thread = ReturnType<typeof mountReviewThread>
 /** What the page keeps. Drafts and screenshots are private to each account. The open choices share one storage, as in one browser profile. */
 type World = {
-  thread: Thread, calls: Call[], replies: Map<number, (value: unknown) => void>
+  thread: Thread, second?: Thread, host: ReviewHost, calls: Call[], replies: Map<number, (value: unknown) => void>
   storage: Map<string, { drafts: Map<string, SavedDraft>, screenshots: Map<string, { slot: string, file: File }[]>, choices: Map<string, readonly OpenChoice[]> }>
   recorder: { say(text: string): void, final: string, ended: number }, uploads: string[], releases: string[], failUpload: boolean
+  /** Uploads wait here while `slow` is set. */
+  slow: boolean, finish: (() => void)[]
 }
 declare const kit: { mountReviewThread: typeof mountReviewThread, renderRequest: typeof renderRequest, w: World }
 
@@ -36,7 +38,7 @@ after(() => browser?.close())
 
 /** Mount the panel for one account, as the editor does after a sign-in or a reload of the page. */
 function mount(account: string, withRequest: boolean, pixel: string) {
-  const w: World = kit.w ??= { calls: [], replies: new Map(), storage: new Map(), recorder: { say() {}, final: 'approved', ended: 0 }, uploads: [], releases: [], failUpload: false } as unknown as World
+  const w: World = kit.w ??= { calls: [], replies: new Map(), storage: new Map(), recorder: { say() {}, final: 'approved', ended: 0 }, uploads: [], releases: [], failUpload: false, slow: false, finish: [] } as unknown as World
   let last = Math.max(0, ...w.replies.keys())
   const call = (name: string, ...args: unknown[]) => new Promise<never>((resolve, reject) => {
     const id = ++last
@@ -45,11 +47,13 @@ function mount(account: string, withRequest: boolean, pixel: string) {
   })
   if (!w.storage.has(account)) w.storage.set(account, { drafts: new Map(), screenshots: new Map(), choices: w.storage.values().next().value?.choices ?? new Map() })
   w.thread?.dispose()
-  const host: ReviewHost = {
+  w.second?.dispose()
+  w.second = undefined
+  const host: ReviewHost = w.host = {
     scope: { account, project: 'garden', thread: 'menu' }, ...w.storage.get(account)!,
     send: message => call('send', message), lookup: key => call('lookup', key),
     dictation: { async start({ onPartial }) { w.recorder.say = onPartial; return { setMuted() {}, stop: () => { w.recorder.ended++; return w.recorder.final }, cancel() { w.recorder.ended++ } } } },
-    async upload(file, { target }) { w.uploads.push(target.scope.account + ' ' + await file.text()); if (w.failUpload) return false; const id = target.scope.account + '/' + file.name; return { id, release() { w.releases.push(id) } } },
+    async upload(file, { target }) { w.uploads.push(target.scope.account + ' ' + await file.text()); if (w.slow) await new Promise<void>(resolve => { w.finish.push(resolve) }); if (w.failUpload) return false; const id = target.scope.account + '/' + file.name; return { id, release() { w.releases.push(id) } } },
     ...(withRequest && { request: { id: 'layout', client: { read: id => call('read', id), submit: answer => call('submit', answer) }, choices: w.storage.get(account)!.choices, confirm: answer => call('confirm', answer),
       picture: hash => hash.startsWith('lost') ? null : hash.startsWith('web') ? '/api/' + hash : pixel + '#' + hash } }),
   }
@@ -64,6 +68,15 @@ function look() {
 const press = (label: string) => { const node = [...document.querySelectorAll('button')].find(node => node.textContent === label && !node.hidden); if (!node) throw new Error('no button ' + label); node.click(); return null }
 const type = (text: string) => { const field = document.querySelector('textarea')!; field.value = text; field.dispatchEvent(new Event('input')); return null }
 const choose = (name: string, bytes: string) => { const data = new DataTransfer(), field = document.querySelector<HTMLInputElement>('input[type=file]')!; data.items.add(new File([bytes], name, { type: 'image/png' })); field.files = data.files; field.dispatchEvent(new Event('change')); return null }
+
+/** A second editor with the same account, thread and storage. The first one stays open. */
+const mountSecond = () => { kit.w.second = kit.mountReviewThread(document.querySelector('main')!, kit.w.host); return null }
+/** What each open editor shows, in the order in which they were opened. */
+const editors = () => [...document.querySelectorAll('.review')].map(panel => ({ text: panel.querySelector('textarea')!.value, files: [...panel.querySelectorAll('.review-files li')].map(node => node.firstChild!.textContent),
+  send: !panel.querySelector<HTMLButtonElement>('.review-send')!.disabled, said: panel.querySelector('.review-status')!.textContent }))
+const pressIn = (editor: number, label: string) => { [...document.querySelectorAll('.review')[editor].querySelectorAll('button')].find(node => node.textContent === label && !node.hidden)!.click(); return null }
+const chooseIn = (editor: number, name: string) => { const data = new DataTransfer(), field = document.querySelectorAll<HTMLInputElement>('input[type=file]')[editor]; data.items.add(new File([name], name, { type: 'image/png' })); field.files = data.files; field.dispatchEvent(new Event('change')); return null }
+const setSlow = (slow: boolean) => { kit.w.slow = slow; if (!slow) for (const finish of kit.w.finish.splice(0)) finish(); return null }
 
 /** The server side. `lose` names calls whose reply is lost after they took effect. `drop` names calls that never arrive. */
 async function world(width = 900) {
@@ -410,6 +423,171 @@ test('a screenshot that is not ready is never left out in silence', async () => 
   await act(type, 'Fourth')
   const speaking = await act(() => { const find = (name: string) => document.querySelector<HTMLButtonElement>('.review-' + name)!; find('send').click(); find('dictate').click(); return null })
   assert.deepEqual([speaking.text, sent().at(-1)], ['Fourth', ['ann', 'Third']])
+  await page.close()
+})
+
+test('two open editors send exactly the screenshots that both of them show', async () => {
+  // Who adds, who removes and who sends. The removal comes after the upload or before it ends.
+  for (const [adds, removes, sends] of [[0, 1, 0], [0, 1, 1], [1, 0, 1], [1, 0, 0], [0, 0, 1]]) for (const slow of [false, true]) {
+    const { page, act, open, sent } = await world(), what = JSON.stringify({ adds, removes, sends, slow })
+    await open('ann', false)
+    await act(mountSecond)
+    await act(type, 'Look')
+    await act(chooseIn, adds, 'keep.png')
+    await act(setSlow, slow)
+    await act(chooseIn, adds, 'drop.png')
+    const shown = await page.run(editors), late = slow ? 'drop.png · loading' : 'drop.png'
+    assert.deepEqual(shown.map(({ files, send }) => [files, send]), Array(2).fill([['keep.png', late], !slow]), what)
+    await act(pressIn, removes, 'Remove drop.png')
+    // The upload ends after the removal and must not bring the screenshot back.
+    await act(setSlow, false)
+    assert.deepEqual(await page.run(editors), Array(2).fill({ text: 'Look', files: ['keep.png'], send: true, said: '' }), what)
+    await act(pressIn, sends, 'Send')
+    assert.deepEqual(sent(), [['ann', 'Look', 'ann/keep.png']], what)
+    assert.deepEqual((await page.run(editors)).map(({ text, files }) => [text, files]), [['', []], ['', []]], what)
+    assert.deepEqual(await page.run(() => kit.w.storage.get('ann')!.screenshots.size), 0)
+    await page.close()
+  }
+})
+
+test('the last screenshot can be removed in the other editor, and wanted ones all arrive in their order', async () => {
+  const { page, act, open, sent } = await world()
+  await open('ann', false)
+  await act(mountSecond)
+  await act(type, 'Only words')
+  await act(chooseIn, 0, 'one.png')
+  await act(pressIn, 1, 'Remove one.png')
+  await act(pressIn, 0, 'Send')
+  assert.deepEqual(sent(), [['ann', 'Only words']])
+  // Each editor adds one. Both stay, and each editor has both.
+  await act(type, 'Two pictures')
+  await act(() => { kit.w.failUpload = true; return null })
+  await act(chooseIn, 1, 'two.png')
+  await act(() => { kit.w.failUpload = false; return null })
+  await act(chooseIn, 0, 'three.png')
+  // The first one is uploaded last, and it still comes first.
+  await act(pressIn, 0, 'Try again')
+  await act(pressIn, 1, 'Try again')
+  assert.deepEqual((await page.run(editors)).map(({ files, send }) => [files, send]), Array(2).fill([['two.png', 'three.png'], true]))
+  await act(pressIn, 0, 'Send')
+  assert.deepEqual(sent().at(-1), ['ann', 'Two pictures', 'ann/two.png', 'ann/three.png'])
+  await page.close()
+})
+
+test('a lost reply is settled from either editor, and a later removal is another message', async () => {
+  for (const removed of [false, true]) {
+    const { page, w, act, open, sent } = await world()
+    await open('ann', false)
+    await act(mountSecond)
+    await act(type, 'Look')
+    await act(chooseIn, 0, 'keep.png')
+    await act(chooseIn, 1, 'drop.png')
+    w.lose = new Set(['send'])
+    await act(pressIn, 0, 'Send')
+    w.lose = new Set()
+    if (removed) await act(pressIn, 0, 'Remove drop.png')
+    await act(pressIn, 1, 'Send')
+    const first = ['ann', 'Look', 'ann/keep.png', 'ann/drop.png']
+    assert.deepEqual([sent(), w.log], removed ? [[first, first.slice(0, 3)], ['send', 'lookup', 'send']] : [[first], ['send', 'lookup']])
+    assert.deepEqual((await page.run(editors)).map(({ text, files }) => [text, files]), [['', []], ['', []]])
+    await page.close()
+  }
+})
+
+test('a change in one editor while the other one sends or asks waits for its own message', async () => {
+  for (const held of ['send', 'lookup']) {
+    const { page, w, act, open, resume, sent } = await world()
+    await open('ann', false)
+    await act(mountSecond)
+    await act(type, 'Look')
+    await act(chooseIn, 0, 'keep.png')
+    await act(chooseIn, 0, 'drop.png')
+    if (held === 'lookup') {
+      w.lose = new Set(['send'])
+      await act(pressIn, 0, 'Send')
+      w.lose = new Set()
+    }
+    w.hold = held
+    await act(pressIn, 0, 'Send')
+    await act(pressIn, 1, 'Remove drop.png')
+    await resume()
+    const first = ['ann', 'Look', 'ann/keep.png', 'ann/drop.png']
+    assert.deepEqual(sent(), [first], held)
+    assert.deepEqual((await page.run(editors)).map(({ text, files, send }) => [text, files, send]), Array(2).fill(['Look', ['keep.png'], true]), held)
+    await act(pressIn, 0, 'Send')
+    assert.deepEqual(sent(), [first, first.slice(0, 3)], held)
+    await page.close()
+  }
+})
+
+test('the list, the uploads and Send agree after a change that nobody announced, and after a full storage', async () => {
+  const { page, act, open, sent } = await world()
+  await open('ann', false)
+  await act(type, 'Look')
+  await act(choose, 'one.png', '1')
+  // Something else paints the editor after the storage gained one and lost one.
+  await act(() => { const { screenshots } = kit.w.storage.get('ann')!, [id] = screenshots.keys(); screenshots.set(id, [{ slot: 'new', file: new File(['2'], 'two.png') }]); return null })
+  await act(press, 'Dictate')
+  const painted = await act(press, 'Cancel dictation')
+  assert.deepEqual([painted.files, painted.send], [['two.png'], true])
+  assert.deepEqual(await page.run(() => [kit.w.uploads.length, kit.w.releases]), [2, ['ann/one.png']])
+  // The draft cannot be saved now, but the person sees the own change at once. Later it is sent.
+  const full = (on: boolean) => { const { drafts } = kit.w.storage.get('ann')!; if (on) drafts.set = () => { throw new Error('full') }; else delete (drafts as Partial<typeof drafts>).set; return null }
+  await act(full, true)
+  const added = await act(choose, 'three.png', '3')
+  assert.deepEqual([added.files, added.send], [['two.png', 'three.png'], true])
+  assert.deepEqual((await act(press, 'Remove two.png')).files, ['three.png'])
+  await act(full, false)
+  await act(type, 'Look again')
+  await act(press, 'Send')
+  assert.deepEqual(sent(), [['ann', 'Look again', 'ann/three.png']])
+  await page.close()
+})
+
+test('a late upload for a closed editor changes no other account, and a new mount has the saved screenshots again', async () => {
+  const { page, act, open, sent } = await world()
+  await open('ann', false)
+  await act(mountSecond)
+  await act(type, 'From ann')
+  await act(setSlow, true)
+  await act(chooseIn, 0, 'keep.png')
+  await act(chooseIn, 1, 'drop.png')
+  await act(pressIn, 0, 'Remove drop.png')
+  await open('ben', false)
+  await act(mountSecond)
+  await act(setSlow, false)
+  // Every upload of ann ended after both editors were closed. Each one is released, and ben sees none.
+  assert.deepEqual(await page.run(editors), Array(2).fill({ text: '', files: [], send: true, said: '' }))
+  assert.deepEqual(await page.run(() => kit.w.releases.toSorted()), ['ann/drop.png', 'ann/drop.png', 'ann/keep.png', 'ann/keep.png'])
+  await act(type, 'From ben')
+  await act(pressIn, 1, 'Send')
+  await open('ann', false)
+  await act(mountSecond)
+  assert.deepEqual((await page.run(editors)).map(({ text, files, send }) => [text, files, send]), Array(2).fill(['From ann', ['keep.png'], true]))
+  await act(pressIn, 1, 'Send')
+  assert.deepEqual(sent(), [['ben', 'From ben'], ['ann', 'From ann', 'ann/keep.png']])
+  await page.close()
+})
+
+test('a failed upload waits for the person, and a change behind the editor is not sent unseen', async () => {
+  const { page, w, act, open, sent } = await world()
+  await open('ann', false)
+  await act(mountSecond)
+  await act(() => { kit.w.failUpload = true; return null })
+  await act(chooseIn, 0, 'one.png')
+  await act(() => { kit.w.failUpload = false; return null })
+  // More words start no upload by themselves. Each editor tries again for itself and sends nothing before.
+  await act(type, 'Look')
+  assert.equal(await page.run(() => kit.w.uploads.length), 2)
+  await act(pressIn, 1, 'Try again')
+  assert.deepEqual((await page.run(editors)).map(({ files, send }) => [files, send]), [[['one.png · not added'], false], [['one.png'], true]])
+  // The storage loses the screenshot, and nobody tells the editors. The first press shows that, and the second one sends what is shown.
+  await act(() => { kit.w.storage.get('ann')!.screenshots.clear(); return null })
+  await act(pressIn, 1, 'Send')
+  const [, seen] = await page.run(editors)
+  assert.deepEqual([seen, sent(), w.log], [{ text: 'Look', files: [], send: true, said: 'Not sent. Your message is still here.' }, [], []])
+  await act(pressIn, 1, 'Send')
+  assert.deepEqual(sent(), [['ann', 'Look']])
   await page.close()
 })
 
