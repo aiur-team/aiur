@@ -10,11 +10,11 @@ For each row, follow the study for sources, a worked example and limits. Runner 
 
 | Issue and study | Operation | First missing input or connection | What an independent reader should see |
 |---|---|---|---|
-| [#9064](../../research/2027-01-01-v1-work/9064.md) | Runner | An approved included route with current eligibility, paid fallback excluded and an isolated consumer. | Two fresh readers recover the same accepted turn, check its result and observe exit. After a lost reply the start remains unknown until confirmed. |
-| [#9095](../../research/2027-01-01-v1-work/9095.md) | Tickets | Real start tied to the ticket, attempt and confirmed claim. | A fresh process finds the same worker after interruption. Check each required change before closing once. |
-| [#9133](../../research/2027-01-01-v1-work/9133.md) | Workflow | Host saves a pending design decision and consults it when starting work. | Restart with two checks complete. One decision releases only the approved design once. |
+| [#9064](../../research/2027-01-01-v1-work/9064.md) | Runner | An approved included route with current eligibility, paid fallback excluded and an isolated consumer. | Two fresh readers recover the same accepted turn, check its result and observe exit. The [exercise](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/components/group-runner/examples/NATIVE.md#L38) withholds a reply. A real interruption remains unobserved. |
+| [#9095](../../research/2027-01-01-v1-work/9095.md) | Tickets | Record the ticket’s fake replay separately. Field proof requires a real start tied to the ticket, attempt and confirmed claim. | A fresh process finds the same worker after interruption. Check each required change before closing once. |
+| [#9133](../../research/2027-01-01-v1-work/9133.md) | Workflow | Host saves a pending design decision and consults it when starting work. | Restart on a real host with two checks complete. One decision releases only the approved design once. |
 | [#9254](../../research/2027-01-01-v1-work/9254.md) | Messages | Recoverable evidence from the destination of the exact message. | After sender exit, re-read the receipt without sending. Record worker action and human approval separately. |
-| [#9278](../../research/2027-01-01-v1-work/9278.md) | Rollback | Prior healthy build digest and destination saved before a change. | A second observer checks the served prior behavior on B while A is unchanged. A green deployment alone fails. |
+| [#9278](../../research/2027-01-01-v1-work/9278.md) | Rollback | Record the simulated Render history separately. For real recovery, save the prior healthy digest and destination first. | A second observer checks the served prior behavior on B while A is unchanged. A green deployment alone fails. |
 | [#9346](../../research/2027-01-01-v1-work/9346.md) | Triggers | Host schedules a pass after the coordinator exits, with both child identities saved. | A second login reuses both attempts and their results. Reopening starts zero workers. |
 | [#9179](../../research/2027-01-01-v1-work/9179.md) | Telemetry | Actual producer sequence and declared end, alongside an independent saved cutoff. | Recover a missing middle event. A missing tail stays incomplete even with zero internal gaps. |
 | [#9202](../../research/2027-01-01-v1-work/9202.md) | Runtime | Both projects, pauses, workers and capacity grants saved before restart. | Pause A, replace its control process and observe B progressing. A late reply for A cannot change B. |
@@ -28,10 +28,18 @@ For each row, follow the study for sources, a worked example and limits. Runner 
 | [#9314](../../research/2027-01-01-v1-work/9314.md) | Pairing | Approved device binding checked separately from access to the project. | Recover the same pairing. Losing project access preserves pairing. Revocation affects dependents only. |
 | [#9317](../../research/2027-01-01-v1-work/9317.md) | Push | Sender’s saved intent for handle and key before sending, and independent provider count. | Simulate a lost reply, re-open and see one call. Unknown can remain unknown. Display remains unknown. |
 
+## Decisions before any exercise
+
+- **#9064 and #9095** · Name the assigned maintainer for the [limited exception](https://github.com/aiur-team/aiur/issues/9064#issuecomment-8186985601). Separately select and approve a disposable ticket and host.
+- **#10291** · Decide whether to bind each new rating to its round and displayed option version. Decide whether a playable OGM result suffices for the game milestone if factory recovery remains open.
+- **#9343** · Name both gateways, the consumer target, who can disable the earlier release and the restoration plan. Agree on the exact checks for any smaller January rehearsal before counting results.
+
 ## Evidence that can travel
 
+- [Distinguish local completion from the live result](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292326138). A fake replay can meet #9095’s local cases and a simulated rollback can meet #9278’s. Keep the live starts and served observations outstanding for #9346, #9343 or the game even after local acceptance.
 - Reuse the method of identifying a start. #9095 needs its own real ticket, confirmed claim and attempt. The Runner history has no event stream to prove #9179. A message receipt for #9254 supplies neither a gate decision nor a push display.
 - A restart can cover #9202 and #9206 if the pause actually passed through the Gateway. Save the original destination and both projects' states before the interruption.
-- One rollback can support [the fleet exercise](../../research/2027-01-01-v1-work/9343.md) only for the same target, with both digests saved before the switch and an independent observation of served behavior. The [consumer baseline](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292041774) is still required. Keep the six deferred mobile issues out of the January demonstration.
+- The Aiur rollback path depends on #9064 → #9202 → #9206 → #9278. An OGM-native restoration is useful consumer evidence and leaves the Aiur path open.
+- One rollback can support [the fleet exercise](../../research/2027-01-01-v1-work/9343.md) only for the same target, with both digests saved before the switch and an independent observation of served behavior. OGM [recorded the earlier package sources](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8292212155). The deployed switches, installed package identity and observed restoration are still unverified. Keep the six deferred mobile issues out of the January demonstration.
 
 A missing observation is a research result. When an owner supplies it, attach the revision, caller, expected and observed outcomes, independent reader and remaining uncertainty on the original issue. Re-read the shared queue before assigning work.

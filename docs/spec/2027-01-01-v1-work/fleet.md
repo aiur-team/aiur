@@ -19,3 +19,79 @@ For #9202, record project B's worker, attempt, limits, queue and grant before re
 - #9343 keeps the full fleet, deferred devices and rollback requirements. A narrower January demonstration cannot close this exercise.
 
 [Runtime and telemetry](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291792499) · [Consumers](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291883210) · [Editor and pairing](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291944650)
+
+## Issue index
+
+The following questions belong to the existing order. Each reference opens the evidence, dependencies and individual checks. These decisions require the designated owner.
+
+### Issue 9346
+
+[#9346 · Executor fallback](../../plans/2027-01-01-v1-work/tickets/9346.md) · [Study](../../research/2027-01-01-v1-work/9346.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9346.md#worked-examples-and-acceptance)
+
+**Operator** · Identify a pass after coordinator exit and both child attempts.
+
+### Issue 9179
+
+[#9179 · Run Telemetry](../../plans/2027-01-01-v1-work/tickets/9179.md) · [Study](../../research/2027-01-01-v1-work/9179.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9179.md#worked-examples-and-acceptance)
+
+**Operator** · Locate an independent producer end and recover missing sequences.
+
+### Issue 9202
+
+[#9202 · Project Runtime](../../plans/2027-01-01-v1-work/tickets/9202.md) · [Study](../../research/2027-01-01-v1-work/9202.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9202.md#worked-examples-and-acceptance)
+
+**Operator** · Identify both projects’ recorded state before restart.
+
+### Issue 9206
+
+[#9206 · Machine Gateway](../../plans/2027-01-01-v1-work/tickets/9206.md) · [Study](../../research/2027-01-01-v1-work/9206.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9206.md#worked-examples-and-acceptance)
+
+**Operator** · Locate the receipt on the original gateway.
+
+### Issue 9183
+
+[#9183 · Run Snapshots](../../plans/2027-01-01-v1-work/tickets/9183.md) · [Study](../../research/2027-01-01-v1-work/9183.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9183.md#worked-examples-and-acceptance)
+
+**Operator** · Fix the shared clock and saved position for comparison.
+
+### Issue 9187
+
+[#9187 · Analytics](../../plans/2027-01-01-v1-work/tickets/9187.md) · [Study](../../research/2027-01-01-v1-work/9187.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9187.md#worked-examples-and-acceptance)
+
+**Operator** · Identify one cutoff for terminal, panel and MCP.
+
+### Issue 9210
+
+[#9210 · Fleet View](../../plans/2027-01-01-v1-work/tickets/9210.md) · [Study](../../research/2027-01-01-v1-work/9210.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9210.md#worked-examples-and-acceptance)
+
+**Operator** · Identify binding and snapshot inputs for both views.
+
+### Issue 9278
+
+[#9278 · Release Manager](../../plans/2027-01-01-v1-work/tickets/9278.md) · [Study](../../research/2027-01-01-v1-work/9278.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9278.md#worked-examples-and-acceptance)
+
+**Operator** · Identify the saved baseline and independent served check.
+
+### Issue 9301
+
+[#9301 · Editor preview](../../plans/2027-01-01-v1-work/tickets/9301.md) · [Study](../../research/2027-01-01-v1-work/9301.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9301.md#worked-examples-and-acceptance)
+
+**Operator** · Identify the editor and saved capture before dispatch.
+
+### Issue 9314
+
+[#9314 · Device Pairing](../../plans/2027-01-01-v1-work/tickets/9314.md) · [Study](../../research/2027-01-01-v1-work/9314.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9314.md#worked-examples-and-acceptance)
+
+**Operator** · Distinguish pairing, project access and revocation.
+
+### Issue 9317
+
+[#9317 · Push Relay](../../plans/2027-01-01-v1-work/tickets/9317.md) · [Study](../../research/2027-01-01-v1-work/9317.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9317.md#worked-examples-and-acceptance)
+
+**Operator** · Find the saved sender intent and provider count.
+
+### Issue 9343
+
+[#9343 · Fleet acceptance](../../plans/2027-01-01-v1-work/tickets/9343.md) · [Study](../../research/2027-01-01-v1-work/9343.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9343.md#worked-examples-and-acceptance)
+
+**Operator** · Preserve the OGM baseline and both restore digests. Fleet held.

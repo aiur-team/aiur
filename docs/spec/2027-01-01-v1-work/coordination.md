@@ -11,3 +11,25 @@ A new worker starts from the public order and checks the live issue, PR state an
 In the local maintainer work after #9064, #9419 owns provider inventory and change proposals. #9422 owns the installation plan and a bounded offline comparison. First reproduce the same result from the same selected inputs with no additional calls. A changed selection or failed preparation must preserve the prior working setup. A design exercise does not authorize an installation, scheduled service or publication.
 
 [Local planning limits for updates](https://github.com/aiur-team/aiur/issues/9419#issuecomment-8187080821) · [Assembly decision](https://github.com/aiur-team/aiur/issues/9422#issuecomment-8187083082)
+
+## Issue index
+
+The following questions belong to the existing order. Each reference opens the evidence, dependencies and individual checks. These decisions require the designated owner.
+
+### Issue 10447
+
+[#10447 · Handoffs](../../plans/2027-01-01-v1-work/tickets/10447.md) · [Study](../../research/2027-01-01-v1-work/10447.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/10447.md#worked-examples-and-acceptance)
+
+**Lead** · Reconcile returns and changes in ownership.
+
+### Issue 9419
+
+[#9419 · Updates](../../plans/2027-01-01-v1-work/tickets/9419.md) · [Study](../../research/2027-01-01-v1-work/9419.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9419.md#worked-examples-and-acceptance)
+
+**Local maintainer** · After #9064, confirm the offline update scope.
+
+### Issue 9422
+
+[#9422 · Factory assembly](../../plans/2027-01-01-v1-work/tickets/9422.md) · [Study](../../research/2027-01-01-v1-work/9422.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/9422.md#worked-examples-and-acceptance)
+
+**Local maintainer** · After #9064, confirm the minimum assembly comparison.

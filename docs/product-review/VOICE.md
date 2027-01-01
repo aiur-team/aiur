@@ -145,6 +145,8 @@ The [full pass][responsibility] maps [48 groups and 240 features][features]. It 
 
 ## Open Game Maker
 
+**[January 1 source check](../plans/2027-01-01-v1-work/ogm-baseline.md).** All 51 listed files across four V1 copies matched their records. OGM reports the comparisons are off by default. Its working Build order view uses an older module. Deployed switches and restoration remain unverified.
+
 **Two separate goals.** Use Aiur to coordinate work on OGM, then embed proven operations into the game editor. OGM retains dispatch and writes. [Development coordination][ogmfallback] · [Aiur lead answer][leadogm]
 
 - **Using Aiur while building OGM.** Keep the same issue and claim, compare the assigned check with the user's promise, and follow its owner through delivery. The same process should apply to the Aiur repository.

@@ -31,6 +31,8 @@ A [lead check][table] and [outside reading](https://github.com/aiur-team/aiur/is
 
 ## What the January 4 demonstration would prove
 
+**[New OGM baseline](../plans/2027-01-01-v1-work/ogm-baseline.md)** · All 51 listed files across four V1 packages matched the recorded digests at OGM `66ec606a`. OGM reports those comparisons are off by default. A release check identifies the app revision. Without the switches and package versions, we still cannot say a player used Aiur or that a package was restored.
+
 1. **Game outcome.** Ask the creator to pick a version in a disposable game. OGM stores a commit for the round. [Individual options still lack a version link][ogm]. I recommend saving both the round ID and displayed option version with every new rating, showing “unknown” for ambiguous history. This needs the owner's answer. Keep OGM's existing dispatcher and one writer.
 2. **Factory outcome.** On the same change, trace the Request, decision and writer. Lose a reply, recover the original worker, review the result, correct any real finding and show that no duplicate build started. An independent player checks the served revision, the intended effect and a behavior that should stay unchanged. Record which steps Aiur actually ran. [Acceptance criteria][demo].
 3. **Recovery and fleet.** A saved healthy revision, restored content and an independent check on that same destination may also support rollback. A screenshot, a healthy status or a replay with invented people cannot settle this. The two-gateway fleet exercise needs its own consumer baseline and remains separate.

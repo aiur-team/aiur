@@ -80,7 +80,11 @@
       "action": "Trial stopped. Local two-job rehearsal used simulated GitHub. A real public start, returned draft, permitted reader and second pickup remain unobserved. Keep repair separate. No outreach or live run.",
       "authorization": false,
       "size_basis": "One observation must connect the public page, a single desk, a return and a permitted reviewer.",
-      "restriction": "Maintainer only. Offline host and simulated service. No trial or live publication."
+      "restriction": "Maintainer only. Offline host and simulated service. No trial or live publication.",
+      "next_actor": "Lead",
+      "next_observation": "Trace draft to reviewer on paper. Trial stopped.",
+      "card": "tickets/10456.md",
+      "study": "../../research/2027-01-01-v1-work/10456.md"
     },
     {
       "id": "10406",
@@ -127,7 +131,11 @@
       "local_evidence": false,
       "action": "The counted turn in #10704 used simulated inputs. Retain the approved receiver check after restart with the exact profile and limit. No launch.",
       "authorization": false,
-      "restriction": "A project maintainer runs the existing installed example. This observes the original effective limit in a local receiver only. The native pilot stays held."
+      "restriction": "A project maintainer runs the existing installed example. This observes the original effective limit in a local receiver only. The native pilot stays held.",
+      "next_actor": "Project owner",
+      "next_observation": "Identify proof of host receipt after restart.",
+      "card": "tickets/10406.md",
+      "study": "../../research/2027-01-01-v1-work/10406.md"
     },
     {
       "id": "10433",
@@ -172,7 +180,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Recover PR #10435’s author and unresolved reviews first. Show the start permission and the repair identity each matter at the actual Runner admission.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "PR #10435 author",
+      "next_observation": "Account for the draft and unanswered reviews.",
+      "card": "tickets/10433.md",
+      "study": "../../research/2027-01-01-v1-work/10433.md"
     },
     {
       "id": "10413",
@@ -218,7 +230,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "The installed example landed in #10486. Verify the same message transaction and ticket lock in the real host. A simulated endpoint cannot prove receipt.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Host owner",
+      "next_observation": "Identify a separate read of the message and ticket.",
+      "card": "tickets/10413.md",
+      "study": "../../research/2027-01-01-v1-work/10413.md"
     },
     {
       "id": "10291",
@@ -265,7 +281,11 @@
       "local_evidence": false,
       "action": "OGM PRs 5175 and 5176 landed. The review example was simulated. Preserve the existing writer. Still need a real Request, review version, visible game result and independent read. Keep #10295 and #10296 separate.",
       "authorization": false,
-      "size_basis": "Only a creator-visible result after recovery ties development to the game and its review."
+      "size_basis": "Only a creator-visible result after recovery ties development to the game and its review.",
+      "next_actor": "Owner and OGM",
+      "next_observation": "Decide on round and option versions. Identify who ran each step.",
+      "card": "tickets/10291.md",
+      "study": "../../research/2027-01-01-v1-work/10291.md"
     },
     {
       "id": "9064",
@@ -314,7 +334,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Assigned operator only. Keep live dispatch and ordinary pickup stopped. The supervised standalone check is independent of #10406 and #10433. Separate submission, confirmed start, saved result, independent readback and exit.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Assigned operator",
+      "next_observation": "Check the basis for eligibility. Synthetic pilot only. No start.",
+      "card": "tickets/9064.md",
+      "study": "../../research/2027-01-01-v1-work/9064.md"
     },
     {
       "id": "10600",
@@ -366,7 +390,11 @@
       "local_evidence": true,
       "action": "#10702 landed. Local acceptance evidence recorded. #10538 · Use the confirmed Scheduler answer after a landing in #10602 and #10717.",
       "authorization": false,
-      "restriction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+      "restriction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms.",
+      "next_actor": "Lead",
+      "next_observation": "Record local claim evidence. Keep #10538 paused.",
+      "card": "tickets/10600.md",
+      "study": "../../research/2027-01-01-v1-work/10600.md"
     },
     {
       "id": "10613",
@@ -421,7 +449,11 @@
       "local_evidence": false,
       "action": "Generation 5 returned. Same five files and all scenarios. Correct the two earlier expectations. Respect the selected picture identities, explicit removal, a genuinely free slot and a check-only press. No new confirmation.",
       "authorization": false,
-      "restriction": "Original author only. Preserve 6fd97914 and the separate unfinished draft. Fresh confirmation on current V1 and independent review required. Keep #10643 for the replay after landing."
+      "restriction": "Original author only. Preserve 6fd97914 and the separate unfinished draft. Fresh confirmation on current V1 and independent review required. Keep #10643 for the replay after landing.",
+      "next_actor": "cloud-ci",
+      "next_observation": "Reconcile both expectations and reconfirm the five-file scope.",
+      "card": "tickets/10613.md",
+      "study": "../../research/2027-01-01-v1-work/10613.md"
     },
     {
       "id": "10659",
@@ -471,7 +503,11 @@
       "local_evidence": true,
       "action": "#10669 landed. Local acceptance evidence recorded. #10488 · Compare the first eligible scope on both routes when a linked PR touches one file of a larger ticket.",
       "authorization": false,
-      "restriction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently."
+      "restriction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently.",
+      "next_actor": "Lead",
+      "next_observation": "Separate local scope acceptance from the live #10488 comparison.",
+      "card": "tickets/10659.md",
+      "study": "../../research/2027-01-01-v1-work/10659.md"
     },
     {
       "id": "10673",
@@ -523,7 +559,11 @@
       "local_evidence": true,
       "action": "#10678 landed. Local acceptance evidence recorded. #10494 · Observe the interrupted handback and next session on one checkout.",
       "authorization": false,
-      "restriction": "Project writer for the pickup adapter. Use local fixtures only."
+      "restriction": "Project writer for the pickup adapter. Use local fixtures only.",
+      "next_actor": "Lead",
+      "next_observation": "Record the local return. Keep interruption evidence on #10494.",
+      "card": "tickets/10673.md",
+      "study": "../../research/2027-01-01-v1-work/10673.md"
     },
     {
       "id": "10674",
@@ -576,7 +616,11 @@
       "local_evidence": false,
       "action": "PR #10699 returned at 70fb2904. A tracker without the inheritance information can repeat a notice. Check that limit and the displaced ticket.",
       "authorization": false,
-      "restriction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
+      "restriction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake.",
+      "next_actor": "Project owner",
+      "next_observation": "Decide how to represent unknown prior notices.",
+      "card": "tickets/10674.md",
+      "study": "../../research/2027-01-01-v1-work/10674.md"
     },
     {
       "id": "10689",
@@ -628,7 +672,11 @@
       "local_evidence": false,
       "action": "#10714 at ba3a3ffc includes sparse and repeated batch regressions and indexed reads. Package change awaits owner decision.",
       "authorization": false,
-      "restriction": "A project worker owns the package entry. The host supplies a scoped read of one consistent snapshot. The actual Inbox integration stays in #10414."
+      "restriction": "A project worker owns the package entry. The host supplies a scoped read of one consistent snapshot. The actual Inbox integration stays in #10414.",
+      "next_actor": "Project reviewer",
+      "next_observation": "Check the uncertain batch against the return.",
+      "card": "tickets/10689.md",
+      "study": "../../research/2027-01-01-v1-work/10689.md"
     },
     {
       "id": "10708",
@@ -679,7 +727,11 @@
       "local_evidence": true,
       "action": "#10723 landed. Local acceptance evidence recorded. #10437 · Show that a third finding waits until the writer reads the second, across event and sweep.",
       "authorization": false,
-      "restriction": "The project writer handles the installed script. A second reader can check the event order independently."
+      "restriction": "The project writer handles the installed script. A second reader can check the event order independently.",
+      "next_actor": "Lead",
+      "next_observation": "Retain the third-finding result for #10437.",
+      "card": "tickets/10708.md",
+      "study": "../../research/2027-01-01-v1-work/10708.md"
     },
     {
       "id": "10735",
@@ -726,7 +778,11 @@
       "local_evidence": true,
       "action": "#10746 landed. Guide cases recorded. #10487 · Keep an expired window distinct from planning, a held ticket or an unrelated refusal.",
       "authorization": false,
-      "restriction": "Project writer for contributor instructions. Owner decides on landing before shared file pickup."
+      "restriction": "Project writer for contributor instructions. Owner decides on landing before shared file pickup.",
+      "next_actor": "Lead",
+      "next_observation": "Record the guide cases. Keep the real restart on #10487.",
+      "card": "tickets/10735.md",
+      "study": "../../research/2027-01-01-v1-work/10735.md"
     },
     {
       "id": "10740",
@@ -776,7 +832,11 @@
       "local_evidence": true,
       "action": "#10750 landed. Local acceptance evidence recorded. #10602 · Read feedback after V1 moves. Verify a read alone cannot resume edits.",
       "authorization": false,
-      "restriction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
+      "restriction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms.",
+      "next_actor": "Lead",
+      "next_observation": "Bring the existing draft observation to #10602.",
+      "card": "tickets/10740.md",
+      "study": "../../research/2027-01-01-v1-work/10740.md"
     },
     {
       "id": "10741",
@@ -828,7 +888,11 @@
       "local_evidence": true,
       "action": "#10752 landed. Local acceptance evidence recorded. #10602 · Show a recoverable mismatch for a valid older page and a distinct response for missing facts.",
       "authorization": false,
-      "restriction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
+      "restriction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms.",
+      "next_actor": "Lead",
+      "next_observation": "Retain the refresh distinction for #10602.",
+      "card": "tickets/10741.md",
+      "study": "../../research/2027-01-01-v1-work/10741.md"
     },
     {
       "id": "10751",
@@ -879,7 +943,11 @@
       "local_evidence": true,
       "action": "#10760 landed. Local acceptance evidence recorded. #10437 · Require the receipt for the new wait even when the writer and finding are unchanged.",
       "authorization": false,
-      "restriction": "Project writer for the installed case. The second reader may independently trace the receipts. Owner decision before landing."
+      "restriction": "Project writer for the installed case. The second reader may independently trace the receipts. Owner decision before landing.",
+      "next_actor": "Lead",
+      "next_observation": "Carry the new-wait receipt check into #10437.",
+      "card": "tickets/10751.md",
+      "study": "../../research/2027-01-01-v1-work/10751.md"
     },
     {
       "id": "10753",
@@ -927,7 +995,11 @@
       "assessment": "support and integration",
       "local_evidence": true,
       "action": "#10761 landed. Local acceptance evidence recorded. #10414 · Compare the recovered history and gaps with the real Inbox source after an interrupted pass.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Lead",
+      "next_observation": "Separate local history recovery from #10414’s source.",
+      "card": "tickets/10753.md",
+      "study": "../../research/2027-01-01-v1-work/10753.md"
     },
     {
       "id": "10757",
@@ -982,7 +1054,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10804 landed. Original writer to cover a known PR whose previously readable links disappear within a pass. Preserve 901. #10488 owns the complete host read across retries. Keep #10797 paused.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Original author of #10804",
+      "next_observation": "Preserve the missing-link example. Repair only after a confirmed claim.",
+      "card": "tickets/10757.md",
+      "study": "../../research/2027-01-01-v1-work/10757.md"
     },
     {
       "id": "10764",
@@ -1032,7 +1108,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "PR #10783 at 37ff8188 showed 96 titles on .120. Compare the released reader with every title, question and report on one revision. Share the result with #10770 after landing.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "cloud-proof",
+      "next_observation": "Reconcile the released reader with current titles.",
+      "card": "tickets/10764.md",
+      "study": "../../research/2027-01-01-v1-work/10764.md"
     },
     {
       "id": "10773",
@@ -1082,7 +1162,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "The old reservation has left the desk. Keep #10805 and the related scope held. The requested new generation is unconfirmed. Await the continuation decision before a new assignment.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Project owner",
+      "next_observation": "Resolve the evidence request for #10805. Keep it held.",
+      "card": "tickets/10773.md",
+      "study": "../../research/2027-01-01-v1-work/10773.md"
     },
     {
       "id": "10775",
@@ -1133,7 +1217,11 @@
       "local_evidence": true,
       "action": "#10785 landed. Local acceptance evidence recorded. #10380 · Name the live reader and follow one ready signal through a restart and repair.",
       "authorization": false,
-      "restriction": "Project writer for this installed case. The owner decides on the revision."
+      "restriction": "Project writer for this installed case. The owner decides on the revision.",
+      "next_actor": "Lead",
+      "next_observation": "Bring the ready event to #10380. Identify a live reader.",
+      "card": "tickets/10775.md",
+      "study": "../../research/2027-01-01-v1-work/10775.md"
     },
     {
       "id": "10782",
@@ -1181,7 +1269,11 @@
       "local_evidence": true,
       "action": "#10793 landed. Local acceptance evidence recorded. #10408 · Show both current checks reach the worker after one promise changes.",
       "authorization": false,
-      "restriction": "A project writer owns the installed case. The owner decides on this revision."
+      "restriction": "A project writer owns the installed case. The owner decides on this revision.",
+      "next_actor": "Intake owner",
+      "next_observation": "Compare both outcomes with the prior notice on #10408.",
+      "card": "tickets/10782.md",
+      "study": "../../research/2027-01-01-v1-work/10782.md"
     },
     {
       "id": "10795",
@@ -1236,7 +1328,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Returned #10803 at 9b9732bb. A complete known plan cannot establish project-wide zero. The real inventory and Dashboard remain on #10414.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "cloud-proof",
+      "next_observation": "Distinguish a known plan from a full inventory.",
+      "card": "tickets/10795.md",
+      "study": "../../research/2027-01-01-v1-work/10795.md"
     },
     {
       "id": "10447",
@@ -1278,7 +1374,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Maintain one desk and order. Fourteen narrow returns have local evidence. #10757 needs repair. Keep #10613 and #10800 with the original authors. #10559 still awaits PC. Research before edits. No outside trial.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Lead",
+      "next_observation": "Reconcile returns and changes in ownership.",
+      "card": "tickets/10447.md",
+      "study": "../../research/2027-01-01-v1-work/10447.md"
     },
     {
       "id": "10461",
@@ -1333,7 +1433,11 @@
       "local_evidence": false,
       "action": "#10694 used a simulated endpoint. Preserve the actual independent receipt check after a lost wake. No live dispatch.",
       "authorization": false,
-      "restriction": "Installed fixture and two explanatory notes. Keep one dispatch and a single atomic endpoint operation. No live retry."
+      "restriction": "Installed fixture and two explanatory notes. Keep one dispatch and a single atomic endpoint operation. No live retry.",
+      "next_actor": "Host owner",
+      "next_observation": "Identify a receipt independent of the simulated endpoint.",
+      "card": "tickets/10461.md",
+      "study": "../../research/2027-01-01-v1-work/10461.md"
     },
     {
       "id": "10488",
@@ -1387,7 +1491,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10659 has local evidence. #10757 covers one pass. Require complete page, paths and PR links on every host read. Keep Scheduler independent of Donate policy. Compare both workers after a failed read and restart.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Scheduler lead",
+      "next_observation": "Confirm a caller and complete retries after #10757 and #10659.",
+      "card": "tickets/10488.md",
+      "study": "../../research/2027-01-01-v1-work/10488.md"
     },
     {
       "id": "10487",
@@ -1437,7 +1545,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10735 recorded. Explain an expired allowance before any session, interrupted pickup, review-only access and re-entry. Keep the current assignment and limits. #10602 owns the command responses. No restart.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Codex and PC",
+      "next_observation": "Connect the expired allowance example to restart instructions.",
+      "card": "tickets/10487.md",
+      "study": "../../research/2027-01-01-v1-work/10487.md"
     },
     {
       "id": "10408",
@@ -1488,7 +1600,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "The two-check case in #10793 landed. Verify the actual earlier keys and notice with #10674 and confirm both current checks reach the same worker.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Intake owner",
+      "next_observation": "Recover earlier notice keys and the two current outcomes.",
+      "card": "tickets/10408.md",
+      "study": "../../research/2027-01-01-v1-work/10408.md"
     },
     {
       "id": "10437",
@@ -1541,7 +1657,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Local evidence covers a confirmed finding. Carry review observation into #10380. Check event and independent sweep, a third finding and an exact receipt for the current writer wait.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Review lead",
+      "next_observation": "Trace a third finding and new wait through #10380.",
+      "card": "tickets/10437.md",
+      "study": "../../research/2027-01-01-v1-work/10437.md"
     },
     {
       "id": "10414",
@@ -1595,7 +1715,11 @@
       "local_evidence": false,
       "action": "#10761 landed with a simulated source. Compare the real feed with the existing owner read, then the retained feeds, project inventory and Dashboard. Keep the frozen study separate.",
       "authorization": false,
-      "size_basis": "Caller inventories and data freshness must agree across the retained sources and the installed client."
+      "size_basis": "Caller inventories and data freshness must agree across the retained sources and the installed client.",
+      "next_actor": "Inbox team",
+      "next_observation": "Compare the actual feed with its owner’s record.",
+      "card": "tickets/10414.md",
+      "study": "../../research/2027-01-01-v1-work/10414.md"
     },
     {
       "id": "9254",
@@ -1651,7 +1775,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Disconnect a real worker at the receipt boundary. Replay the retained handoff once and distinguish delivered, read, accepted and unfinished messages.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Locate the destination’s own evidence after disconnect.",
+      "card": "tickets/9254.md",
+      "study": "../../research/2027-01-01-v1-work/9254.md"
     },
     {
       "id": "10602",
@@ -1723,7 +1851,11 @@
       "action": "Use #10764 for list, #10740 for feedback and #10741 for lag. Distinguish an elapsed session, changed ownership and missing history. Reconcile the six files with the broader filing. No extra paths or continuation.",
       "authorization": false,
       "size_basis": "The same checkout must preserve its agreement while both published and local evidence change.",
-      "restriction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+      "restriction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms.",
+      "next_actor": "Lead",
+      "next_observation": "Name a reader after the five inputs. Separate delay from expiry.",
+      "card": "tickets/10602.md",
+      "study": "../../research/2027-01-01-v1-work/10602.md"
     },
     {
       "id": "10643",
@@ -1782,7 +1914,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "After #10613 releases the binding, reproduce both two-panel traces on landed V1. Keep the new picture with the visible unsaved edit until its own acceptance.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Component owner",
+      "next_observation": "Wait for #10613 before checking both panels.",
+      "card": "tickets/10643.md",
+      "study": "../../research/2027-01-01-v1-work/10643.md"
     },
     {
       "id": "10717",
@@ -1840,7 +1976,11 @@
       "local_evidence": false,
       "action": "#10600 has local evidence. Compare the same opted-in claim after an unrelated landing, a page-only change and a lost reply. The stopped trial excludes continuation.",
       "authorization": false,
-      "restriction": "Project worker for the host after the preceding files are released. Independent readers can compare the matrix offline."
+      "restriction": "Project worker for the host after the preceding files are released. Independent readers can compare the matrix offline.",
+      "next_actor": "Lead",
+      "next_observation": "Identify who can compare decisions before and after an unrelated landing.",
+      "card": "tickets/10717.md",
+      "study": "../../research/2027-01-01-v1-work/10717.md"
     },
     {
       "id": "10770",
@@ -1900,7 +2040,11 @@
       "local_evidence": false,
       "action": "#10741 landed. Check #10764 and the shared description before using the Scheduler reader for both routes. Preserve checkout-specific claims, consent and reason text.",
       "authorization": false,
-      "restriction": "The two adapter files need a project writer and owner review."
+      "restriction": "The two adapter files need a project writer and owner review.",
+      "next_actor": "Lead",
+      "next_observation": "Resolve shared descriptions and scope a single structural reader.",
+      "card": "tickets/10770.md",
+      "study": "../../research/2027-01-01-v1-work/10770.md"
     },
     {
       "id": "10790",
@@ -1963,7 +2107,11 @@
       "local_evidence": false,
       "action": "Clean return without edits. The new Tracker case also needs the CI package expectations in #10792. After #10779 and both handbacks, require a fresh two-file packet.",
       "authorization": false,
-      "restriction": "Project writer for the installed case. Owner decides on the tested revision."
+      "restriction": "Project writer for the installed case. Owner decides on the tested revision.",
+      "next_actor": "Lead",
+      "next_observation": "Confirm #10779 and #10792 are clear before selecting a reader.",
+      "card": "tickets/10790.md",
+      "study": "../../research/2027-01-01-v1-work/10790.md"
     },
     {
       "id": "10797",
@@ -2023,7 +2171,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Record #10757’s local result once. Keep the owner pause on continuation. Distinguish a confirmed conflict or reopened input from missing evidence.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Project owner",
+      "next_observation": "Keep continuation paused pending the separate decision.",
+      "card": "tickets/10797.md",
+      "study": "../../research/2027-01-01-v1-work/10797.md"
     },
     {
       "id": "10494",
@@ -2077,7 +2229,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "After #10770 and the two local checks, scope one move of PR reading to the Scheduler host for both routes. Preserve withdrawal, ambiguous confirmation and checkout handback. Project review required. No file grant.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Lead",
+      "next_observation": "After the inputs, confirm the minimum PR-reader files. No scope granted.",
+      "card": "tickets/10494.md",
+      "study": "../../research/2027-01-01-v1-work/10494.md"
     },
     {
       "id": "10412",
@@ -2126,7 +2282,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10777 keeps contests held. #10790 checks Tracker identity. Reconcile each member and commit in an ordered landing. Require the rule and approval evidence at that update. Keep individual outcomes visible.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Merge Queue owner",
+      "next_observation": "Account for each admission and its current identity.",
+      "card": "tickets/10412.md",
+      "study": "../../research/2027-01-01-v1-work/10412.md"
     },
     {
       "id": "10380",
@@ -2186,7 +2346,11 @@
       "local_evidence": false,
       "action": "The installed ready-event case landed in #10785. Trace an authorized review through correction and receipt. A returned external draft still needs a separate permitted reader. Never promote it automatically.",
       "authorization": false,
-      "size_basis": "The publisher, actual writer, ticket step and recipient must describe one handoff under interruption."
+      "size_basis": "The publisher, actual writer, ticket step and recipient must describe one handoff under interruption.",
+      "next_actor": "Review lead",
+      "next_observation": "Identify a confirmed live finding and authorized correction.",
+      "card": "tickets/10380.md",
+      "study": "../../research/2027-01-01-v1-work/10380.md"
     },
     {
       "id": "10538",
@@ -2248,7 +2412,11 @@
       "local_evidence": false,
       "action": "#10757 still needs its known-link repair. Compare host and worker on identical evidence. Preserve the fixed-base agreement. #10773 and #10797 await owner direction. No automatic continuation.",
       "authorization": false,
-      "size_basis": "A project decision is useful only when the checkout can independently confirm its inputs."
+      "size_basis": "A project decision is useful only when the checkout can independently confirm its inputs.",
+      "next_actor": "Cloud lead",
+      "next_observation": "Hold continuation pending owner decision and comparable evidence.",
+      "card": "tickets/10538.md",
+      "study": "../../research/2027-01-01-v1-work/10538.md"
     },
     {
       "id": "10457",
@@ -2293,7 +2461,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Wait for PR #10455 and its claim to clear. Reconnect to the same attempt with a missing saved end. Prevent fresh running progress while retaining legitimate earlier views.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Maintainer",
+      "next_observation": "Reconcile #10455 and #9906 before naming files.",
+      "card": "tickets/10457.md",
+      "study": "../../research/2027-01-01-v1-work/10457.md"
     },
     {
       "id": "9906",
@@ -2341,7 +2513,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "PR #10455 at 1cbc5132 passed selected checks. Verify List, board and live panel after an unknown exit. Reconnect follow-up in #10457.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Build owner",
+      "next_observation": "Identify evidence for List, board and live panel at one revision.",
+      "card": "tickets/9906.md",
+      "study": "../../research/2027-01-01-v1-work/9906.md"
     },
     {
       "id": "10371",
@@ -2387,7 +2563,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Independent browser check passed on phone and desktop. Confirm direct-link handling and project identity in the intended host. After PR #10455, document no-store in the Build README.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Dashboard owner",
+      "next_observation": "Confirm direct links and the independent browser result.",
+      "card": "tickets/10371.md",
+      "study": "../../research/2027-01-01-v1-work/10371.md"
     },
     {
       "id": "10372",
@@ -2433,7 +2613,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Local reconnect and expiry passed. Repeat on the intended host. Record the difference in RECOVERY.md.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Dashboard owner",
+      "next_observation": "Identify the intended host for reconnect and expiry.",
+      "card": "tickets/10372.md",
+      "study": "../../research/2027-01-01-v1-work/10372.md"
     },
     {
       "id": "10374",
@@ -2486,7 +2670,11 @@
       "local_evidence": false,
       "action": "#10729 passed the local pause and resume case. A live adapter still needs to distinguish the same suspended turn from a later turn. No launch.",
       "authorization": false,
-      "restriction": "A project writer handles the installed test and Runner package entry. Owner review required for the changed paths."
+      "restriction": "A project writer handles the installed test and Runner package entry. Owner review required for the changed paths.",
+      "next_actor": "Project owner",
+      "next_observation": "Name a live adapter for pause and resume.",
+      "card": "tickets/10374.md",
+      "study": "../../research/2027-01-01-v1-work/10374.md"
     },
     {
       "id": "10233",
@@ -2532,7 +2720,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Observe the real host saving the hold, current rank and first check together. Separate an independent wake, missing interval and release check. Keep #10485 stopped pending confirmation.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "PC-Aiurv1",
+      "next_observation": "Locate the preserved hold, rank and first check together.",
+      "card": "tickets/10233.md",
+      "study": "../../research/2027-01-01-v1-work/10233.md"
     },
     {
       "id": "10431",
@@ -2576,7 +2768,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Save a changed answer on the authorized host. After a lost notice compare the next coordinator read with the consuming operation receipt. Scheduling belongs to #10239. Host still undecided.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Request owner",
+      "next_observation": "Trace the lost notice for a changed answer.",
+      "card": "tickets/10431.md",
+      "study": "../../research/2027-01-01-v1-work/10431.md"
     },
     {
       "id": "10295",
@@ -2620,7 +2816,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "OGM saves the verdict and commit per round. Each rating still lacks a round and option version. Keep historical values unknown. A storage change needs the owner. A real Request is outstanding.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "OGM and owner",
+      "next_observation": "Decide on round and displayed version for new ratings.",
+      "card": "tickets/10295.md",
+      "study": "../../research/2027-01-01-v1-work/10295.md"
     },
     {
       "id": "10238",
@@ -2670,7 +2870,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10799 recovered the corrected checkpoint without treating a missing cursor as no progress. Retain the real interruption and the separate #10433 and #10233 work.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Tickets owner",
+      "next_observation": "Confirm checkpoint recovery against the same original attempt.",
+      "card": "tickets/10238.md",
+      "study": "../../research/2027-01-01-v1-work/10238.md"
     },
     {
       "id": "10296",
@@ -2713,7 +2917,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "OGM issue 5144 owns the suspected loss in currentPage. The Aiur controller kept 182 on a complete read. Compare the same busy task with the switch off and on when authorized. Preserve existing switches.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "NUC - GM",
+      "next_observation": "Keep the busy-page replay on OGM #5144.",
+      "card": "tickets/10296.md",
+      "study": "../../research/2027-01-01-v1-work/10296.md"
     },
     {
       "id": "10544",
@@ -2759,7 +2967,11 @@
       "local_evidence": false,
       "action": "Use the selected release revision. Rebuild the API index once before the next website pin and check representative source links.",
       "authorization": false,
-      "restriction": "A maintainer regenerates the public index at the chosen revision before a site pin."
+      "restriction": "A maintainer regenerates the public index at the chosen revision before a site pin.",
+      "next_actor": "Site maintainer",
+      "next_observation": "Identify the release revision before regenerating the index.",
+      "card": "tickets/10544.md",
+      "study": "../../research/2027-01-01-v1-work/10544.md"
     },
     {
       "id": "10559",
@@ -2809,7 +3021,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "The original claim expired. Preserve the hold until PC confirms the stopped checkout, checks and saved revision.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "PC-Aiurv1",
+      "next_observation": "Expired claim, still reserved. Confirm stopped checkout, revision and checks.",
+      "card": "tickets/10559.md",
+      "study": "../../research/2027-01-01-v1-work/10559.md"
     },
     {
       "id": "10634",
@@ -2860,7 +3076,11 @@
       "assessment": "support and integration",
       "local_evidence": true,
       "action": "#10649 landed. Local acceptance evidence recorded. #10291 · Read the corrected cost at settlement. Preserve uncertainty about the current attempt.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Lead",
+      "next_observation": "Retain the local cost result for #10291.",
+      "card": "tickets/10634.md",
+      "study": "../../research/2027-01-01-v1-work/10634.md"
     },
     {
       "id": "10696",
@@ -2906,7 +3126,11 @@
       "local_evidence": true,
       "action": "#10703 landed. Local acceptance evidence recorded. #10405 · Compare the independent Verify response for an unordered failure and an older disputed report.",
       "authorization": false,
-      "restriction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
+      "restriction": "A project worker runs the registered installed case. Independent readers can compare the expected histories.",
+      "next_actor": "Lead",
+      "next_observation": "Link local installed evidence to #10405.",
+      "card": "tickets/10696.md",
+      "study": "../../research/2027-01-01-v1-work/10696.md"
     },
     {
       "id": "10756",
@@ -2959,7 +3183,11 @@
       "local_evidence": false,
       "action": "PR #10767 at 7a2a8d2e returned. Three changing lists give two local notices by finding. Await the owner decision on the installed case.",
       "authorization": false,
-      "restriction": "Project writer on the installed case. Have a separate reader check the episode counts and the reloaded observations."
+      "restriction": "Project writer on the installed case. Have a separate reader check the episode counts and the reloaded observations.",
+      "next_actor": "Project owner",
+      "next_observation": "Confirm both notices on the returned revision.",
+      "card": "tickets/10756.md",
+      "study": "../../research/2027-01-01-v1-work/10756.md"
     },
     {
       "id": "10768",
@@ -3009,7 +3237,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Returned #10772 at cd340a85. The same batch with an old host head or reversed order now gets a separate check. Owner decision pending.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "proof-p3",
+      "next_observation": "Retain comparisons for changed heads and reversed order.",
+      "card": "tickets/10768.md",
+      "study": "../../research/2027-01-01-v1-work/10768.md"
     },
     {
       "id": "10779",
@@ -3062,7 +3294,11 @@
       "local_evidence": false,
       "action": "Both attempts on #10792 ended at eight minutes. Keep #10790 behind this file, preserve the full selection and track the timing in #10153.",
       "authorization": false,
-      "restriction": "Project CI writer. The owner decides on this revision."
+      "restriction": "Project CI writer. The owner decides on this revision.",
+      "next_actor": "cloud-a",
+      "next_observation": "Preserve both timeouts and reconcile #10792 before sharing files.",
+      "card": "tickets/10779.md",
+      "study": "../../research/2027-01-01-v1-work/10779.md"
     },
     {
       "id": "10794",
@@ -3115,7 +3351,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "PR #10801 at c2366acc keeps a missing row distinct from a replacement. Await the owner decision. Keep #10800 independent.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "cloud-request",
+      "next_observation": "Await the owner’s distinction between absence and replacement.",
+      "card": "tickets/10794.md",
+      "study": "../../research/2027-01-01-v1-work/10794.md"
     },
     {
       "id": "10796",
@@ -3168,7 +3408,11 @@
       "assessment": "support and integration",
       "local_evidence": true,
       "action": "#10802 landed. Local acceptance evidence recorded. #10236 · Follow one real Tracker filing and delivery. Only the filed repair may rise once.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Lead",
+      "next_observation": "Retain local Tracker evidence for #10236.",
+      "card": "tickets/10796.md",
+      "study": "../../research/2027-01-01-v1-work/10796.md"
     },
     {
       "id": "10800",
@@ -3224,7 +3468,11 @@
       "local_evidence": false,
       "action": "Generation 1 returned. Preserve 704380ac and the author’s draft #10806. Distinguish a missing row, conflicting copies and replacement. State panel evidence at a revision so either order with #10794 stays correct. No renewal yet.",
       "authorization": false,
-      "restriction": "Project writer for the formal and generated documents. Leave the original filing and its receipt intact."
+      "restriction": "Project writer for the formal and generated documents. Leave the original filing and its receipt intact.",
+      "next_actor": "cloud-request",
+      "next_observation": "Preserve #10806. Reconcile four list outcomes before changes.",
+      "card": "tickets/10800.md",
+      "study": "../../research/2027-01-01-v1-work/10800.md"
     },
     {
       "id": "10376",
@@ -3282,7 +3530,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Wait for the overlapping dashboard work and a documented browser setup. A fresh donor checkout cannot run the full phone and desktop check with the allowed tools.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Dashboard owner",
+      "next_observation": "Resolve dashboard overlap and browser setup.",
+      "card": "tickets/10376.md",
+      "study": "../../research/2027-01-01-v1-work/10376.md"
     },
     {
       "id": "10235",
@@ -3335,7 +3587,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10756 covers per-finding delivery during rank restoration. Keep the actual history and editor test after #10233.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Queue owner",
+      "next_observation": "Identify rank history and per-finding delivery.",
+      "card": "tickets/10235.md",
+      "study": "../../research/2027-01-01-v1-work/10235.md"
     },
     {
       "id": "10237",
@@ -3393,7 +3649,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Separate a returning panel from a fresh one. #10431 can share the same setup, with distinct results. Show the actual unanswered revision and who owes a response. Leave the independent schedule to #10239.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Request owner",
+      "next_observation": "Compare returning and fresh panels against one saved answer.",
+      "card": "tickets/10237.md",
+      "study": "../../research/2027-01-01-v1-work/10237.md"
     },
     {
       "id": "10405",
@@ -3444,7 +3704,11 @@
       "local_evidence": false,
       "action": "#10415 returned. #10696 has local evidence. Reconcile the proof studies in one dated table. Leave rule-change cost unknown. Mark #10768 pending and keep field checks separate. No new proof gate.",
       "authorization": false,
-      "restriction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
+      "restriction": "The lead integrates the evidence into the readiness report and decides what remains unverified.",
+      "next_actor": "Lead",
+      "next_observation": "Reconcile proof coverage and gaps by revision.",
+      "card": "tickets/10405.md",
+      "study": "../../research/2027-01-01-v1-work/10405.md"
     },
     {
       "id": "10153",
@@ -3500,7 +3764,11 @@
       "local_evidence": false,
       "action": "Four published files follow #10779. The proposed six-file replacement tests selection first, then V1 and #10792 on a new candidate. Keep the original draft and all checks. Scope and hosted run remain held.",
       "authorization": false,
-      "restriction": "CI maintainer. No lost or weakened test, timeout change or manual hosted run."
+      "restriction": "CI maintainer. No lost or weakened test, timeout change or manual hosted run.",
+      "next_actor": "Project owner",
+      "next_observation": "Settle four versus six files after #10779.",
+      "card": "tickets/10153.md",
+      "study": "../../research/2027-01-01-v1-work/10153.md"
     },
     {
       "id": "9095",
@@ -3552,7 +3820,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "After the pilot replay one real ticket using a standalone worker. Preserve ownership, evidence and closure across a restart. Its Donate label does not clear #9064.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Locate a distinct ticket start, attempt and claim.",
+      "card": "tickets/9095.md",
+      "study": "../../research/2027-01-01-v1-work/9095.md"
     },
     {
       "id": "9133",
@@ -3607,7 +3879,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Interrupt at the design decision. Reopen the same pending gate and deliver the answer once on the intended host.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Find the same saved design gate after restart.",
+      "card": "tickets/9133.md",
+      "study": "../../research/2027-01-01-v1-work/9133.md"
     },
     {
       "id": "10720",
@@ -3661,7 +3937,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "Stopped 55a68efd stays with #10728. After PC’s #10559 handback, review adding build-ticket-views.ts for complete empty versus unavailable history.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Project reviewer",
+      "next_observation": "Keep #10728 stopped pending PC’s #10559 return.",
+      "card": "tickets/10720.md",
+      "study": "../../research/2027-01-01-v1-work/10720.md"
     },
     {
       "id": "10234",
@@ -3714,7 +3994,11 @@
       "local_evidence": false,
       "action": "#10784 withholds old evidence until the host confirms the promise. Verify the mapping, real serving target and result for the current approval.",
       "authorization": false,
-      "size_basis": "A consumer must bind one promise to an artifact, its revision, its release and the observed effect."
+      "size_basis": "A consumer must bind one promise to an artifact, its revision, its release and the observed effect.",
+      "next_actor": "Tickets owner",
+      "next_observation": "Confirm the promise and current delivery evidence.",
+      "card": "tickets/10234.md",
+      "study": "../../research/2027-01-01-v1-work/10234.md"
     },
     {
       "id": "9346",
@@ -3769,7 +4053,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "#10701 covers two saved child receipts with a local fixture only. Keep the operator exercise held behind #9095 and the named caller. Reopening must start no workers.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify a pass after coordinator exit and both child attempts.",
+      "card": "tickets/9346.md",
+      "study": "../../research/2027-01-01-v1-work/9346.md"
     },
     {
       "id": "10236",
@@ -3823,7 +4111,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10802 landed for the filed repair. Verify the actual Tracker decision, delivery, a new independent pass and one later repair against the served result.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Intake owner",
+      "next_observation": "Identify a real filing and subsequent rank decision.",
+      "card": "tickets/10236.md",
+      "study": "../../research/2027-01-01-v1-work/10236.md"
     },
     {
       "id": "10239",
@@ -3877,7 +4169,11 @@
       "local_evidence": false,
       "action": "#10727 and #10745 landed. Recheck the scoped repair comparison with the actual observer and the independent reader after prerequisite integration.",
       "authorization": false,
-      "size_basis": "A second process must distinguish lost information, incomplete coverage and a genuinely missed interval."
+      "size_basis": "A second process must distinguish lost information, incomplete coverage and a genuinely missed interval.",
+      "next_actor": "Workflow owner",
+      "next_observation": "Identify an independent observer for missed checks.",
+      "card": "tickets/10239.md",
+      "study": "../../research/2027-01-01-v1-work/10239.md"
     },
     {
       "id": "9351",
@@ -3919,7 +4215,11 @@
       "assessment": "outside delivery target",
       "local_evidence": false,
       "action": "NUC reports that OGM uses its own turn since OGM #3429. Confirm another actual consumer before allocating an implementation.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Product owner",
+      "next_observation": "Confirm a consumer beyond OGM’s current native turn.",
+      "card": "tickets/9351.md",
+      "study": "../../research/2027-01-01-v1-work/9351.md"
     },
     {
       "id": "9349",
@@ -3961,7 +4261,11 @@
       "assessment": "outside delivery target",
       "local_evidence": false,
       "action": "NUC reports no current OGM consumer. Revisit if OGM #2954 needs both the gate link and its current verdict. No integration assignment yet.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Product owner",
+      "next_observation": "Determine whether OGM needs gate links and display.",
+      "card": "tickets/9349.md",
+      "study": "../../research/2027-01-01-v1-work/9349.md"
     },
     {
       "id": "10262",
@@ -4005,7 +4309,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "#10273 landed at 383e2f9f. The controlled clock addresses the test timeout. Keep the real 15-minute policy unchanged. Check the original author’s evidence once.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Original author",
+      "next_observation": "Confirm handback after #10273 landed.",
+      "card": "tickets/10262.md",
+      "study": "../../research/2027-01-01-v1-work/10262.md"
     },
     {
       "id": "10332",
@@ -4050,7 +4358,11 @@
       "assessment": "publishing and site",
       "local_evidence": false,
       "action": "Reconcile main PR #10333 with the updated proof inventory. Distinguish candidate rules, tested implementations, bounded models and verified theorems.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Site owner",
+      "next_observation": "Reconcile main #10333 with the proof inventory.",
+      "card": "tickets/10332.md",
+      "study": "../../research/2027-01-01-v1-work/10332.md"
     },
     {
       "id": "10452",
@@ -4093,7 +4405,11 @@
       "assessment": "publishing and site",
       "local_evidence": false,
       "action": "Site owner to decide minimum size. The first line measured 10.2 and 11.4 CSS pixels at 320 and 390. Recheck with longer text, wrapping and large type in preview.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Site owner",
+      "next_observation": "Decide the headline size and wrapping rule.",
+      "card": "tickets/10452.md",
+      "study": "../../research/2027-01-01-v1-work/10452.md"
     },
     {
       "id": "9179",
@@ -4147,7 +4463,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Recover a real interrupted history, account for missing positions and preserve the last event across independent reads.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Locate an independent producer end and recover missing sequences.",
+      "card": "tickets/9179.md",
+      "study": "../../research/2027-01-01-v1-work/9179.md"
     },
     {
       "id": "9202",
@@ -4204,7 +4524,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Compare a two-project fixture with simulated runner handles. Identify which project lost work on restart and whether shared capacity was restored. Activation still needs a named caller.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify both projects’ recorded state before restart.",
+      "card": "tickets/9202.md",
+      "study": "../../research/2027-01-01-v1-work/9202.md"
     },
     {
       "id": "9419",
@@ -4253,7 +4577,11 @@
       "assessment": "support and integration",
       "local_evidence": false,
       "action": "December 29 approved local work after #9064 for the assigned maintainer. Start with offline inventory and replay. Unchanged input costs zero calls. No service or installation.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Local maintainer",
+      "next_observation": "After #9064, confirm the offline update scope.",
+      "card": "tickets/9419.md",
+      "study": "../../research/2027-01-01-v1-work/9419.md"
     },
     {
       "id": "9422",
@@ -4303,7 +4631,11 @@
       "local_evidence": false,
       "action": "December 29 approved local work after #9064 for the assigned maintainer. Compare core with one optional feature added and removed in a private offline consumer. Verify the caller. No publication or real install.",
       "authorization": false,
-      "size_basis": "One selected installation spans several package owners and their recovery boundaries."
+      "size_basis": "One selected installation spans several package owners and their recovery boundaries.",
+      "next_actor": "Local maintainer",
+      "next_observation": "After #9064, confirm the minimum assembly comparison.",
+      "card": "tickets/9422.md",
+      "study": "../../research/2027-01-01-v1-work/9422.md"
     },
     {
       "id": "9206",
@@ -4357,7 +4689,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Compare two simulated receivers after a lost successful response. Keep the receipt tied to the original receiver on reconnect. Leave live work to the owner.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Locate the receipt on the original gateway.",
+      "card": "tickets/9206.md",
+      "study": "../../research/2027-01-01-v1-work/9206.md"
     },
     {
       "id": "9183",
@@ -4416,7 +4752,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Compare both clients on identical frozen input and clock after restore. Reconcile corrected history and expiry after #10457. Keep current progress distinct from replay.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Fix the shared clock and saved position for comparison.",
+      "card": "tickets/9183.md",
+      "study": "../../research/2027-01-01-v1-work/9183.md"
     },
     {
       "id": "9187",
@@ -4471,7 +4811,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "#10769 landed. Compare identical frozen evidence across the CLI, panel and read-only exporter. Preserve cutoff and gaps in the operator record.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify one cutoff for terminal, panel and MCP.",
+      "card": "tickets/9187.md",
+      "study": "../../research/2027-01-01-v1-work/9187.md"
     },
     {
       "id": "9210",
@@ -4527,7 +4871,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "The combined partial report passed on V1 in #10695. Verify a real operator reconnect with the same cutoff in both consumers. Document any shared-capacity warning.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify binding and snapshot inputs for both views.",
+      "card": "tickets/9210.md",
+      "study": "../../research/2027-01-01-v1-work/9210.md"
     },
     {
       "id": "9318",
@@ -4573,7 +4921,11 @@
       "assessment": "deferred device checks",
       "local_evidence": false,
       "action": "Agree on the smallest status-only phone link. Mobile work remains outside the January candidate.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Device owner",
+      "next_observation": "Deferred. Keep the phone brief status-only.",
+      "card": "tickets/9318.md",
+      "study": "../../research/2027-01-01-v1-work/9318.md"
     },
     {
       "id": "9321",
@@ -4619,7 +4971,11 @@
       "assessment": "deferred device checks",
       "local_evidence": false,
       "action": "Agree on which status belongs in a glance and what requires the full client.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Device owner",
+      "next_observation": "Deferred. Decide if even a generic notice may appear.",
+      "card": "tickets/9321.md",
+      "study": "../../research/2027-01-01-v1-work/9321.md"
     },
     {
       "id": "9354",
@@ -4665,7 +5021,11 @@
       "assessment": "outside delivery target",
       "local_evidence": false,
       "action": "Await an explicit provider decision. Keep this outside the original build and any live usage.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Owner",
+      "next_observation": "Decide whether to consider another provider. No live use.",
+      "card": "tickets/9354.md",
+      "study": "../../research/2027-01-01-v1-work/9354.md"
     },
     {
       "id": "9820",
@@ -4707,7 +5067,11 @@
       "assessment": "earlier release",
       "local_evidence": false,
       "action": "Reproduce the target disappearance with the original seed in the V0 suite. Compare with an isolated control. Keep outside V1.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Main owner",
+      "next_observation": "Preserve the seed. Distinguish the failed call from readback.",
+      "card": "tickets/9820.md",
+      "study": "../../research/2027-01-01-v1-work/9820.md"
     },
     {
       "id": "10107",
@@ -4749,7 +5113,11 @@
       "assessment": "earlier release",
       "local_evidence": false,
       "action": "Repeat the contended writer measurement under the original load. Show why the deadline was missed before tuning it.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Main owner",
+      "next_observation": "Separate elapsed time from the unreached journal assertion.",
+      "card": "tickets/10107.md",
+      "study": "../../research/2027-01-01-v1-work/10107.md"
     },
     {
       "id": "10133",
@@ -4792,7 +5160,11 @@
       "assessment": "publishing and site",
       "local_evidence": false,
       "action": "Reconcile main PR #10132 against the current canvas. Preserve a readable, versioned export and the original source.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Site owner",
+      "next_observation": "Reconcile the current canvas and main #10132.",
+      "card": "tickets/10133.md",
+      "study": "../../research/2027-01-01-v1-work/10133.md"
     },
     {
       "id": "9319",
@@ -4843,7 +5215,11 @@
       "assessment": "deferred device checks",
       "local_evidence": false,
       "action": "On the intended phone return after suspension. Compare the saved and current status before resuming interaction.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Device owner",
+      "next_observation": "Deferred. Preserve the original choice across suspension.",
+      "card": "tickets/9319.md",
+      "study": "../../research/2027-01-01-v1-work/9319.md"
     },
     {
       "id": "9322",
@@ -4894,7 +5270,11 @@
       "assessment": "deferred device checks",
       "local_evidence": false,
       "action": "Walk through a stale handoff on paper and check the user reaches the current authoritative view.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Device owner",
+      "next_observation": "Deferred. Identify the latest revision on the phone.",
+      "card": "tickets/9322.md",
+      "study": "../../research/2027-01-01-v1-work/9322.md"
     },
     {
       "id": "9258",
@@ -4948,7 +5328,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "With #9179 and activation open, prepare the existing offline decision reader. A citation to D1 cannot quote the neighboring D2 on reopen.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Name a transcript caller and authorized export.",
+      "card": "tickets/9258.md",
+      "study": "../../research/2027-01-01-v1-work/9258.md"
     },
     {
       "id": "9278",
@@ -5002,7 +5386,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Trace the simulated rollback through the prior digest and functional read. A deployment identifier alone cannot establish the served version. No live rollback.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify the saved baseline and independent served check.",
+      "card": "tickets/9278.md",
+      "study": "../../research/2027-01-01-v1-work/9278.md"
     },
     {
       "id": "9282",
@@ -5057,7 +5445,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "#10749 landed with 24 focused checks. Preserve the separate installed exercise with the operator after #9183.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify the installed board and two project identities.",
+      "card": "tickets/9282.md",
+      "study": "../../research/2027-01-01-v1-work/9282.md"
     },
     {
       "id": "9301",
@@ -5111,7 +5503,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Wait for #9206 and the named editor. Verify one original job after a lost reply and withhold A when selection moved to B.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Identify the editor and saved capture before dispatch.",
+      "card": "tickets/9301.md",
+      "study": "../../research/2027-01-01-v1-work/9301.md"
     },
     {
       "id": "9314",
@@ -5165,7 +5561,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Check the simulated gateway consumer after the enrollment reply is lost. Compare the original peer and project on reopen. Separate the approved device exercise.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Distinguish pairing, project access and revocation.",
+      "card": "tickets/9314.md",
+      "study": "../../research/2027-01-01-v1-work/9314.md"
     },
     {
       "id": "9317",
@@ -5219,7 +5619,11 @@
       "assessment": "active operator check",
       "local_evidence": false,
       "action": "Examine the isolated sender fixture after a lost reply. Preserve the original reservation and count simulated notifications separately from live delivery.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Find the saved sender intent and provider count.",
+      "card": "tickets/9317.md",
+      "study": "../../research/2027-01-01-v1-work/9317.md"
     },
     {
       "id": "9320",
@@ -5272,7 +5676,11 @@
       "assessment": "deferred device checks",
       "local_evidence": false,
       "action": "Repeat the approved reconnect and fallback on physical hardware. Desktop emulation is insufficient.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Device owner",
+      "next_observation": "Deferred. Keep the physical phone result separate.",
+      "card": "tickets/9320.md",
+      "study": "../../research/2027-01-01-v1-work/9320.md"
     },
     {
       "id": "9323",
@@ -5325,7 +5733,11 @@
       "assessment": "deferred device checks",
       "local_evidence": false,
       "action": "Compare mirrored and direct review under interruption. Record the deliberate choice of supported route.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Device owner",
+      "next_observation": "Deferred. Distinguish direct and mirrored review.",
+      "card": "tickets/9323.md",
+      "study": "../../research/2027-01-01-v1-work/9323.md"
     },
     {
       "id": "9343",
@@ -5427,7 +5839,11 @@
       "assessment": "full fleet exercise",
       "local_evidence": false,
       "action": "Run the full hardware fleet, consumer and rollback exercise after all prerequisites. Keep a reduced rehearsal separate.",
-      "authorization": false
+      "authorization": false,
+      "next_actor": "Operator",
+      "next_observation": "Preserve the OGM baseline and both restore digests. Fleet held.",
+      "card": "tickets/9343.md",
+      "study": "../../research/2027-01-01-v1-work/9343.md"
     }
   ],
   "contains": [
