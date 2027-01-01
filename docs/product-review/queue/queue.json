@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.49",
+  "revision": "2027-01-01.50",
   "base": "2baaa3e7dec3582c2e69bfb6d218e20cb3398d35",
-  "taken": "2027-01-01 07:41:22 UTC",
+  "taken": "2027-01-01 07:42:54 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -150,8 +150,12 @@
     "10153",
     "10511",
     "10523",
+    "10531",
+    "10541",
+    "10542",
     "10544",
     "10555",
+    "10558",
     "10376",
     "10374",
     "10235",
@@ -1232,7 +1236,7 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "The shared file is free after #10545. Assess the costed parallel plan with exact-once coverage on the existing limit. No workflow change pending decision.",
+      "outcome": "Measure a single-job component improvement from existing records. Keep focused runs unchanged and retain the 480-second limit. Full hosted run unverified.",
       "holds": [
         "assessment · Cloud C"
       ],
@@ -1998,7 +2002,9 @@
       "title": "Request · Withhold a revision when a saved answer no longer matches the offered choices",
       "scope": "Blocking answer coverage",
       "outcome": "Reject unmatched saved choices in revision work. Preserve intact answers and mark every page partial until the latest evidence is usable.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud E"
+      ],
       "files": [
         "components/request/request-service/open.ts",
         "components/request/request-service/review.test.ts"
@@ -2061,7 +2067,9 @@
       "title": "Tickets · Measure the served build across a user check before crediting delivery",
       "scope": "Served evidence reader",
       "outcome": "Build a callable reader from current deployment, exposure and a user check. Reject a mid-probe switch even when both endpoints match.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud F"
+      ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
         "components/group-tickets/examples/served-evidence.test.mts"
@@ -2081,7 +2089,9 @@
       "title": "Intake · Recheck that a shared repair is still needed when the worker claims it",
       "scope": "Repair pickup",
       "outcome": "Recheck the shared repair at claim time. Two reports still produce one lease and restored behavior no longer starts a repair.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud D"
+      ],
       "files": [
         "components/group-intake/examples/repair-pickup.mts",
         "components/group-intake/examples/repair-pickup.test.mts"
@@ -2191,7 +2201,9 @@
       "title": "Triggers · Report a corrected obligation even when the work key stays the same",
       "scope": "Promise corrections",
       "outcome": "Track a correction by ticket generation and outcome version even with unchanged work key. Reopen an audit around a missed day and lost response.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud B"
+      ],
       "files": [
         "components/group-triggers/examples/promise-source.mts",
         "components/group-triggers/examples/promise-source.test.mts"
@@ -2291,6 +2303,9 @@
       "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
     },
     "10566": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10566#issuecomment-8276162039"
+      ],
       "question": "Can a withdrawn review prevent an unrelated eligible PR later in the same sweep from being admitted after a restart?",
       "offered": true,
       "title": "Triggers · Keep an eligible review moving when an earlier ready event waits",
@@ -2312,11 +2327,14 @@
       }
     },
     "10567": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10567#issuecomment-8276162403"
+      ],
       "question": "Can an unchanged project file leave an approved Setup preview valid after the inherited default changes?",
       "offered": true,
       "title": "Project Setup · Invalidate an installed preview when an inherited default changes",
       "scope": "Setup preview",
-      "outcome": "Check an inherited default change in the installed Setup example. An outdated approval must result in zero writes.",
+      "outcome": "Bind the proposed inherited setting and owner revision to the Setup preview. Check stale with no writes and fresh approval without a partial result.",
       "holds": [],
       "files": [
         "scripts/packages/cases/setup.test.mjs"
