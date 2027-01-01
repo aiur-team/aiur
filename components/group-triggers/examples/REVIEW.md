@@ -139,7 +139,7 @@ kills real local callers and lets others resume late, each with its own connecti
 Its small host gives the `booksRepairOnce` promise with one SQLite write lock on one
 machine. The driver above does not give it. The clock, the writer and the
 ticket facts are simulated. The case does not cover a second writer, several hosts or
-a wake lost after its message was saved.
+a wake lost after its message was saved. The lost wake case below covers the last one.
 
 The driver reserves only the first writer in Runner. It shows a third writer
 waiting for the second, but cannot release it. The separate
@@ -189,11 +189,21 @@ The lock ends when its process dies, so a dead caller blocks nobody. Another tic
 its own lock and continues.
 
 A caller that dies after the message is saved and before the wake leaves the writer
-without a wake. No later pass sends it again. The receipt stays `unknown`, and the
-owner has to decide.
+without a wake. Message Delivery never gives the send order again. The receipt stays
+`unknown`, and the owner has to decide.
 
 This lock is one SQLite file per ticket in the test host, on one machine. No shipped
 part supplies it, and it does not cover hosts on several machines.
+
+The separate [lost wake case](../../../scripts/packages/cases/lost-wake.handoff.test.mjs)
+shows the one exception. A later pass offers the same saved message again, but only to
+an endpoint that keeps each message once and looks it up. The host checks the work and
+the rights again under the lock that also covers the offer. The endpoint checks its
+session and the time to send in the transaction that saves the wake. Killed, late and
+simultaneous callers then lead to one wake. If a check fails, or the endpoint gives no
+such promise, nothing is sent. An endpoint that breaks the promise wakes the writer twice.
+The processes, files and locks are real, on one machine. The endpoint, its wakes, the
+clock and the ticket facts are simulated. No shipped endpoint is known to give this promise.
 
 The host holds the repair, not the start of a new writer. Its writers do no work and
 start no other processes, so an empty process tree is not shown. The PR, the
