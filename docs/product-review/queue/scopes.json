@@ -82,23 +82,6 @@
     },
     "ownerAction": "Maintainer only. Offline host and simulated service. No trial or live publication."
   },
-  "10458": {
-    "files": [
-      "components/group-build-order/test/ready-work.test.ts"
-    ],
-    "needs": {
-      "9211": 9454,
-      "9212": 9478
-    }
-  },
-  "10459": {
-    "files": [
-      "components/group-tickets/examples/NEXT.md"
-    ],
-    "needs": {
-      "9092": 9453
-    }
-  },
   "10460": {
     "files": [
       "components/work-claims/examples/CONTENTION.md"
@@ -196,19 +179,6 @@
       "9255": 9657,
       "9284": 9694,
       "9285": 9934
-    }
-  },
-  "10588": {
-    "files": [
-      "components/group-queue/examples/reconnect-editor.mts",
-      "components/group-queue/test/allocation-editor.test.ts"
-    ],
-    "needs": {
-      "9168": 9700,
-      "9169": 9720,
-      "9170": 9720,
-      "9171": 9924,
-      "10523": 10570
     }
   },
   "10593": {
@@ -310,15 +280,6 @@
       "9172": 9701
     }
   },
-  "10617": {
-    "files": [
-      "scripts/packages/cases/session-recovery.handoff.test.mjs"
-    ],
-    "needs": {
-      "9063": 9497
-    },
-    "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
-  },
   "10618": {
     "files": [
       "components/group-workflow/examples/chosen-play.test.mts"
@@ -401,6 +362,53 @@
     "needs": {
       "9096": 9876,
       "10598": 10623
+    }
+  },
+  "10640": {
+    "files": [
+      "docs/formal/BO-02.mts"
+    ],
+    "needs": {
+      "9067": 9473
+    },
+    "ownerAction": "A project worker updates the reference. The local comparison can be checked independently within existing contributor terms."
+  },
+  "10641": {
+    "files": [
+      "scripts/packages/cases/ticket-history.handoff.test.mjs"
+    ],
+    "needs": {
+      "9284": 9694,
+      "10500": 10539
+    },
+    "ownerAction": "The installed consumer test is a project worker change. The local trace is available for independent comparison within existing terms."
+  },
+  "10642": {
+    "files": [
+      "components/group-triggers/examples/audit-observer.mts",
+      "components/group-triggers/examples/audit-observer.test.mts"
+    ],
+    "needs": {
+      "9127": 9539,
+      "9128": 9548,
+      "9191": 9546,
+      "9193": 9653,
+      "10583": 10614
+    }
+  },
+  "10643": {
+    "files": [
+      "components/conversation-widget/src/bind.ts",
+      "components/conversation-widget/src/bind.test.ts",
+      "components/conversation-widget/examples/game-editor.ts",
+      "components/conversation-widget/examples/game-editor.test.ts",
+      "components/documentation-site/test/public-site.spec.ts"
+    ],
+    "needs": {
+      "9286": 9672,
+      "9287": 9695,
+      "9288": 9939,
+      "10560": 10579
     }
   }
 }
