@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import { acceptance, type PromiseSet } from '../src/acceptance.ts'
+import { acceptance, checkEarned, type Earned, type Evidence, type PromiseSet } from '../src/acceptance.ts'
+import { repair } from '../src/repair.ts'
 import { credit, observe, type History, type Owners, type Run, type Served } from './served-evidence.mts'
 
 const definition = 'Open the door of level 7', check = 'door@' + createHash('sha256').update(definition).digest('hex').slice(0, 8)
@@ -446,6 +447,138 @@ test('two results with one start are unknown, and the same result twice is one',
     await v.look()
     assert.deepEqual(v.now(), [true, 1, 'steady'])
   }
+})
+
+/** The proof of this moment. */
+function proof(w: World) {
+  const { result: { steps: [row] }, evidence } = w.judge()
+  assert.ok(row.met === true && row.earned, JSON.stringify(row))
+  return { earned: row.earned, evidence }
+}
+/** The check fails at `failedMs` on the same revision. What does that mean for this proof, and which repair does it start? */
+function fails(w: World, earned: Earned, [fact]: Evidence[], failedMs: number) {
+  assert.ok(fact.facts.kind === 'live' && fact.facts.use)
+  const evidence = [{ ...fact, observedMs: failedMs, facts: { ...fact.facts, use: { ...fact.facts.use, passed: false, receipt: 'failed ' + failedMs } } }]
+  const failure = { ...w.step, target: 'play', cohort: 'players', source: 'probe', receipt: 'failed ' + failedMs, at: earned.at, failedMs }
+  const found = repair({ original: earned, failures: [failure], reserved: [], restored: [] }, w.set, { evidence, elsewhere: [], runs: [] })
+  return [checkEarned(earned, w.set, evidence).state, found.state, found.state === 'open' ? found.key : undefined]
+}
+
+test('the same run read again after a restart keeps its first time, so a failure means the same and starts one repair', async t => {
+  const w = setup(t)
+  let run: Run | undefined
+  const look = () => w.look({ check: async () => run ??= await w.play() })
+  await look()
+  const first = proof(w)
+  w.setClock(24)
+  await look()
+  const again = proof(w), key = fails(w, first.earned, first.evidence, 33)[2]
+  assert.deepEqual([first.earned.observedMs, again], [11, first])
+  for (const { earned, evidence } of [first, again]) for (const ms of [18, 33]) assert.deepEqual(fails(w, earned, evidence, ms), ['regressed', 'open', key])
+
+  // Both copies in one batch, with the evidence of a second step and without it.
+  const sibling = { ...w.step, outcome: 'O2' }, both: PromiseSet = { ...w.set, agreements: [...w.set.agreements, { ...sibling, end, agreedMs: 5 }], steps: [...w.set.steps, { ...sibling, status: 'active' }] }
+  const batch = (copy: Evidence[], ...rest: Evidence[]) => acceptance(w.step, both, [...first.evidence, ...copy, ...rest]).accepted, valid = { ...first.evidence[0], ...sibling }
+  assert.deepEqual([batch([], valid), batch(again.evidence, valid), batch(again.evidence)], [true, true, null])
+
+  // Control: the time of the last row.
+  const last = { earned: { ...again.earned, observedMs: 25 }, evidence: [{ ...again.evidence[0], observedMs: 25 }] }
+  assert.deepEqual(fails(w, last.earned, last.evidence, 18), ['unknown', 'unresolved', undefined])
+  assert.notEqual(fails(w, last.earned, last.evidence, 33)[2], key)
+  assert.equal(batch(last.evidence, valid), null)
+})
+
+test('a run of another version, a new run and a new assessment each keep their own time', async t => {
+  const w = setup(t), old = await w.play()
+  await w.look({ check: async () => old })
+  const first = proof(w)
+  w.change(B)
+  await w.look({ check: async () => old })
+  assert.deepEqual(w.now(), unproven('changed'))
+  w.setClock(40)
+  await w.look()
+  const next = proof(w)
+  assert.deepEqual([next.earned.at, next.earned.observedMs, next.earned.receipt], [2, 41, 'run 2'])
+  // Control: the oldest row. Its run belongs to A, and its time is from before B was there.
+  const { facts } = next.evidence[0], { facts: before } = first.evidence[0]
+  assert.ok(facts.kind === 'live' && before.kind === 'live')
+  assert.equal(acceptance(w.step, w.set, [{ ...next.evidence[0], facts: { ...facts, use: before.use } }]).accepted, null)
+  assert.ok(first.earned.observedMs < w.last().ms)
+
+  // The corrected outcome is another assessment, and it may confirm the same run. So may an agreement that was saved after the first reading.
+  const ready = setup(t), run = await ready.play(), look = (w: World) => w.look({ check: async () => run })
+  await look(ready)
+  const { observedMs } = proof(ready).earned
+  ready.step.version = 2
+  ready.set.agreements = [{ ...ready.step, end, agreedMs: 20 }]
+  ready.set.steps = [{ ...ready.step, status: 'active' }]
+  assert.deepEqual(ready.now(), [null, 'evidence before agreement', 'no check'])
+  for (const ms of [29, 49]) {
+    ready.setClock(ms)
+    await look(ready)
+    assert.deepEqual([observedMs, proof(ready).earned.observedMs], [13, 30])
+  }
+  const early = setup(t, { agreedMs: 20 })
+  for (const ms of [12, 29, 49]) {
+    early.setClock(ms)
+    await early.look({ check: async () => ({ ...run, startedMs: 11, endedMs: 12 }) })
+  }
+  assert.equal(proof(early).earned.observedMs, 30)
+})
+
+test('a recovery counts if its run was finished before the first reading, and no later reading can repair that', async t => {
+  for (const waits of [true, false]) {
+    const w = setup(t)
+    await w.look()
+    const original = proof(w).earned, failure = { ...w.step, target: 'play', cohort: 'players', source: 'probe', receipt: 'failed', at: 1, failedMs: 20 }
+    const state = (run: Run) => repair({ original, failures: [failure], reserved: [], restored: [] }, w.set, { evidence: proof(w).evidence, elsewhere: [],
+      runs: [{ target: 'play', cohort: 'players', check, receipt: run.receipt, at: 1, ranMs: run.startedMs }] }).state
+    w.setClock(30)
+    let run = waits ? undefined : await w.play()
+    for (let i = 0; i < 2; i++) {
+      await w.look({ check: async () => run ??= await w.play() })
+      assert.equal(state(run!), waits ? 'open' : 'restored')
+    }
+    const next = await w.play()
+    await w.look({ check: async () => next })
+    assert.equal(state(next), 'restored')
+  }
+})
+
+test('copies of one run that do not agree are unknown until there is a new check', async t => {
+  const states = (w: World, change: (states: readonly Served[]) => readonly Served[]): Partial<Owners> =>
+    ({ history: (...range) => { const found = w.owners.history(...range)!; return { ...found, states: change(found.states) } } })
+  const copies: [string, Partial<Run>, (w: World) => Partial<Owners>][] = [
+    ['another start', { startedMs: 10 }, () => ({})], ['another result', { passed: false }, () => ({})],
+    ['another state', {}, w => states(w, rows => rows.map(row => ({ ...row, at: 7 })))],
+    ['a change that the later history does not show', {}, w => states(w, ([row]) => [row, { ...row, build: 'B' }, row])],
+  ]
+  for (const [name, change, other] of copies) {
+    const w = setup(t), run = await w.play()
+    await w.look({ check: async () => ({ ...run, ...change }), ...other(w) })
+    await w.look({ check: async () => run })
+    assert.deepEqual([w.now(), w.judge().seen], [unproven('unknown'), null], name)
+    await w.look()
+    assert.deepEqual(w.now(), [true, 1, 'steady'], name)
+  }
+})
+
+test('only a reading that proves something sets the time, and a later gap does not move it', async t => {
+  const w = setup(t), run = await w.play(), look = (ms: number, other: Partial<Owners> = {}) => { w.setClock(ms - 1); return w.look({ check: async () => run, ...other }) }
+  await look(20, { history: () => null })
+  assert.deepEqual(w.now(), unproven('unknown'))
+  for (const [ms, other] of [[30, {}], [40, { history: () => null }], [50, {}]] as const) {
+    await look(ms, other)
+    assert.equal(proof(w).earned.observedMs, 30)
+    assert.deepEqual(w.now({ history: () => null }), unproven('unknown'))
+  }
+  // The present history begins at the last reading, so the owner can have dropped everything before it.
+  assert.deepEqual(w.now({ history: (...range) => range[2] < 50 ? null : w.owners.history(...range) }), [true, 1, 'steady'])
+  // Two readers wait for one run. The one that asked first is saved last, and the proof keeps its time.
+  const two = setup(t), shared = await two.play()
+  let time = 0
+  await two.look({ check: async () => { await two.look({ check: async () => shared }); time = proof(two).earned.observedMs; return shared } })
+  assert.equal(proof(two).earned.observedMs, time)
 })
 
 test('a stale check earns nothing', async t => {
