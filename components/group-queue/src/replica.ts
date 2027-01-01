@@ -7,12 +7,19 @@ type Report = { queue: string, peer: string | null, revision: string, observedMs
 type Input = {
   queue: string, actor: string, work: string, peers: readonly string[], nowMs: number, maxAgeMs: number
   reports?: readonly Report[], proposal?: QueueCommit, replay?: true
+  /**
+   * The refused priority move that this proposal replaces after a new review, exactly as it was saved. Only one of the two can be accepted.
+   * Without it a proposal needs a newer queue revision, and it is another edit.
+   */
+  replaces?: QueueCommit
 }
 
 /** One editor's private copy and outbox. Only the shared authority can confirm a hold or release. */
 export type ReplicaState = {
   queue: string, actor: string, reports: Report[], copy?: Snapshot
   pending?: QueueCommit, conflict?: boolean, accepted?: QueueReceipt
+  /** Refused moves that the pending one replaces, oldest first. A late first send of each can still be accepted, until the queue moves on. */
+  replaced?: QueueCommit[]
 }
 
 /** An authenticated editor's local store. Serialize syncs per scope. Save durably before returning or throw. */
@@ -89,40 +96,89 @@ function current(state: ReplicaState, authority: QueueAuthority) {
   }
 }
 
-function stage(state: ReplicaState, proposal: QueueCommit) {
+/** A priority move in the same project, and exactly the same one if it is for the same queue revision. The queue checks its evidence. */
+function reviewedAgain(old: QueueCommit, next: QueueCommit) {
+  return old.change === 'order' && next.change === 'order' && !!old.priority && old.priority.project === next.priority?.project &&
+    (old.expected !== next.expected || isDeepStrictEqual(old.order, next.order))
+}
+
+function stage(state: ReplicaState, proposal: QueueCommit, replaces?: QueueCommit) {
   if (!proposal || typeof proposal !== 'object') return 'invalid'
   if (proposal.actor !== state.actor || proposal.queue !== state.queue) return 'denied'
   if (proposal.preview !== false) return 'invalid'
+  let replaced: QueueCommit[] | undefined
   if (state.pending) {
     if (!state.conflict) return isDeepStrictEqual(proposal, state.pending) ? undefined : 'conflict'
-    if (proposal.key === state.pending.key || proposal.expected === state.pending.expected) return 'conflict'
-  }
+    const older = [...state.replaced ?? [], state.pending]
+    if (older.some(edit => edit.key === proposal.key)) return 'conflict'
+    // Another window can have changed the saved move during the review.
+    if (replaces ? !isDeepStrictEqual(replaces, state.pending) || !reviewedAgain(state.pending, proposal)
+      : proposal.expected === state.pending.expected) return 'conflict'
+    replaced = replaces && older
+  } else if (replaces) return 'conflict'
   const check = editQueue({ ...proposal, preview: true }, { allowed: () => true, read: () => state.copy })
   if (typeof check === 'string') return check
   state.pending = proposal
   delete state.conflict
+  delete state.replaced
+  if (replaced) state.replaced = replaced
+}
+
+type Transaction = Parameters<Parameters<QueueWriter['transact']>[1]>[0]
+
+/** Ask for the receipt of an edit inside this transaction, and accept nothing. Undefined means that the queue has not accepted it. */
+function accepted(edit: QueueCommit, tx: Transaction) {
+  let fresh = false
+  const answer = commitQueue(edit, { transact: (_, decide) => decide({
+    actor: tx.actor, nextRevision: tx.nextRevision, allowed: name => tx.allowed(name), read: name => tx.read(name), receipt: id => tx.receipt(id),
+    priorities: (project, work) => tx.priorities?.(project, work), save() { fresh = true },
+  }) })
+  return fresh || answer === 'conflict' || answer === 'invalid' ? undefined : answer
 }
 
 function submit(state: ReplicaState, writer?: QueueWriter) {
-  if (!state.pending) return
-  if (state.conflict) return 'conflict'
+  const { pending, conflict } = state
+  if (!pending) return
+  // Only a priority move can be refused and still be accepted later, because its evidence can change while the queue stays the same.
+  if (conflict && (!writer || !pending.priority)) return 'conflict'
   if (!writer) return 'pending-local'
+  const older = [...state.replaced ?? [], ...(conflict ? [pending] : [])]
   // A delayed answer from a different transaction cannot settle this proposal.
-  let decision: ReturnType<typeof commitQueue> | undefined
-  const reply = commitQueue(state.pending, {
+  let decision: ReturnType<typeof commitQueue> | undefined, late: QueueReceipt | undefined, open = older
+  const reply = commitQueue(pending, {
     transact: (queue, decide) => writer.transact(queue, tx => {
-      const result = decide(tx)
+      const answer = () => {
+        // In one transaction with the new move, so that the queue never accepts both.
+        for (const edit of older) {
+          const found = accepted(edit, tx)
+          if (typeof found === 'object') late = structuredClone(found)
+          if (found) return typeof found === 'object' ? 'conflict' : found
+        }
+        open = older.filter(edit => edit.expected === tx.read(queue)?.revision)
+        return conflict ? 'conflict' : decide(tx)
+      }
+      const result = answer()
       decision = structuredClone(result)
       return result
     }),
   })
   if (reply === 'denied') return reply
   if (reply === 'unavailable' || !isDeepStrictEqual(reply, decision)) return 'pending-local'
-  if (reply === 'conflict') state.conflict = true
-  else {
-    if (typeof reply === 'object') state.accepted = reply
+  const receipt = late ?? (typeof reply === 'object' ? reply : undefined)
+  delete state.replaced
+  if (receipt || reply === 'invalid') {
     delete state.pending
+    delete state.conflict
   }
+  if (receipt) {
+    state.accepted = receipt
+    return receipt
+  }
+  if (reply === 'conflict') state.conflict = true
+  // An invalid move ends alone. The one before it waits again.
+  else if (open.length) Object.assign(state, { pending: open.at(-1), conflict: true })
+  const rest = open.filter(edit => edit !== state.pending)
+  if (rest.length) state.replaced = rest
   return reply
 }
 
@@ -131,13 +187,14 @@ function valid(row: Report, queue: string) {
 }
 
 /**
- * Save a reviewed edit locally. Set replay to send the stored proposal once through the queue writer.
+ * Save a reviewed edit locally. Set replay to send the stored proposal once through the queue writer. After a conflict, replay only asks
+ * whether a late send of a priority move was accepted after all. The receipt can then be that of a move which a later review replaced.
  * The current authority alone supplies head and hold eligibility. Peer times refer to observation in
  * milliseconds, never arrival. Free means no queue hold. Ticket readiness and tracker writes need separate checks.
  */
 export function syncQueue(input: Input, local: QueueReplica, authority?: QueueAuthority) {
   if (!input) return 'invalid'
-  const { queue, actor, work, peers, reports = [], proposal, replay } = input
+  const { queue, actor, work, peers, reports = [], proposal, replay, replaces } = input
   if (!named(queue) || !named(actor) || !named(work) || !time(input.nowMs) || !time(input.maxAgeMs) ||
       !Array.isArray(peers) || !peers.every(named) || !Array.isArray(reports) || !reports.every(row => valid(row, queue)) ||
       (replay !== undefined && replay !== true)) return 'invalid'
@@ -157,7 +214,7 @@ export function syncQueue(input: Input, local: QueueReplica, authority?: QueueAu
       : visible
     if (proposal !== undefined) {
       if (!state.copy && authority) state.copy = current(state, authority)
-      const error = stage(state, structuredClone(proposal))
+      const error = stage(state, structuredClone(proposal), replaces)
       if (error) return error
       if (!allowed()) return 'denied'
       prev = structuredClone(state)
