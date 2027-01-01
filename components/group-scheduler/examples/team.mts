@@ -1,7 +1,7 @@
 import { type Assignment, type Task, type openDesk } from '../../work-claims/examples/desk.mts'
 import { join as joinAnswers, type Continuation } from './continuation-join.mts'
 import { type Basis, type Preflight, selectTeam } from './selection.mts'
-import { type Batch, type Job, fitStandalone, planTeam } from './maintainers.mts'
+import { type Batch, type Job, consume, fitStandalone, planTeam } from './maintainers.mts'
 import { type QueuePage, readQueue } from './queue.mts'
 import { isDeepStrictEqual as same } from 'node:util'
 import { execFileSync } from 'node:child_process'
@@ -115,17 +115,14 @@ type Recheck = (page: QueuePage) => string | undefined
  * Make one claim decision under the lock that all users of the desk share. Every kind of worker uses it.
  * A replay of a confirmed request returns its original reservation, whatever the queue says by then.
  * Otherwise `recheck` repeats the selection on the current page. A reason from it reserves nothing and asks for a new plan.
- * `reserved` runs under the same lock, only after the desk has made the reservation.
  */
-export function reserveSelected(task: Task, host: Pick<Host, 'desk' | 'queue' | 'exclusive'>, recheck: Recheck, reserved?: () => void) {
+export function reserveSelected(task: Task, host: Pick<Host, 'desk' | 'queue' | 'exclusive'>, recheck: Recheck) {
   return host.exclusive(async () => {
     if (!host.desk.lookup(task.op)) {
       const reason = recheck(await host.queue())
       if (reason) return reason
     }
-    const assignment = host.desk.reserve(task)
-    if (typeof assignment !== 'string') reserved?.()
-    return assignment
+    return host.desk.reserve(task)
   })
 }
 
@@ -140,7 +137,7 @@ function live(host: Host, assignment: Assignment, window: Window) {
 }
 
 async function prepareOne(job: Choice, step: Step, host: Host, window: Window, recheck: Recheck,
-  { standalone, reserved }: { standalone?: { source: string, root?: string }, reserved?: () => void } = {}) {
+  { standalone }: { standalone?: { source: string, root?: string } } = {}) {
   const { current } = window
   const { op, expectedGeneration, ttlMs, branch } = step
   let phase = 'check assignment'
@@ -165,7 +162,7 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window, r
       const reason = recheck(page) ?? (current() ? undefined : 'refresh snapshot')
       if (!reason) phase = 'reconcile reservation'
       return reason
-    }, reserved)
+    })
     if (typeof assignment === 'string') return assignment
     const active = () => live(host, assignment, window)
     let checkout: Checkout | undefined
@@ -318,9 +315,11 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
     if (host.desk.lookup(op)) return 'recover existing operation'
   }) : planTeam(batch, catalog, host.now())
   const basis: Basis = plan.basis ?? { batch }
-  const confirmed = new Set<number>()
   const result: Result = { ready: [], held: [...plan.held] }
   if (plan.problem) return { ...result, problem: plan.problem }
+  const known = (number: number) => { const op = drafts.get(number)?.op; return !!op && !!host.desk.lookup(op) }
+  // The batch can already include an operation that the desk had before this pass. Such a job keeps its turn in the plan.
+  const earlier = new Set(plan.choices.map(row => row.number).filter(number => { try { return known(number) } catch { return } }))
   const outcomes = await Promise.all(plan.choices.map(async job => {
     const { number } = job
     const step = drafts.get(number)
@@ -331,12 +330,19 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
     const outcome = await prepareOne(job, step, host, window, page => {
       // First check every real claim, also those of this pass. A changed page can pair this job with one of them.
       if (readQueue(page, job.base)?.stops(number, job.scopes, job.operation)) return 'refresh queue'
-      // Then repeat the whole selection. Claims from this pass already have their place in it.
-      const queue = { ...page, claims: page.claims?.filter(claim => !confirmed.has(claim.issue)) }
-      const fresh = planTeam({ ...basis.batch, queue }, catalog, host.now(), basis.pending)
+      // Then select again for the rest. What this pass has reserved stays, also after a lost reply. The batch is older than
+      // these reservations, so each one takes its worker, shared limits and place from it exactly once.
+      const made = plan.choices.filter(row => !earlier.has(row.number) && known(row.number))
+      const done = (row: Job) => made.some(({ number, pull }) => number === row.number || pull !== undefined && pull === row.pull)
+      const { batch: start, pending } = basis
+      const fresh = planTeam({ ...start, queue: page,
+        newWork: start.newWork - made.filter(({ operation }) => operation === 'code').length,
+        offers: made.reduce((offers, { worker }) => consume(offers, worker), start.offers),
+        // Without a job the ticket would look forgotten and stop later new work.
+        jobs: start.jobs.map(row => done(row) ? { ...row, workers: [] } : row) }, catalog, host.now(), pending)
       if (fresh.problem) return fresh.problem
       if (!fresh.choices.some(choice => choice.number === number && choice.worker === job.worker)) return 'refresh queue'
-    }, { reserved: () => { if (job.operation !== 'review') confirmed.add(number) } })
+    })
     return typeof outcome === 'string' ? { number, op: step.op, reason: outcome } : { number, outcome, window }
   }))
   const checked = outcomes.map(row => row.reason === undefined && live(host, row.outcome.assignment, row.window))
