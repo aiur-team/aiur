@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.56",
-  "base": "2e530093a08ca6796345fa8c21c368aeadd08e66",
-  "taken": "2027-01-01 08:10:29 UTC",
+  "revision": "2027-01-01.57",
+  "base": "4e6515e282f18e38e844ab9e89157785e9117cec",
+  "taken": "2027-01-01 08:14:23 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -31,6 +31,7 @@
     "10553",
     "10573",
     "10574",
+    "10580",
     "10447",
     "10538",
     "9064",
@@ -53,7 +54,6 @@
     "10542",
     "10544",
     "10555",
-    "10558",
     "10559",
     "10560",
     "10561",
@@ -147,7 +147,6 @@
     "10542",
     "10544",
     "10555",
-    "10558",
     "10559",
     "10560",
     "10561",
@@ -278,7 +277,6 @@
     "10544": 2,
     "10553": 1,
     "10555": 2,
-    "10558": 2,
     "10559": 2,
     "10560": 2,
     "10561": 2,
@@ -286,7 +284,8 @@
     "10567": 2,
     "10573": 1,
     "10574": 1,
-    "10576": 2
+    "10576": 2,
+    "10580": 1
   },
   "waves": [
     [
@@ -332,7 +331,6 @@
       "10544",
       "10553",
       "10555",
-      "10558",
       "10559",
       "10560",
       "10561",
@@ -341,6 +339,7 @@
       "10573",
       "10574",
       "10576",
+      "10580",
       "9318",
       "9321",
       "9349",
@@ -1840,7 +1839,7 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Both #10490 and #10533 landed. Compare two real callers with a moved rank, a busy partner and a changed page.",
+      "outcome": "Run the full project and contributor comparison in #10580. Check busy capacity in #10553 before adding any more host logic.",
       "holds": [
         "assessment · integration"
       ],
@@ -1885,7 +1884,7 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "The adapter #10533 landed. Verify both callers and the same reservations with #10534, then a real returned contributor draft.",
+      "outcome": "Retain the joint comparison from #10580. The 132 checks and six queue replays were offline. Verify independent pickup on the published desk.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -1968,7 +1967,7 @@
       "outcome": "Correct two failures on #10577. A history boundary can lose a change within one millisecond. A saved future observation can hide newer checks.",
       "holds": [
         "PR #10577",
-        "review · Cloud F"
+        "active · Cloud F"
       ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
@@ -2066,31 +2065,6 @@
         "9245": 9671
       }
     },
-    "10558": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10558#issuecomment-8275770684"
-      ],
-      "question": "Can a new obligation be missed when it keeps the original work key, attempt and recovery answer?",
-      "offered": true,
-      "title": "Triggers · Report a corrected obligation even when the work key stays the same",
-      "scope": "Promise corrections",
-      "outcome": "Recheck #10575 with one good timestamp and one in the future. Either order must leave the whole check incomplete.",
-      "holds": [
-        "PR #10575",
-        "active · Cloud B"
-      ],
-      "files": [
-        "components/group-triggers/examples/promise-source.mts",
-        "components/group-triggers/examples/promise-source.test.mts"
-      ],
-      "needs": {
-        "9092": 9453,
-        "9093": 9897,
-        "9127": 9539,
-        "9128": 9548,
-        "10507": 10550
-      }
-    },
     "10559": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10559#issuecomment-8275770988"
@@ -2125,7 +2099,8 @@
       "scope": "Review in game chat",
       "outcome": "Use the existing review renderer to show the saved review in the editor chat. Keep the draft, screenshot and scalar writer intact.",
       "holds": [
-        "active · Cloud E"
+        "PR #10579",
+        "review · Cloud E"
       ],
       "files": [
         "components/conversation-widget/examples/game-editor.ts",
@@ -2205,6 +2180,9 @@
       "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
     },
     "10573": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10573#issuecomment-8276657879"
+      ],
       "question": "Can the same delivery evidence yield a different accepted task when a restart separates acceptance from the proof of a read?",
       "offered": true,
       "title": "Triggers · Keep an early task acceptance and the earliest delivery across an inbox restart",
@@ -2225,6 +2203,9 @@
       }
     },
     "10574": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10574#issuecomment-8276658298"
+      ],
       "question": "If PR 8 waits, will the installed sweep deliver PR 9 and recover exactly one booking after the reply is lost?",
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
@@ -2249,6 +2230,9 @@
       "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
     },
     "10576": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10576#issuecomment-8276658654"
+      ],
       "question": "Can the model claim 64 points for an unidentified pool even when the aggregate correctly stays unknown?",
       "offered": true,
       "title": "Verify · Compare each Quota pool with the implementation when account identity is unknown",
@@ -2265,6 +2249,22 @@
         "9145": 9673
       },
       "ownerAction": "The model edit requires a project worker. Independent comparisons can use the same evidence within existing permissions."
+    },
+    "10580": {
+      "question": "Does the entire prepareTeam path agree with contributor pickup when an open PR names no ticket and two processes compete?",
+      "offered": true,
+      "title": "Scheduler · Keep the full project preparation and contributor pickup on one desk in a regression test",
+      "scope": "End-to-end selection",
+      "outcome": "Join the full preparation call with the existing contributor commands, desk and host. Test open PR files, changed priority, stale observations and one writer across two processes.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/contributor.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      }
     }
   }
 }

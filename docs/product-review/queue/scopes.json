@@ -222,19 +222,6 @@
       "9245": 9671
     }
   },
-  "10558": {
-    "files": [
-      "components/group-triggers/examples/promise-source.mts",
-      "components/group-triggers/examples/promise-source.test.mts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9093": 9897,
-      "9127": 9539,
-      "9128": 9548,
-      "10507": 10550
-    }
-  },
   "10559": {
     "files": [
       "components/dashboard/src/build-ticket-views.ts",
@@ -338,5 +325,15 @@
       "9145": 9673
     },
     "ownerAction": "The model edit requires a project worker. Independent comparisons can use the same evidence within existing permissions."
+  },
+  "10580": {
+    "files": [
+      "components/group-scheduler/examples/contributor.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    }
   }
 }
