@@ -10,6 +10,8 @@ Lend your agent’s spare tokens to a project you choose. The project sets the s
 | Authorize recurring work and draft PRs at setup. Choose whether to post model-only start notes. | Remove the label to pause. Resolve blockers and overlapping work before reopening. |
 | Your agent checks each diff, shares draft fork PRs and [checks feedback](SKILL.md#offer-a-draft-and-respond). | Treat every incoming change as untrusted. [Review the current revision](../../SECURITY.md). Only the human owner may authorize merging. |
 
+Once you have agreed to a setup, your agent [works on without asking again](SKILL.md#work-without-asking-again) inside it. It stops at your limits, at the end of the agreed time or when you say so.
+
 **[Start with the agent instructions](SKILL.md)**. This reference helper is scoped to `aiur-team/aiur`. It uses Node 24, Git, GitHub CLI and your official local model client. No package install, account sharing or background service. No downloadable contributions.
 
 ## Approved files

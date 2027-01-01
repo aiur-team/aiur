@@ -82,7 +82,7 @@ async function showNext() {
     throw Error('A check failed, so no ticket is offered. '+reason+' Next: resolve this, '+again)
   }
   if (mine) return console.log(mine)
-  requireThat(git('rev-parse','HEAD') === base, 'This checkout is not the current V1. Next: make a fresh V1 clone beside this one and keep this one, '+again)
+  requireThat(git('rev-parse','HEAD') === base, 'This checkout is not the current V1. Next: make a fresh V1 clone beside this one, for example for a second ticket, and keep this one, '+again)
   requireThat(page.base === base, 'The queue does not cover the newest V1 commit yet. Your checkout is fine. Next: wait for the queue update, '+again)
   if (!offer) {
     const live = skipped.filter(row=>row.reason).map(row=>'#'+row.issue+' '+row.reason)
@@ -93,7 +93,7 @@ async function showNext() {
   }
   const { task, recent, position, priority } = offer
   console.log('Candidate #'+task.issue+', P'+priority+', queue position '+position+'. It is not yours yet. No assignment needed.')
-  if (recent) console.log('Someone posted a recent start. Check for overlap first.')
+  if (recent) console.log('Someone posted a start note here. It reserves nothing. The shared pickup decides.')
   console.log('https://github.com/'+repo+'/issues/'+task.issue, '\n'+task.title, '\nResult:', task.caller, '\nFiles:', task.files.join(', '))
   if (task.ownerAction) console.log('Left for the owner:', task.ownerAction)
   console.log('Next: node components/donate/donate.mjs check '+task.issue)
@@ -154,6 +154,8 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     requireThat((!named || (/^[1-9]\d*$/.test(consent) && Number.isSafeInteger(pr))) && (named || !publicNotice),
       'Supply an optional PR number, then --post.')
     requireThat(!existsSync(path), 'End the local session with stop first.')
+    // Nobody should hold a ticket that they have no allowance to work on.
+    if (action === 'request' && flag) checkPreview(preview())
     const shared = pickups({git,get,send:post,user:api('user')})
     return action === 'return' ? shared.giveBack(issue,pr,flag)
       : shared.request(issue,get('git/ref/heads/v1').object.sha,policy,pr,flag)
@@ -198,11 +200,11 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     await shared.available(task,base)
     console.log('Eligible issue. Check usage and the setup preferences for public start notes.')
     console.log(notice(current.model))
-    console.log('Next: node components/donate/donate.mjs request '+task.issue)
+    console.log('With permission for the public request.\nNext: node components/donate/donate.mjs request '+task.issue+' --post < ~/usage.json')
     return
   }
   // A start, every recheck and publication need the same live pickup. Only the lead's desk grants it.
-  const pick = await shared.confirmed(task,base)
+  const pick = await shared.confirmed(task,base,revision?.pr)
   const key = { base, issue:task.issue, account:user.id, pickup:pick.op, generation:pick.generation, ...current }
 
   const branch = 'donate/' + task.issue

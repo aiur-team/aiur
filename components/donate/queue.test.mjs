@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eligible, nextOffer, offers, policy, units } from './plan.mjs'
 import { entry } from './test-services.mjs'
+import { planTeam } from '../group-scheduler/examples/maintainers.mts'
 
 const [a,b,c] = offers().filter(t => !t.needs.length)
 const user = {id:57}
@@ -114,4 +115,35 @@ test('an original ticket keeps its reviewed files, and the live Runner pilot sta
   assert(waits({}).includes('owner · operator'))
   assert(waits({holds:[]}).length)
   assert(waits({holds:undefined}).length)
+})
+
+test('the internal planner and a donor name the same next ticket from one queue', async () => {
+  const comment = {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}
+  /** Ask both for one free worker. The planner gets its catalog from the queue rows here, unlike its host today. */
+  async function both(patch = {}, { noted, reversed = false } = {}) {
+    const queue = {...menu,...patch}, rows = reversed ? page.toReversed() : page
+    const get = path => noted && path.startsWith('issues/'+noted+'/comments?') ? [comment]
+      : path==='issues/'+noted ? {...page.find(row=>row.number===noted),comments:1} : host()(path)
+    const donor = (await nextOffer(user,get,policy,queue))?.task.issue
+    const files = issue => queue.donations[issue].files
+    const batch = {
+      revision:base,observedMs:1,validUntilMs:9,newWork:1,checked:[],claimed:queue.claims.flatMap(row=>row.files),
+      offers:[{gateway:'existing',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:1,validUntilMs:9,capabilities:['code'],
+        binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:base}}],
+      jobs:rows.map(({number})=>({number,original:number,id:String(number),updated:'v1',operation:'code',workers:['A'],scopes:files(number),needs:[]})),
+      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:!queue.holds.includes(String(number)),pull:null})),
+    }
+    const catalog = queue.order.map((issue,i)=>({original:Number(issue),order:i+1,needs:queue.dependencies[issue] ?? []}))
+    const plan = planTeam(batch,catalog,2)
+    assert.equal(plan.problem,undefined)
+    return [donor,plan.choices[0]?.number]
+  }
+  const claim = {issue:b.issue,op:'1'.repeat(64),generation:'1',expiresAtMs:9e12,files:b.files,packetDigest:'2'.repeat(64)}
+  assert.deepEqual(await both(),[b.issue,b.issue])
+  assert.deepEqual(await both({},{noted:b.issue}),[b.issue,b.issue])
+  assert.deepEqual(await both({},{noted:b.issue,reversed:true}),[b.issue,b.issue])
+  assert.deepEqual(await both({claims:[claim]}),[a.issue,a.issue])
+  assert.deepEqual(await both({dependencies:{[key(b)]:[c.issue]}}),[a.issue,a.issue])
+  assert.deepEqual(await both({holds:[key(b)]}),[a.issue,a.issue])
+  assert.deepEqual(await both({holds:menu.order}),[undefined,undefined])
 })

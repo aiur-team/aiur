@@ -5,12 +5,28 @@ import { readOrderPage } from './queue.ts'
 
 const post = '--post'
 
+const helper = 'node components/donate/donate.mjs '
+// The usage readings of SKILL.md. Every command that leads to work needs a fresh copy.
+const usage = ' < ~/usage.json'
+
 /**
  * The donor's side of a shared pickup. Each public line needs the explicit --post flag.
  * @param io - The calling helper's checkout, GitHub reader and single comment writer.
  */
 export function pickups({ git, get, send, user }) {
   const file = git('rev-parse','--path-format=absolute','--git-path','aiur-donate-pickup.json')
+  const session = git('rev-parse','--path-format=absolute','--git-path','aiur-donate.json')
+  const worked = ({ pr, base }) => !!git('status','--porcelain') || (!pr && git('rev-parse','HEAD') !== base)
+  /** The next complete command for a confirmed pickup in this checkout. Existing work needs the guide, not a start. */
+  function begin({ issue, pr, base }) {
+    if (existsSync(session)) return helper + 'verify ' + issue + usage
+    if (worked({ pr, base }))
+      return 'this checkout has work. Return it if the draft is open. Otherwise see “After 15 minutes” in components/donate/SKILL.md.'
+    return pr ? helper + 'revise ' + issue + ' ' + pr + ' --spare-only' + usage
+      : '(git switch donate/' + issue + ' 2>/dev/null || git switch -c donate/' + issue + ') && ' + helper + 'start ' + issue + ' --spare-only' + usage
+  }
+  /** A session ends before its pickup is returned. */
+  const end = ({ issue, pr }) => existsSync(session) ? helper + 'stop' : helper + 'return ' + issue + (pr ? ' ' + pr : '') + ' --post'
   const load = () => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : undefined
   function replace(value) {
     writeFileSync(file + '.next', JSON.stringify(value), { mode:0o600, flush:true })
@@ -52,10 +68,10 @@ export function pickups({ git, get, send, user }) {
   }
 
   /** One text for every command while the lead has not answered. Silence is no refusal. */
-  const waiting = ({ issue, at }) => 'Your request for #' + issue + ' of ' + new Date(at).toISOString().slice(0,16).replace('T',' ') +
+  const waiting = ({ issue, at, pr, base }) => 'Your request for #' + issue + ' of ' + new Date(at).toISOString().slice(0,16).replace('T',' ') +
     ' UTC is on its ticket and has no answer yet. Do not edit, and do not post again. The project usually answers within a few minutes. ' +
-    'If not, its host may be stopped. A refusal may not be shown here. Next: wait a few minutes, then run start ' + issue +
-    '. After 15 minutes without an answer, run return ' + issue + ' --post and ask again.'
+    'If not, its host may be stopped. A refusal may not be shown here. After 15 minutes without an answer, return it with ' +
+    end({issue,pr}) + ' and ask again.\nNext: ' + (worked({pr,base}) ? begin({issue,pr,base}) : 'wait a few minutes, then run: ' + begin({issue,pr,base}))
   const holds = (queue, issue, files = []) => queue.claims.some(pick => pick.issue === issue || pick.files.some(name => files.includes(name)))
 
   /** Tell about this checkout's own open request before another ticket is offered. */
@@ -63,28 +79,30 @@ export function pickups({ git, get, send, user }) {
     const saved = load()
     if (!saved || saved.returned || saved.account !== user.id) return
     const { issue } = saved, queue = units(page), { task } = queue.find(issue) ?? {}
-    const back = ' Next: run return ' + issue + ' --post, and name the PR if there is one.'
-    if (saved.base !== page.base) return 'V1 has a new commit, so your request for #' + issue + ' has ended.' + back
-    if (task && ownPickup(page, task, saved, Date.now())) return 'Your pickup of #' + issue + ' is confirmed for this checkout. Next: run ' + (saved.pr ? 'revise' : 'start ' + issue) +
-      '. If your work is finished, run stop, then return with its PR number.'
+    const back = ' If you opened a draft, add its PR number before --post.\nNext: ' + end(saved)
+    if (saved.base !== page.base) return 'V1 has a new commit, so your request for #' + issue + ' has ended. Keep commits without a PR on another branch first.' + back
+    if (task && ownPickup(page, task, saved, Date.now())) return 'Your pickup of #' + issue + ' is confirmed for this checkout. If ' +
+      (saved.pr ? 'your revision is already on the PR' : 'your draft is already open') + ', run ' + helper +
+      'stop, then ' + helper + 'return ' + issue + ' ' + (saved.pr ?? 'PR_NUMBER') + ' --post.\nNext: ' + begin(saved)
     if (!task || names(page,saved) || holds(queue, issue, task.files)) return 'Your request for #' + issue + ' did not win or has ended. Do not edit.' + back
     if (await posted(saved,formatRequest(saved))) return waiting(saved)
     if (saved.sent) return 'Your request for #' + issue + ' is not on its ticket. Check the ticket. If it is missing, post this line by hand: ' + formatRequest(saved)
-    return 'Your request for #' + issue + ' is only saved in this checkout. Next: run request ' + issue + ' --post if the setup allows it, or return ' + issue + '.'
+    return 'Your request for #' + issue + ' is only saved in this checkout. Without permission for public requests, stop here.\nNext: ' + helper + 'request ' + issue +
+      (saved.pr ? ' ' + saved.pr : '') + ' --post' + usage
   }
 
   /** Require the lead's live confirmation for this checkout, its scope and the published queue. */
-  async function confirmed(task, base) {
+  async function confirmed(task, base, pr) {
     const saved = load()
     const page = await readOrderPage(get, base)
     const queue = units(page)
     const own = saved?.account === user.id ? ownPickup(page, task, saved, Date.now()) : undefined
     if (!own) {
-      requireThat(!names(page,saved), 'Your pickup is for another scope or an earlier V1 commit, or has expired. Stop. Run return, then request again.')
+      requireThat(!names(page,saved), 'Your pickup is for another scope or an earlier V1 commit, or has expired. Stop. Return it, then request again.\nNext: ' + (saved && end(saved)))
       const asked = saved && !saved.returned && saved.issue === task.issue && saved.base === base && saved.account === user.id
-      throw Error(holds(queue, task.issue, task.files) ? 'Another pickup holds this ticket or file. Do not start. Run return, then next.'
+      throw Error(holds(queue, task.issue, task.files) ? 'Another pickup holds this ticket or file. Do not start.\nNext: ' + (saved && !saved.returned ? end(saved) : helper + 'next')
         : asked && await posted(saved,formatRequest(saved)) ? 'No confirmed pickup yet. ' + waiting(saved)
-        : 'No confirmed pickup for this checkout. Do not start. Run request, then wait for the published queue.')
+        : 'No confirmed pickup for this checkout. Do not start. Ask for it, then wait for the published queue.\nNext: ' + helper + 'request ' + task.issue + (pr ? ' ' + pr : '') + ' --post' + usage)
     }
     const latest = await free(queue, task.issue, get, own.op)
     requireThat(packetFor(latest.task,base) === saved.packet, 'The queue changed this task during the check. Stop and run the command again.')

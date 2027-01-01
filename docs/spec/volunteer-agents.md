@@ -27,10 +27,10 @@ Before using GitHub, reading local session metadata or checking out code, verify
 
 | Action | Effect |
 | --- | --- |
-| `list`, `next` | Show the whole Build Queue with every reason to wait, or find current work on GitHub. Neither claims work. `next` skips held, blocked and occupied work and continues with the next independent ticket. Prefer another eligible issue if a matching courtesy note is less than 15 minutes old. |
+| `list`, `next` | Show the whole Build Queue with every reason to wait, or find current work on GitHub. Neither claims work. `next` skips held, blocked and occupied work and continues with the next independent ticket. A courtesy note is shown, but never changes the order. |
 | `models`, `model`, `check ISSUE` | Inspect the release catalog, check the current native session or validate the selected issue, base, account, scope and model. Show the proposed public note. |
 | `preview`, `reminder` | Read the same donor-supplied usage JSON on standard input. Show estimates or emit one optional calendar reminder. No GitHub write, worker or schedule installation. |
-| `request ISSUE [PR] [--post]` | Prepare one pickup for this checkout and print its public line. Post it only with the flag. A request reserves nothing. |
+| `request ISSUE [PR] [--post]` | Prepare one pickup for this checkout and print its public line. Post it only with the flag and with spare allowance in a fresh reading. A request reserves nothing. |
 | `start ISSUE --spare-only [--announce]` | With a confirmed pickup, fresh usage and active setup authorization, bind one clean `donate/ISSUE` branch to the account, model, session, upstream base, issue revision, limits and deadline. The optional flag needs separate public-comment consent. |
 | `verify ISSUE`, `ready ISSUE` | Recheck the pickup, live eligibility, local session, files, time and fresh usage before edit batches, tests, commit and publication. Require one clean commit with exactly the approved regular files before initial sharing. |
 | `review ISSUE PR` | Read feedback on the donor’s existing PR. No model or usage check, write or authorization. |
@@ -40,7 +40,7 @@ Before using GitHub, reading local session metadata or checking out code, verify
 
 Run these actions through `node components/donate/donate.mjs`. The skill guides the existing worker. The helper launches no agent. The initial prompt can itself consume allowance. Competing clients and in-flight calls can cross a protected balance between checkpoints. If a guaranteed floor, independent model attestation or an enforced cost ceiling is required, stop at preview.
 
-**Courtesy, before the first edit.** When authorized at setup, post a short issue comment with the exact verified model ID from this session. Include no provider account or quota details. Avoid duplicate notes. If posting fails or its outcome is unknown, inspect the issue and never retry automatically. A recent start is a reason to prefer another task. A comment cannot reserve work, authorize an action or lock out other donors. No successful post or receipt is required.
+**Courtesy, before the first edit.** When authorized at setup, post a short issue comment with the exact verified model ID from this session. Include no provider account or quota details. Avoid duplicate notes. If posting fails or its outcome is unknown, inspect the issue and never retry automatically. A recent start informs the next person and never changes the order. A comment cannot reserve work, authorize an action or lock out other donors. No successful post or receipt is required.
 
 **One writer.** The lead's single Work Claims desk decides every pickup, for donors and internal work. It binds the account that GitHub reports, the exact scope and base, and one checkout. The published queue shows the decision. Overlapping files have one winner and independent work proceeds. Expiry stops the donor and frees nothing. Only a checked return lets the next person in. The desk cannot fence a push to a fork, so check the pickup again when a draft arrives.
 

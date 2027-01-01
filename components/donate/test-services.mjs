@@ -144,7 +144,7 @@ export function project(t,root,tasks) {
     const mine = {...common,HOME:profile,CLAUDE_CODE_SESSION_ID:id,ISSUE:String(issue),TITLE:'',ACCOUNT:String(account)}
     const reset = new Date(Date.now()+36*3600000).toISOString()
     const usage = () => JSON.stringify({observedAt:new Date(Date.now()+Number(mine.SHIFT??0)).toISOString(),paidFallback:false,
-      reset,remainingPercent:75,donatedPercent:0,otherWindows:[]})
+      reset,remainingPercent:75-Number(mine.GIVEN??0),donatedPercent:Number(mine.GIVEN??0),otherWindows:[]})
     const session = () => write(join(profile,'.claude/projects/test',id+'.jsonl'),JSON.stringify({type:'assistant',sessionId:id,
       message:{model:'claude-opus-6-2',content:'PRIVATE'},timestamp:new Date(Date.now()+Number(mine.SHIFT??0)).toISOString()})+'\n')
     const command = args => [...node,'components/donate/donate.mjs',...args.map(String)]
@@ -153,6 +153,15 @@ export function project(t,root,tasks) {
         session()
         const {status,stdout,stderr} = spawnSync(process.execPath,command(args),{cwd,env:mine,input:usage(),encoding:'utf8',timeout:15000})
         return {ok:status===0,text:stdout+stderr}
+      },
+      /** Run the command after “Next:” exactly as printed, in a shell, with fresh readings in the donor's home. */
+      follow(text) {
+        session()
+        write(join(profile,'usage.json'),usage())
+        const line = /^Next: (?:wait a few minutes, then run: )?(.+)$/m.exec(text)?.[1]
+        if (!line) throw Error('No next command in: '+text)
+        const {status,stdout,stderr} = spawnSync('bash',['-c',line],{cwd,env:{...mine,NODE_OPTIONS:'--import '+self},encoding:'utf8',timeout:20000})
+        return {ok:status===0,line,text:stdout+stderr}
       },
       /** Start without waiting, so two checkouts really overlap. */
       race(...args) {

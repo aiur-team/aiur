@@ -71,7 +71,7 @@ function board(rows) {
 
 const other = ref => ({number:20,head:{ref,sha:'a'.repeat(40)}})
 
-test('live labels match the queue, recent comments nudge selection and overlapping work is skipped', async () => {
+test('live labels match the queue, a recent comment never changes the order and overlapping work is skipped', async () => {
   const [first,second] = offers().filter(t => t.needs.length === 0)
   const open = (t,priority) => ({...item, number:t.issue,title:t.title, assignees:[],
     labels:[{name:'donate:open'},{name:'priority:'+priority}]})
@@ -103,8 +103,11 @@ test('live labels match the queue, recent comments nudge selection and overlappi
       {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}]
     return []
   },policy,ranked)
-  assert.equal((await current([a,b])).task.issue,a.number)
-  assert.equal((await current([b])).recent,true)
+  // The start note is on the first ticket. It informs, in either order of arrival, and the next ticket stays second.
+  for (const rows of [[a,b],[b,a]]) {
+    const first = await current(rows)
+    assert.deepEqual([first.task.issue,first.recent],[b.number,true])
+  }
 })
 
 test('next skips unaccepted prerequisites locally and still checks live blockers on ready work', async () => {

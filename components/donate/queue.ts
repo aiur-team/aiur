@@ -145,7 +145,7 @@ export function pickupQueue(page: OrderPage) {
     const before = waits.length
     for (const other of claims) {
       if (other.op === own && other.issue === issue) continue
-      if (other.issue === issue) waits.push('Someone is working on it')
+      if (other.issue === issue) waits.push('Someone works on it, or its return waits for a check')
       else if (task && other.files.some(name => task.files.includes(name))) waits.push('Shares a file with #' + other.issue)
       else if (serialized.some(pair => pair.includes(key) && pair.includes(String(other.issue)))) waits.push('Must follow #' + other.issue)
     }

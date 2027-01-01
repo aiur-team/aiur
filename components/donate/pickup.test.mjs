@@ -87,7 +87,7 @@ test('two fresh checkouts ask for one ticket at once: one starts, the other cann
   assert.match(started[1-winner].text,/Another pickup holds this ticket or file/)
   for (const args of [['verify',first.issue],['ready',first.issue],['request',first.issue,'--post']]) assert(!loser.run(...args).ok)
   // The losing request stays lost. The next independent ticket is still open.
-  assert.match(loser.run('next').text,/did not win or has ended.*return 10238 --post/)
+  assert.match(loser.run('next').text,/did not win or has ended[^]*\nNext: .* return 10238 --post$/m)
   assert(loser.run('return',first.issue,'--post').ok)
   assert.match(loser.run('next').text,new RegExp('#'+third.issue+','))
 })
@@ -194,7 +194,7 @@ test('expiry stops the donor but frees nothing until a verified return, then the
   for (const donor of [a,b]) Object.assign(donor.env,later)
   w.publish(later)
   assert.match(a.run('verify',first.issue).text,/Do not start|Stop/)
-  assert.match(b.run('request',first.issue,'--post').text,/Someone is working on it/)
+  assert.match(b.run('request',first.issue,'--post').text,/Someone works on it/)
   // Even an unpublished queue cannot hand over the files. The desk itself refuses.
   w.set({claims:[]})
   assert(b.run('request',first.issue,'--post').ok)
@@ -381,7 +381,7 @@ test('the queue shows every reason, takes in a new ticket and returns a released
   w.page.donations[third.issue].holds = ['owner · operator']
   w.set()
   const op = hold(w,a), list = b.run('list').text
-  assert.match(list,/1\. P1 #10238 .*\n\s+Waits: Someone is working on it/)
+  assert.match(list,/1\. P1 #10238 .*\n\s+Waits: Someone works on it, or its return waits/)
   assert.match(list,/3\. P1 #10376 .*\n\s+Waits: owner · operator/)
   assert.match(b.run('next').text,/#10153,/)
   // Added to the queue at the top, with no change to code or a saved list.
@@ -446,7 +446,7 @@ test('next tells a new contributor one reason and one next step in every case', 
   w.set({claims:[],holds:w.page.order})
   says(b,true,'No available Donate task. No queued ticket can start now. Do not start work. Next: run list to see why each other one waits.')
   b.env.BASE = 'f'.repeat(40)
-  says(b,false,'Donate stopped. This checkout is not the current V1. Next: make a fresh V1 clone beside this one and keep this one, then run next again.')
+  says(b,false,'Donate stopped. This checkout is not the current V1. Next: make a fresh V1 clone beside this one, for example for a second ticket, and keep this one, then run next again.')
   delete b.env.BASE
   b.env.BASE = w.common.BASE
   w.set({base:'e'.repeat(40)})
@@ -554,7 +554,7 @@ test('a task that changes during a check needs a new look, and an unanswered req
   assert.equal(w.comments().length,1)
   w.desk('take',w.requests(first.issue)[0])
   w.publish()
-  assert.match(a.run('next').text,/is confirmed for this checkout\. Next: run start 10238/)
+  assert.match(a.run('next').text,/is confirmed for this checkout\.[^]*\nNext: .* start 10238 --spare-only < ~\/usage\.json$/m)
   const change = patch => w.write(join(w.home,'remote/later.json'),JSON.stringify({...w.page,donations:{...w.page.donations,
     10238:{...w.page.donations[10238],...patch}}}))
   a.env.SWAP = 'later.json'
@@ -572,7 +572,7 @@ test('one donor returns two real drafts from two fresh clones, and the first sta
     // The first clone with its branch stays as it is. Only the published queue links the two.
     const donor = w.checkout('clone-'+task.issue,task.issue), run = (...args) => { const got = donor.run(...args); assert(got.ok,got.text); return got.text }
     assert.match(run('next'),new RegExp('Candidate #'+task.issue+'[^]*Next: .* check '+task.issue))
-    assert.match(run('check',task.issue),new RegExp('Next: .* request '+task.issue))
+    assert.match(run('check',task.issue),new RegExp('Next: .* request '+task.issue+' --post'))
     run('request',task.issue,'--post')
     assert.equal(w.desk('take',w.requests(task.issue)[0]).value.result,'confirmed')
     w.publish()
@@ -595,6 +595,106 @@ test('one donor returns two real drafts from two fresh clones, and the first sta
   const last = w.checkout('clone-3',third.issue)
   last.env.PULLS = w.common.PULLS
   assert.match(last.run('next').text,/Candidate #10376/)
+})
+
+test('the printed commands alone lead through two tickets, and a used-up allowance stops the next one', t => {
+  const w = setup(t), drafts = []
+  // Simulated project and lead. The donor runs each printed line in a shell and adds only the edit, commit and draft.
+  for (const [i,task] of [first,second].entries()) {
+    const donor = w.checkout('clone-'+task.issue,task.issue)
+    donor.env.GIVEN = String(i*12)
+    let last = donor.run('next').text
+    const go = expected => {
+      const got = donor.follow(last)
+      assert.match(got.line,expected)
+      assert(got.ok,got.line+'\n'+got.text)
+      last = got.text
+    }
+    go(/ check \d+$/)
+    go(/ request \d+ --post < ~\/usage\.json$/)
+    assert.match(last,/has no answer yet/)
+    // Following the waiting text before the answer is refused and changes nothing.
+    assert(!donor.follow(last).ok)
+    assert.equal(w.desk('take',w.requests(task.issue)[0]).value.result,'confirmed')
+    w.publish()
+    go(/ start \d+ --spare-only < ~\/usage\.json$/)
+    w.write(join(donor.cwd,task.files[0]),'// result\n')
+    donor.git('add','.')
+    donor.git('commit','-m','result')
+    assert(donor.run('ready',task.issue).ok)
+    drafts.push({number:701+i,issue:task.issue,head:donor.git('rev-parse','HEAD'),files:task.files})
+    w.common.PULLS = donor.env.PULLS = JSON.stringify(drafts)
+    assert(donor.run('stop').ok && donor.run('return',task.issue,701+i,'--post').ok)
+    assert(w.desk('handback',given(w)).ok)
+    w.publish()
+  }
+  // 30 of 30 points are given. Discovery is free, but no public request and no session can begin.
+  const donor = w.checkout('clone-3',third.issue), before = w.comments().length
+  Object.assign(donor.env,{GIVEN:'30',PULLS:w.common.PULLS})
+  const check = donor.follow(donor.run('next').text)
+  const stopped = donor.follow(check.text)
+  assert.match(stopped.line,/ request 10376 --post/)
+  assert(!stopped.ok)
+  assert.match(stopped.text,/No spare allowance/)
+  assert.equal(w.comments().length,before)
+})
+
+test('the printed revision and return commands work as they stand', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  const env = {...commit(w,a)}
+  assert(a.run('request',first.issue,701,'--post').ok)
+  assert.equal(w.deskAt(env,'take',w.requests(first.issue)[0]).value.result,'confirmed')
+  w.publish()
+  const revise = a.follow(a.run('next').text)
+  assert.match(revise.line,/ revise 10238 701 --spare-only < ~\/usage\.json$/)
+  assert(revise.ok,revise.text)
+  assert(a.run('stop').ok)
+  w.set({claims:[{...w.page.claims[0],op:'a'.repeat(64)}]})
+  const back = a.follow(a.run('next').text)
+  assert.match(back.line,/ return 10238 701 --post$/)
+  assert(back.ok,back.text)
+})
+
+test('each printed next command fits the state of the checkout', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58)
+  const line = text => /^Next: (.+)$/m.exec(text)?.[1]
+  hold(w,a)
+  w.branch(b,first.issue)
+  // Nothing of its own to return.
+  const lost = b.run(...begin(first.issue)).text
+  assert.match(line(lost),/ next$/)
+  assert(b.follow(lost).ok)
+  assert(a.run(...begin(first.issue)).ok)
+  const open = a.follow(a.run('next').text)
+  assert.match(open.line,/ verify 10238 < /)
+  assert(open.ok,open.text)
+  assert(a.run('stop').ok)
+  w.write(join(a.cwd,first.files[0]),'// half\n')
+  assert.match(a.run('next').text,/this checkout has work\..*After 15 minutes/)
+  a.git('add','.')
+  a.git('commit','-m','half')
+  assert.match(a.run('next').text,/this checkout has work\./)
+  a.git('branch','keep')
+  a.git('reset','--quiet','--hard',w.page.base)
+  assert(a.follow(a.run('next').text).ok)
+  // The pickup is lost while a session runs: first stop, then return.
+  w.set({claims:[{...w.page.claims[0],op:'a'.repeat(64)}]})
+  const stop = a.follow(a.run('verify',first.issue).text)
+  assert.match(stop.line,/ stop$/)
+  const back = a.follow(a.run('next').text)
+  assert.match(back.line,/ return 10238 --post$/)
+  assert(back.ok,back.text)
+  // A revision without a pickup asks with its PR number.
+  const c = w.checkout('c',second.issue,57)
+  w.branch(c,second.issue)
+  w.write(join(c.cwd,second.files[0]),'// result\n')
+  c.git('add','.')
+  c.git('commit','-m','result')
+  Object.assign(c.env,{PUBLISHED:c.git('rev-parse','HEAD'),FILES:JSON.stringify(second.files)})
+  const ask = c.follow(c.run('revise',second.issue,701,'--spare-only').text)
+  assert.match(ask.line,/ request 10153 701 --post < /)
+  assert(ask.ok,ask.text)
 })
 
 test('known limits: a copied checkout and a second desk each allow two writers', t => {

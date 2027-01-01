@@ -150,7 +150,6 @@ export async function nextOffer(user, get, project, page, skipped = []) {
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
   const queue = units(page)
   const overlaps = await pending(get)
-  let fallback
   for (const issue of queue.issues) {
     const standing = queue.find(issue)
     if (standing.busy) skipped.push({issue})
@@ -164,13 +163,10 @@ export async function nextOffer(user, get, project, page, skipped = []) {
     if (priority(item) !== standing.priority) { skip('has another priority there than in the queue'); continue }
     if (item.assignees.some(a=>a.id!==user.id) || await overlaps(task)) { skip(); continue }
     if (!await unblocked(task,get,project)) { skip('has an open blocker or an unproven prerequisite'); continue }
-    const result = {...standing,revision:queue.revision}
-    // Prefer an equally available issue without a recent start. A comment alone
-    // must never let a stranger reserve a whole project or deny others access.
-    if (item.comments === 0 || !(await recentStarts(task,get))?.length) return result
-    fallback ??= {...result,recent:true}
+    // A start note informs the next person. It never changes the order, so nobody can defer a ticket with a comment.
+    const recent = item.comments !== 0 && !!(await recentStarts(task,get))?.length
+    return {...standing,revision:queue.revision,...(recent && {recent})}
   }
-  return fallback
 }
 
 /**
