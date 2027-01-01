@@ -23,3 +23,7 @@ node /path/to/handoff/docs/product-review/queue/replay.mjs
 ```
 
 The command checks the checkout revision, reconstructs the queue and compares both generated outputs byte for byte. Its inputs are local. It does not fetch fresh GitHub state. A new or closed issue, moved PR, hold or changed owner requires a new snapshot and a live check before work. A separate [six-step allocation](start.mjs) shows the initial parallel research split for [#10456](https://github.com/aiur-team/aiur/issues/10456).
+
+## Completed inputs
+
+In each [scope](scopes.json), `needs` maps completed issue numbers to their merged V1 pull requests. The replay checks the original landing records and the follow-up landings in [sources.json](sources.json). For example, #10376 needs #9244 and #9245, both delivered by PR #9671. A closed issue alone cannot establish that delivery. Current eligibility still requires a live check.

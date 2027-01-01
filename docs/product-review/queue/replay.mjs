@@ -120,7 +120,12 @@ const donations=Object.fromEntries(rows.map(r=>{
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
     for(const path of spec.files) assert(/^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts)$/.test(path),path)
-    assert(Array.isArray(spec.needs) && spec.needs.every(n=>Number.isSafeInteger(n) && n>0 && !records.has(n)))
+    assert(spec.needs && typeof spec.needs==='object' && !Array.isArray(spec.needs),'expected issue to PR map')
+    for (const [key,pr] of Object.entries(spec.needs)) {
+      assert(/^[1-9][0-9]*$/.test(key) && !records.has(+key) && Number.isSafeInteger(pr) && pr>0)
+      const receipt = all.get(+key) ?? src.followUpLandings?.[key]
+      assert(receipt?.pr===pr && /^[0-9a-f]{40}$/.test(receipt.sha),'missing or wrong delivery for #'+key)
+    }
   }
   if (!r.offered) reasons.push('Offer paused')
   if (r.requires.length) reasons.push('Waiting for '+r.requires.map(n=>'#'+n).join(', '))
@@ -128,7 +133,7 @@ const donations=Object.fromEntries(rows.map(r=>{
   reasons.push(...r.gates)
   if (r.state!=='check') reasons.push(r.state+' · '+r.who)
   assert.equal(reasons.length===0,r.available)
-  return [String(r.n),{offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:spec?.needs??[],...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
+  return [String(r.n),{offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:spec?.needs??{},...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
 }))
 assert.deepEqual(Object.keys(donations).sort(),[...order].sort())
 const offers=order.filter(id=>donations[id].offered)

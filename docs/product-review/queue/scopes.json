@@ -3,87 +3,87 @@
     "files": [
       "components/ci-diagnosis/examples/VERIFICATION.md"
     ],
-    "needs": [
-      9340,
-      10144,
-      10148
-    ]
+    "needs": {
+      "9340": 9446,
+      "10144": 10150,
+      "10148": 10152
+    }
   },
   "10238": {
     "files": [
       "components/group-tickets/examples/RESUME.md"
     ],
-    "needs": [
-      9063,
-      9071,
-      9093
-    ]
+    "needs": {
+      "9063": 9497,
+      "9071": 9874,
+      "9093": 9897
+    }
   },
   "10376": {
     "files": [
       "components/dashboard/examples/NAVIGATION.md"
     ],
-    "needs": [
-      9244,
-      9245,
-      9246,
-      9280,
-      9281
-    ]
+    "needs": {
+      "9244": 9671,
+      "9245": 9671,
+      "9246": 9992,
+      "9280": 9681,
+      "9281": 9681
+    }
   },
   "10404": {
     "files": [
       "components/group-workflow/examples/FACTORY.md"
     ],
-    "needs": [
-      10382,
-      10400
-    ],
+    "needs": {
+      "10382": 10396,
+      "10400": 10401
+    },
     "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
   },
   "10405": {
     "files": [
       "components/verify/examples/COVERAGE.md"
     ],
-    "needs": [],
+    "needs": {},
     "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
   },
   "10409": {
     "files": [
       "components/request/examples/REVIEW-REPLAY.md"
     ],
-    "needs": []
+    "needs": {}
   },
   "10431": {
     "files": [
       "components/request/examples/CHANGED-CHOICE.md"
     ],
-    "needs": []
+    "needs": {}
   },
   "10458": {
     "files": [
       "components/group-build-order/test/ready-work.test.ts"
     ],
-    "needs": [
-      9211,
-      9212
-    ]
+    "needs": {
+      "9211": 9454,
+      "9212": 9478
+    }
   },
   "10459": {
     "files": [
       "components/group-tickets/examples/NEXT.md"
     ],
-    "needs": [
-      9092
-    ]
+    "needs": {
+      "9092": 9453
+    }
   },
   "10460": {
     "files": [
       "components/work-claims/examples/CONTENTION.md"
     ],
-    "needs": [
-      9069,
-      9070
-    ]
+    "needs": {
+      "9069": 9445,
+      "9070": 9465
+    }
   }
 }

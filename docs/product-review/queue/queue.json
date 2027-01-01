@@ -1,7 +1,7 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.8",
+  "revision": "2027-01-01.9",
   "base": "2843eb7be767ccf5b5bfcd0a98795958908f31a3",
   "taken": "2027-01-01 03:04:30 UTC",
   "mode": "planning",
@@ -609,7 +609,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9095": {
       "offered": true,
@@ -622,7 +622,7 @@
         "waiting · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9133": {
       "offered": true,
@@ -637,7 +637,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9179": {
       "offered": true,
@@ -652,7 +652,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9183": {
       "offered": true,
@@ -667,7 +667,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9187": {
       "offered": true,
@@ -682,7 +682,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9202": {
       "offered": true,
@@ -697,7 +697,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9206": {
       "offered": true,
@@ -712,7 +712,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9210": {
       "offered": true,
@@ -727,7 +727,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9254": {
       "offered": true,
@@ -742,7 +742,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9258": {
       "offered": true,
@@ -757,7 +757,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9278": {
       "offered": true,
@@ -772,7 +772,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9282": {
       "offered": true,
@@ -787,7 +787,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9301": {
       "offered": true,
@@ -802,7 +802,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9314": {
       "offered": true,
@@ -817,7 +817,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9317": {
       "offered": true,
@@ -832,7 +832,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9318": {
       "offered": true,
@@ -846,7 +846,7 @@
         "deferred · device owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9319": {
       "offered": true,
@@ -861,7 +861,7 @@
         "deferred · device owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9320": {
       "offered": true,
@@ -876,7 +876,7 @@
         "deferred · device owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9321": {
       "offered": true,
@@ -890,7 +890,7 @@
         "deferred · device owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9322": {
       "offered": true,
@@ -905,7 +905,7 @@
         "deferred · device owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9323": {
       "offered": true,
@@ -920,7 +920,7 @@
         "deferred · device owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9343": {
       "offered": true,
@@ -935,7 +935,7 @@
         "deferred · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9346": {
       "offered": true,
@@ -950,7 +950,7 @@
         "owner · operator"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9349": {
       "offered": true,
@@ -962,7 +962,7 @@
         "assessment · product owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9351": {
       "offered": true,
@@ -974,7 +974,7 @@
         "assessment · product owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9354": {
       "offered": true,
@@ -988,7 +988,7 @@
         "deferred · owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9419": {
       "offered": true,
@@ -1002,7 +1002,7 @@
         "owner · local maintainer"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9422": {
       "offered": true,
@@ -1016,7 +1016,7 @@
         "owner · local maintainer"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9820": {
       "offered": true,
@@ -1028,7 +1028,7 @@
         "legacy · main owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "9906": {
       "offered": true,
@@ -1041,7 +1041,7 @@
         "review · owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10107": {
       "offered": true,
@@ -1053,7 +1053,7 @@
         "legacy · main owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10133": {
       "offered": true,
@@ -1066,7 +1066,7 @@
         "review · site owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10153": {
       "offered": true,
@@ -1077,11 +1077,11 @@
       "files": [
         "components/ci-diagnosis/examples/VERIFICATION.md"
       ],
-      "needs": [
-        9340,
-        10144,
-        10148
-      ]
+      "needs": {
+        "9340": 9446,
+        "10144": 10150,
+        "10148": 10152
+      }
     },
     "10233": {
       "offered": true,
@@ -1093,7 +1093,7 @@
         "reserved · PC-Aiurv1"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10234": {
       "offered": true,
@@ -1106,7 +1106,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10235": {
       "offered": true,
@@ -1119,7 +1119,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10236": {
       "offered": true,
@@ -1132,7 +1132,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10237": {
       "offered": true,
@@ -1145,7 +1145,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10238": {
       "offered": true,
@@ -1156,11 +1156,11 @@
       "files": [
         "components/group-tickets/examples/RESUME.md"
       ],
-      "needs": [
-        9063,
-        9071,
-        9093
-      ]
+      "needs": {
+        "9063": 9497,
+        "9071": 9874,
+        "9093": 9897
+      }
     },
     "10239": {
       "offered": true,
@@ -1173,7 +1173,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10262": {
       "offered": true,
@@ -1186,7 +1186,7 @@
         "review · original author"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10291": {
       "offered": true,
@@ -1199,7 +1199,7 @@
         "active · Codex, NUC - GM"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10295": {
       "offered": true,
@@ -1212,7 +1212,7 @@
         "waiting · NUC - GM"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10296": {
       "offered": true,
@@ -1224,7 +1224,7 @@
         "field · NUC - GM"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10332": {
       "offered": true,
@@ -1237,7 +1237,7 @@
         "review · site owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10371": {
       "offered": true,
@@ -1249,7 +1249,7 @@
         "assessment · dashboard owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10372": {
       "offered": true,
@@ -1261,7 +1261,7 @@
         "field · dashboard owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10374": {
       "offered": true,
@@ -1274,7 +1274,7 @@
         "reserved · Cloud B"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10376": {
       "offered": true,
@@ -1285,13 +1285,13 @@
       "files": [
         "components/dashboard/examples/NAVIGATION.md"
       ],
-      "needs": [
-        9244,
-        9245,
-        9246,
-        9280,
-        9281
-      ]
+      "needs": {
+        "9244": 9671,
+        "9245": 9671,
+        "9246": 9992,
+        "9280": 9681,
+        "9281": 9681
+      }
     },
     "10380": {
       "offered": true,
@@ -1304,7 +1304,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10392": {
       "offered": true,
@@ -1317,7 +1317,7 @@
         "review · Cloud team"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10404": {
       "offered": true,
@@ -1330,10 +1330,10 @@
       "files": [
         "components/group-workflow/examples/FACTORY.md"
       ],
-      "needs": [
-        10382,
-        10400
-      ],
+      "needs": {
+        "10382": 10396,
+        "10400": 10401
+      },
       "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
     },
     "10405": {
@@ -1345,7 +1345,7 @@
       "files": [
         "components/verify/examples/COVERAGE.md"
       ],
-      "needs": [],
+      "needs": {},
       "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
     },
     "10406": {
@@ -1358,7 +1358,7 @@
         "assessment · lead"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10408": {
       "offered": true,
@@ -1371,7 +1371,7 @@
         "reserved · cloud-v1-claude"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10409": {
       "offered": true,
@@ -1382,7 +1382,7 @@
       "files": [
         "components/request/examples/REVIEW-REPLAY.md"
       ],
-      "needs": []
+      "needs": {}
     },
     "10412": {
       "offered": true,
@@ -1394,7 +1394,7 @@
         "reserved · Cloud A"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10413": {
       "offered": true,
@@ -1406,7 +1406,7 @@
         "active · Cloud A"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10414": {
       "offered": true,
@@ -1419,7 +1419,7 @@
         "reserved · cloud-v1-claude"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10415": {
       "offered": true,
@@ -1431,7 +1431,7 @@
         "reserved · cloud-v1-claude"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10417": {
       "offered": true,
@@ -1443,7 +1443,7 @@
         "reserved · cloud-v1-claude"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10431": {
       "offered": true,
@@ -1454,7 +1454,7 @@
       "files": [
         "components/request/examples/CHANGED-CHOICE.md"
       ],
-      "needs": []
+      "needs": {}
     },
     "10433": {
       "offered": true,
@@ -1467,7 +1467,7 @@
         "review · prior author"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10434": {
       "offered": true,
@@ -1479,7 +1479,7 @@
         "assessment · lead"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10437": {
       "offered": true,
@@ -1491,7 +1491,7 @@
         "assessment · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10447": {
       "offered": true,
@@ -1503,7 +1503,7 @@
         "active · Codex"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10452": {
       "offered": true,
@@ -1515,7 +1515,7 @@
         "owner · site owner"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10456": {
       "offered": true,
@@ -1527,7 +1527,7 @@
         "active · Cloud B"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10457": {
       "offered": true,
@@ -1539,7 +1539,7 @@
         "waiting · maintainer"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10458": {
       "offered": true,
@@ -1553,10 +1553,10 @@
       "files": [
         "components/group-build-order/test/ready-work.test.ts"
       ],
-      "needs": [
-        9211,
-        9212
-      ]
+      "needs": {
+        "9211": 9454,
+        "9212": 9478
+      }
     },
     "10459": {
       "offered": true,
@@ -1570,9 +1570,9 @@
       "files": [
         "components/group-tickets/examples/NEXT.md"
       ],
-      "needs": [
-        9092
-      ]
+      "needs": {
+        "9092": 9453
+      }
     },
     "10460": {
       "offered": true,
@@ -1586,10 +1586,10 @@
       "files": [
         "components/work-claims/examples/CONTENTION.md"
       ],
-      "needs": [
-        9069,
-        9070
-      ]
+      "needs": {
+        "9069": 9445,
+        "9070": 9465
+      }
     },
     "10461": {
       "offered": true,
@@ -1602,7 +1602,7 @@
         "waiting · integration"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     },
     "10462": {
       "offered": true,
@@ -1615,7 +1615,7 @@
         "review · Codex"
       ],
       "files": [],
-      "needs": []
+      "needs": {}
     }
   }
 }
