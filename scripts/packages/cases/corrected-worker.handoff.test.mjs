@@ -38,9 +38,9 @@ function world() {
   const ledger = { transact: (_, decide) => transact(state => decide(state.ledger, { ms: w.ms, access: 'publish', wording: false, release: true, next })) }
   const outcomes = () => readOutcomes(project, ledger).outcomes
 
-  /** Each message lists all needs again. Only a changed one gets a new version. Another login can send its request. All `doors` share one ticket, unless one names another key. One without a check is withdrawn. */
+  /** Each message lists all needs again. Only a changed one gets a new version. Another login can send its request. The wall comes last, unless `doors` names it. All `doors` share one ticket, unless one names another key. One without a check is withdrawn. */
   w.say = (door, doors = [['door', door, check]]) => {
-    const pieces = [...doors, ['wall', wall, check]].map(([part, need, see, workKey = part === 'wall' ? part : 'door']) => see ? { part, kind: 'outcome', quote: need, summary: part, check: see, steps: [{ workKey, needs: [need] }] } : { part, kind: 'withdrawal', quote: need })
+    const pieces = [...doors, ...doors.some(([part]) => part === 'wall') ? [] : [['wall', wall, check]]].map(([part, need, see, workKey = part === 'wall' ? part : 'door']) => see ? { part, kind: 'outcome', quote: need, summary: part, check: see, steps: [{ workKey, needs: [need] }] } : { part, kind: 'withdrawal', quote: need })
     const message = { project, source: 'chat', revision: ++w.message, by: 'tim', atMs: 1, text: pieces.map(({ quote }) => quote).join('. '), pieces }
     assert.equal(recordOutcomes(message, ledger).kind, 'saved')
     assert.equal(recordOutcomes(message, ledger).kind, 'already saved')
@@ -70,27 +70,30 @@ function world() {
   w.ticket = part => outcomes().find(({ summary }) => summary === part).steps[0].ticket
   w.row = ref => w.state.tickets.get(ref)
 
-  /** The door as the tracker and Intake name it at this moment. For a worker with a ticket it is an outcome that is still on it. */
+  /** The door as the tracker and Intake name it at this moment. For a worker with a ticket it is an outcome that is still on it. A changed one has no confirmed ticket, but its work key still leads there. */
   w.offer = held => {
-    const all = outcomes(), { ref, version } = all.find(({ steps }) => held && steps[0].ticket === held) ?? all[0], { workKey, ...saved } = w.state.ledger.outcomes.get(ref).versions[version - 1].steps[0]
-    const ticket = w.state.keys.get(stepKey(project, { workKey, ...saved })), { generation, revision } = w.row(ticket)
-    return { ref, version, workKey, ticket, generation, revision }
+    const all = outcomes(), step = ({ ref, version }) => w.state.ledger.outcomes.get(ref).versions[version - 1].steps[0], on = one => w.state.keys.get(stepKey(project, step(one)))
+    const one = all.find(({ steps }) => held && steps[0].ticket === held) ?? all.find(one => held && on(one) === held) ?? all[0], ticket = on(one), { generation, revision } = w.row(ticket) ?? {}
+    return { ref: one.ref, version: one.version, workKey: step(one).workKey, ticket, generation, revision }
   }
   /** Is this offer still the current step? Everything comes from the one state of the transaction. */
   const current = (state, { ref, version, ...pin }, actor) => checkPickup({ project, actor, grant: 'g', ref, version, ...pin },
     { project, actor, grant: 'g', access: 'publish', complete: true, ledger: state.ledger, link: { ...pin, ...state.tickets.get(pin.ticket), project, complete: true } })
   const holds = ({ claims }, ticket, actor) => { const lease = claims.leases.get(ticket); return lease?.holder === actor && w.ms < lease.expiresAtMs ? lease.generation : undefined }
+  /** The outcomes that this ticket names and that have not left it. One leaves if it is withdrawn or another ticket has confirmed it, and no earlier request for it is open. If that ticket was closed as a duplicate, the work can be here again. */
+  const staying = (state, ref) => {
+    const all = readOutcomes(project, { transact: (_, decide) => decide(state.ledger, { access: 'publish' }) }, 'chat').outcomes
+    const left = all.filter(({ withdrawn, steps, unsettled }) => !unsettled.length && (withdrawn || steps.every(step => step.state !== 'pending' && step.ticket !== ref && !state.tickets.get(step.ticket).closed))).map(one => one.ref)
+    return state.tickets.get(ref).consumers.filter(one => !left.includes(one))
+  }
   /** What each current outcome on the ticket of this offer asks for, or why nobody gets it now. */
   const read = (state, offer, actor) => {
     const answer = current(state, offer, actor), ticket = { ref: offer.ticket, ...state.tickets.get(offer.ticket) }
     if (answer !== 'ready') return answer
-    const store = { transact: (_, decide) => decide(state.ledger, { access: 'publish' }) }, seen = readTicketNeeds(project, ticket, store)
-    // An outcome leaves this ticket if it is withdrawn or another ticket has confirmed it, and no earlier request for it is open. If that ticket was closed as a duplicate, the work can be here again.
-    const left = new Set(readOutcomes(project, store, 'chat').outcomes.filter(({ withdrawn, steps, unsettled }) => !unsettled.length &&
-      (withdrawn || steps.every(step => step.state !== 'pending' && step.ticket !== ticket.ref && !state.tickets.get(step.ticket).closed))).map(({ ref }) => ref))
+    const seen = readTicketNeeds(project, ticket, { transact: (_, decide) => decide(state.ledger, { access: 'publish' }) })
     // A need that nobody has settled waits for its owner. So does an outcome whose ticket has not confirmed its new check.
     // If another outcome has the same need, `unknown` stays empty and only the missing row shows it.
-    return seen.unknown.length || ticket.consumers.some(ref => !left.has(ref) && !seen.current.some(one => one.ref === ref)) ? 'unsettled' : seen.current
+    return seen.unknown.length || staying(state, ticket.ref).some(ref => !seen.current.some(one => one.ref === ref)) ? 'unsettled' : seen.current
   }
   w.read = (offer, actor) => read(w.state, offer, actor)
   /** Check the step, read its needs and claim it in one transaction. A worker that already has the ticket keeps its claim. */
@@ -111,9 +114,9 @@ function world() {
   w.saved = () => db.prepare('SELECT attempt, state FROM sessions').all().map(({ attempt, state }) => [attempt, state])
   w.stop = () => { w.ms += 2000 }
 
-  /** One worker with one Runner session. `heard` has everything that its receiver was given, in order. */
-  w.worker = async actor => {
-    let offer = w.offer(), wants = w.read(offer, actor), job = w.take(offer, actor)
+  /** One worker with one Runner session, for the `wanted` ticket or the first one. `heard` has everything that its receiver was given, in order. */
+  w.worker = async (actor, wanted) => {
+    let offer = w.offer(wanted), wants = w.read(offer, actor), job = w.take(offer, actor)
     if (typeof job === 'string') return job
     let told = []
     const { ticket } = offer, receipts = [], receiver = {
@@ -133,8 +136,8 @@ function world() {
       /** Read the step again and send only what it asks for. `words` is a host that writes its own prompt. */
       async build(words = each) {
         offer = w.offer(ticket)
-        // Nothing is left on his ticket. Other work needs its own session.
-        if (offer.ticket !== ticket) return 'no work here'
+        // Nothing asks for his ticket now. Other work needs its own session.
+        if (offer.ticket !== ticket) return staying(w.state, ticket).length ? 'unsettled' : 'no work here'
         wants = w.read(offer, actor)
         job = w.take(offer, actor)
         const turn = typeof job === 'string' ? { reason: job } : await session.turn(words(job.wants, told.filter(old => !job.wants.some(({ ref }) => ref === old.ref))))
@@ -337,13 +340,45 @@ async function empty(how, count) {
   const wes = await w.worker('wes')
   assert.equal(await wes.build(), 'done')
   const before = structuredClone([w.heard, w.admissions, w.saved()])
+  if (how === 'moved') {
+    // First to a ticket that nobody has made yet.
+    w.say(red, parts.map(row => [...row, 'attic']))
+    assert.equal(await wes.build(), 'unsettled')
+  }
   w.say(red, parts.map(([part, need, see]) => how === 'withdrawn' ? [part, need] : [part, need, see, 'wall']))
+  // A withdrawal is final at once. A move counts after the other ticket has confirmed it.
+  assert.equal(await wes.build(), how === 'moved' ? 'unsettled' : 'no work here')
   for (let i = 0; i < 2; i++) {
-    assert.equal(await wes.build(), 'no work here')
     await w.cover('ben')
+    assert.equal(await wes.build(), 'no work here')
+  }
+  if (how === 'moved') {
+    // A later change there does not bring it back to him.
+    w.say(red, parts.map(([part, need]) => [part, need, 'See it at dusk', 'wall']))
+    assert.equal(await wes.build(), 'unsettled')
+    await w.cover('ben')
+    assert.equal(await wes.build(), 'no work here')
   }
   // No claim, no admission, no prompt and no turn. Runner's own record of his session is the same too.
   assert.deepEqual([[w.heard, w.admissions, w.saved()], w.state.claims.leases.has(w.ticket('wall'))], [before, false])
+  w.close()
+}
+
+/** The outcome that is left on the ticket of Wes gets a new check. He waits for it, also if an outcome of the other ticket is listed first: the wall, or one that has moved there. */
+async function rest(moved, first) {
+  const w = world(), other = moved ? ['day', red, check] : ['wall', wall, check]
+  const say = (see, key) => { const all = [[...other, key], ['late', red, see]]; w.say(red, first ? all : all.reverse()) }
+  say(check)
+  await w.cover('ann')
+  const ticket = w.ticket('late'), wes = await w.worker('wes', ticket)
+  say(check, 'wall')
+  await w.cover('ann')
+  assert.equal(await wes.build(), 'done')
+  say('See the door at noon', 'wall')
+  assert.equal(await wes.build(), 'pending')
+  await w.cover('ben')
+  assert.equal(await wes.build(), 'done')
+  assert.deepEqual([w.heard.map(([, text]) => text), w.admissions], [[brief.body, prompt([red]), prompt([red], 'See the door at noon')], ['wes ' + ticket]])
   w.close()
 }
 
@@ -387,6 +422,7 @@ async function unanswered(need, first) {
 test('the prompt of a corrected worker has only the need that is wanted now', async () => {
   for (const run of [busy, stopped, delivered, late, history]) await run()
   for (const how of ['withdrawn', 'moved']) for (const count of [1, 2]) await empty(how, count)
+  for (const moved of [false, true]) for (const first of [false, true]) await rest(moved, first)
   for (const need of [red, red + ' inside']) for (const first of [false, true]) {
     await shared(need, first)
     await unanswered(need, first)
