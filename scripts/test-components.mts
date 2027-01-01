@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { dirname, posix, relative, sep } from 'node:path'
 import { run } from 'node:test'
@@ -11,6 +11,7 @@ const componentTest = /\.test\.m?ts$|^components\/.+\/test\/.+\.spec\.m?ts$/
 const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 const unselected: string[] = []
 const donate: string[] = []
+const donateChecks = ['checks/donate.test.mjs', 'checks/donate-pickup.test.mjs']
 const imports = new Map<string, Set<string>>()
 function discover(dir: string): string[] {
   if (!lstatSync(dir).isDirectory()) throw Error('Expected a regular components directory')
@@ -32,8 +33,10 @@ function discover(dir: string): string[] {
     }
     if (entry.isFile() && componentTest.test(path)) return [path]
     if (testFile.test(entry.name)) {
+      // One registration only. A second one would run the same case twice.
       const registered = entry.isFile() && dir === 'components/donate' && entry.name.endsWith('.test.mjs') &&
-        readFileSync('checks/donate.test.mjs', 'utf8').split('\n').includes("import '../" + path + "'")
+        donateChecks.flatMap(check => existsSync(check) ? readFileSync(check, 'utf8').split('\n') : [])
+          .filter(line => line === "import '../" + path + "'").length === 1
       if (registered) donate.push(path)
       else unselected.push(path)
     }

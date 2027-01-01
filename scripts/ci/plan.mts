@@ -35,6 +35,8 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
   const add = (...names: string[]) => names.forEach(name => keep.add('checks/' + name + '.test.mjs'))
   for (const path of diff) {
     if (repository.test(path)) keep.add(path)
+    // Donate's cases run in two processes. Select both or neither.
+    if (/^checks\/donate(?:-pickup)?\.test\.mjs$/.test(path)) add('donate','donate-pickup')
     if (path === 'scripts/packages/consumer-types.mts') add('package-types')
     if (/^scripts\/packages\/(?:installs|isolated|pack|check)\.mts$/.test(path)) add('packages-parallel')
     if (/^(?:components|checks|scripts|docs\/formal)\//.test(path)) add('source')
@@ -49,7 +51,7 @@ function checksFor(diff: string[], head: Tree, all: string[]) {
     if (/^components\/donate\/(?:plan|notice)\.mjs$|^components\/donate\/project\.json$/.test(path)) add('offers')
     if (/^docs\/(?:v1\.mts|research\/|spec\/)/.test(path)) {
       // Several design checks reconstruct one graph from all the reviewed sources.
-      for (const file of all) if (!/^checks\/(?:component-run|review-pr|outside-work|donate)\./.test(file)) keep.add(file)
+      for (const file of all) if (!/^checks\/(?:component-run|review-pr|outside-work|donate|donate-pickup)\./.test(file)) keep.add(file)
     }
   }
   return keep
