@@ -14,6 +14,7 @@ type Operation = {
   associated?: readonly Association[] // Each commit that names this work, and the members that it names. Older records have only `associatedAt`.
   claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued.
   departure?: Departure // A verified exit that awaits the end of its pass, or that contradicts a reported landing.
+  passed?: true // A pass has finished since `departure` was saved. Older records lack this until their next finished pass.
 }
 
 /** Keep every original admission and its resolution together, including departed entries. */
@@ -32,7 +33,7 @@ export type QueueHost = Pick<ProtectedQueue, 'provider' | 'atomic' | 'enqueue' |
  * `contested` gives no credit, even where `contest.receipt` was reported earlier. Its evidence needs a person,
  * who also checks what already used that receipt. The pull requests stay reserved.
  * `contest.associatedAt` is a commit that names this work without landing evidence, the first one in name order. `contest.claims` can then be
- * empty. Only the members in `contest.reserved` stay reserved in that case, because the exit of the others is proved.
+ * empty. Once a pass has finished after the exit, only the members in `contest.reserved` stay reserved. Without that field all do.
  */
 export type QueueLine = {
   key: string, members: Submission['members'], entry?: string
@@ -41,7 +42,7 @@ export type QueueLine = {
   contest?: Contest & { receipt?: 'landed' | 'partial' | 'left', exit?: Departure['followUp'] }
 }
 
-function submission({ intent, entry }: Queued): Submission {
+function submission({ intent, entry }: Pick<Queued, 'intent'> & { entry?: string }): Submission {
   const { action, key, provider, generation, repo, branch, base, policyRev, authorityRef, proofRefs, method, members } = intent
   return { action, key, provider, entry, generation, repo, branch, base, policyRev, authorityRef, proofRefs, method, members }
 }
@@ -97,7 +98,8 @@ function contests(operations: QueueRecord['operations']) {
     const associatedAt = names[0]?.commit
     if (!own.length) {
       const reserved = row.observation.intent.members.filter(m => names.some(({ members }) => members.some(a => same(a, m))))
-      if (exited && associatedAt) found.set(key, { claims: [], associatedAt, reserved })
+      // As for any exit, nothing is free before a pass has finished. A read that is still open can name the other members.
+      if (exited && associatedAt) found.set(key, { claims: [], associatedAt, ...((settled(row) || row.passed) && { reserved }) })
       continue
     }
     const places = [...new Set(own.map(claim => claim.commit))], allies = new Set(own.flatMap(claim => claim.keys))
@@ -138,7 +140,7 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
         const repeats = (members: Submission['members']) => members.some(m => request.admission.members.some(next => next.pr === m.pr))
         for (const [id, row] of operations) {
           const contest = contested.get(id)
-          // Without landing evidence the exit is proved, so only the members that a commit names are in doubt.
+          // Here the exit is proved without landing evidence, so only the members that a commit names are in doubt.
           const final = settled(row) || contest?.reserved
           if (!final || (contest && repeats(contest.reserved ?? row.observation.intent.members))) journal.set(id, row.observation)
         }
@@ -200,7 +202,12 @@ function rememberMembership(operations: QueueRecord['operations'], original: Sub
     if (kind === 'refused' || resolution(row)?.kind === 'landed') continue
     if (intent.provider !== original.provider || intent.generation !== original.generation ||
         intent.repo !== original.repo || intent.branch !== original.branch || intent.base !== original.base) continue
-    const members = intent.members.filter(a => seen.members.some(b => same(a, b)))
+    // An integration commit names only its own change, but it carries every member of its request. The reply with the entry can still be missing.
+    const entry = 'entry' in row.observation ? row.observation.entry : undefined
+    const carried = read.mappings.filter(Boolean).some(({ test, association }) => test?.route?.kind === 'integration' &&
+      association?.commit === seen.commit && targetOf(association) === targetOf(intent) && association.base === intent.base &&
+      same(association.members, [test.route.change]) && same(test.request, submission({ intent, entry: entry ?? test.request?.entry })))
+    const members = intent.members.filter(a => carried || seen.members.some(b => same(a, b)))
     if (!members.length) continue
     const saved = row.associated ?? (row.associatedAt ? [{ commit: row.associatedAt, members: intent.members }] : [])
     row.associatedAt ??= seen.commit
@@ -308,9 +315,11 @@ function settle(store: QueueStore, provider: string, seen: readonly Seen[]) {
     })
     // An earlier pass may have stopped after it saved an exit.
     for (const row of operations.values()) {
-      if (!row.departure || !mayLeave(row) || row.observation.intent.provider !== provider) continue
-      row.settlement = row.departure
-      delete row.departure
+      if (!row.departure || row.observation.intent.provider !== provider) continue
+      if (mayLeave(row)) {
+        row.settlement = row.departure
+        delete row.departure
+      } else row.passed = true
     }
     const contested = contests(operations)
     for (const { item, row } of current)

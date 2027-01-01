@@ -611,6 +611,77 @@ test('an exit whose own read names the work is not saved, so the request stays r
   }
 })
 
+test('an integration commit keeps every pull request of its request reserved, even if another report names only one', async () => {
+  const change = { pr: 99, head: 'h99' }, route = { kind: 'integration', change } as const
+  for (const control of ['carried', 'reply missing', 'another request', 'another entry', 'another change', 'another branch', 'another base', 'another commit']) for (const order of orders(['integration', 'exit', 'name'])) {
+    const q = queue()
+    await q.start(ask('8', [1, 2]), ask('40', [40]))
+    const plan = q.plan('8'), carried = row(plan), direct = row(plan, 'S', [change]), seen = row(plan, 'S', plan.members.slice(0, 1))
+    Object.assign(carried.test, { route, result: 'pending' })
+    Object.assign(carried.association, { route, members: [change] })
+    seen.test.result = 'cancelled'
+    if (control === 'another request') carried.test.request = { ...plan, proofRefs: ['replaced'] }
+    if (control === 'another entry') carried.test.request = { ...plan, entry: 'E-other' }
+    if (control === 'another change') carried.association.members = [{ ...change, head: 'other' }]
+    if (control === 'another branch') carried.association.branch = 'release'
+    if (control === 'another base') carried.association.base = 'N'
+    if (control === 'another commit') carried.association.commit = 'T'
+    for (const step of order) {
+      const queued = q.record().operations.get('8')!.observation
+      const put = (observation: typeof queued) => q.store.transact(({ operations }) => { operations.get('8')!.observation = observation })
+      // The record can learn of the integration before it has the reply for 8.
+      if (control === 'reply missing' && step === 'integration') put({ kind: 'uncertain', intent: queued.intent })
+      await q.observe(key => step === 'exit' ? key === '8' ? exited(plan) : undefined
+        : key === '40' ? { history: history('S'), mappings: step === 'name' ? [seen] : [null!, carried, direct] } : undefined)
+      put(queued)
+    }
+    const all = control === 'carried' || control === 'reply missing', label = [control, ...order].join()
+    const lines = await q.observe(() => undefined, [ask('two', [2], { head: 'new' })])
+    assert.deepEqual(states(lines), ['8 contested', '40 queued', 'two ' + (all ? 'blocked' : 'queued')], label)
+    assert.deepEqual(lines[0].contest!.reserved, all ? plan.members : plan.members.slice(0, 1), label)
+  }
+})
+
+test('a contested exit frees no pull request until a pass has finished after it was saved', async () => {
+  for (const late of ['nothing', 'names 2', 'integration']) {
+    const q = queue()
+    await q.start(ask('8', [1, 2]), ask('40', [40]))
+    const plan = q.plan('8'), change = { pr: 99, head: 'h99' }, route = { kind: 'integration', change } as const
+    const name = (i: number) => { const seen = row(plan, 'S', [plan.members[i]]); seen.test.result = 'cancelled'; return landed(seen) }
+    const two = ask('two', [2], { head: 'new' })
+    await q.observe(key => key === '40' ? name(0) : undefined)
+    // B waits for 40. Then A saves the exit and waits for 40 too. The read of B ends without an answer.
+    const asked = Promise.withResolvers<void>(), answer = Promise.withResolvers<Read>()
+    const b = q.observe(key => { if (key === '40') { asked.resolve(); return answer.promise } }, [two])
+    await asked.promise
+    await interrupted(q, () => exited(plan))
+    answer.resolve(undefined)
+    const lines = await b
+    assert.deepEqual(states(lines), ['8 contested', '40 queued', 'two blocked'], late)
+    assert.deepEqual([lines[0].contest!.associatedAt, lines[0].contest!.reserved], ['S', undefined])
+    // A stops here. The next pass can still hear about PR 2, and only its end frees what no commit names.
+    const integration = row(plan)
+    Object.assign(integration.test, { route, result: 'pending' })
+    Object.assign(integration.association, { route, members: [change] })
+    const after = await q.observe(key => key !== '40' || late === 'nothing' ? undefined : late === 'integration' ? landed(integration) : name(1), [two])
+    const free = late === 'nothing'
+    assert.deepEqual(states(after), ['8 contested', '40 queued', 'two ' + (free ? 'queued' : 'blocked')], late)
+    assert.deepEqual(after[0].contest!.reserved, free ? plan.members.slice(0, 1) : plan.members, late)
+  }
+})
+
+test('a pass for another provider does not free a pull request of a contested exit', async () => {
+  const q = queue()
+  await q.start(ask('8', [1, 2]), ask('40', [40]))
+  const seen = row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))
+  seen.test.result = 'cancelled'
+  await q.observe(key => key === '40' ? landed(seen) : undefined)
+  await interrupted(q, () => exited(q.plan('8')))
+  const other = { provider: 'other', atomic: true, enqueue: async () => undefined, lookup: async () => undefined, landing: async () => undefined }
+  assert.equal((await resumeQueue(q.store, other, []))[0].contest!.reserved, undefined)
+  assert.deepEqual((await q.observe(() => undefined))[0].contest!.reserved, [{ pr: 1, head: 'h1' }])
+})
+
 test('a landed request keeps its record when another reader names it again', async () => {
   const q = queue()
   await q.start(ask('8', [8]), ask('40', [40]))
