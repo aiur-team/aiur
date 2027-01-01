@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.27",
-  "base": "d7e7850868f4e07799c5c8fca230415bfb0d1a31",
-  "taken": "2027-01-01 05:49:25 UTC",
+  "revision": "2027-01-01.28",
+  "base": "2f8652aa83421e2e6ab313e6f7418cbd9845d7df",
+  "taken": "2027-01-01 05:56:27 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -29,12 +29,12 @@
     "10291",
     "10505",
     "10447",
-    "10461",
     "10488",
     "10493",
-    "10380",
     "10414",
     "9064",
+    "10461",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -125,12 +125,12 @@
     "10291",
     "10505",
     "10447",
-    "10461",
     "10488",
     "10493",
-    "10380",
     "10414",
     "9064",
+    "10461",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -316,7 +316,6 @@
       "10458",
       "10459",
       "10460",
-      "10461",
       "10487",
       "10494",
       "10495",
@@ -351,8 +350,8 @@
       "10296",
       "10374",
       "10376",
-      "10380",
       "10414",
+      "10461",
       "10470",
       "10488",
       "10493",
@@ -363,6 +362,7 @@
     [
       "10236",
       "10239",
+      "10380",
       "9095",
       "9133",
       "9179",
@@ -661,6 +661,9 @@
     ],
     "10414": [
       10434
+    ],
+    "10461": [
+      10417
     ],
     "10470": [
       10408
@@ -1592,7 +1595,8 @@
       "scope": "Review request",
       "outcome": "Also document paging across changes in WAITS.md. Update the existing review guide for the landed #10503 partial list. Demonstrate the difference between the retained good rows here and the unavailable Inbox view. No new service.",
       "holds": [
-        "active · Cloud lead"
+        "PR #10520",
+        "review · Cloud lead"
       ],
       "files": [
         "components/request/examples/REVIEWS.md",
@@ -1846,10 +1850,10 @@
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "Split the lost-repair case into its own installed test. Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.",
+      "outcome": "Part 1 landed in #10515. Recover a lost wake after saving its message. Verify one handoff and one delivery with the actual host.",
       "holds": [
-        "PR #10515",
-        "review · PC-Aiurv1"
+        "Waiting for #10417",
+        "waiting · PC-Aiurv1"
       ],
       "files": [
         "components/group-triggers/review.ts",
@@ -1980,7 +1984,8 @@
       "scope": "Fleet membership",
       "outcome": "Keep an unread newly joined gateway from making a project look completely empty. Verify stable and recovered views.",
       "holds": [
-        "active · PC-Aiurv1"
+        "PR #10518",
+        "review · PC-Aiurv1"
       ],
       "files": [
         "components/fleet-view/client/read.ts",
@@ -2001,7 +2006,8 @@
       "scope": "Ticket completion",
       "outcome": "Reconcile a no-change report with a linked merge before close or delivery. Compare the decision to the existing closure check.",
       "holds": [
-        "reserved · Cloud lead"
+        "PR #10519",
+        "review · Cloud lead"
       ],
       "files": [
         "components/group-tickets/src/decide.ts",
@@ -2085,14 +2091,12 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10505#issuecomment-8274157904"
       ],
-      "question": "Will an observation survive a lost notification when the PR head never changes and both sources later replay it?",
       "offered": true,
       "title": "Triggers · Recover a second finding on the same revision after a missed notification",
       "scope": "Lost review event",
-      "outcome": "Recover a missed finding on an unchanged head after restart. Verify exactly one admission, replay handling and legitimate pauses.",
+      "outcome": "#10517 landed. Check the combined sweep with #10515 and reconcile the stopped checkout. Preserve the later-head case in a separate host task.",
       "holds": [
-        "PR #10517",
-        "review · Cloud C"
+        "assessment · Cloud C"
       ],
       "files": [
         "components/group-triggers/test/feedback-sweep.test.ts"
