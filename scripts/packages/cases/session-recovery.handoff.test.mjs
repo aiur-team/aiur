@@ -58,15 +58,15 @@ async function lateReply(host) {
   host.set({ access: false })
   assert.deepEqual(await second.run('open'), { kind: 'unsupported', unmet: ['permissions'], attempt, admitted: false })
   assert.equal(host.owner.calls, calls)
-  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 0, turns: 0, results: 0 })
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 0, delivered: 0 })
 
   // With access, the saved ID is enough. The owner still answers no lookup.
   host.set({ access: true })
   assert.deepEqual(await second.run('open', { deadlineMs: 900 }), { kind: 'ready', session, attempt, admitted: false })
   assert.deepEqual(await second.run('turn', { prompt: 'edit' }), { kind: 'done', output: 'edit done' })
   assert.deepEqual(host.owner.sent(attempt), [{ session, prompt: 'edit', deadlineMs: original }])
-  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, turns: 1, results: 1 })
-  assert.deepEqual(host.owner.count(other.attempt), { opens: 1, sessions: 1, sends: 1, turns: 1, results: 1 })
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 })
+  assert.deepEqual(host.owner.count(other.attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 })
   assert.equal(host.owner.attempts.size, 2)
 }
 
@@ -79,7 +79,8 @@ async function replyAfterLoss(host, loss) {
   gate.release()
   const unmet = [loss === 'deadline' ? 'deadline' : 'permissions']
   assert.deepEqual(await opening, { kind: 'unsupported', unmet, attempt, admitted: true }, loss)
-  assert.equal(host.saved(attempt).session, session, loss)
+  const kept = host.saved(attempt)
+  assert.deepEqual([kept.session, kept.retired], [session, true], loss)
   assert.equal(host.owner.calls, 1, loss + ' permits no further call')
   assert.deepEqual(await second.run('open', { deadlineMs: 900 }), { kind: 'unsupported', unmet, attempt, admitted: false }, loss)
   assert.equal(await second.run('turn', { prompt: 'early' }), 'no handle', loss)
@@ -91,7 +92,7 @@ async function replyAfterLoss(host, loss) {
   host.set({ [loss]: true })
   assert.deepEqual(await second.run('open'), { kind: 'ready', session, attempt, admitted: false }, loss)
   assert.equal((await second.run('turn', { prompt: 'edit' })).kind, 'done', loss)
-  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, turns: 1, results: 1 }, loss)
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 }, loss)
 }
 
 /** Nobody received the ID. Only the owner can still supply it. */
@@ -113,16 +114,16 @@ async function missingReply(host, end) {
     assert.equal(await second.run('turn', { prompt: 'guess' }), 'no handle', end)
   }
   assert.equal(host.saved(attempt).session, undefined, end)
-  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 0, turns: 0, results: 0 }, end)
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 0, delivered: 0 }, end)
 
   host.owner.lookup = true
   const third = host.caller()
   assert.deepEqual(await third.run('open'), { kind: 'ready', session, attempt, admitted: false }, end)
   assert.equal((await third.run('turn', { prompt: 'edit' })).kind, 'done', end)
-  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, turns: 1, results: 1 }, end)
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 }, end)
 }
 
-/** A refused replacement retires the work. The late reply of its first caller cannot bring it back. */
+/** A refused replacement retires the work. The late reply of its first caller alone does not bring it back. */
 async function retiredWork(host) {
   const first = host.caller(), second = host.caller()
   const gate = host.owner.hold('open'), opening = first.run('open')
@@ -153,7 +154,7 @@ async function changedBinding(host) {
   gate.release()
   assert.deepEqual(await opening, { kind: 'ready', session, attempt, admitted: true })
   assert.equal((await first.run('turn', { prompt: 'edit' })).kind, 'done')
-  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, turns: 1, results: 1 })
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 })
 }
 
 /** A turn that may have run blocks every other send until its own caller settles it. */
@@ -185,14 +186,14 @@ async function delayedResult(host, end) {
     assert.deepEqual(await second.run('turn', { prompt: 'again' }), { kind: 'stopped', reason: 'turns' })
   }
   assert.deepEqual(host.owner.count(attempt),
-    { opens: 1, sessions: 1, sends: 1, turns: 1, results: end === 'late' ? 1 : 0 }, end)
+    { opens: 1, sessions: 1, sends: 1, delivered: end === 'late' ? 1 : 0 }, end)
 }
 
 /** Control: a caller that reads a missing ID as a missing session opens again. The count stops it at once. */
 async function repeatedOpen(host) {
   const gate = host.owner.hold('open'), { attempt } = await gate.reached(host.caller().run('open'))
   await assert.rejects(host.caller().run('open', { forget: true }), { message: 'opened twice: ' + attempt })
-  assert.equal(host.owner.count(attempt).opens, 2)
+  assert.deepEqual(host.owner.count(attempt), { opens: 2, sessions: 2, sends: 0, delivered: 0 })
 }
 
 async function caller(dir) {
@@ -252,16 +253,16 @@ async function caller(dir) {
 
 /** The simulated provider counts what reaches it. It never reads Runner's journal. */
 function sessionOwner() {
-  const log = [], sessions = new Map(), attempts = new Set(), gates = new Map()
+  const log = [], sessions = [], attempts = new Set(), gates = new Map()
   const broken = Promise.withResolvers()
   broken.promise.catch(() => {})
   const of = (op, attempt) => log.filter(row => row.op === op && row.attempt === attempt)
   const owner = { attempts, lookup: false, broken: broken.promise,
     get calls() { return log.length },
     sent: attempt => of('turn', attempt).map(row => row.detail),
-    count: attempt => ({ opens: of('open', attempt).length, sessions: sessions.has(attempt) ? 1 : 0,
-      sends: of('turn', attempt).length, turns: new Set(owner.sent(attempt).map(row => row.prompt)).size,
-      results: of('result', attempt).length }),
+    /** Every send starts a turn here. A result counts once it has gone to a caller that is still there. */
+    count: attempt => ({ opens: of('open', attempt).length, sessions: sessions.filter(row => row.attempt === attempt).length,
+      sends: of('turn', attempt).length, delivered: of('result', attempt).length }),
     /** Accept the next call of this kind, then keep its reply until the test releases or loses it. */
     hold(op) {
       const accepted = Promise.withResolvers(), reply = Promise.withResolvers()
@@ -273,10 +274,10 @@ function sessionOwner() {
     async receive({ op, args: [attempt, detail, binding] }, answer) {
       attempts.add(attempt)
       log.push({ op, attempt, detail })
+      if (op === 'open') sessions.push({ attempt, session: 'session/' + sessions.length, binding: detail })
       if (op === 'open' && of('open', attempt).length > 1) return broken.reject(Error('opened twice: ' + attempt))
       if (op === 'turn' && of('turn', attempt).length > 1) return broken.reject(Error('sent twice: ' + attempt))
-      if (op === 'open') sessions.set(attempt, { session: 'session/' + sessions.size, binding: detail })
-      const own = sessions.get(attempt)
+      const own = sessions.find(row => row.attempt === attempt)
       if (op === 'find') return answer({ value: owner.lookup ? own.session : null })
       if (op === 'restrict') {
         assert.deepEqual([detail, binding], [own.session, own.binding])
@@ -302,19 +303,24 @@ function startCaller(dir, owner) {
     const answer = result => child.connected && child.send({ answer: message.ask, ...result })
     owner.receive(message, answer).catch(error => replies.shift()?.resolve({ error: error.stack }))
   })
-  function next() {
+  // A silent Runner fails here, early enough to end the callers and remove their folder.
+  async function expire(step) {
+    await delay(15_000, undefined, { ref: false })
+    throw Error('no answer to ' + step)
+  }
+  function next(step) {
     const reply = Promise.withResolvers()
     replies.push(reply)
-    return Promise.race([reply.promise, ended, owner.broken]).then(({ value, error }) => {
+    return Promise.race([reply.promise, ended, owner.broken, expire(step)]).then(({ value, error }) => {
       if (error) throw Error(error)
       return value
     })
   }
-  const ready = next()
+  const ready = next('start')
   return {
     async run(run, input) {
       assert.equal(await ready, 'listening')
-      const result = next()
+      const result = next(run)
       child.send({ run, ...input })
       return result
     },
