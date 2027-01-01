@@ -146,25 +146,30 @@ function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: reado
   return { verdict: judge(end, facts), observedMs, facts }
 }
 
-/** The targets that cannot be in the state that these facts describe together. A target has one revision, build and list of changes, and one switch for each audience. */
+const placed = (...names: string[]) => JSON.stringify(names)
+/**
+ * The targets and runs that these facts describe in two ways. A target has one revision, build and list of changes, and one switch for each audience.
+ * In one place, one receipt names one run, as `clash` in repair.ts says. Its revision is the one of the target. Its start time is not known here.
+ */
 function contradicted(readings: readonly Facts[]) {
-  const known = new Map<string, unknown>(), targets = new Set<string>()
+  const known = new Map<string, unknown>(), found = new Set<string>()
   for (const facts of readings) {
     if (facts.kind !== 'live') continue
     const { serving, exposure, use } = facts, present = serving ?? exposure ?? use
     if (!present) continue
     const { target } = present
-    const say = (field: string, value: unknown) => {
-      const name = JSON.stringify([target, field])
+    const say = (field: string, value: unknown, about = placed(target)) => {
+      const name = placed(about, field)
       if (!known.has(name)) known.set(name, value)
-      else if (!same(known.get(name), value)) targets.add(target)
+      else if (!same(known.get(name), value)) found.add(about)
     }
     say('at', present.at)
     if (serving ?? use) say('build', (serving ?? use)!.build)
     if (serving) say('changes', new Set(serving.changes))
     if (exposure) say(`switch ${exposure.cohort}`, exposure.enabled)
+    if (use) say('run', [use.check, use.passed], placed(target, use.cohort, use.receipt))
   }
-  return targets
+  return found
 }
 
 /** The set for exactly this ticket, with each step once and one current version of each outcome. */
@@ -184,7 +189,8 @@ function usable(ticket: Ticket, set: PromiseSet) {
 
 /**
  * Compare every active step of one ticket with its agreed end. Call it in the transaction of `closeIfCurrent` and use `accepted` there.
- * Live steps on one target must also describe one state of it. If they differ, none of them is met or earned.
+ * Live steps on one target must also describe one state of it. If they differ, none of them is met or earned. Two steps can use one run
+ * only for the same check and result. If one receipt of a target and audience names two, only the steps with that receipt are in doubt.
  * It closes nothing. After a committed closure keep the saved value, because later facts belong to `checkEarned`.
  * @returns True only if all active steps are met. False names a step that is known to be unmet. Null means that something is missing,
  * also for a list that is incomplete or has no active step.
@@ -202,9 +208,9 @@ export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly E
     const step = identity(row), judged = found.get(key(row))
     if (row.status === 'unsettled') return [{ ...step, ...unknown('link not settled') }]
     if (!judged) return [{ ...step, ...unknown('no agreed end') }]
-    const { end, verdict, observedMs } = judged
+    const { end, verdict, observedMs, facts } = judged, use = facts?.kind === 'live' ? facts.use : null
     if (verdict.met === null) return [{ ...step, met: null, reason: verdict.reason }]
-    if (end.kind === 'live' && split.has(end.target)) return [{ ...step, ...unknown('conflicting evidence') }]
+    if (end.kind === 'live' && (split.has(placed(end.target)) || (use && split.has(placed(use.target, use.cohort, use.receipt))))) return [{ ...step, ...unknown('conflicting evidence') }]
     if (!verdict.met) return [{ ...step, met: false, reason: verdict.reason }]
     if (end.kind !== 'live') return [{ ...step, met: true }]
     return [{ ...step, met: true, earned: { ...step, end: { ...end }, at: verdict.at!, observedMs: observedMs!, receipt: verdict.receipt! } }]
