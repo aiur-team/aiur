@@ -1,6 +1,6 @@
 // Carry the open starts of one project over a restart, for one viewer. It starts, retries, wakes and admits nothing.
 // The saved record is a place in a pass and no journal. Without it, the next pass reads everything again.
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { addPage, beginPass, findAttempt, showAttempt, showOpenAttempts, type Gap, type Kept, type ListHost, type Mark, type Open, type Page } from './attempt-attention.mts'
 
 /** One record of the host, private to it, for one project and one viewer. It names record keys. */
@@ -19,8 +19,11 @@ export type SourcePage = { complete: boolean, gaps: SourceGap[], items: SourceIt
 
 /** What the last finished pass said. Without a gap it holds as long as the owner names the same history and state. */
 type Finished = { history?: string, state?: string, gaps: Gap[], open: Open[] }
-/** One text holds both, so the page of one request can never meet the mark of another. */
-type Saved = { project: string, viewer: string, last?: Finished, pass?: { mark: Mark, kept: Kept } }
+/**
+ * One text holds both, so the page of one request can never meet the mark of another. Each save has its own name. Otherwise two equal results
+ * would be one text, and a late request could not see that another one has saved.
+ */
+type Saved = { save: string, project: string, viewer: string, last?: Finished, pass?: { mark: Mark, kept: Kept } }
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 const encode = (saved: Saved) => { const body = JSON.stringify(saved); return digest(body) + '\n' + body }
@@ -34,7 +37,7 @@ const plain = ({ attempt, coordinated, status }: Open): Open => ({ attempt, ...c
 /**
  * Read one more page of at most `limit` records, save the place, and return what Inbox can ask for at once. While a new pass runs, the
  * answer of the last one stays. An open attempt of an earlier page is asked about again before it is shown. So one call asks about at most
- * twice `limit` attempts.
+ * twice `limit` attempts, and a late one about at most three times `limit`.
  * @returns A reader without waiting, because Inbox does not wait. It asks for the access and for the owner's state when it is called.
  */
 export async function readAttemptSource({ project, limit = 200 }: { project: string, limit?: number }, host: ListHost, place: Place): Promise<() => SourcePage> {
@@ -55,7 +58,7 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
   const { mark, kept: earlier } = before.saved?.pass ?? beginPass(project, viewer), state = view()?.state, history = name(), pages: Page[] = []
   const result = await showOpenAttempts({ project, limit, mark }, host, page => { pages.push(page) })
   if (result === 'withheld') return unavailable
-  const [page] = pages, kept = addPage(earlier, page), now: Saved = { project, viewer, last: before.saved?.last, ...result.next && { pass: { mark: result.next, kept } } }
+  const [page] = pages, kept = addPage(earlier, page), now: Saved = { save: randomUUID(), project, viewer, last: before.saved?.last, ...result.next && { pass: { mark: result.next, kept } } }
   if (!result.next) {
     const prior = now.last, gaps = new Set(kept.gaps)
     if (!history) gaps.add('the owner cannot vouch for the records')
@@ -67,18 +70,15 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
     now.last = { history: history ?? prior?.history, state, gaps: [...gaps], open: [...open.values()] }
   }
 
-  // What the owner has said in this call, so a late call that turns to a newer record asks nothing twice.
-  const answers = new Map(page.open.map(one => [one.attempt, one.status]))
-  let asked = 0
-  /** Ask again about each attempt that this call has not asked about yet, at most `limit` in the whole call. */
+  /** Ask about each attempt that `current` has not just read, at most `limit` of them. */
   async function present(saved: Saved, current: readonly Open[], gaps: readonly Gap[]) {
-    const { last, pass } = saved, rows: Open[] = [], settled = new Set<string>()
+    const { last, pass } = saved, rows: Open[] = [], settled = new Set<string>(), fresh = new Map(current.map(one => [one.attempt, one.status]))
     // The newest read comes first. An older pass only adds what the newer ones do not have.
     const all = new Map([...current, ...pass?.kept.open ?? [], ...last?.open ?? []].map(one => [one.attempt, plain(one)]))
-    let more = false
+    let asked = 0, more = false
     for (const [attempt, one] of all) {
       if (rows.length === limit) { more = true; break }
-      let status = answers.get(attempt)
+      let status = fresh.get(attempt)
       if (!status) {
         if (asked === limit) { more = true; continue }
         asked++
@@ -86,7 +86,6 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
         status = 'Start not resolved'
         const known = findAttempt(project, attempt, host)
         if (known) await showAttempt(known, host, now => { status = now })
-        answers.set(attempt, status)
       }
       if (['Admitted, no confirmed start', 'Opening saved, not confirmed', 'Start not resolved'].includes(status)) rows.push({ ...one, status })
       else settled.add(attempt)
@@ -123,7 +122,7 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
     // The reply was lost. If the text was not replaced, the next request reads the same page again.
     return reader
   }
-  // Another request has saved meanwhile, so this result is late. Show what that one knows.
+  // Another request has saved meanwhile, so this result is late. Show what that one knows, and ask again, because these answers are older.
   let newer: ReturnType<typeof load>
   try { newer = load() } catch { return unavailable }
   return newer.saved ? present(newer.saved, [], own) : unavailable

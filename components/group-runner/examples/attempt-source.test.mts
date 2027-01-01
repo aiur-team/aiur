@@ -40,9 +40,10 @@ function setup(t: TestContext, names: readonly string[]) {
   const dir = mkdtempSync(join(tmpdir(), 'source-')), opened: DatabaseSync[] = [], ids = new Map<string, string>(), files = ['attempts.db', 'sessions.db'].map(name => join(dir, name))
   t.after(() => { for (const db of opened) db.close(); rmSync(dir, { recursive: true, force: true }) })
   const [attempts, sessions, places] = [...files, join(dir, 'place.db')].map(path => { const db = new DatabaseSync(path); db.exec('PRAGMA synchronous=OFF'); opened.push(db); return db })
-  sessionStore(sessions, 'create')
+  const store = sessionStore(sessions, 'create')
   places.exec('CREATE TABLE place (id INTEGER PRIMARY KEY, text TEXT NOT NULL) STRICT')
   const owner: Owner = { history: 'h1', state: 0, fromStart: true }
+  let writes = 0
   function admit(key: string, coordinated?: { work: string, generation: string, child: string }) {
     const intent = { key, intentDigest: 'first', ...coordinated && { coordinated } }, made = reserveAttempt(intent, attempts)
     assert.ok(typeof made === 'object')
@@ -50,6 +51,7 @@ function setup(t: TestContext, names: readonly string[]) {
     assert.ok(reserveAttempt(intent, attempts, { attempt, payload, ...coordinated && { grant: { ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true } } }))
     ids.set(attempt, key)
     owner.state++
+    writes++
     return attempt
   }
   const gone = admit('first')
@@ -68,9 +70,10 @@ function setup(t: TestContext, names: readonly string[]) {
   }
   /** One call. It admits, starts and wakes nothing: both files of the Runner keep every byte. */
   async function read(limit: number | undefined = 2, change: Partial<ListHost> = {}, saved: Partial<Place> = {}) {
-    const bytes = () => files.map(path => readFileSync(path, 'hex')), before = bytes(), state = owner.state
+    const bytes = () => files.map(path => readFileSync(path, 'hex')), before = bytes(), own = writes
     const reader = await readAttemptSource({ project: 'P', limit }, { ...host, ...change }, { ...place, ...saved })
-    if (state === owner.state) assert.deepEqual(bytes(), before)
+    // Only the fixture itself may have written meanwhile.
+    if (own === writes) assert.deepEqual(bytes(), before)
     return reader
   }
   /** One call in a process of its own. It knows only the files. */
@@ -82,9 +85,16 @@ function setup(t: TestContext, names: readonly string[]) {
     const ran = spawnSync(process.execPath, ['--input-type=module-typescript', '-e', code], { encoding: 'utf8', env: { ...process.env, AIUR_SOURCE_CHILD: '1' } })
     return { signal: ran.signal, shown: ran.status === 0 ? show(() => JSON.parse(ran.stdout)) : ran.stderr }
   }
+  const idOf = (key: string) => [...ids].find(([, name]) => name === key)![0]
+  /** A worker saves that it opens this attempt. Nobody has confirmed it. */
+  function opens(key: string) {
+    const attempt = idOf(key)
+    store.transact(attempt, () => ({ result: undefined, save: { binding: { attempt, route: 'local', account: 'A', model: 'M', role: 'worker' }, turns: 0, turnOpen: false, delivered: [] } }))
+    writes++
+  }
   /** Another process on the same files. */
   const again = () => processOf(dir, () => owner, opened)
-  return { attempts, owner, host, place, asked, ids, again, admit, show, read, other, idOf: (key: string) => [...ids].find(([, name]) => name === key)![0],
+  return { attempts, owner, host, place, asked, ids, again, opens, admit, show, read, other, idOf,
     look: async (limit?: number, change?: Partial<ListHost>, saved?: Partial<Place>) => show(await read(limit, change, saved)) }
 }
 const answer = (rows: string[], ...gaps: string[]) => ({ rows, gaps })
@@ -262,6 +272,45 @@ test('a late result never replaces a newer one', async t => {
   for (const read of [() => { throw Error('locked') }, () => 'damaged']) { reads = 0; assert.equal(await both.look(2, {}, { read: () => reads++ ? read() : 'older' }), 'unavailable') }
 })
 
+test('a late call asks again for the newer record, because what it heard before is older', { timeout: 20_000 }, async t => {
+  const queued: ListHost['lookup'] = async binding => ({ binding, ...payload, turn: 0, disposition: 'Queued', requestRef: 'q', events: [] })
+  const opening = 'Opening saved, not confirmed'
+  // A finished pass holds y and z. The late call has read its page, hears about y and then waits for the owner of z. Meanwhile another one saves a whole pass.
+  for (const [change, rows] of [
+    // A worker has saved its opening since.
+    [{ then: job => job.opens('y-open') }, [['y-open', opening], ['z-open', admittedOnly]]],
+    // The owner has settled it since.
+    [{ settles: true }, [['z-open', admittedOnly]]],
+    // The owner had it in its queue, and no longer knows it. The newer record has it as open.
+    [{ first: job => job.opens('y-open'), heard: queued }, [['y-open', opening], ['z-open', admittedOnly]]],
+  ] as [{ first?(job: ReturnType<typeof setup>): void, heard?: ListHost['lookup'], then?(job: ReturnType<typeof setup>): void, settles?: true }, string[][]][]) {
+    const job = setup(t, ['b', 'c', 'y-open', 'z-open']), reached = Promise.withResolvers<void>(), gate = Promise.withResolvers<void>()
+    change.first?.(job)
+    await job.read(9)
+    let later = false
+    const late = job.read(2, { async lookup(...request) { return later ? undefined : change.heard?.(...request) }, async refusal(attempt) {
+      if (attempt === job.idOf('z-open')) { reached.resolve(); await gate.promise }
+      return later && change.settles && attempt === job.idOf('y-open') ? refused(attempt) : job.host.refusal(attempt)
+    } })
+    await reached.promise
+    change.then?.(job)
+    await job.read(9)
+    later = true
+    gate.resolve()
+    const page = (await late)()
+    assert.ok(typeof page === 'object')
+    assert.deepEqual([page.complete, page.items.map(({ object, status }) => [job.ids.get(object), status])], [true, rows])
+  }
+  // The same for an attempt of its own page.
+  const job = setup(t, ['a-open', 'b'])
+  let reads = 0
+  await job.read(9)
+  const newer = job.place.read()
+  job.asked.length = 0
+  assert.deepEqual(await job.look(9, {}, { read: () => reads++ ? newer : undefined, replace: () => false }), answer(['a-open']))
+  assert.deepEqual(job.asked, ['a-open', 'b', 'a-open'])
+})
+
 test('a new admission ends a complete answer at once', async t => {
   const job = setup(t, ['b-open', 'c', 'd']), reader = await job.read(9)
   assert.deepEqual(job.show(reader), answer(['b-open']))
@@ -373,7 +422,7 @@ test('the rows and the questions of one call stay within the limit', async t => 
   many.asked.length = 0
   assert.deepEqual(await many.look(1, { async refusal(attempt) { many.asked.push('x'); return refused(attempt) } }), answer([], more))
   assert.equal(many.asked.length, 2)
-  // A late call has the same bound. It uses its answers for the newer record too, and what is left of its questions.
+  // A late call asks once more, for the newer record.
   const late = setup(t, ['a-open', 'b-open', 'c-open', 'd-open', 'e', 'f', 'g', 'h', 'i-open', 'j-open', 'k-open', 'l-open'])
   await late.read(4)
   const older = late.place.read()
@@ -385,7 +434,7 @@ test('the rows and the questions of one call stay within the limit', async t => 
     late.asked.length = 0
     const refusal: ListHost['refusal'] = async attempt => { const answer = await late.host.refusal(attempt); return settles ? refused(attempt) : answer }
     assert.deepEqual(await late.look(4, { refusal }, { read: () => reads++ ? newer : older, replace: () => false }), answer([...rows], more))
-    assert.deepEqual([late.asked.length, new Set(late.asked).size], [8, 8])
+    assert.equal(late.asked.length, 12)
   }
   await assert.rejects(job.read(0), /Invalid limit/)
 })
