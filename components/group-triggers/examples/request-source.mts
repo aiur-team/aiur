@@ -1,0 +1,79 @@
+// Read what one person has to do in the Requests of one project: as Inbox links, and as one source of `runCheck`. Both come from one locked
+// view, so they never disagree. It sends, answers and assigns nothing. Real: Request, Inbox and Triggers. The host supplies the view and the clock.
+import { revisionCases, type Assignment, type CaseStore } from '../../attention-inbox/src/assignment.ts'
+import { inbox, type CaseLink, type CasePage } from '../../attention-inbox/src/inbox.ts'
+import { request, type Project } from '../../request/request-service/open.ts'
+import { listWaits, type WaitContext } from '../../request/request-service/waits.ts'
+import type { Reading } from '../audit.ts'
+
+/** `changes` are for a coordinator, `revisions` for the author or the new handler, and `requests` for the person whose answer blocks a step. */
+export type RequestPart = Exclude<CaseLink['source'], 'incidents'>
+/** Name every part that this person needs. A part without a right makes the reading incomplete, so lost access never looks like an empty list. */
+export type Audience = { project: string, actor: string, parts: readonly RequestPart[] }
+
+/** Everything from one moment. `nowMs` is the clock of the audit store. List known losses in `requests.gaps`. */
+export type RequestView = Pick<WaitContext, 'followUps' | 'signer'> & {
+  project: string, actor: string, nowMs: number, requests: Project, routes: Map<string, Assignment>
+  /** The present right of a login for this part of this project, also of an author or a handler. */
+  allowed(login: string, part: RequestPart): boolean
+}
+/** Authenticate `actor` on every call and hold the lock of the Requests and their assignments while `read` runs. */
+export type RequestHost = {
+  transact<T>(project: string, actor: string, read: (view: RequestView) => T): T | 'forbidden' | 'unavailable'
+}
+
+type Page = CasePage | 'forbidden' | 'unavailable'
+const all = { limit: Number.MAX_SAFE_INTEGER }
+
+/** The pages of the three parts, and what each wait waits for. */
+function readParts(audience: Audience, view: RequestView) {
+  const { project, actor } = audience
+  if (view.project !== project || view.actor !== actor) return 'unavailable'
+  const { nowMs, requests, routes, followUps, signer } = view
+  const authority = { project, transact: <T,>(_: string, run: (requests: Project, actor: string, now: number) => T) => run(requests, actor, nowMs) }
+  const changes = request.changes(authority, all), revisions = request.revisions(authority, all)
+  const waits = listWaits({ transact: (_, run) => run({ project, user: actor, nowMs, requests, followUps, signer }) })
+  // An answer that is lost or damaged can hide work of another part: a wait ends with any saved answer. So one doubt counts for all three.
+  const complete = [changes, revisions].every(page => typeof page !== 'string' && page.coverage.complete) &&
+    typeof waits !== 'string' && waits.complete && waits.items.every(({ decision }) => decision !== 'incomplete')
+
+  const store: CaseStore = { transact(link, decide) {
+    const live = typeof revisions === 'string' ? undefined : revisions.items.find(({ reference }) => reference === link.object)
+    return decide(routes, { actor, allowed: login => view.allowed(login, 'revisions'),
+      current: { ...link, open: live !== undefined, revision: live?.revision ?? link.revision, author: live?.author } })
+  } }
+  const own = revisionCases(project, revisions, store)
+  const pages: Record<RequestPart, Page> = {
+    changes: typeof changes === 'string' ? 'unavailable' : { complete, items: changes.items.map(({ reference, revision }) =>
+      ({ project, source: 'changes', object: reference, revision, open: true, createdMs: null })) },
+    revisions: typeof own === 'string' ? own : { ...own, complete: complete && own.complete },
+    requests: typeof waits === 'string' ? waits : { complete, items: waits.items.map(({ object, revision, createdMs }) =>
+      ({ project, source: 'requests', object, revision, open: true, createdMs })) },
+  }
+  // Inbox leaves out a forbidden part without a gap. So lost access to one part is a gap, and only a person without any right is denied.
+  const rights = audience.parts.filter(part => view.allowed(actor, part) === true)
+  // The reader of revisions can refuse although the right is there now. That is a gap too.
+  for (const part of audience.parts) if (!rights.includes(part) || pages[part] === 'forbidden') pages[part] = rights.length ? 'unavailable' : 'forbidden'
+  return { nowMs, pages, waiting: new Map(typeof waits === 'string' ? [] : waits.items.map(({ object, step, decision }) => [object, JSON.stringify([step, decision])])) }
+}
+
+/**
+ * Read once for each run and never keep the answer for another one. Open a link through its owner, and take it with `takeCase`, which needs a fresh read.
+ * After an incomplete read `reading.items` is null, and `links` has the gaps and the rows that are still certain. Revision work has no rows then if
+ * an answer is in doubt, because its reader gives none. Only a complete empty list has no items.
+ * The ID of an item has its part, its reference and the revision of its Request. So another answer is another item, also if the count stays the same.
+ */
+export function readRequestSource(audience: Audience, host: RequestHost, name = 'requests'): { links: ReturnType<typeof inbox>, reading: Reading } {
+  const { project, actor, parts } = audience
+  let seen: ReturnType<typeof readParts> | 'forbidden'
+  try { seen = host.transact(project, actor, view => readParts(audience, view)) } catch { seen = 'unavailable' }
+  const show = (nowMs: number, readers: Parameters<typeof inbox>[1]) => inbox({ projects: [project], sources: parts, nowMs, ...all }, readers)
+  // Without readers every part is a gap.
+  if (typeof seen === 'string') return { links: seen === 'forbidden' ? 'denied' : show(0, {}), reading: { project, name, readMs: 0, items: null } }
+  const { nowMs, pages, waiting } = seen
+  const links = show(nowMs, { changes: () => pages.changes, revisions: () => pages.revisions, requests: () => pages.requests })
+  const whole = links !== 'denied' && !links.gaps.length
+  const items = whole ? links.rows.map(({ link: { source, object, revision } }) =>
+    ({ id: JSON.stringify([source, object, revision]), digest: source === 'requests' ? waiting.get(object)! : object, by: 'request-service' })) : null
+  return { links, reading: { project, name, readMs: nowMs, items } }
+}
