@@ -180,6 +180,8 @@ test('a list or a file list with a part missing withholds the page, before and a
     ['pull', w => pulls(w, rows => { rows[0] = { ...rows[0], files: [...modified('x.ts'), { filename: 'x.ts', status: 'renamed', previous_filename: 'y.ts' }] } })],
     ['pull', w => pulls(w, rows => { rows[1] = { ...rows[1], files: [{ filename: 'z.ts', status: 'renamed' }] } })],
     ['pull', w => pulls(w, rows => { rows[1] = { ...rows[1], files: [{ filename: '', status: 'added' }] } })],
+    ['pull', w => pulls(w, rows => { rows[1] = { ...rows[1], files: [{ filename: 'z.ts', status: 'RENAMED' }] } })],
+    ['pull', w => pulls(w, rows => { rows[1] = { ...rows[1], files: [{ filename: 'z.ts', status: 'moved', previous_filename: 'old.ts' }] } })],
   ]
   for (const [kind, damage] of broken) for (const read of [1, 2]) {
     const w = project(t)
@@ -209,6 +211,12 @@ test('two pull requests may share a file, and a new file may take the old name o
     rows[0] = { ...rows[0], files: [{ filename: 'y.ts', status: 'renamed', previous_filename: 'x.ts' }, { filename: 'x.ts', status: 'added' }] }
     rows[1] = { ...rows[1], files: modified('x.ts') }
   })
+  assert.deepEqual(await w.run(), ['published', [], 1, 1])
+})
+
+test('each file status of the REST API is accepted, and a copy needs no old name', async t => {
+  const w = project(t), files = ['added', 'removed', 'modified', 'copied', 'changed', 'unchanged'].map(status => ({ filename: status + '.ts', status }))
+  pulls(w, rows => { rows[0] = { ...rows[0], changed: 7, files: [...files, { filename: 'new.ts', status: 'renamed', previous_filename: 'old.ts' }] } })
   assert.deepEqual(await w.run(), ['published', [], 1, 1])
 })
 

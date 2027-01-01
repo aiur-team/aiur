@@ -10,9 +10,9 @@ import { isDeepStrictEqual as same } from 'node:util'
 export type Heads = { base: string, branch: string, mode: string }
 /** `revision` changes with everything that the page takes from this issue. `needs` has all its blockers once, also the closed ones. */
 export type Issue = { number: number, revision: string, needs: readonly { number: number, open: boolean }[] }
-/** An open pull request into V1, with each file once, as GitHub names it. `changed` is the number of files that GitHub reports for it. */
+/** An open pull request into V1, with each file once, as GitHub's REST API names it and its status. `changed` is the number of files that GitHub reports for it. */
 export type Pull = { number: number, head: string, changed: number, files: readonly { filename: string, status: string, previous_filename?: string }[] }
-/** `complete` is true only if every page of the list was read. */
+/** `complete` is true only if every page of the list was read, and for issues also every page of each issue's blockers. A blocker that is missing in both reads is not noticed here. */
 type Listing<T> = { complete: boolean, rows: readonly T[] }
 export type Inputs = { issues: Listing<Issue>, pulls: Listing<Pull> }
 export type Seen = { heads: Heads, inputs: Inputs }
@@ -69,13 +69,16 @@ const sorted = (rows: readonly unknown[][]) => rows.map(row => JSON.stringify(ro
 /** A row that is listed twice can hide a missing one, also if the count is right. */
 const once = (keys: readonly unknown[]) => new Set(keys).size === keys.length
 
+/** The file statuses of GitHub's REST API. Its GraphQL API has other names, which could hide a rename. */
+const statuses = ['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged']
+
 const lists = ({ issues, pulls }: Inputs) => ({
   issue: index(issues, ({ revision, needs }) => named(revision) && Array.isArray(needs) && needs.every(need => numbered(need?.number) && typeof need.open === 'boolean') &&
     once(needs.map(need => need.number)),
     ({ revision, needs }) => [revision, sorted(needs.map(need => [need.number, need.open]))]),
-  // A moved file also occupies its old name, so a rename without one is incomplete.
+  // A moved file also occupies its old name, so a rename without one is incomplete. The source of a copy stays as it is, so a copy needs none.
   pull: index(pulls, ({ head, changed, files }) => named(head) && Array.isArray(files) && files.length === changed &&
-    files.every(file => named(file?.filename) && named(file.status) && (file.status !== 'renamed' || named(file.previous_filename))) && once(files.map(file => file.filename)),
+    files.every(file => named(file?.filename) && statuses.includes(file.status) && (file.status !== 'renamed' || named(file.previous_filename))) && once(files.map(file => file.filename)),
   ({ head, files }) => [head, sorted(files.map(file => [file.filename, file.status, file.previous_filename ?? null]))]),
 })
 
