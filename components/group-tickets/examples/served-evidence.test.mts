@@ -923,3 +923,16 @@ test('a high revision holds back its own target only, and every saved check keep
   assert.ok(earned.observedMs < observedMs)
   assert.equal(checkEarned(earned, w.set, w.judge(readers).evidence).state, 'unknown')
 })
+
+test('a lower revision for the next count of the same deployment earns nothing either', async t => {
+  const w = setup(t), readers = counting(w, (_, __, at) => new Map([[7, 107], [8, 50], [9, 108]]).get(at) ?? null)
+  w.log[0].at = 7
+  await w.look(readers)
+  assert.deepEqual(w.now(readers), [true, 107, 'steady'])
+  w.change({ at: 8 })
+  await w.look(readers)
+  assert.deepEqual(w.now(readers), unproven('steady'))
+  w.change({ at: 9 })
+  await w.look(readers)
+  assert.deepEqual(w.now(readers), [true, 108, 'steady'])
+})
