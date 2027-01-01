@@ -41,7 +41,7 @@ export interface ReviewHost {
    * It must keep the first saved details and deadline, return that booking to later callers, and check the
    * work, rights, holds and deadline under the lock that books. A later signal then finishes a lost repair.
    * Return `null`, not `refused`, while a saved offer can still be booked. If another caller books after
-   * a refusal, return that booking to the next signal.
+   * a refusal, return that booking to the next signal. Call `recheck` also when you return an earlier booking.
    * Without this promise, a lost repair stays pending for a person.
    */
   booksRepairOnce?: boolean

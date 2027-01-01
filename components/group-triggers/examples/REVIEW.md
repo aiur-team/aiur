@@ -71,6 +71,8 @@ one durable ledger per authority across all its listeners.
   key. Keep sweeping after it: a slower caller can still have booked, and only the
   next signal finds that. A passed deadline stays `pending` for a person. Never give it a new one. If no
   offer was saved, the next caller's deadline is the first. Reviews ignore the promise.
+  Call `recheck` also when you return an earlier booking. If the finding moves to
+  another step while an offer is saved, the repair stays held for a person.
 - **Repair delivery** · After admission, use `mayDispatchRepair(signal, receipt, view, ledger)`
   in the transaction that reserves the message. It never permits a reviewer.
   Neither check accepts the other kind of signal. `receipt.attempt` only proves
