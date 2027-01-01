@@ -1,4 +1,4 @@
-import { checkProjection, describeBatch, observeCapacity, projectPairs } from './start.mjs'
+import { checkProjection, selectionNote, describeBatch, observeCapacity, projectPairs } from './start.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -182,6 +182,8 @@ const md=[
   '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent tickets. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. They exclude open PR paths and assume one available worker per unheld scope.',
   '',
   describeBatch(capacity.selected,rows),
+  '',
+  'Find **Parallel** in the state column for tickets the Scheduler could run together at this snapshot. **Contributor files** means those paths also fit the contributor rules. **Maintainer files** need a project maintainer. Confirm the current claim before editing.',
   ...(publicPage.claims ? ['', '**Work Claims** · '+publicPage.claims.length+' unresolved reservations in this [snapshot](queue.json). Expired work stays held until the desk records a return or reconciliation. This view cannot grant an assignment.'] : []),
   '',
   '**Already working?** A file hold protects the writer. It can coexist with an independent check that needs no held step. Skip covered questions unless changed inputs affect the answer. Save the result privately and start the next eligible action in the same turn. A report cannot release files or change rank.',
@@ -206,7 +208,7 @@ for (const p of [1,2,3,4]) {
     const proof=item.reports?.length ? '<br>Reported · '+item.reports.map((url,i)=>'[evidence '+(i+1)+']('+url+')').join(' · ') : ''
     const question=item.question ? '<br>**Independent check** · '+fmt(item.question) : ''
     const note=item.ownerAction ? '<br>Owner · '+fmt(item.ownerAction) : ''
-    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+r.state+' · '+r.who+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+proof+question+paths+note+' |')
+    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+r.state+' · '+r.who+selectionNote(capacity,r.n)+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+proof+question+paths+note+' |')
   }
 }
 md.push('','## Open PRs','','Numbers identify observed revisions. A new head or a changed target needs a fresh review. No PR status grants permission to merge.','','| Review | Branch | Head | Related issue |','|---|---|---|---|')

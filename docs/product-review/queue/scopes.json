@@ -263,21 +263,6 @@
     },
     "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
   },
-  "10583": {
-    "files": [
-      "components/group-triggers/examples/request-source.mts",
-      "components/group-triggers/examples/request-source.test.mts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9127": 9539,
-      "9128": 9548,
-      "9195": 9662,
-      "9196": 9682,
-      "10531": 10572
-    }
-  },
   "10586": {
     "files": [
       "components/spend-limits/test/dispatch.test.ts"
@@ -394,16 +379,6 @@
       "9168": 9700,
       "9172": 9701
     }
-  },
-  "10608": {
-    "files": [
-      "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
-    ],
-    "needs": {
-      "9063": 9497,
-      "9180": 9551
-    },
-    "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
   },
   "10609": {
     "files": [

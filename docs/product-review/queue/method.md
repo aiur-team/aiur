@@ -40,6 +40,8 @@ The public field `donations` is the existing wire name for the scope records for
 
 ## Parallel capacity
 
+The **Parallel** marker comes from the first Scheduler run. It appears beside the original ticket, with its position unchanged. The file label comes from the contributor reader on the same snapshot. A marker says which scoped work could run together on independent workers. Current availability, identity, agreement and a confirmed claim still govern every edit. The total for the contributor pass can include a different member of a conflicting pair.
+
 The [offline check](start.mjs) calls the landed Scheduler twice on the same page with one simulated offer per unheld ticket. All offers have the same skills and independent capacity. The first pass admits any scoped component or maintainer task. In the other pass the existing Donate reader determines which files a contributor can take. A disallowed file leaves that job without an eligible worker. No job is silently dropped. Both passes use the same rank, prerequisites and pairs. Reversing the order of incoming observations must preserve the choices. One offer must get the first choice.
 
 Each V1 PR has a pinned head and changed paths in [the input snapshot](sources.json). A path in review, including its previous name after a rename, prevents a new overlapping assignment. The lead records known active and unresolved assignments as holds at refresh. Live workers must still use Work Claims at decision time.

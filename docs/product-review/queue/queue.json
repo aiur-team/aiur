@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.76",
-  "base": "0a0f6c6d1e0d01d814f9cd01367e47e2044df8b5",
-  "taken": "2027-01-01 09:42:18 UTC",
+  "revision": "2027-01-01.77",
+  "base": "36f681c0cd56414f06435f3414b09495c5660f04",
+  "taken": "2027-01-01 09:50:01 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 102,
+    "queued": 100,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,7 +29,6 @@
     "10574",
     "10593",
     "10603",
-    "10608",
     "10609",
     "10613",
     "10616",
@@ -62,7 +61,6 @@
     "10559",
     "10561",
     "10567",
-    "10583",
     "10586",
     "10588",
     "10598",
@@ -133,9 +131,10 @@
     "10574",
     "10593",
     "10603",
-    "10608",
     "10609",
     "10613",
+    "10616",
+    "10617",
     "10447",
     "10488",
     "10406",
@@ -163,9 +162,12 @@
     "10555",
     "10559",
     "10561",
-    "10583",
     "10586",
+    "10588",
+    "10598",
     "10599",
+    "10615",
+    "10618",
     "10376",
     "10374",
     "10235",
@@ -294,7 +296,6 @@
     "10561": 2,
     "10567": 2,
     "10574": 1,
-    "10583": 2,
     "10586": 2,
     "10588": 2,
     "10593": 1,
@@ -304,7 +305,6 @@
     "10601": 1,
     "10602": 1,
     "10603": 1,
-    "10608": 1,
     "10609": 1,
     "10613": 1,
     "10615": 2,
@@ -355,14 +355,12 @@
       "10561",
       "10567",
       "10574",
-      "10583",
       "10586",
       "10588",
       "10593",
       "10598",
       "10599",
       "10603",
-      "10608",
       "10609",
       "10613",
       "10615",
@@ -1576,6 +1574,7 @@
       "outcome": "Keep session.ts with #10417 until its late reply change is verified. Then save the guide list with the counted turn and recover earlier jobs.",
       "holds": [
         "Waiting for #10417",
+        "PR #10622",
         "waiting · Runner team"
       ],
       "files": [
@@ -1681,9 +1680,10 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "Returned locally at 43366294. Confirm the independent review and publication handoff. Keep #10406 off these files. #10617 checks the installed case.",
+      "outcome": "#10622 is published at 5440568e. Check the late reply, independent competing processes in #10617 and unresolved restart cases.",
       "holds": [
-        "active · cloud-v1-claude"
+        "PR #10622",
+        "review · cloud-v1-claude"
       ],
       "files": [
         "components/group-runner/src/session.ts",
@@ -2034,7 +2034,7 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "Check the two lost starts on #10594 at ba0f072a. Keep observed starts counted until covered.",
+      "outcome": "Review #10594 at 85c65b9e against the two-place round with a refused repair, missing lookup and a rival.",
       "holds": [
         "PR #10594",
         "active · Cloud C"
@@ -2081,7 +2081,7 @@
       "offered": true,
       "title": "Dashboard · Distinguish unavailable ticket history from a verified empty transcript",
       "scope": "History coverage",
-      "outcome": "Display an empty transcript only on confirmed complete history. Restore the usable page after missing or withdrawn rows.",
+      "outcome": "Keep the old checkout held until PC reports the commit, checks and stopped state. Empty history needs complete evidence.",
       "holds": [
         "active · PC-Aiurv1"
       ],
@@ -2105,9 +2105,10 @@
       "offered": true,
       "title": "Dashboard · Clear a stale ticket link after a temporary history failure",
       "scope": "Ticket link recovery",
-      "outcome": "Recover after a failed history write so a closed or replaced ticket cannot unexpectedly reopen on the next reload.",
+      "outcome": "Returned stopped on #10621. Check history recovery on V1 after landing. #10371 retains installed evidence.",
       "holds": [
-        "active · Cloud H"
+        "PR #10621",
+        "review · Cloud H"
       ],
       "files": [
         "components/dashboard/src/build-links.ts",
@@ -2147,7 +2148,7 @@
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
-      "outcome": "Generation 2 through 11:38 on #10592. Retain the store receiver in the installed review cycle.",
+      "outcome": "#10592 at 5058437c has a receiver fix. Confirm the independent read and stopped return before landing.",
       "holds": [
         "PR #10592",
         "active · Cloud E"
@@ -2168,30 +2169,6 @@
         "10566": 10571
       },
       "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
-    },
-    "10583": {
-      "question": "If waits and revision work are both empty, will a coordinator still recover a changed provisional choice after a missed day?",
-      "offered": true,
-      "title": "Triggers · Recover a missed choice change in the right Inbox after a scheduled check",
-      "scope": "Request check and Inbox",
-      "outcome": "Stopped at 6d3d3a5a on #10614. Verify audit, coordinator, handler and responder views from the same readings.",
-      "holds": [
-        "PR #10614",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/group-triggers/examples/request-source.mts",
-        "components/group-triggers/examples/request-source.test.mts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9117": 9484,
-        "9127": 9539,
-        "9128": 9548,
-        "9195": 9662,
-        "9196": 9682,
-        "10531": 10572
-      }
     },
     "10586": {
       "question": "Which independent read prevents a stale three-unit receipt from freeing two units after Usage corrected it to four?",
@@ -2219,7 +2196,9 @@
       "title": "Build Queue · Preserve a reviewed priority decision when reconnecting after a conflicting edit",
       "scope": "Priority on reconnect",
       "outcome": "Keep a reviewed priority move pending across a conflict until its evidence is renewed. Preserve unrelated changes and send the original setter one demotion notice.",
-      "holds": [],
+      "holds": [
+        "active · Cloud G"
+      ],
       "files": [
         "components/group-queue/examples/reconnect-editor.mts",
         "components/group-queue/test/allocation-editor.test.ts"
@@ -2257,7 +2236,9 @@
       "title": "Verify · Align BO-10 with the PR evidence reader when a retry has no usable order or PR number",
       "scope": "PR evidence model",
       "outcome": "Compare BO-10 to the landed PR evidence reader for invalid retry identity and ordering. Keep an uncertain result distinct from genuine foreign evidence.",
-      "holds": [],
+      "holds": [
+        "active · Cloud H"
+      ],
       "files": [
         "docs/formal/BO-10.mts",
         "docs/formal/BO-10/verify.mts",
@@ -2381,25 +2362,6 @@
         "9172": 9701
       }
     },
-    "10608": {
-      "question": "Does an exit of zero on the original turn become evidence of success after the follow-up was sent but never observed?",
-      "offered": true,
-      "title": "Runner · Distinguish an earlier successful exit from a missing follow-up in the installed reader",
-      "scope": "Interrupted turn evidence",
-      "outcome": "Reopen the installed journal after the second turn goes missing. Keep the latest progress visible without claiming the old answer for the new turn.",
-      "holds": [
-        "PR #10620",
-        "active · Cloud A"
-      ],
-      "files": [
-        "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
-      ],
-      "needs": {
-        "9063": 9497,
-        "9180": 9551
-      },
-      "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
-    },
     "10609": {
       "question": "If two landings arrive while the first refresh is waiting on an answer, can the second head go unobserved after restart?",
       "offered": true,
@@ -2428,7 +2390,7 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Generation 1 through 11:39. Keep a new edit when a failed save followed the same words. Two binding paths, local only.",
+      "outcome": "Stopped at 7c7484c0. Confirm the retained checkout, then scope the example test and recheck the pinned guide.",
       "holds": [
         "active · cloud-ci"
       ],
@@ -2449,7 +2411,9 @@
       "title": "Repository Mirror · Confirm one observed edit when only the hook includes its review head",
       "scope": "Hook confirmation",
       "outcome": "Confirm equivalent sparse and complete delivery samples in either order while preserving contradictory evidence and the storage reread.",
-      "holds": [],
+      "holds": [
+        "active · proof-p2"
+      ],
       "files": [
         "components/repository-mirror/recovery.ts",
         "components/repository-mirror/test/recovery.test.ts"
@@ -2471,7 +2435,9 @@
       "title": "Project checks · Record which project inputs a supported local check actually used",
       "scope": "Local check evidence",
       "outcome": "Let the project check command produce local evidence about checkout, command and supported inputs. Make incomplete coverage explicit for the Scheduler.",
-      "holds": [],
+      "holds": [
+        "active · Cloud A"
+      ],
       "files": [
         "components/group-scheduler/examples/local-check.mts",
         "components/group-scheduler/examples/check-reads.mts",
@@ -2489,7 +2455,9 @@
       "title": "Runner · Reopen an accepted session from two installed processes after the opener disappears",
       "scope": "Competing opens",
       "outcome": "Drive two installed Runner consumers against one disposable store. Count opens, replies and sends when one caller vanishes before its reply.",
-      "holds": [],
+      "holds": [
+        "active · cloud-proof"
+      ],
       "files": [
         "scripts/packages/cases/session-recovery.handoff.test.mjs"
       ],
@@ -2504,7 +2472,9 @@
       "title": "Game delivery · Play the selected jump from a fresh read before crediting the build",
       "scope": "Chosen game behavior",
       "outcome": "Feed one approved design to a disposable game. Reopen the served file, play it twice and withhold credit when the builder silently substitutes the default.",
-      "holds": [],
+      "holds": [
+        "active · proof-p3"
+      ],
       "files": [
         "components/group-workflow/examples/chosen-play.test.mts"
       ],
@@ -2529,17 +2499,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10561,
-      "op": "6f3768200c5b46b022fc4bbf8abf04f27f02a4582d1d8ace9e86e1de911051fb",
-      "generation": "1",
-      "expiresAtMs": 1798797443150,
-      "files": [
-        "components/dashboard/build-ticket-links.test.ts",
-        "components/dashboard/src/build-links.ts"
-      ],
-      "packetDigest": "5e43919dbbdd9ffb27968be3a1d1eb728dd71da7f30e293bbc0b3e4e88566420"
     },
     {
       "issue": 10553,
@@ -2612,16 +2571,6 @@
       "packetDigest": "ea1a25d149c1778138e73b2098796fb52272c5c8fa352a94597100680a749f1b"
     },
     {
-      "issue": 10608,
-      "op": "c8a476867714b7b5fce1bbbe10cc75190c59fe89a38603e875e5eb99da40c15e",
-      "generation": "1",
-      "expiresAtMs": 1798803086633,
-      "files": [
-        "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
-      ],
-      "packetDigest": "0f14d7f8480fd9561830142b88e1284e459dc89e104be4bfe958b2f3a3bb68e4"
-    },
-    {
       "issue": 10609,
       "op": "4fdaeee85e1bb6941d24e61ddc43777f018cfc3de4c11622518f1510d24eeeb2",
       "generation": "1",
@@ -2665,6 +2614,72 @@
         "components/group-workflow/examples/chosen-input.test.mts"
       ],
       "packetDigest": "864ca49319aac551ed6282e127f0f1006670565b9824e82be91decabbcce7ad2"
+    },
+    {
+      "issue": 10617,
+      "op": "888e77ccaaaf233e161db9dcecb32f971a4c753d63ac699f082483dcdff2b563",
+      "generation": "1",
+      "expiresAtMs": 1798803762564,
+      "files": [
+        "scripts/packages/cases/session-recovery.handoff.test.mjs"
+      ],
+      "packetDigest": "3bf47a8cafd61206312f8c467d53da8e01936a0df7d096f5972adcb96a735cf0"
+    },
+    {
+      "issue": 10588,
+      "op": "2b528b4b61dabedfd76020c22b5b8feea5d1aa00e3fd1a14cacbf66094f48841",
+      "generation": "1",
+      "expiresAtMs": 1798803763020,
+      "files": [
+        "components/group-queue/examples/reconnect-editor.mts",
+        "components/group-queue/test/allocation-editor.test.ts"
+      ],
+      "packetDigest": "2404089c0dfe09f002787bcdb127217045786a862aa4afbaa1474da8beb7290e"
+    },
+    {
+      "issue": 10615,
+      "op": "065ba2d9187473d01fbafae5cda0555919726747e00c3b65652fe175729f0dda",
+      "generation": "1",
+      "expiresAtMs": 1798803763375,
+      "files": [
+        "components/repository-mirror/recovery.ts",
+        "components/repository-mirror/test/recovery.test.ts"
+      ],
+      "packetDigest": "85fa292eb96ded11aa506394d375b8c0648314c58dfb1580d739a90fc9489771"
+    },
+    {
+      "issue": 10618,
+      "op": "32af74b95dcf2f18ca893c4229799462b15d5fcf694ed4eaf2af1baeb3d8b317",
+      "generation": "1",
+      "expiresAtMs": 1798803763865,
+      "files": [
+        "components/group-workflow/examples/chosen-play.test.mts"
+      ],
+      "packetDigest": "fc39652ca5ab0978072aad5881c03dd315caed4ebbec992544df8573cc0f4de7"
+    },
+    {
+      "issue": 10598,
+      "op": "09cf2e824f98a8393b89e3a0da07d8d7a6b3405ab24f687f59415ad96a9e5e35",
+      "generation": "1",
+      "expiresAtMs": 1798803859093,
+      "files": [
+        "components/pr-evidence-check/test/attempt-comparison.test.ts",
+        "docs/formal/BO-10.mts",
+        "docs/formal/BO-10/verify.mts"
+      ],
+      "packetDigest": "660fea93ec969876764dd3d771239765ef2ad52677066c2303a9484a09231d2d"
+    },
+    {
+      "issue": 10616,
+      "op": "412409f908a2e9fbcedb7707ede5b91dfd4893aeb23bf404d825fe4a2435a29a",
+      "generation": "1",
+      "expiresAtMs": 1798803931729,
+      "files": [
+        "components/group-scheduler/examples/check-reads.mts",
+        "components/group-scheduler/examples/local-check.mts",
+        "components/group-scheduler/examples/local-check.test.mts"
+      ],
+      "packetDigest": "36dab2e141b8411bee226e711cc46a1ba305bee07a07fec7cb6e7f408dbc15e7"
     }
   ]
 }

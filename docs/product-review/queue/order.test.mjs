@@ -177,3 +177,24 @@ test('ordinary replay leaves the entire destination untouched during pickup', as
   assert.equal(ordinary.status,0,ordinary.stderr)
   assert.equal(readFileSync(file,'utf8') === read('queue.json'),true,'planner lost a public reservation')
 })
+
+test('parallel markers stay on the original selected rows and respect file rules', async () => {
+  const { selectionNote } = await import('./start.mjs')
+  const result = { selected:[41,7], maintainerOnly:[7] }
+  assert.equal(selectionNote(result,41),'<br>**Parallel** · Contributor files')
+  assert.equal(selectionNote(result,7),'<br>**Parallel** · Maintainer files')
+  assert.equal(selectionNote(result,8),'')
+  assert.equal(selectionNote({selected:[],maintainerOnly:[]},7),'')
+  assert.deepEqual(result.selected,[41,7])
+
+  const rows = doc.split('\n').filter(line => /^\| \*\*\d+\*\* · W/.test(line))
+  const selected = rows.filter(line => line.includes('**Parallel**'))
+  const total = doc.match(/the Scheduler selected \*\*(\d+)\*\* independent tickets/)
+  assert.equal(selected.length, Number(total[1]))
+  for (const line of selected) {
+    const n = page.order[rows.indexOf(line)]
+    assert(!page.holds.includes(n))
+    assert.match(line,/\*\*Parallel\*\* · (Maintainer|Contributor) files/)
+    if (line.includes('Maintainer files')) assert(page.donations[n].ownerAction)
+  }
+})

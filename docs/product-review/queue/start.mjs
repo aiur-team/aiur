@@ -43,7 +43,7 @@ export async function observeCapacity(root, page, coveredPaths) {
     observedMs:1, validUntilMs:2, newWork:offers.length,
     issues:keys.map(key => ({...key,open:true,clear:true,pull:null})),
   }
-  if (!jobs.length) return {count:0, readable:0, selected:[]}
+  if (!jobs.length) return {count:0, readable:0, selected:[], maintainerOnly:[]}
   const plan = planTeam(batch,[],1)
   assert.equal(plan.problem,undefined)
   const selected = plan.choices.map(choice => choice.number)
@@ -69,7 +69,14 @@ export async function observeCapacity(root, page, coveredPaths) {
   assert.deepEqual(first.choices.map(choice => choice.number),selected.slice(0,1))
   const reversed = planTeam({...batch,jobs:[...jobs].reverse(),issues:[...batch.issues].reverse()},[],1)
   assert.deepEqual(reversed.choices.map(choice => choice.number),selected)
-  return {count:selected.length, readable:eligible.choices.length, selected}
+  return {count:selected.length, readable:eligible.choices.length, selected, maintainerOnly:selected.filter(n => !readable.has(n))}
+}
+
+/** Mark the shared plan in place. A file classification never opens pickup. */
+export function selectionNote(capacity, n) {
+  if (!capacity.selected.includes(n)) return ''
+  const files = capacity.maintainerOnly.includes(n) ? 'Maintainer files' : 'Contributor files'
+  return '<br>**Parallel** · ' + files
 }
 
 /** Group an existing Scheduler result for display. Do not sort it or choose more work here. */
