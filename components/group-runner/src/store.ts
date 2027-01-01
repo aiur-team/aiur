@@ -12,17 +12,24 @@ function progressRow(key: string, event: ProgressEvent) {
     (event.percent === null || (count(event.percent) && event.percent <= 100))
 }
 
+// The list belongs to a turn that was counted. Runner never saves a digest twice.
+function guideRow(turns: number, row: Saved['turnGuides']) {
+  return !!row && count(row.turn) && row.turn > 0 && row.turn <= turns &&
+    Array.isArray(row.digests) && row.digests.every(text) && new Set(row.digests).size === row.digests.length
+}
+
 function checked(key: string, state: Saved): Saved {
   if (state?.binding?.attempt !== key || !bindingFields.every(field => text(state.binding[field])) ||
       ![state.binding.generation, state.binding.effort, state.binding.funding, state.session, state.handle].every(optionalText) ||
       !count(state.turns) || typeof state.turnOpen !== 'boolean' ||
       !Array.isArray(state.delivered) || !state.delivered.every(text)) throw Error('Invalid saved session')
 
-  const { retired, spent, deadlineMs, usageIntent, progress } = state
+  const { retired, spent, deadlineMs, usageIntent, progress, turnGuides } = state
   if ((retired !== undefined && typeof retired !== 'boolean') ||
       (spent !== undefined && typeof spent !== 'string') ||
       (deadlineMs !== undefined && !count(deadlineMs)) ||
       (usageIntent !== undefined && ![usageIntent?.key, usageIntent?.ticket, usageIntent?.model].every(text)) ||
+      (turnGuides !== undefined && !guideRow(state.turns, turnGuides)) ||
       (progress !== undefined && (!Array.isArray(progress) || !progress.every(row => progressRow(key, row))))) {
     throw Error('Invalid session metadata')
   }

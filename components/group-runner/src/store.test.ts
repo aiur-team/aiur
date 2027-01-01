@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -682,5 +683,124 @@ if (import.meta.main && process.argv[2] === '--compete') {
     assert.throws(() => sessionStore(db))
     assert.throws(() => store.transact('local', decide))
     assert.equal(called, 0)
+  })
+
+  const guide = (body: string) => ({ body, digest: createHash('sha256').update(body).digest('hex') })
+  const A = guide('role'), B = guide('guide'), C = guide('changed guide'), O = guide('optional')
+  const digests = (...guides: { digest: string }[]) => guides.map(({ digest }) => digest).sort()
+
+  /** One attempt with real session and store operations. Each of them opens the file again. The receiver and the clock are simulated. */
+  function guided(t: TestContext) {
+    const { file, db } = fileStore(t), query = db.prepare("SELECT state FROM sessions WHERE attempt='local'")
+    const row = () => JSON.parse(String(query.get()!.state)) as Saved
+    const write = (state: object) => db.prepare('UPDATE sessions SET state=?').run(JSON.stringify(state))
+    const store: Store = { transact(attempt, decide) {
+      const again = new DatabaseSync(file)
+      try { return sessionStore(again).transact(attempt, decide) } finally { again.close() }
+    } }
+    const receipts: Awaited<ReturnType<Provider['receipts']>>[number][] = []
+    const f = { sends: 0, lose: false, undo: undefined as 'deadline' | 'receiver' | undefined, counted: undefined as Saved | undefined }
+    // Only once the turn is counted and before it is sent.
+    const reached = (path: typeof f.undo) => {
+      if (f.undo !== path || !query.get() || !row().turnOpen) return false
+      f.counted = row()
+      return true
+    }
+    const provider: Provider = {
+      get unsupported() { return reached('receiver') ? ['guides' as const] : [] },
+      async open() { return 'one' }, async find() { assert.fail('the session is saved') },
+      async restrict(session, rules) { return { ...rules, session, revision: 'v', role: 'worker', model: 'm' } },
+      async deliver(session, step, { digest }, scope) { receipts.push({ session, step, digest, scope }) },
+      async receipts() { return receipts },
+      async turn() { f.sends++; if (f.lose) throw Error('no answer'); return { output: 'ok', spent: '1' } },
+    }
+    const open = (...required: typeof A[]) => openSession({
+      binding, step: 'test', revision: 'v', hosted: false, maxGuideBytes: 999, progressIntervalMs: 0, required,
+      optional: [{ id: 'o', digest: O.digest, about: 'o', load: async () => O.body }], tools: { required: [], permitted: [] },
+      limits: { callsPerTurn: 1, turns: 3, deadlineMs: 5000, spendCap: 'test' },
+    }, provider, store, () => reached('deadline') ? 5000 : 1)
+    async function ready(...required: typeof A[]) {
+      const worker = await open(...required)
+      assert.ok(worker.kind === 'ready')
+      return worker
+    }
+    return { f, row, write, store, open, ready }
+  }
+
+  test('the guides of the counted turn survive a new opening, and the next turn saves its own', async t => {
+    for (const first of [[A, B], [B, A]]) {
+      const { f, row, ready } = guided(t), worker = await ready(...first)
+      assert.equal(row().turnGuides, undefined)
+      // An optional guide is no requirement of the turn.
+      assert.equal(await worker.loadOptional('o'), true)
+      assert.equal((await worker.turn('one')).kind, 'done')
+      const one = { turn: 1, digests: digests(A, B) }
+      assert.deepEqual(row().turnGuides, one)
+      const again = await ready(A, C)
+      // Control: delivered belongs to the new opening. Read as the guides of turn 1 it names a guide that turn 1 never had.
+      assert.deepEqual([row().turns, [...row().delivered].sort()], [1, digests(A, C)])
+      assert.deepEqual(row().turnGuides, one)
+      assert.equal(await again.loadOptional('o'), true)
+      assert.deepEqual(row().turnGuides, one)
+      assert.equal((await again.turn('two')).kind, 'done')
+      assert.deepEqual([row().turns, row().turnGuides, f.sends], [2, { turn: 2, digests: digests(A, C) }, 2])
+      // A turn without guides is known to have none.
+      assert.equal((await (await ready()).turn('three')).kind, 'done')
+      assert.deepEqual([row().turns, row().turnGuides, f.sends], [3, { turn: 3, digests: [] }, 3])
+    }
+  })
+
+  test('a turn undone before it is sent restores the guides of the turn before it, or their absence', async t => {
+    for (const undo of ['deadline', 'receiver'] as const) for (const prior of ['guides', 'older row', 'no turn'] as const) {
+      const { f, row, write, store, ready } = guided(t), name = undo + ', ' + prior
+      if (prior !== 'no turn') assert.equal((await (await ready(A, B)).turn('one')).kind, 'done')
+      if (prior === 'older row') { const { turnGuides, ...older } = row(); write(older) }
+      const worker = await ready(A, C), before = row(), sends = f.sends
+      f.undo = undo
+      assert.deepEqual(await worker.turn('two'), { kind: 'stopped', reason: undo }, name)
+      assert.deepEqual(row(), { ...before, retired: undo === 'deadline' }, name)
+      assert.equal(row().turnGuides?.turn, prior === 'guides' ? 1 : undefined, name)
+      assert.equal(f.sends, sends, name)
+      // Control: with only the count taken back, the row names the guides of a turn that was never sent, and no reader takes it.
+      assert.deepEqual([f.counted!.turns, f.counted!.turnGuides], [before.turns + 1, { turn: before.turns + 1, digests: digests(A, C) }], name)
+      write({ ...f.counted, turns: before.turns })
+      assert.throws(() => store.transact('local', () => ({ result: 0 })), { message: 'Unreadable saved session' }, name)
+    }
+  })
+
+  test('a lost reply keeps the counted turn and its guides, and nothing is sent again', async t => {
+    const { f, row, open, ready } = guided(t)
+    assert.equal((await (await ready(A, B)).turn('one')).kind, 'done')
+    const worker = await ready(A, C)
+    f.lose = true
+    assert.deepEqual(await worker.turn('two'), { kind: 'uncertain' })
+    const lost = row()
+    assert.deepEqual([lost.turns, lost.turnOpen, lost.turnGuides, f.sends], [2, true, { turn: 2, digests: digests(A, C) }, 2])
+    assert.deepEqual(await open(A, B), { kind: 'uncertain' })
+    assert.deepEqual([row(), f.sends], [{ ...lost, retired: true }, 2])
+  })
+
+  test('an older row stays readable and gets no guides before its next turn', async t => {
+    const { row, write, ready } = guided(t)
+    assert.equal((await (await ready(A, B)).turn('one')).kind, 'done')
+    const { turnGuides, ...older } = row()
+    write(older)
+    const worker = await ready(A, B)
+    assert.deepEqual([row().turns, 'turnGuides' in row()], [1, false])
+    assert.equal((await worker.turn('two')).kind, 'done')
+    assert.deepEqual(row().turnGuides, { turn: 2, digests: digests(A, B) })
+  })
+
+  test('a malformed guide list is unreadable, and the list of an earlier turn is not', t => {
+    const { db, store } = fileStore(t), insert = db.prepare("INSERT OR REPLACE INTO sessions VALUES ('local', ?)")
+    const read = (turnGuides: unknown, turns = 2) => {
+      insert.run(JSON.stringify({ ...saved, turns, turnGuides }))
+      return store.transact('local', state => ({ result: state?.turnGuides }))
+    }
+    // An older Runner counts turn 2 and leaves the list of turn 1 in place.
+    for (const good of [{ turn: 2, digests: ['a', 'b'] }, { turn: 2, digests: [] }, { turn: 1, digests: ['a'] }]) assert.deepEqual(read(good), good)
+    for (const bad of [null, [], {}, 'a', { digests: ['a'] }, { turn: 2 }, { turn: 0, digests: [] }, { turn: 1.5, digests: [] }, { turn: '2', digests: [] },
+      { turn: 3, digests: ['a'] }, { turn: 2, digests: 'a' }, { turn: 2, digests: { 0: 'a' } }, { turn: 2, digests: [1] }, { turn: 2, digests: [' '] },
+      { turn: 2, digests: [null] }, { turn: 2, digests: ['a', 'a'] }]) assert.throws(() => read(bad), { message: 'Unreadable saved session' }, JSON.stringify(bad))
   })
 }
