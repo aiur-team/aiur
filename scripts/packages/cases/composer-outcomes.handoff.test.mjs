@@ -81,11 +81,16 @@ function keyboard() {
 
 const commands = {
   /** The chat owner publishes the words, and the page is gone before the reply. */
-  async send({ drafts, accept }, remember) {
+  async send({ drafts, accept }, remember = 'remember') {
+    if (remember === 'half') {
+      // The process ends right before the delivery is written, wherever the host does that.
+      db.function('stop', stop)
+      db.exec('CREATE TEMP TRIGGER half BEFORE INSERT ON deliveries BEGIN SELECT stop(); END')
+    }
     const { input, type } = keyboard()
     const composer = bindComposer({ input, scope, drafts, async onSend(message) {
       // The request arrives twice, and both replies are lost.
-      for (const _ of [1, 2]) accept(message, remember === 'remember')
+      for (const _ of [1, 2]) accept(message, remember !== 'forget')
       stop()
     } })
     type(words)
@@ -110,21 +115,23 @@ const commands = {
     const rows = transact(() => db.prepare('SELECT id, scope, text FROM messages JOIN deliveries ON message=id WHERE done=0 OR ?').all(Number(mode === 'again')))
     return rows.map(({ id, scope, text }) => {
       const { project, account } = JSON.parse(scope)
-      const answer = recordOutcomes({ project, source: 'chat/m' + id, revision: 1, by: account, atMs: 10, text, pieces: splits[split] }, outcomes)
+      const answer = recordOutcomes({ project, source: 'chat/m' + id, revision: 1, by: account, atMs: 10, text, pieces: text === newer ? [outcome(newer, 3)] : splits[split] }, outcomes)
       if (mode === 'stop') stop()
       if (['saved', 'already saved', 'no work'].includes(answer.kind)) db.prepare('UPDATE deliveries SET done=1 WHERE message=?').run(id)
       return { kind: answer.kind, refs: answer.outcomes?.map(({ ref }) => ref), other: answer.other }
     })
   },
-  /** The results of one sent draft, only if its message is confirmed, Intake has it and this reader has access now. */
-  show({ lookup, outcomes }, draftId, version, thread, ends) {
-    const reply = lookup({ scope: { ...scope, thread }, draftId, version: Number(version) })
-    if (reply.status !== 'accepted') return { withheld: reply.status }
-    if (db.prepare('SELECT done FROM deliveries WHERE message=?').get(Number(reply.messageId.slice(1)))?.done !== 1) return { withheld: 'not delivered' }
-    // Access can end between the two owners, so Intake checks it again.
-    if (ends) db.exec("UPDATE settings SET value='denied' WHERE name='access'")
-    const answer = readOutcomes(scope.project, outcomes, 'chat/' + reply.messageId)
-    return answer.kind === 'outcomes' ? { shown: answer.outcomes.map(({ ref, original }) => [ref, original[0].quote]) } : { withheld: answer.kind }
+  /** The results of each sent draft, only if its message is confirmed, Intake has it and this reader has access now. */
+  show({ lookup, outcomes }, thread = scope.thread, ends) {
+    return db.prepare('SELECT draft, version FROM messages ORDER BY id').all().map(({ draft, version }) => {
+      const reply = lookup({ scope: { ...scope, thread }, draftId: draft, version })
+      if (reply.status !== 'accepted') return { withheld: reply.status }
+      if (db.prepare('SELECT done FROM deliveries WHERE message=?').get(Number(reply.messageId.slice(1)))?.done !== 1) return { withheld: 'not delivered' }
+      // Access can end between the two owners, so Intake checks it again.
+      if (ends) db.exec("UPDATE settings SET value='denied' WHERE name='access'")
+      const answer = readOutcomes(scope.project, outcomes, 'chat/' + reply.messageId)
+      return answer.kind === 'outcomes' ? { shown: answer.outcomes.map(({ ref, original: [{ by, quote }] }) => [ref, by, quote]) } : { withheld: answer.kind }
+    })
   },
 }
 
@@ -145,7 +152,7 @@ test('BO-60 and Intake · a creator message keeps its three outcomes after eithe
     set('chat', 'up')
     return {
       set,
-      run(...args) { const child = invoke(...args); assert.equal(child.status, 0, child.stderr); return JSON.parse(child.stdout) },
+      run(...args) { const child = invoke(...args); assert.equal(child.status, 0, child.signal + ' ' + child.stderr); return JSON.parse(child.stdout) },
       lose(...args) { const child = invoke(...args); assert.equal(child.signal, 'SIGKILL', child.stdout + child.stderr) },
       saved: () => read(db => ({
         messages: db.prepare('SELECT scope, text FROM messages').all().map(({ scope, text }) => [JSON.parse(scope), text]),
@@ -159,19 +166,19 @@ test('BO-60 and Intake · a creator message keeps its three outcomes after eithe
   const { run, lose, saved, set } = start('kept')
 
   // First loss. The message is published, and its page never hears about it.
-  lose('send', 'remember')
+  lose('send')
   assert.deepEqual(saved(), { messages: one, draft: words, due: 1, outcomes: [] })
   // While the chat owner cannot answer, nothing is sent again and nothing is shown.
   set('chat', 'down')
-  const unclear = run('reopen'), { key } = unclear, show = (thread = scope.thread, ...more) => run('show', key.draftId, String(key.version), thread, ...more)
+  const unclear = run('reopen'), { key } = unclear, show = (...args) => run('show', ...args)
   assert.deepEqual(unclear, { key, status: 'unknown', sends: 0, text: words, unsettled: key })
-  assert.deepEqual(show(), { withheld: 'uncertain' })
+  assert.deepEqual(show(), [{ withheld: 'uncertain' }])
   set('chat', 'up')
   // The lookup confirms the sent words. What the person types meanwhile stays in the input, unsent, also after another restart.
   const kept = { status: 'accepted', sends: 0, text: newer, unsettled: null }
   assert.deepEqual(run('reopen', 'during'), { key, ...kept })
   assert.deepEqual(saved(), { messages: one, draft: newer, due: 1, outcomes: [] })
-  assert.deepEqual(show(), { withheld: 'not delivered' })
+  assert.deepEqual(show(), [{ withheld: 'not delivered' }])
 
   // Access that ended leaves the delivery open. Then the second loss: Intake has saved the split, and its caller never records that.
   set('access', 'denied')
@@ -180,7 +187,7 @@ test('BO-60 and Intake · a creator message keeps its three outcomes after eithe
   set('access', 'publish')
   lose('deliver', 'three', 'stop')
   assert.deepEqual(saved(), { messages: one, draft: newer, due: 1, outcomes: refs })
-  assert.deepEqual(show(), { withheld: 'not delivered' })
+  assert.deepEqual(show(), [{ withheld: 'not delivered' }])
   // Another reading of the same revision is refused and settles nothing. The same one is recognized, now and on every repeat.
   assert.deepEqual(run('deliver', 'two'), [{ kind: 'different split', refs, other }])
   assert.deepEqual(saved(), { messages: one, draft: newer, due: 1, outcomes: refs })
@@ -190,24 +197,37 @@ test('BO-60 and Intake · a creator message keeps its three outcomes after eithe
   assert.deepEqual(saved(), { messages: one, draft: newer, due: 0, outcomes: refs })
 
   // Three results in the words of the creator, and none for the question. Only for this thread, with access and a confirmed message.
-  const shown = { shown: refs.map((ref, i) => [ref, quotes[i]]) }
+  const shown = [{ shown: refs.map((ref, i) => [ref, scope.account, quotes[i]]) }]
   assert.deepEqual(show(), shown)
-  assert.deepEqual(show('music'), { withheld: 'uncertain' })
+  assert.deepEqual(show('music'), [{ withheld: 'uncertain' }])
   for (const [name, value, usual, why] of [['access', 'denied', 'publish', 'denied'], ['access', 'unknown', 'publish', 'denied'], ['chat', 'down', 'up', 'uncertain']]) {
     set(name, value)
-    assert.deepEqual(show(), { withheld: why }, name + ' ' + value)
+    assert.deepEqual(show(), [{ withheld: why }], name + ' ' + value)
     set(name, usual)
   }
-  assert.deepEqual(show(scope.thread, 'ends'), { withheld: 'denied' })
+  assert.deepEqual(show(scope.thread, 'ends'), [{ withheld: 'denied' }])
   set('access', 'publish')
   assert.deepEqual(show(), shown)
 
   // Compare. With the newer words already in the input, Send is a new request to publish them, so there are two messages.
   const both = start('both')
-  both.lose('send', 'remember')
+  both.lose('send')
   const { status, sends } = both.run('reopen', 'before')
   assert.deepEqual([status, sends], ['accepted', 1])
   assert.deepEqual(both.saved().messages, [...one, [scope, newer]])
+  // The first words again, from a new draft, are a third message. Each message shows only its own results.
+  both.lose('send')
+  assert.deepEqual(both.saved().messages, [...one, [scope, newer], ...one])
+  assert.deepEqual(both.run('deliver', 'three').map(({ kind, refs }) => [kind, refs]), [['saved', refs], ['saved', ['O4']], ['saved', ['O5', 'O6', 'O7']]])
+  assert.deepEqual(both.run('show'), [...shown, { shown: [['O4', scope.account, newer]] }, { shown: ['O5', 'O6', 'O7'].map((ref, i) => [ref, scope.account, quotes[i]]) }])
+
+  // The host stops after the message and before its delivery, so neither is there. A host that refuses the message saves nothing either.
+  const half = start('half'), refused = start('refused'), nothing = { messages: [], draft: words, due: 0, outcomes: [] }
+  half.lose('send', 'half')
+  assert.deepEqual(half.saved(), nothing)
+  refused.set('access', 'denied')
+  refused.lose('send')
+  assert.deepEqual(refused.saved(), nothing)
 
   // Control. Only the message is saved. The page looks the same, and after the restart nobody knows that Intake needs it.
   const control = start('control')
