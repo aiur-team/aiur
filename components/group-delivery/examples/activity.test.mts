@@ -548,3 +548,30 @@ test('equal amounts of one child agree in any spelling, and everything else stay
   for (const [first, retry, charges, usage] of rows) for (const mirrored of [false, true])
     assert.deepEqual(read(first, retry, mirrored), { charges, usage }, JSON.stringify([first, retry, mirrored]))
 })
+
+test('every record of one child counts, its charge is read once, and the notes carry only public fields', async () => {
+  const context = { project: 'private', run: 'parent', attempt: 'original', mode: 'live' } as const satisfies Context
+  let time = 10
+  const log = recordOperations(context, permits, () => time++)
+  for (const trigger of ['agent', 'retry', 'retry'] as const) await log.call({ ...header, trigger }, () => 'same child')
+  const batch = log.snapshot()!, child = { context: { ...context, run: 'private-run' }, parent: 1, attempt: 2, state: 'returned' } as const
+  function read(amounts: string[], during = (_check: number, _charges: { currency: string, amount: string }[]) => {}) {
+    const charges = amounts.map(amount => ({ currency: 'USD', amount }))
+    const calls = batch.events.filter(({ outcome }) => outcome === 'running')
+    let checks = 0
+    const view = activity({ context, batches: [batch], expected: [header.key], coverage: 'complete', evidence: { context, usageSnapshot: 'private-usage',
+      steps: calls.map(({ key, atMs, trigger, via }, i) => ({ key, atMs, trigger, via, child, charge: charges[i] })) } }, scope => {
+      if (scope.run === child.context.run) during(++checks, charges)
+      return true
+    })!
+    assert.deepEqual([view.counts?.called, view.counts?.retries], [3, 2])
+    for (const note of view.notes) assert.deepEqual(Object.keys(note!).sort(), ['inspect', 'recovered', 'relation', 'usage'])
+    return view.notes.map(note => note!.usage)
+  }
+  assert.deepEqual(read(['0.75', '0.750', '0.7500']), ['USD 0.75', 'same child', 'same child'])
+  for (const amounts of [['0.75', '0.750', '0.80'], ['0.75', '0.80', '0.750'], ['0.80', '0.75', '0.750']])
+    assert.deepEqual(read(amounts), [undefined, undefined, undefined], amounts.join(' '))
+  // The host changes the first charge while the second child is checked. The value that was read first stays.
+  const changed = read(['0.75', '0.750', '0.7500'], (check, charges) => { if (check === 2) charges[0]!.amount = '0.80' })
+  assert.deepEqual(changed, ['USD 0.75', 'same child', 'same child'])
+})

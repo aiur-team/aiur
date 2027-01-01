@@ -220,7 +220,8 @@ function annotations(ticket: Ticket, steps: Step[], permits: Permit) {
     else if (charge && typeof charge.currency === 'string' && /^[A-Z]{3}$/.test(charge.currency) && typeof charge.amount === 'string' &&
         /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(charge.amount)) {
       note.usage = charge.currency + ' ' + charge.amount
-      if (row) row.charge = charge
+      // Permission checks of later children can run host code. Compare what is shown.
+      if (row) row.charge = { ...charge }
     }
     return note
   })
