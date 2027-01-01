@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.19",
+  "revision": "2027-01-01.20",
   "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
-  "taken": "2027-01-01 05:15:39 UTC",
+  "taken": "2027-01-01 05:17:58 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -97,7 +97,6 @@
   ],
   "holds": [
     "10456",
-    "10494",
     "10493",
     "10487",
     "10417",
@@ -1892,9 +1891,7 @@
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
       "outcome": "Withdraw a stale request before the next pickup. Use landed #10490 and after #10493 compare both real callers on one desk through restart. No extra ranking or claim store.",
-      "holds": [
-        "reserved · Cloud B"
-      ],
+      "holds": [],
       "files": [
         "components/donate/plan.mjs",
         "components/donate/plan.test.mjs",
