@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.55",
-  "base": "8f97df44b5541c0ff7334bd1613d1d416c3a63cc",
-  "taken": "2027-01-01 08:03:41 UTC",
+  "revision": "2027-01-01.56",
+  "base": "2e530093a08ca6796345fa8c21c368aeadd08e66",
+  "taken": "2027-01-01 08:10:29 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 94,
+    "queued": 93,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,7 +29,6 @@
     "10414",
     "10291",
     "10553",
-    "10557",
     "10573",
     "10574",
     "10447",
@@ -125,7 +124,7 @@
     "10414",
     "10291",
     "10553",
-    "10557",
+    "10573",
     "10447",
     "10538",
     "9064",
@@ -279,7 +278,6 @@
     "10544": 2,
     "10553": 1,
     "10555": 2,
-    "10557": 1,
     "10558": 2,
     "10559": 2,
     "10560": 2,
@@ -334,7 +332,6 @@
       "10544",
       "10553",
       "10555",
-      "10557",
       "10558",
       "10559",
       "10560",
@@ -1968,10 +1965,10 @@
       "offered": true,
       "title": "Tickets · Measure the served build across a user check before crediting delivery",
       "scope": "Served evidence reader",
-      "outcome": "Build a callable reader from current deployment, exposure and a user check. Reject a mid-probe switch even when both endpoints match.",
+      "outcome": "Correct two failures on #10577. A history boundary can lose a change within one millisecond. A saved future observation can hide newer checks.",
       "holds": [
         "PR #10577",
-        "active · Cloud F"
+        "review · Cloud F"
       ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
@@ -2069,33 +2066,6 @@
         "9245": 9671
       }
     },
-    "10557": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10557#issuecomment-8275770347"
-      ],
-      "question": "Can a short reset or another workspace accidentally restart a fully used weekly allowance?",
-      "offered": true,
-      "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
-      "scope": "Donor listener",
-      "outcome": "Connect the existing listener tick to landed #10565. Wait on ambiguous usage. A complete source can check the ordinary queue.",
-      "holds": [
-        "active · Cloud G"
-      ],
-      "files": [
-        "components/donate/examples/listener.mts",
-        "components/donate/examples/listener.test.mts"
-      ],
-      "needs": {
-        "9140": 9438,
-        "9141": 9656,
-        "9144": 9659,
-        "9251": 9444,
-        "9252": 9529,
-        "10522": 10529,
-        "10524": 10565
-      },
-      "ownerAction": "The shared contributor reader reserves changes to Donate itself for a project worker. Outside contributors can verify the listener decision offline."
-    },
     "10558": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10558#issuecomment-8275770684"
@@ -2104,10 +2074,10 @@
       "offered": true,
       "title": "Triggers · Report a corrected obligation even when the work key stays the same",
       "scope": "Promise corrections",
-      "outcome": "Track a correction by ticket generation and outcome version even with unchanged work key. Reopen an audit around a missed day and lost response.",
+      "outcome": "Recheck #10575 with one good timestamp and one in the future. Either order must leave the whole check incomplete.",
       "holds": [
         "PR #10575",
-        "review · Cloud B"
+        "active · Cloud B"
       ],
       "files": [
         "components/group-triggers/examples/promise-source.mts",
@@ -2240,7 +2210,9 @@
       "title": "Triggers · Keep an early task acceptance and the earliest delivery across an inbox restart",
       "scope": "Repair receipt replay",
       "outcome": "Compare a split receipt with the same facts in one observation. Preserve early acceptance, the earliest delivery and conflicts without another send.",
-      "holds": [],
+      "holds": [
+        "active · Cloud G"
+      ],
       "files": [
         "components/group-triggers/examples/repair-receipts.mts",
         "components/group-triggers/examples/repair-receipts.test.mts"
