@@ -3,7 +3,7 @@ import type { Entry } from '../../ticket-details/src/controller.ts'
 import { button, labelled, node } from './build-dom.ts'
 
 type Point = Pick<Entry, 'id'|'attempt'>
-type Mark = Point & { offset:number, within:number, tail:Point, unseen:boolean }
+type Mark = Point & { offset:number, within:number, tail:Point, unseen:boolean, gone?:boolean }
 /** @internal One authorized opening. No transcript, draft, permission or element survives a redraw. */
 export type Reading = { scope?:string, tab?:string, mark?:Mark }
 
@@ -18,7 +18,7 @@ function same(a:Point | undefined,b:Point) {
 export function windowFor(entries: readonly Entry[], mark?:Mark) {
   const size = entries.length
   if (!mark) return { end:size }
-  const index = entries.findIndex(entry=>same(entry,mark))
+  const index = mark.gone ? -1 : entries.findIndex(entry=>same(entry,mark))
   if (index < 0) return { end:size, missing:true }
   const end = Math.min(size,Math.max(0,index-mark.within)+pageSize)
   const unseen = mark.unseen || !same(entries.at(-1),mark.tail)
@@ -162,6 +162,9 @@ export function trackReading(log:HTMLElement, reading:Reading, entries:readonly 
   latest:()=>void, initial:ReturnType<typeof windowFor>) {
   let rows: HTMLElement[] = [], start=0, end=0
   let away = !!initial.unseen, pending = true
+  // A hidden log keeps only the notice. The same ID can come back before the reader sees it.
+  // No entries can also mean that the history is absent.
+  if (initial.missing && entries.length && reading.mark) reading.mark.gone = true
   // The separate Executor footer shares the log, but has no ticket scope.
   const map = reading.scope ? conversationMap(log,save) : undefined
   let observer: ResizeObserver | undefined
