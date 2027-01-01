@@ -742,7 +742,7 @@ test('the current approval still has to be the same code job, whatever its files
     // Each of these is a complete approval of other work.
     ['a review', { operation: 'review', pull: 7, head }, { ...own, action: 'review', writer: 'other' }, ended], ['a repair', { operation: 'repair', pull: 7, head }, { ...own, action: 'repair' }, ended],
     // And these are not complete, or contradict the pull request.
-    ['no operation', { operation: undefined }, null, status], ['no operation with a pull request', { operation: undefined, pull: 7, head }, { ...own, action: undefined }, status], ['an unknown operation', { operation: 'merge', pull: 7, head }, { ...own, action: 'merge' }, status],
+    ['no operation', { operation: undefined }, null, status], ['no operation with a pull request', { operation: undefined, pull: 7, head }, { ...own, action: undefined, writer: 'other' }, status], ['an unknown operation', { operation: 'merge', pull: 7, head }, { ...own, action: 'merge', writer: 'other' }, status],
     ...(['review', 'repair'] as const).flatMap((operation): typeof jobs => [
       [operation + ' without a linked PR', { operation, pull: 7, head }, null, status], [operation + ' without its PR', { operation }, { ...own, action: operation }, status],
       [operation + ' without any PR', { operation }, null, status], [operation + ' without numbers', { operation }, { action: operation, writer: 'w11' }, ['hold', 'cannot read page']], [operation + ' of another PR', { operation, pull: 8, head }, { ...own, action: operation }, status],
