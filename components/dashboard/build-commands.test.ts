@@ -12,8 +12,9 @@ const user = { kind:'user',id:'operator' } as const
 
 function records() {
   const project: Project = { history:new Map(),receipts:new Map(),notifications:new Map(),gaps:[] }
-  const status = { reads:0, granted:true, verified:true, now:10 }
+  const status: { reads:number, granted:boolean, verified:boolean, now:number, project?:string } = { reads:0, granted:true, verified:true, now:10 }
   const authority: Authority = {
+    get project() { return status.project },
     transact(permission, read) {
       if (permission==='request:read') status.reads++
       if (!status.granted) return 'forbidden'
@@ -33,7 +34,22 @@ function records() {
       {request_id:id,revision,key:'resolve-'+id+revision,choice:'Yes'})
     assert.equal(typeof command,'object')
   }
-  return { ask,answer,status,project,authority }
+  /** A whole review. Its saved hash includes the project of the owner. */
+  function askReview(id:string, responder: {user:string,executor?:string}={user:user.id}) {
+    const receipt = request.open(authority,{
+      request_id:id,revision:1,key:id,responder,blocking:true,question:'private review',options:[],evidenceHash:'private mock',
+      review:{mode:'single',cards:[{id:'one',label:'Option A'},{id:'two',label:'Option B'}]},requiredEffect:{step:'Build',reason:'Review'},
+    })
+    assert.equal(typeof receipt,'object')
+  }
+  function answerReview(id:string) {
+    const shown = request.read(authority,id)
+    assert.ok(typeof shown==='object')
+    const command = answers.review({project:status.project,transact:(_,write)=>write(project,user)},
+      {request_id:id,revision:1,key:'resolve-'+id,optionsHash:shown.optionsHash,review:{likes:[{id:'one'}],primary:'one',dislikes:[],reviewAgain:false}})
+    assert.equal(typeof command,'object')
+  }
+  return { ask,answer,askReview,answerReview,status,project,authority }
 }
 
 test('one authorized transaction counts current human requests without exposing the questions or taking a case',async()=>{
@@ -71,6 +87,68 @@ test('one authorized transaction counts current human requests without exposing 
   status.granted=true
   ask('uncertain-route',{user:user.id,executor:'executor'})
   assert.equal(read(),null,'Delegation does not prove that this decision is routed to the human')
+})
+
+test('a whole review and a scalar question count together in one transaction, and only the missing project hides them',async()=>{
+  const {stamp} = await snapshot({planningInput,projectPlanning})
+  const { authority,ask,answer,askReview,answerReview,status,project } = records()
+  status.project=stamp.project
+  // The same owner without its project, as a reader that knows scalar questions only.
+  const scalar: Authority = { transact:(permission,read)=>authority.transact(permission,read) }
+  const count = (owner:Authority)=>{
+    status.reads=0
+    const before = structuredClone(project), found = commandNotice({authority:owner,stamp,limit:12})
+    assert.equal(status.reads,1)
+    assert.deepEqual(project,before)
+    if (found) assert.deepEqual(found,{stamp,recipient:user.id,complete:true,count:found.count})
+    return found && found.count
+  }
+  const seen = [()=>ask('question',{user:user.id}),()=>askReview('review'),()=>answerReview('review'),()=>answer('question',1)]
+    .map(step=>{ step(); return [count(authority),count(scalar)] })
+  // An answered review cannot be checked without its project either, so the control stays unknown.
+  assert.deepEqual(seen,[[1,1],[2,null],[1,null],[0,null]])
+})
+
+test('a review that cannot be counted for sure leaves the count unknown, and one for somebody else does not',async()=>{
+  const {stamp} = await snapshot({planningInput,projectPlanning})
+  type Owner = ReturnType<typeof records>
+  const cases: [string,number|null,(owner:Owner)=>{limit?:number,stamp?:BuildStamp}|void][] = [
+    ['nothing else',2,()=>{}],
+    ['for somebody else',2,owner=>owner.askReview('other',{user:'other'})],
+    ['the owner lost its project',null,({status})=>{ delete status.project }],
+    ['the owner names another project',null,({status})=>{ status.project='another' }],
+    ['the owner names an empty project',null,({status})=>{ status.project='' }],
+    ['the frame is for another project',null,()=>({stamp:{...stamp,project:'another'}})],
+    ['a list that is cut off',null,()=>({limit:1})],
+    ['a list with a gap',null,({project})=>{ project.gaps.push('unknown') }],
+    ['an executor can answer too',null,owner=>owner.askReview('delegated',{user:user.id,executor:'executor'})],
+    ['no responder',null,({project})=>{ project.history.get('question')![0].input.responder.user=' ' }],
+    ['a changed review',null,({project})=>{ project.history.get('review')![0].input.evidenceHash='other' }],
+    ['a damaged answer',null,owner=>{ owner.answerReview('review'); owner.project.history.get('review')![0].reviewCommand!.optionsHash='other' }],
+  ]
+  for (const [name,expected,change] of cases) {
+    const owner = records()
+    owner.status.project=stamp.project
+    owner.ask('question',{user:user.id})
+    owner.askReview('review')
+    const notice = commandNotice({authority:owner.authority,stamp,limit:12,...change(owner)})
+    assert.equal(notice && notice.count,expected,name)
+  }
+  // A wrong project is refused even if only scalar questions are open. No project is fine there.
+  const owner = records(), read = ()=>commandNotice({authority:owner.authority,stamp,limit:12})
+  owner.project.gaps.push('unknown')
+  assert.equal(read(),null,'An empty list with a gap is not zero')
+  owner.project.gaps.length=0
+  owner.ask('question',{user:user.id})
+  assert.equal(read()?.count,1)
+  for (const project of ['another','']) {
+    owner.status.project=project
+    assert.equal(read(),null)
+  }
+  // The project changes while the transaction waits. What counts is the one that it then reads.
+  owner.status.project=stamp.project
+  assert.equal(commandNotice({stamp,limit:12,authority:{ get project(){ return owner.status.project },
+    transact(permission,decide) { owner.status.project='another'; return owner.authority.transact(permission,decide) } }}),null)
 })
 
 async function open(t:TestContext,route=true) {
