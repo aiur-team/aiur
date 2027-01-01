@@ -13,12 +13,13 @@ import { snapshot } from '../../../scripts/ci/revisions.mts'
 export type Work = Record<string, string | null>
 /**
  * What the Scheduler reads. Any gap means hold. No record at all is neither of the two, and it also means hold.
- * `state` is for people. `revision.clean` says whether everything was committed.
+ * `state` is for people. `inconclusive` means that this run shows nothing about the product: permission mode also refuses good tests.
+ * Only the ordinary suite can say that a test failed. `revision.clean` says whether everything was committed.
  */
 export type Checks =
   | { ran: false, unaccounted: string[], state: 'none' }
   | { ran: true, checkout: string, command: string, work: string, reads: string[], gaps: string[],
-    state: 'complete' | 'incomplete' | 'failed', revision: { base: string, head: string, tree: string, clean: boolean }, selection: string[] }
+    state: 'complete' | 'incomplete' | 'inconclusive', revision: { base: string, head: string, tree: string, clean: boolean }, selection: string[] }
 /** A trusted check of this project: a name and the exact test files. It takes no command and no option. */
 export type Check = { name: string, files: readonly string[] }
 /** Says whether CI would run this test file after a change of that input. */
@@ -95,19 +96,19 @@ async function runFile(root: string, file: string, limitMs: number): Promise<Run
   try {
     if (scratch.startsWith(root + sep)) return { reads: [], gaps: ['the scratch folder is inside the checkout'] }
     writeFileSync(log, '')
-    // Node itself refuses programs, threads, native code and WASI. So an unseen start ends in an error, never in a complete record.
+    // Node itself refuses programs, threads, native code and WASI. So an unseen start ends in an error, never in a complete record. That says nothing about the test itself.
     const limits = ['--permission', '--allow-fs-read=*', '--allow-fs-write=*']
     const child = spawn(process.execPath, [...limits, '--import', recorder, '--test-reporter=tap', join(root, file)], { cwd: root, timeout: limitMs, killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'ignore'], env: { HOME: scratch, TMPDIR: scratch, AIUR_CHECK_READS: log, AIUR_CHECK_ROOT: root, AIUR_CHECK_SCRATCH: scratch } })
     let output = ''
     child.stdout.setEncoding('utf8').on('data', (text: string) => { if (output.length < maxOutput) output += text })
     const [code, signal] = await new Promise<[number | null, string | null]>((resolve, reject) => child.once('error', reject).once('close', (...end) => resolve(end)))
-    if (signal) gaps.push('aborted ' + file)
-    else if (code) gaps.push('failed ' + file)
+    if (signal) gaps.push('stopped ' + file)
+    else if (code) gaps.push('no pass in this recording of ' + file)
     // Exit 0 alone is no test result.
     // Only the block at the very end is the runner's own count, and a skipped suite is missing there.
     const ended = /\n# tests (\d+)\n# suites \d+\n# pass (\d+)\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms [\d.]+\n$/.exec(output)
-    if (output.length >= maxOutput || !ended || ended[1] !== ended[2] || ended[1] === '0' || /^ *(?:not )?ok \d+ .*[^\\]# (?:SKIP|TODO)\b/im.test(output)) gaps.push('not every test of ' + file + ' ran and passed')
+    if (output.length >= maxOutput || !ended || ended[1] !== ended[2] || ended[1] === '0' || /^ *(?:not )?ok \d+ .*[^\\]# (?:SKIP|TODO)\b/im.test(output)) gaps.push('no full count of passed tests in ' + file)
 
     const lines = readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as { read?: string, gap?: string, end?: number })
     if (lines.at(-1)?.end === undefined || lines.filter(({ end }) => end !== undefined).length !== 1) gaps.push('the record of ' + file + ' has no clean end')
@@ -144,13 +145,13 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
     }
     if (!run.reads.includes(file)) gaps.add('no read of ' + file)
   }
-  const failed = [...gaps].some(gap => /^(?:failed|aborted|not every test|no test) /.test(gap))
+  const unclear = [...gaps].some(gap => /^(?:no pass|stopped|no full count|no test) /.test(gap))
   // An edit that somebody took back meanwhile still leaves another stamp.
   const after = stampsOf(checkout, files)
   for (const path of reads) if (stamps.get(path) !== after.get(path)) gaps.add('changed during the check ' + path)
   if (!isDeepStrictEqual(before, stateOf(checkout, start)) || !isDeepStrictEqual(work, readWork(checkout, files)) || command !== commandOf(check)) gaps.add('the checkout changed during the check')
   return { ran: true, checkout, command, work: workDigest(work), reads: [...reads].sort(), gaps: [...gaps].sort(),
-    state: failed ? 'failed' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection: [...check.files] }
+    state: unclear ? 'inconclusive' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection: [...check.files] }
 }
 
 /** Say on purpose that no check has run. Name everything earlier that nobody can account for. */
@@ -171,7 +172,7 @@ export function loadChecks(file: string): Checks | undefined {
     if (row?.ran === false) return texts(row.unaccounted) && row.state === 'none' ? row : undefined
     return row?.ran === true && [row.checkout, row.command, row.work].every(one => typeof one === 'string' && one) &&
       texts(row.reads) && texts(row.gaps) && (row.state === 'complete' ? row.reads.length && !row.gaps.length
-        : ['incomplete', 'failed'].includes(row.state) && row.gaps.length) && texts(row.selection) &&
+        : ['incomplete', 'inconclusive'].includes(row.state) && row.gaps.length) && texts(row.selection) &&
       [row.revision?.base, row.revision?.head, row.revision?.tree].every(one => typeof one === 'string' && one) && typeof row.revision.clean === 'boolean' ? row : undefined
   } catch { return undefined }
 }

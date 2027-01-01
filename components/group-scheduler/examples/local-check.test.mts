@@ -62,6 +62,14 @@ test('a complete record names the checkout, the revision, the selection, the com
   const sub = { 'sub/package.json': '{}', 'sub/a.mjs': '' }
   const looked = await project(t, { ...sub, ...body("import { findPackageJSON } from 'node:module'\nassert.ok(findPackageJSON('./sub/a.mjs', import.meta.url))\n") }).record()
   assert.deepEqual([looked.gaps, looked.reads], [[], ['case.test.ts', 'package.json', 'sub/a.mjs', 'sub/package.json', 'work.ts']])
+  // The endings .mjs and .mts say how a file is read, so these two need no manifest. Their own missing input still counts.
+  for (const ending of ['mjs', 'mts']) {
+    const bare = (more = '') => project(t, { 'package.json': null, 'case.test.ts': null, 'work.ts': null, ['work.' + ending]: 'export const value = 1\n',
+      ['case.test.' + ending]: start.replace('./work.ts', './work.' + ending) + more + passing }).record({ files: ['work.' + ending] }, { name: 'small', files: ['case.test.' + ending] })
+    const found = await bare()
+    assert.deepEqual([found.state, found.gaps, found.reads], ['complete', [], ['case.test.' + ending, 'work.' + ending]])
+    assert.deepEqual((await bare("await import('./later.mjs').catch(() => {})\n")).gaps, ['absent later.mjs'])
+  }
   // A branch name is resolved once, and only the full commit is saved.
   git('branch', 'start')
   assert.deepEqual((await record({ base: 'start' })).revision, clean.revision)
@@ -82,6 +90,7 @@ test('everything that the record cannot account for is a gap, although every tes
     [body("await fs.promises.readFile('other.txt')\n"), /^undeclared other\.txt$/],
     [body("fs.realpathSync.native('other.txt')\n"), /^undeclared other\.txt$/],
     [{ 'package.json': null }, /^no package\.json for case\.test\.ts$/],
+    [{ 'package.json': null, 'near.js': 'export {}', ...body("await import('./near.js')\n") }, /^no package\.json for near\.js$/],
     [body("fs.readdirSync('.')\n"), /^folder \.$/],
     [body("fs.existsSync('later.json')\n"), /^absent later\.json$/],
     [body("fs.readFileSync(process.execPath)\n"), /^outside the checkout: /],
@@ -101,6 +110,9 @@ test('everything that the record cannot account for is a gap, although every tes
     [body("process.setSourceMapsEnabled(true)\n"), /^source maps$/],
     [body("import module from 'node:module'\nmodule.setSourceMapsSupport(true)\n"), /^source maps$/],
     [body("try { fs.unlinkSync('later.json') } catch {}\n"), /^absent later\.json$/],
+    [body("import { findPackageJSON } from 'node:module'\ntry { findPackageJSON('nopkg', import.meta.url) } catch {}\n"), /^absent package\.json for nopkg$/],
+    // The way goes through a link in the temporary folder, and its parent is this project again.
+    [{ 'sub/keep.txt': '', ...body("fs.symlinkSync(process.cwd() + '/sub', process.env.TMPDIR + '/way')\nfs.readFileSync(process.env.TMPDIR + '/way/../other.txt')\n") }, /^undeclared other\.txt$/],
     [body("import dns from 'node:dns'\nawait dns.promises.lookup('localhost').catch(() => {})\n"), /^network$/],
     [body("try { fs.utimesSync('later.json', 1, 1) } catch {}\n"), /^absent later\.json$/],
     [body("process.chdir('.')\n"), /^folder \.$/],
@@ -131,7 +143,7 @@ test('everything that the record cannot account for is a gap, although every tes
   assert.deepEqual([threaded.state, threaded.gaps], ['incomplete', ['loader thread']])
   // A start that the recorder does not know by name fails all the same.
   const unknown = await project(t, body("const { WASI } = process.getBuiltinModule('node:wasi')\nnew WASI({ version: 'preview1' })\n")).record()
-  assert.equal(unknown.state, 'failed')
+  assert.equal(unknown.state, 'inconclusive')
   // A link inside the project decides which file is read.
   const linkedData = project(t, body("fs.readFileSync('link.json')\nawait import('./link.mjs')\n"))
   linkedData.write('real.mjs', '')
@@ -154,25 +166,25 @@ test('everything that the record cannot account for is a gap, although every tes
 
 test('a check that failed, stopped early, skipped or tested nothing is never a complete record', async t => {
   const cases: [Record<string, string | null>, RegExp, number?][] = [
-    [body("test('wrong', () => assert.equal(value, 2))\n"), /^failed case\.test\.ts$/],
-    [body("test('waits', () => new Promise(resolve => setTimeout(resolve, 60_000)))\n"), /^aborted case\.test\.ts$/, 1500],
+    [body("test('wrong', () => assert.equal(value, 2))\n"), /^no pass in this recording of case\.test\.ts$/],
+    [body("test('waits', () => new Promise(resolve => setTimeout(resolve, 60_000)))\n"), /^stopped case\.test\.ts$/, 1500],
     [body("process.kill(process.pid, 'SIGKILL')\n"), /^the record of case\.test\.ts has no clean end$/],
-    [body("process.exit(0)\n"), /^not every test of case\.test\.ts ran and passed$/],
-    [body("test.skip('later', () => {})\n"), /^not every test of case\.test\.ts ran and passed$/],
-    [{ 'case.test.ts': start }, /^not every test of case\.test\.ts ran and passed$/],
-    [body("import { describe } from 'node:test'\ndescribe('all', { skip: true }, () => { test('one', () => {}) })\n"), /^not every test of case\.test\.ts ran and passed$/],
-    [body("test.skip('later', () => {})\ntest('says', t => { t.diagnostic('tests 9'); t.diagnostic('pass 9') })\n"), /^not every test of case\.test\.ts ran and passed$/],
+    [body("process.exit(0)\n"), /^no full count of passed tests in case\.test\.ts$/],
+    [body("test.skip('later', () => {})\n"), /^no full count of passed tests in case\.test\.ts$/],
+    [{ 'case.test.ts': start }, /^no full count of passed tests in case\.test\.ts$/],
+    [body("import { describe } from 'node:test'\ndescribe('all', { skip: true }, () => { test('one', () => {}) })\n"), /^no full count of passed tests in case\.test\.ts$/],
+    [body("test.skip('later', () => {})\ntest('says', t => { t.diagnostic('tests 9'); t.diagnostic('pass 9') })\n"), /^no full count of passed tests in case\.test\.ts$/],
     [{ 'case.test.ts': null }, /^no test case\.test\.ts$/],
   ]
   for (const [change, gap, limitMs] of cases) {
     const found = await project(t, change).record({ ...(limitMs && { limitMs }) })
-    assert.equal(found.state, 'failed', String(gap))
+    assert.equal(found.state, 'inconclusive', String(gap))
     assert.ok(found.gaps.some(one => gap.test(one)), gap + ' in ' + found.gaps.join(', '))
   }
   const none = await project(t).record({}, { name: 'small', files: [] })
-  assert.deepEqual([none.state, none.reads, none.gaps], ['failed', [], ['no test selected']])
+  assert.deepEqual([none.state, none.reads, none.gaps], ['inconclusive', [], ['no test selected']])
   const outside = await project(t).record({}, { name: 'small', files: ['../case.test.ts'] })
-  assert.deepEqual([outside.state, outside.reads, outside.gaps], ['failed', [], ['no test ../case.test.ts']])
+  assert.deepEqual([outside.state, outside.reads, outside.gaps], ['inconclusive', [], ['no test ../case.test.ts']])
 })
 
 test('no check yet is a statement of its own, and a missing or damaged record never becomes one', async t => {

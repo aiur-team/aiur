@@ -29,7 +29,8 @@ function locate(value: unknown) {
   const path = value instanceof URL ? fileURLToPath(value) : value instanceof Uint8Array ? Buffer.from(value).toString() : value
   if (typeof path !== 'string') return
   const full = resolve(path)
-  try { return { path: real(full), full, found: true } } catch { return { path: full, full, found: false } }
+  // Use the original text. In link/../file the link decides, and a tidied path has lost it.
+  try { return { path: real(path), full, found: true } } catch { return { path: full, full, found: false } }
 }
 function opened(value: unknown, folder = false) {
   // A number or a handle is a file that this process has already opened by name.
@@ -77,10 +78,9 @@ watch(module, ['setSourceMapsSupport'], () => note({ gap: 'source maps' }))
 watch(module, ['register'], () => note({ gap: 'loader thread' }))
 const find = module.findPackageJSON
 module.findPackageJSON = (...args) => {
-  const found = find(...args)
-  if (found) opened(found)
-  else note({ gap: 'absent package.json' })
-  return found
+  let found
+  // It can also throw, and a check can catch that.
+  try { return found = find(...args) } finally { if (found) opened(found); else note({ gap: 'absent package.json for ' + String(args[0]) }) }
 }
 watch(process, ['dlopen', 'binding'], ([name]) => note({ gap: 'native code' + (typeof name === 'string' ? ' ' + name : '') }))
 workers.Worker = class extends workers.Worker { constructor(...args: ConstructorParameters<typeof workers.Worker>) { note({ gap: 'worker thread' }); super(...args) } }
@@ -119,12 +119,12 @@ module.registerHooks({ resolve(name, context, next) {
   if (url.startsWith('file:')) {
     const at = locate(new URL(url))!
     opened(at.path)
-    // Node reads the nearest manifest itself, and one that is added later could change how this file is read.
+    // Node reads the nearest manifest itself. Without one only the ending .mjs or .mts says how this file is read.
     let folder = dirname(at.path)
     while (!exists(join(folder, 'package.json')) && inside(dirname(folder), root)) folder = dirname(folder)
     const manifest = join(folder, 'package.json')
     if (exists(manifest)) opened(manifest)
-    else note({ gap: 'no package.json for ' + relative(root, at.path) })
+    else if (!/\.m[jt]s$/.test(at.path)) note({ gap: 'no package.json for ' + relative(root, at.path) })
     // The test runner opens saved snapshots without these calls.
     if (exists(at.path + '.snapshot')) opened(at.path + '.snapshot')
   }
