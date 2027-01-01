@@ -111,8 +111,74 @@ test('a busy ticket restores its visible range and keeps references with the aut
   assert.equal(scoped.controller.reconnect(), false)
   assert.equal(loads, 10)
   scoped.controller.close()
+  await checkFirstAppend()
   await checkPanel(t)
 })
+
+// The first reply arrives before the reader pages back. The host shows 60 rows, and only the granted reader says where its window starts.
+async function checkFirstAppend() {
+  let revision = 1
+  const line = n => ({ source, position: n, recorded: 'line-' + n, role: 'assistant', excerpt: 'Reply ' + n, visibility: 'visible' })
+  const rows = Array.from({ length: 120 }, (_, i) => line(i + 1))
+  const journal = {
+    grant: () => ({ source, revision: String(revision), grant: 'reader' }),
+    load: scope => ({ scope, rows, complete: true }),
+  }
+  function client(scoped) {
+    let notify
+    const requests = []
+    const controller = new TicketDetailController({
+      subscribe(_, notice) { notify = notice; return () => {} },
+      async read(_, signal, prior) {
+        const first = prior?.('chat', 'reader', source.attempt)
+        const start = rows.findIndex(row => row.visibility === 'visible' && row.recorded === first)
+        const limit = start < 0 ? 60 : rows.length - start
+        requests.push(limit)
+        const { entries, next, gaps } = readExchange({ source, limit }, journal)
+        return {
+          status: 'read', key, revision, ...(scoped && { historyGrant: 'reader' }), sources: {},
+          history: { chat: {
+            entries: entries.map(row => ({ id: row.recorded, text: row.excerpt, attempt: source.attempt, atMs: null })),
+            cursor: next ? JSON.stringify(next) : null, gap: gaps.length > 0,
+          } },
+        }
+      },
+      async earlier() { requests.push('earlier'); return { status: 'unavailable' } },
+    })
+    controller.open(key)
+    return { controller, requests, refresh: () => notify({ status: 'changed', key, revision }) }
+  }
+  const plain = client(false), scoped = client(true)
+  /** Exactly the rows from first through last, and a cursor to what came before them. */
+  function shows({ controller: { state } }, first, last, gap) {
+    const { entries, cursor, gap: gapped } = state.history.chat
+    const expected = Array.from({ length: last - first + 1 }, (_, i) => ['line-' + (first + i), 'Reply ' + (first + i)])
+    assert.deepEqual(entries.map(row => [row.id, row.text]), expected)
+    assert.deepEqual([state.status, state.revision, JSON.parse(cursor).before, gapped], ['ready', revision, first, gap])
+  }
+  async function change() {
+    revision++
+    plain.refresh()
+    scoped.refresh()
+    await settle()
+  }
+  await settle()
+  shows(plain, 61, 120, false)
+  shows(scoped, 61, 120, false)
+  rows.push(line(121))
+  await change()
+  shows(plain, 62, 121, false)
+  shows(scoped, 61, 121, false)
+  rows[60].visibility = 'hidden'
+  await change()
+  shows(plain, 62, 121, true)
+  shows(scoped, 62, 121, true)
+  // The number of rows in each request. Nobody asked for an earlier page.
+  assert.deepEqual(plain.requests, [60, 60, 60])
+  assert.deepEqual(scoped.requests, [60, 61, 60])
+  plain.controller.close()
+  scoped.controller.close()
+}
 
 // Use the installed dialog and its real panel lifetime. Only the DOM and the host's owners are simulated.
 function hostRoot() {
