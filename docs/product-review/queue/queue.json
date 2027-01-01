@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.29",
-  "base": "2f8652aa83421e2e6ab313e6f7418cbd9845d7df",
-  "taken": "2027-01-01 05:57:05 UTC",
+  "revision": "2027-01-01.30",
+  "base": "be224c688d003862a71d5282e2c0e26bfcc6fd6a",
+  "taken": "2027-01-01 06:02:19 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 94,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -27,12 +27,14 @@
     "10437",
     "10404",
     "10291",
-    "10505",
+    "10521",
+    "10522",
     "10447",
     "10488",
     "10493",
     "10414",
     "9064",
+    "10524",
     "10461",
     "10380",
     "9254",
@@ -47,7 +49,6 @@
     "10405",
     "10415",
     "10153",
-    "10495",
     "10496",
     "10500",
     "10501",
@@ -57,6 +58,7 @@
     "10509",
     "10510",
     "10511",
+    "10523",
     "10458",
     "10459",
     "10376",
@@ -82,6 +84,7 @@
     "10512",
     "10513",
     "10514",
+    "10525",
     "10460",
     "9179",
     "9202",
@@ -110,6 +113,7 @@
     "9343"
   ],
   "holds": [
+    "10456",
     "10494",
     "10487",
     "10417",
@@ -122,12 +126,12 @@
     "10437",
     "10404",
     "10291",
-    "10505",
     "10447",
     "10488",
     "10493",
     "10414",
     "9064",
+    "10524",
     "10461",
     "10380",
     "9254",
@@ -141,7 +145,6 @@
     "10238",
     "10405",
     "10415",
-    "10495",
     "10496",
     "10376",
     "10374",
@@ -266,13 +269,11 @@
     "10488": 1,
     "10493": 1,
     "10494": 1,
-    "10495": 2,
     "10496": 2,
     "10497": 3,
     "10498": 3,
     "10500": 2,
     "10501": 2,
-    "10505": 1,
     "10506": 2,
     "10507": 2,
     "10508": 2,
@@ -281,7 +282,12 @@
     "10511": 2,
     "10512": 3,
     "10513": 3,
-    "10514": 3
+    "10514": 3,
+    "10521": 1,
+    "10522": 1,
+    "10523": 2,
+    "10524": 1,
+    "10525": 3
   },
   "waves": [
     [
@@ -317,13 +323,11 @@
       "10460",
       "10487",
       "10494",
-      "10495",
       "10496",
       "10497",
       "10498",
       "10500",
       "10501",
-      "10505",
       "10506",
       "10507",
       "10508",
@@ -333,6 +337,10 @@
       "10512",
       "10513",
       "10514",
+      "10521",
+      "10522",
+      "10523",
+      "10525",
       "9318",
       "9321",
       "9349",
@@ -354,6 +362,7 @@
       "10470",
       "10488",
       "10493",
+      "10524",
       "9064",
       "9319",
       "9322"
@@ -671,6 +680,10 @@
       10494
     ],
     "10493": [
+      10494
+    ],
+    "10524": [
+      10522,
       10494
     ]
   },
@@ -1594,7 +1607,6 @@
       "scope": "Review request",
       "outcome": "Also document paging across changes in WAITS.md. Update the existing review guide for the landed #10503 partial list. Demonstrate the difference between the retained good rows here and the unavailable Inbox view. No new service.",
       "holds": [
-        "PR #10520",
         "review · Cloud lead"
       ],
       "files": [
@@ -1770,7 +1782,9 @@
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
       "outcome": "Resume the clean offline host checkpoint with its existing writer. Compare published claims with desk.snapshot() and test clocks across processes. Join both callers after #10494.",
-      "holds": [],
+      "holds": [
+        "active · Cloud A"
+      ],
       "files": [
         "components/donate/host.mts",
         "components/donate/host.test.mts",
@@ -1969,29 +1983,7 @@
       "needs": {
         "9172": 9701
       },
-      "ownerAction": "Maintainer adapter. Implement withdrawals and selection now. Refresh for #10493."
-    },
-    "10495": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10495#issuecomment-8274205791"
-      ],
-      "question": "Does a second gateway joining during the read turn an empty result into an explicit gap until its work is read?",
-      "offered": true,
-      "title": "Fleet View · Keep a gateway that joins during a read out of the empty count",
-      "scope": "Fleet membership",
-      "outcome": "Keep an unread newly joined gateway from making a project look completely empty. Verify stable and recovered views.",
-      "holds": [
-        "PR #10518",
-        "review · PC-Aiurv1"
-      ],
-      "files": [
-        "components/fleet-view/client/read.ts",
-        "components/fleet-view/client/read.test.ts"
-      ],
-      "needs": {
-        "9208": 9748,
-        "9209": 9747
-      }
+      "ownerAction": "Maintainer adapter. Use the landed Work Claims read from #10499."
     },
     "10496": {
       "reports": [
@@ -2003,7 +1995,6 @@
       "scope": "Ticket completion",
       "outcome": "Reconcile a no-change report with a linked merge before close or delivery. Compare the decision to the existing closure check.",
       "holds": [
-        "PR #10519",
         "review · Cloud lead"
       ],
       "files": [
@@ -2082,28 +2073,6 @@
         "9116": 9449,
         "9118": 9532,
         "9119": 9894
-      }
-    },
-    "10505": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10505#issuecomment-8274157904"
-      ],
-      "offered": true,
-      "title": "Triggers · Recover a second finding on the same revision after a missed notification",
-      "scope": "Lost review event",
-      "outcome": "#10517 landed. Check the combined sweep with #10515 and reconcile the stopped checkout. Preserve the later-head case in a separate host task.",
-      "holds": [
-        "assessment · Cloud C"
-      ],
-      "files": [
-        "components/group-triggers/test/feedback-sweep.test.ts"
-      ],
-      "needs": {
-        "9093": 9897,
-        "9125": 9543,
-        "9128": 9548,
-        "9129": 9647,
-        "9253": 9902
       }
     },
     "10506": {
@@ -2271,6 +2240,96 @@
         "9212": 9478
       },
       "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
+    },
+    "10521": {
+      "question": "Does an old held finding block unrelated eligible feedback even after the newest head is known?",
+      "offered": true,
+      "title": "Triggers · Let a later finding reach the host when an older one stays held",
+      "scope": "Feedback handoff",
+      "outcome": "Durably receive F2 on H1 without sending a stale repair. Show an eligible F3 on H2 survives restart and reaches the intended worker once.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/feedback-inbox.mts",
+        "components/group-triggers/examples/feedback-inbox.test.mts"
+      ],
+      "needs": {
+        "9093": 9897,
+        "9125": 9543,
+        "9128": 9548,
+        "9129": 9647,
+        "9253": 9902,
+        "10505": 10517
+      }
+    },
+    "10522": {
+      "question": "Can one dated reading at exactly the cutoff be treated differently depending on which worker asks?",
+      "offered": true,
+      "title": "Quota Monitor · Share one window freshness rule with local callers",
+      "scope": "Quota window status",
+      "outcome": "Extract the existing Quota Monitor classification. Show the local helper and the granted reader agree at 299999, 300000 and 300001 ms.",
+      "holds": [],
+      "files": [
+        "components/group-quota/windows.ts",
+        "components/group-quota/windows.test.ts"
+      ],
+      "needs": {
+        "9144": 9659
+      }
+    },
+    "10523": {
+      "question": "Can a replay recover an edit without guessing who was moved from the final permutation?",
+      "offered": true,
+      "title": "Build Queue · Preserve which ticket an offline editor moved through lost replies",
+      "scope": "Offline priority edit",
+      "outcome": "Replay an offline priority edit through a lost response. Distinguish a retry from a different intended ticket with the same final list.",
+      "holds": [],
+      "files": [
+        "components/group-queue/test/editor-intent-replay.test.ts"
+      ],
+      "needs": {
+        "9169": 9720,
+        "9170": 9720,
+        "9171": 9924
+      }
+    },
+    "10524": {
+      "question": "Can a fresh weekly observation hide a stale shorter window?",
+      "offered": true,
+      "title": "Donate · Use Quota Monitor for each dated allowance reading",
+      "scope": "Pool readings",
+      "outcome": "Use the existing Quota Monitor result for each pool. Accept two separately dated fresh readings and refuse stale ones before a comment, session or publication.",
+      "holds": [
+        "Waiting for #10522, #10494",
+        "waiting · adapter"
+      ],
+      "files": [
+        "components/donate/allowance.mjs",
+        "components/donate/allowance.test.mjs",
+        "components/donate/test-services.mjs",
+        "components/donate/cli.test.mjs",
+        "components/donate/USAGE.md",
+        "components/donate/SKILL.md",
+        "docs/spec/volunteer-agents.md"
+      ],
+      "needs": {
+        "9144": 9659
+      },
+      "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
+    },
+    "10525": {
+      "question": "Does ignoring the short window change a spending decision when only the weekly one is current?",
+      "offered": true,
+      "title": "Donate verification · Require fresh readings for both weekly and short windows",
+      "scope": "Donate model",
+      "outcome": "Model an unknown or stale short window alongside a fresh weekly window. Challenge it with a weaker rule which skips one pool.",
+      "holds": [],
+      "files": [
+        "docs/formal/Donate.mts"
+      ],
+      "needs": {
+        "9144": 9659
+      },
+      "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
     }
   }
 }

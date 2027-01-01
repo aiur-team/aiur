@@ -174,17 +174,7 @@
     "needs": {
       "9172": 9701
     },
-    "ownerAction": "Maintainer adapter. Implement withdrawals and selection now. Refresh for #10493."
-  },
-  "10495": {
-    "files": [
-      "components/fleet-view/client/read.ts",
-      "components/fleet-view/client/read.test.ts"
-    ],
-    "needs": {
-      "9208": 9748,
-      "9209": 9747
-    }
+    "ownerAction": "Maintainer adapter. Use the landed Work Claims read from #10499."
   },
   "10496": {
     "files": [
@@ -236,18 +226,6 @@
       "9116": 9449,
       "9118": 9532,
       "9119": 9894
-    }
-  },
-  "10505": {
-    "files": [
-      "components/group-triggers/test/feedback-sweep.test.ts"
-    ],
-    "needs": {
-      "9093": 9897,
-      "9125": 9543,
-      "9128": 9548,
-      "9129": 9647,
-      "9253": 9902
     }
   },
   "10506": {
@@ -352,5 +330,62 @@
       "9212": 9478
     },
     "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
+  },
+  "10521": {
+    "files": [
+      "components/group-triggers/examples/feedback-inbox.mts",
+      "components/group-triggers/examples/feedback-inbox.test.mts"
+    ],
+    "needs": {
+      "9093": 9897,
+      "9125": 9543,
+      "9128": 9548,
+      "9129": 9647,
+      "9253": 9902,
+      "10505": 10517
+    }
+  },
+  "10522": {
+    "files": [
+      "components/group-quota/windows.ts",
+      "components/group-quota/windows.test.ts"
+    ],
+    "needs": {
+      "9144": 9659
+    }
+  },
+  "10523": {
+    "files": [
+      "components/group-queue/test/editor-intent-replay.test.ts"
+    ],
+    "needs": {
+      "9169": 9720,
+      "9170": 9720,
+      "9171": 9924
+    }
+  },
+  "10524": {
+    "files": [
+      "components/donate/allowance.mjs",
+      "components/donate/allowance.test.mjs",
+      "components/donate/test-services.mjs",
+      "components/donate/cli.test.mjs",
+      "components/donate/USAGE.md",
+      "components/donate/SKILL.md",
+      "docs/spec/volunteer-agents.md"
+    ],
+    "needs": {
+      "9144": 9659
+    },
+    "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
+  },
+  "10525": {
+    "files": [
+      "docs/formal/Donate.mts"
+    ],
+    "needs": {
+      "9144": 9659
+    },
+    "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
   }
 }
