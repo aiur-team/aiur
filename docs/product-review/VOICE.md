@@ -4,6 +4,8 @@
 
 **For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
 
+**23:12 UTC · [Three local starts and two integration gaps](2027-01-01-v1-integration.md)** · Use this for the latest staffing and test results. All three existing scopes are busy. The public CLI shows 17 of 104 titles even though all 104 are available in the web table. A caller using the real Scheduler also tried to reserve another ticket after losing information. No external restart or new live trial.
+
 **Start here · January 1 evening update** · [What changed](VOICE-UPDATE.md) · [All 104 tickets with worker roles](../plans/2027-01-01-v1-work/order.md) · [Critical paths](../plans/2027-01-01-v1-work/validation.md) · [Live order](queue/README.md)
 
 At [21:45 UTC](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/queue.json) the project had 104 issues, 20 PRs, 16 PRs targeting V1, and zero fresh file pickups. Check the live page before allocating work. The earlier sections below preserve dated observations. Use the evening update when they differ.

@@ -1,8 +1,14 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 22:50 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 23:12 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
+
+## January 1, 2027 · Local work underway
+
+**[What ran, what failed and who checks it](2027-01-01-v1-integration.md)** · [Start](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293211648) · [Scheduler team](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293217339) · [Composer and Inbox team](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293231906)
+
+The .137 observation predates the three starts at 23:09 UTC. Treat #10613, #10757 and #10800 as busy. Keep #10559 held. Check the latest reports and original desk before any decision. No new contributor pickup. No live client, PR execution or landing. The two rehearsal choices on .137 went to the original writers. The third job is a repair of an existing draft.
 
 ## January 1, 2027 · Order .137
 

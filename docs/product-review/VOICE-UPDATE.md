@@ -2,6 +2,8 @@
 
 **January 1, 2027 · [Main handoff](VOICE.md) · [Decisions awaiting the owner](VOICE.md#decisions-to-recover) · [Current queue](queue/README.md)**
 
+**[23:12 UTC update](2027-01-01-v1-integration.md)** · Three existing local repairs started at 23:09. #10613, #10757 and #10800 are busy. The CI entry now has six files. Its author reads the Scheduler change first. Page .137 has 58 first-wave entries and 13 code roles. The earlier capture below remains useful for comparison. Read the new evidence before discussing the public CLI, internal use or review delays.
+
 ### The answer in thirty seconds
 
 A public list is working. A continuous contribution experience still needs a real caller, a way to confirm the assignment and reliable review after return. For Monday, I recommend one witnessed game change with a recovery and independent play check. Credit Aiur for the operations it actually performed. Keep OGM’s existing writer while we learn what remains manual.
@@ -19,7 +21,7 @@ At the [21:45 UTC capture][capture] there were **104 issues and 20 PRs**. The sa
 | Why do we still have so much work? | Fourteen of [15 narrow returns][narrow] have local evidence. [#10757][lost] still fails one case. Four other landed changes require operational proof. Record each accepted local result once, keep its end-to-end outcome on its parent and count new issues separately. |
 | What would speed us up? | Pair a reviewer with the returning author and someone who can actually witness the outcome. Use additional agents on independent observations. Track time to first review, correction by the same author, next confirmed start and successful recovery. New PR volume alone tells us very little. |
 
-**Two pieces of work could run in parallel.** I [checked both proposed assignments](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292640861) at the same V1 revision. The two-file Scheduler repair and the six-file CI plan share no file. They do share a person who would write one change and review the other. Reserve time for that review. Before either edit, follow the same claim path as an outside worker. The CI plan also needs its older role, scope and prerequisite reconciled. No new coding assignment has started. [Open the offline map](../plans/2027-01-01-v1-work/Aiur-V1.html) from the GitHub download button.
+**At the earlier capture two pieces could run in parallel.** I [checked both proposed assignments](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292640861) at the same V1 revision. The two-file Scheduler repair and the six-file CI plan share no file. They do share a person who would write one change and review the other. Reserve time for that review. Before either edit, follow the same claim path as an outside worker. The CI plan also needs its older role, scope and prerequisite reconciled. No new coding assignment had started at that capture. [Open the offline map](../plans/2027-01-01-v1-work/Aiur-V1.html) from the GitHub download button.
 
 ## Why Carmen's agent ran out of work
 

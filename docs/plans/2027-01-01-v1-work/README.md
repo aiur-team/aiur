@@ -6,6 +6,8 @@
 
 [Requirements](requirements.md) · [Decisions](decisions.md) · [Owner questions](questions-or-commands.md) · [Shared order](../../product-review/queue/README.md) · [Contributor guide](../../product-review/queue/PICKUP.md)
 
+**[23:12 UTC engineering update](../../product-review/2027-01-01-v1-integration.md)** · The research and interactive map below describe the earlier capture. The two later P1 selections and the Inbox draft are with their original writers. Use the latest handoff alongside the queue before choosing work.
+
 **[Interactive order and dependency map](Aiur-V1.html)** · On GitHub choose **Download raw file** and open the saved HTML locally. It works offline. Filter the 104 rows by wave, role, priority, status or lane. Select a ticket to see its restrictions, conflicts and evidence. The first view includes deferred devices. Select **17 checks + 1 input** for the original active path. The links to GitHub require a connection.
 
 Use [the shared page](../../product-review/queue/README.md) to choose work. At [capture .136](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/queue.json), 104 open issues had priority, feature, lane, role and complexity on GitHub. All file pickups were held. A role describes the requested help. It cannot assign work.
