@@ -1,4 +1,5 @@
-// Two offline editors of one queue. Queue, replica and the money rows are the real ones, in SQLite. The editors, their network and the BO-25 reader are simulated.
+// Two offline editors of one queue. Queue, replica and the money rows are the real ones, in SQLite. The editors, their network and the BO-25 reader are simulated,
+// and so are the host's records of who set each priority. Nothing is sent to anybody.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,47 +8,14 @@ import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { reserve, spendSchema } from '../../spend-limits/reserve.ts'
 import { previewGroupMove } from '../src/queue.ts'
-import type { QueueCommit, QueueReceipt } from '../src/commit.ts'
+import type { QueueCommit, QueueReceipt, QueueWriter } from '../src/commit.ts'
+import { reconnectEditor, type Choice, type Editor, type Review } from '../examples/reconnect-editor.mts'
 import { syncQueue, type QueueAuthority, type QueueReplica, type ReplicaState } from '../src/replica.ts'
 
 type Head = NonNullable<ReturnType<QueueAuthority['read']>>
-type Choice = { queue: string, actor: string, work: string, peers: string[], nowMs: number, maxAgeMs: number }
-/** What the person reads before a second try. `move` is only what they changed, never their old copy of the rest. */
-export type Review = { head: { revision: string, order: readonly string[], weeklyBps: Head['weeklyBps'] }, move: { work: string, to: number }, order: readonly string[] }
-export type Editor = { choice: Choice, local: QueueReplica, authority?: QueueAuthority, move: { work: string, to: number }, nextKey(): string, confirm(review: Review): Promise<boolean> }
-
-/** Put one task at a position. Every other task keeps its order. */
-function place(order: readonly string[], { work, to }: Editor['move']) {
-  if (!order.includes(work)) return
-  return order.filter(key => key !== work).toSpliced(to, 0, work)
-}
-
-/**
- * Send the saved move again after a reconnect. After a conflict, the person confirms the move on the current queue, which keeps the changes of others.
- * It never confirms by itself, and it never touches a reservation.
- * @returns `applied`, or why the queue does not have the move from this editor yet.
- */
-export async function reconnectEditor({ choice, local, authority, move, nextKey, confirm }: Editor): Promise<'applied' | 'nothing pending' | 'offline' | 'waiting' | 'needs review' | 'task is gone' | 'denied' | 'unavailable' | 'invalid'> {
-  if (!authority) return 'offline'
-  const sent = syncQueue({ ...choice, replay: true }, local, authority)
-  if (typeof sent === 'string') return sent === 'conflict' ? 'needs review' : sent
-  if (typeof sent.submission === 'object') return 'applied'
-  if (sent.submission === undefined) return 'nothing pending'
-  if (sent.submission === 'denied') return 'denied'
-  if (sent.submission !== 'conflict') return 'waiting'
-  const { head } = sent
-  if (!head || sent.pending?.change !== 'order') return 'needs review'
-  const order = place(head.order, move)
-  if (!order) return 'task is gone'
-  const { revision, weeklyBps, holds, weights } = head
-  if (await confirm({ head: structuredClone({ revision, order: head.order, weeklyBps }), move: { ...move }, order: [...order] }) !== true) return 'needs review'
-  // Everything except the order comes from the current queue. If it changed again during the review, this is a new conflict.
-  const proposal: QueueCommit = { queue: choice.queue, actor: choice.actor, key: nextKey(), expected: revision, preview: false, change: 'order', order, holds, weights, weeklyBps }
-  const again = syncQueue({ ...choice, proposal, replay: true }, local, authority)
-  if (typeof again === 'string') return again === 'conflict' ? 'needs review' : again
-  if (typeof again.submission === 'object') return 'applied'
-  return again.submission === 'conflict' ? 'needs review' : again.submission === 'denied' ? 'denied' : 'waiting'
-}
+type Priority = NonNullable<QueueCommit['priority']>
+/** Who last decided the rank of a task. The host keeps it next to the queue. */
+type Rank = { work: string, project: string, generation: string, decision: string, setter: string }
 
 const first: Head = {
   queue: 'main', revision: 'r1', order: ['P/1', 'P/2', 'Q/1'], holds: ['Q/1'], weights: { P: 7, Q: 3 }, weeklyBps: { team: { P: 4000, Q: 6000 } },
@@ -61,11 +29,14 @@ const moved = edit('Ada', 'move-1', { order: ['P/2', 'P/1', 'Q/1'] })
 function world(t: TestContext, seed = first) {
   const root = mkdtempSync(join(tmpdir(), 'allocation-')), db = new DatabaseSync(join(root, 'owner.sqlite'), { timeout: 5000 })
   t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }) })
-  db.exec(spendSchema + `CREATE TABLE head (body TEXT NOT NULL); CREATE TABLE receipts (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+  db.exec(spendSchema + `CREATE TABLE head (body TEXT NOT NULL); CREATE TABLE receipts (id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE ranks (work TEXT PRIMARY KEY, body TEXT NOT NULL);
     INSERT INTO spend_policy VALUES (1, 'v1', 1, 1);
     INSERT INTO spend_grants VALUES ('P', 'service', 'R', '1', 'login', 'pool', 'lab', 'v1', 'bound-20', 'units', '20', 'verified', 1, 'blocked');
     INSERT INTO spend_windows VALUES ('week', 'week-1', 'v1', 'units', '100', 'pool', NULL, NULL, NULL)`)
   db.prepare('INSERT INTO head VALUES (?)').run(JSON.stringify(seed))
+  const rank = (row: Rank) => { db.prepare('INSERT OR REPLACE INTO ranks VALUES (?, ?)').run(row.work, JSON.stringify(row)) }
+  const ranks = () => db.prepare('SELECT body FROM ranks ORDER BY work').all().map(row => JSON.parse(String(row.body)) as Rank)
+  for (const work of seed.order) rank({ work, project: seed.projects[work], generation: '1', decision: 'd ' + work, setter: 'creator of ' + work })
   const request = { key: 'k', project: 'P', provider: 'service', run: 'R', attempt: '1', account: 'login', initiative: 'lab', windows: ['week-1'], unit: 'units', policyRev: 'v1', ceiling: '20', enforcementRef: 'bound-20' }, hold = reserve(request, db)
   assert.ok(typeof hold === 'object')
   const w = {
@@ -73,6 +44,13 @@ function world(t: TestContext, seed = first) {
     interrupt: false, lose: 0, sends: 0, granted: new Set(['Ada', 'Bo']), readers: new Set<string>(), hidden: false,
     head: () => JSON.parse(String(db.prepare('SELECT body FROM head').get()!.body)) as Head,
     receipts: () => Number(db.prepare('SELECT count(*) AS n FROM receipts').get()!.n),
+    rank, ranks,
+    /** Every notice that the host saved, as task and recipient. */
+    notices: () => db.prepare('SELECT body FROM receipts ORDER BY rowid').all().flatMap(row =>
+      (JSON.parse(String(row.body)) as QueueReceipt).priority?.demotions.map(({ work, recipient }) => work + ' to ' + recipient) ?? []),
+    /** A new review of these tasks, as a host would prepare it from its current records. */
+    fresh: (affected: readonly string[], reason = 'Still urgent'): Priority => ({ project: 'P', reason, prior: Object.fromEntries(ranks()
+      .filter(row => affected.includes(row.work)).map(({ work, generation, decision }) => [work, { generation, decision }])) }),
     /** A made-up reader for BO-25 on its real rows. */
     reserved: () => db.prepare('SELECT limitRef, held FROM spend_holds WHERE open=1').all().map(row => ({ ...row })),
     left: () => db.prepare('SELECT available FROM spend_windows').get()!.available,
@@ -89,7 +67,12 @@ function world(t: TestContext, seed = first) {
           const result = decide({
             actor, allowed: () => allowed() && !w.readers.has(actor), read: w.head, nextRevision: 'r' + (w.receipts() + 2),
             receipt: id => { const row = db.prepare('SELECT body FROM receipts WHERE id=?').get(id); return row && JSON.parse(String(row.body)) as QueueReceipt },
+            priorities: (project, keys) => ranks().filter(row => row.project === project && keys.includes(row.work)),
             save(id, next, receipt) {
+              const before = w.head().order
+              // A plain reorder leaves no evidence of who set the new rank.
+              if (!receipt.priority) next.order.forEach((work, i) => { if (before[i] !== work) db.prepare('DELETE FROM ranks WHERE work=?').run(work) })
+              for (const { work } of receipt.priority?.changes ?? []) rank({ ...ranks().find(row => row.work === work)!, decision: receipt.revision, setter: receipt.actor })
               db.prepare('UPDATE head SET body=?').run(JSON.stringify({ ...w.head(), ...next }))
               if (w.interrupt) throw Error('before storing receipt')
               db.prepare('INSERT INTO receipts VALUES (?, ?)').run(id, JSON.stringify(receipt))
@@ -108,7 +91,7 @@ function world(t: TestContext, seed = first) {
   function editor(actor: string, machine: string, move: Editor['move'] = { work: 'P/2', to: 0 }) {
     const disk = new DatabaseSync(join(root, machine + '.sqlite'))
     t.after(() => disk.close())
-    disk.exec('CREATE TABLE states (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+    disk.exec('CREATE TABLE IF NOT EXISTS states (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
     const local: QueueReplica = {
       actor, allowed: () => w.granted.has(actor),
       read: id => { const row = disk.prepare('SELECT body FROM states WHERE id=?').get(id); return row && JSON.parse(String(row.body)) as ReplicaState },
@@ -122,7 +105,9 @@ function world(t: TestContext, seed = first) {
       /** Save an edit on this computer only. */
       draft: (proposal: QueueCommit) => { const saved = syncQueue({ ...choice, proposal }, local); assert.ok(typeof saved === 'object' && saved.submission === 'pending-local', String(saved)) },
       open: () => { const now = syncQueue(choice, local, connect(actor)); assert.ok(typeof now === 'object', String(now)); return now },
-      reconnect: (change: Partial<Editor> = {}) => reconnectEditor({ ...base, ...change }),
+      /** The result of one reconnect. A receipt counts as applied. */
+      reconnect: async (change: Partial<Editor> = {}) => { const result = await reconnectEditor({ ...base, ...change }); return typeof result === 'object' ? 'applied' : result },
+      receipt: async (change: Partial<Editor> = {}) => { const result = await reconnectEditor({ ...base, ...change }); assert.ok(typeof result === 'object', String(result)); return result },
     }
   }
   /** One reservation of 20 units, whatever happens to the queue. Its owner still knows it by the first key. */
@@ -312,4 +297,204 @@ test('a pending group move cannot be rebased as an individual ticket when anothe
   assert.equal(latest.head?.groups?.revision, 'r2')
   assert.deepEqual([latest.head?.order, w.receipts()], [grouped.order, 1])
   money()
+})
+
+// Q/1 stands between the tasks of P. Ada moves P/2 up, so P/1 goes down and its setter must hear of it.
+const mixed: Head = { ...first, order: ['P/1', 'Q/1', 'P/2', 'P/3'], projects: { ...first.projects, 'P/3': 'P' } }
+const weights = { P: 1, Q: 9 }
+
+/** Ada moved P/2 up with a reviewed priority while she was offline, and Bo changed the weights. */
+async function urgent(t: TestContext, seed = mixed) {
+  const all = world(t, seed), { w, editor } = all, ada = editor('Ada', 'laptop'), bo = editor('Bo', 'desktop')
+  const draft = edit('Ada', 'move-1', { order: ['P/2', 'Q/1', 'P/1', 'P/3'], priority: w.fresh(['P/1', 'P/2'], 'Urgent') })
+  ada.open()
+  bo.open()
+  ada.draft(draft)
+  bo.draft(edit('Bo', 'weights-1', { change: 'weights', order: seed.order, weights }))
+  assert.equal(await bo.reconnect(), 'applied')
+  const reviews: Review[] = []
+  /** The host reviews the affected tasks on its current records. */
+  const confirm: Editor['confirm'] = async review => { reviews.push(review); return w.fresh(review.priority!.affected) }
+  return { ...all, ada, bo, draft, reviews, confirm, pending: () => ada.open().pending }
+}
+
+test('a priority move waits for a fresh review after a conflict, and then gives exactly one notice', async t => {
+  const { w, ada, draft, reviews, confirm, pending, editor, money } = await urgent(t), before = w.ranks()
+  for (const answer of [false, true]) assert.equal(await ada.reconnect({ confirm: async () => answer }), 'needs review')
+  assert.deepEqual([pending(), w.head().order, w.receipts(), w.notices()], [draft, mixed.order, 1, []])
+  // Both answers get lost, the one to the check and the one to the edit.
+  w.lose = 2
+  assert.equal(await ada.reconnect({ confirm }), 'waiting')
+  const order = ['P/2', 'Q/1', 'P/1', 'P/3']
+  assert.deepEqual(reviews, [{ head: { revision: 'r2', order: mixed.order, weeklyBps: first.weeklyBps }, move, order, priority: { project: 'P', reason: 'Urgent', affected: ['P/1', 'P/2'] } }])
+  // The laptop starts again. It gets the receipt of the lost answer, asks nobody and changes nothing.
+  const again = editor('Ada', 'laptop'), receipt = await again.receipt({ confirm: async () => assert.fail('asked again') })
+  const { messageId, ...notice } = receipt.priority!.demotions[0]
+  assert.match(messageId, /^[0-9a-f]{64}$/)
+  assert.deepEqual([receipt.revision, receipt.priority!.demotions.length, notice], ['r3', 1,
+    { work: 'P/1', from: 0, to: 1, project: 'P', generation: '1', actor: 'Ada', reason: 'Still urgent', recipient: 'creator of P/1' }])
+  assert.equal(await again.reconnect(), 'nothing pending')
+  assert.deepEqual(w.head(), { ...mixed, revision: 'r3', order, weights })
+  assert.deepEqual([w.receipts(), w.notices()], [2, ['P/1 to creator of P/1']])
+  assert.deepEqual(w.ranks(), before.map(row => ['P/1', 'P/2'].includes(row.work) ? { ...row, decision: 'r3', setter: 'Ada' } : row))
+  money()
+})
+
+test('control: the same retry without the priority saves the order and loses the notice', async t => {
+  const { w, ada } = await urgent(t)
+  assert.equal(await ada.reconnect({ confirm: async () => false }), 'needs review')
+  const { order } = w.head()
+  ada.draft(edit('Ada', 'move-2', { expected: 'r2', order: ['P/2', 'Q/1', 'P/1', 'P/3'], weights }))
+  const receipt = await ada.receipt()
+  assert.notDeepEqual(w.head().order, order)
+  assert.deepEqual([receipt.priority, w.notices()], [undefined, []])
+})
+
+test('the notice goes to the current setter, also after somebody else changed it', async t => {
+  const { w, ada, draft, confirm, pending } = await urgent(t), old = w.fresh(['P/1', 'P/2'])
+  w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
+  // The host refuses the review from before that decision. The queue has not changed, and a fresh review still works.
+  assert.equal(await ada.reconnect({ confirm: async () => old }), 'needs review')
+  assert.deepEqual([w.receipts(), pending()], [1, draft])
+  assert.equal(await ada.reconnect({ confirm }), 'applied')
+  assert.deepEqual(w.notices(), ['P/1 to Cy'])
+
+  // Bo puts P/3 first with his own review. Ada's move now passes P/3 and no longer P/1.
+  const other = await urgent(t), { bo } = other
+  bo.open()
+  bo.draft(edit('Bo', 'swap', { expected: 'r2', order: ['P/3', 'Q/1', 'P/2', 'P/1'], weights, priority: other.w.fresh(['P/1', 'P/3']) }))
+  assert.equal(await bo.reconnect(), 'applied')
+  assert.equal(await other.ada.reconnect({ confirm: async () => old }), 'needs review')
+  assert.deepEqual(other.pending(), other.draft)
+  assert.equal(await other.ada.reconnect({ confirm: other.confirm }), 'applied')
+  assert.deepEqual(other.reviews[0].priority?.affected, ['P/3', 'P/2'])
+  assert.deepEqual([other.w.head().order, other.w.notices()], [['P/2', 'Q/1', 'P/3', 'P/1'], ['P/1 to creator of P/1', 'P/3 to Bo']])
+})
+
+test('an incomplete review never reaches the queue and never replaces the saved move', async t => {
+  const { w, ada, bo, draft, pending, confirm, connect } = await urgent(t), good = w.fresh(['P/1', 'P/2']), { prior } = good, one = prior['P/1']
+  const wrong: [string, unknown][] = [
+    ['nothing', null], ['no fields', {}], ['one task missing', { ...good, prior: { 'P/1': one } }], ['one task more', w.fresh(['P/1', 'P/2', 'P/3'])],
+    ['another task', w.fresh(['P/1', 'P/3'])], ['no reason', { ...good, reason: ' ' }], ['another project', { ...good, project: 'Q' }],
+    ['no generation', { ...good, prior: { ...prior, 'P/1': { decision: one.decision } } }], ['no decision', { ...good, prior: { ...prior, 'P/1': { ...one, decision: '' } } }],
+    ['one field more', { ...good, note: 'private' }],
+  ]
+  for (const [name, answer] of wrong) {
+    assert.equal(await ada.reconnect({ confirm: async () => answer as Priority }), 'needs review', name)
+    assert.deepEqual(pending(), draft, name)
+  }
+  // A host that cannot tell who set the priorities, or that takes no edits, is no refusal.
+  const store = connect('Ada'), silent: QueueAuthority = { ...store, writer: { transact: (queue, decide) => store.writer!.transact(queue, tx => decide({ ...tx, priorities: () => undefined })) } }
+  for (const authority of [silent, { ...store, writer: undefined }]) {
+    assert.equal(await ada.reconnect({ authority, confirm }), 'waiting')
+    assert.deepEqual([pending(), w.receipts()], [draft, 1])
+  }
+  assert.equal(await ada.reconnect({ confirm: async review => { w.readers.add('Ada'); return confirm(review) } }), 'denied')
+  w.readers.clear()
+  assert.deepEqual(pending(), draft)
+  assert.deepEqual([w.receipts(), w.head().revision, w.ranks().length], [1, 'r2', 4])
+  assert.equal(await ada.reconnect({ confirm }), 'applied')
+  // A move without a priority cannot get one here.
+  ada.draft(edit('Ada', 'plain', { expected: 'r3', order: mixed.order, weights }))
+  bo.open()
+  bo.draft(edit('Bo', 'share-1', { expected: 'r3', change: 'weeklyBps', order: w.head().order, weights, weeklyBps: share }))
+  assert.equal(await bo.reconnect(), 'applied')
+  assert.equal(await ada.reconnect({ confirm: async () => good }), 'needs review')
+  assert.deepEqual(w.notices(), ['P/1 to creator of P/1'])
+})
+
+test('a priority move waits if the queue changes again, or if nothing is left to move', async t => {
+  const { w, ada, bo, confirm, pending, connect, draft } = await urgent(t)
+  const share2 = { team: { P: 1000, Q: 9000 } }
+  assert.equal(await ada.reconnect({ confirm: async review => {
+    bo.open()
+    bo.draft(edit('Bo', 'share-1', { expected: 'r2', change: 'weeklyBps', order: mixed.order, weights, weeklyBps: share2 }))
+    assert.equal(await bo.reconnect(), 'applied')
+    return confirm(review)
+  } }), 'needs review')
+  assert.deepEqual([w.head().order, w.notices(), pending()?.priority?.project], [mixed.order, [], 'P'])
+  // The queue moves on, or cannot be read, just before the projects of its tasks are read.
+  for (const read of [() => undefined, () => ({ ...w.head(), revision: 'r9' }), () => { throw Error('no answer') }]) {
+    let reads = 0
+    const store = connect('Ada'), authority = { ...store, read: (queue: string) => ++reads < 2 ? store.read(queue) : read() }
+    assert.equal(await ada.reconnect({ authority, confirm: async () => assert.fail('no queue to review') }), 'needs review')
+    assert.equal(reads, 2)
+  }
+  assert.equal(await ada.reconnect({ nextKey: () => 'move-3', confirm }), 'applied')
+  assert.deepEqual([w.head().weeklyBps, w.head().weights, w.notices()], [share2, weights, ['P/1 to creator of P/1']])
+
+  // Somebody else already made the same move. There is nobody to tell, and the person can still make another one.
+  const done = await urgent(t)
+  done.bo.open()
+  done.bo.draft({ ...draft, actor: 'Bo', key: 'same', expected: 'r2', weights })
+  assert.equal(await done.bo.reconnect(), 'applied')
+  assert.equal(await done.ada.reconnect({ confirm: done.confirm }), 'needs review')
+  assert.deepEqual([done.reviews[0].priority?.affected, done.pending(), done.w.notices()], [[], draft, ['P/1 to creator of P/1']])
+  done.ada.draft(edit('Ada', 'next', { expected: 'r3', order: ['P/3', 'Q/1', 'P/1', 'P/2'], weights, priority: done.w.fresh(['P/2', 'P/3']) }))
+  assert.equal(await done.ada.reconnect(), 'applied')
+  assert.deepEqual(done.w.notices().slice(1), ['P/2 to Bo'])
+})
+
+test('limit: a decision that changes between the check and the save needs the next revision of the queue', async t => {
+  const { w, ada, bo, confirm, connect } = await urgent(t), store = connect('Ada')
+  // The saved move goes first, then the check, then the edit.
+  let sends = 0
+  const authority: QueueAuthority = { ...store, writer: { transact(queue, decide) {
+    if (++sends === 3) w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
+    return store.writer!.transact(queue, decide)
+  } } }
+  assert.equal(await ada.reconnect({ authority, confirm }), 'needs review')
+  // The local copy has used its one edit for this revision.
+  assert.equal(await ada.reconnect({ nextKey: () => 'move-3', confirm }), 'needs review')
+  assert.deepEqual([w.receipts(), w.notices()], [1, []])
+  bo.open()
+  bo.draft(edit('Bo', 'share-1', { expected: 'r2', change: 'weeklyBps', order: mixed.order, weights, weeklyBps: share }))
+  assert.equal(await bo.reconnect(), 'applied')
+  assert.equal(await ada.reconnect({ nextKey: () => 'move-4', confirm }), 'applied')
+  assert.deepEqual(w.notices(), ['P/1 to Cy'])
+})
+
+test('a priority move keeps the current groups', async t => {
+  const { w, ada, bo, confirm } = await urgent(t)
+  bo.open()
+  bo.draft(edit('Bo', 'group', { expected: 'r2', change: 'groups', order: mixed.order, weights, groups: { revision: 'r2', names: { game: 'Game' }, byWork: { 'P/3': 'game' } } }))
+  assert.equal(await bo.reconnect(), 'applied')
+  const { groups } = w.head()
+  assert.equal(await ada.reconnect({ confirm }), 'applied')
+  assert.deepEqual([w.head().order, w.head().groups, w.notices()], [['P/2', 'Q/1', 'P/1', 'P/3'], groups, ['P/1 to creator of P/1']])
+})
+
+test('an editor, a store and a host with private state work', async t => {
+  const { w, ada, confirm, connect } = await urgent(t)
+  class Store implements QueueReplica {
+    actor = 'Ada'; #to = ada.local
+    allowed(queue: string) { return this.#to.allowed(queue) }
+    read(id: string) { return this.#to.read(id) }
+    save(id: string, state: ReplicaState) { this.#to.save(id, state) }
+  }
+  type Decide = Parameters<QueueWriter['transact']>[1]
+  /** The transaction of a host can be an object with private state too. */
+  class Tx {
+    #to: Parameters<Decide>[0]; actor: string; nextRevision: string
+    constructor(to: Parameters<Decide>[0]) { this.#to = to; this.actor = to.actor; this.nextRevision = to.nextRevision }
+    allowed(queue: string) { return this.#to.allowed(queue) }
+    read(queue: string) { return this.#to.read(queue) }
+    receipt(id: string) { return this.#to.receipt(id) }
+    priorities(project: string, work: readonly string[]) { return this.#to.priorities!(project, work) }
+    save(...change: Parameters<Parameters<Decide>[0]['save']>) { this.#to.save(...change) }
+  }
+  class Writer implements QueueWriter { #to = connect('Ada').writer!; transact(queue: string, decide: Decide) { return this.#to.transact(queue, tx => decide(new Tx(tx))) } }
+  class Owner implements QueueAuthority {
+    actor = 'Ada'; writer = new Writer(); #to = connect('Ada')
+    allowed(queue: string) { return this.#to.allowed(queue) }
+    read(queue: string) { return this.#to.read(queue) }
+    compare(a: string, b: string) { return this.#to.compare(a, b) }
+  }
+  class Window implements Editor {
+    choice = ada.choice; move = move; local = new Store(); authority = new Owner(); #keys = 1; #ask = confirm
+    nextKey() { return 'move-' + ++this.#keys }
+    confirm(review: Review) { return this.#ask(review) }
+  }
+  const result = await reconnectEditor(new Window())
+  assert.deepEqual([typeof result, w.notices()], ['object', ['P/1 to creator of P/1']])
 })
