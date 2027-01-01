@@ -118,12 +118,12 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
   }
 
   const own = page.again ? page.gaps : [], reader = await present(now, page.open, own)
-  try { if (place.replace(before.text, encode(now))) return reader } catch {
-    // The reply was lost. If the text was not replaced, the next request reads the same page again.
-    return reader
-  }
-  // Another request has saved meanwhile, so this result is late. Show what that one knows, and ask again, because these answers are older.
+  let lost = false
+  try { if (place.replace(before.text, encode(now))) return reader } catch { lost = true }
+  // Another request may have saved meanwhile, and then this result is late. Show what that one knows, and ask again, because these answers are older.
   let newer: ReturnType<typeof load>
   try { newer = load() } catch { return unavailable }
+  // Without a reply only the record can say who has saved. It is the one from before, so the next request reads the same page again, or it is this one.
+  if (lost && (newer.text === before.text || newer.saved?.save === now.save)) return reader
   return newer.saved ? present(newer.saved, [], own) : unavailable
 }

@@ -240,10 +240,19 @@ test('a killed process and a lost reply of the save cost one page at most', asyn
   assert.deepEqual([dead.signal, job.place.read() === before], ['SIGKILL', true])
   // The reply is lost, before or after the text was replaced. The answer of this call shows either way, and the next call goes on from what was saved.
   for (const done of [false, true]) {
+    job.asked.length = 0
     const seen = await job.look(2, {}, { replace(...texts) { if (done) assert.ok(job.place.replace(...texts)); throw Error('reply lost') } })
-    assert.deepEqual([seen, job.place.read() === before], [answer(['a-open', 'd-open'], unfinished), !done])
+    assert.deepEqual([seen, job.place.read() === before, job.asked], [answer(['a-open', 'd-open'], unfinished), !done, ['c', 'd-open', 'a-open']])
   }
   assert.deepEqual(job.other().shown, answer(['a-open', 'd-open']))
+  // The very first save can lose its reply too. If then nobody can read the record, nobody knows who has saved.
+  for (const done of [false, true]) for (const readable of [true, false]) {
+    const first = setup(t, ['a-open', 'b', 'c'])
+    let reads = 0
+    const seen = await first.look(2, {}, { read() { if (reads++ && !readable) throw Error('locked'); return first.place.read() },
+      replace(...texts) { if (done) assert.ok(first.place.replace(...texts)); throw Error('reply lost') } })
+    assert.deepEqual([seen, reads], [readable ? answer(['a-open'], unfinished) : 'unavailable', 2])
+  }
 })
 
 test('a late result never replaces a newer one', async t => {
@@ -283,14 +292,20 @@ test('a late call asks again for the newer record, because what it heard before 
     [{ settles: true }, [['z-open', admittedOnly]]],
     // The owner had it in its queue, and no longer knows it. The newer record has it as open.
     [{ first: job => job.opens('y-open'), heard: queued }, [['y-open', opening], ['z-open', admittedOnly]]],
-  ] as [{ first?(job: ReturnType<typeof setup>): void, heard?: ListHost['lookup'], then?(job: ReturnType<typeof setup>): void, settles?: true }, string[][]][]) {
+  ] as [{ first?(job: ReturnType<typeof setup>): void, heard?: ListHost['lookup'], then?(job: ReturnType<typeof setup>): void, settles?: true }, string[][]][]) for (const reply of ['it lost', 'no reply']) {
+    // The save says that it lost, or it loses and its reply is lost too.
     const job = setup(t, ['b', 'c', 'y-open', 'z-open']), reached = Promise.withResolvers<void>(), gate = Promise.withResolvers<void>()
     change.first?.(job)
     await job.read(9)
-    let later = false
+    let later = false, saves = 0
     const late = job.read(2, { async lookup(...request) { return later ? undefined : change.heard?.(...request) }, async refusal(attempt) {
       if (attempt === job.idOf('z-open')) { reached.resolve(); await gate.promise }
       return later && change.settles && attempt === job.idOf('y-open') ? refused(attempt) : job.host.refusal(attempt)
+    } }, { replace(...texts) {
+      saves++
+      assert.equal(job.place.replace(...texts), false)
+      if (reply === 'no reply') throw Error('reply lost')
+      return false
     } })
     await reached.promise
     change.then?.(job)
@@ -299,7 +314,7 @@ test('a late call asks again for the newer record, because what it heard before 
     gate.resolve()
     const page = (await late)()
     assert.ok(typeof page === 'object')
-    assert.deepEqual([page.complete, page.items.map(({ object, status }) => [job.ids.get(object), status])], [true, rows])
+    assert.deepEqual([page.complete, page.items.map(({ object, status }) => [job.ids.get(object), status]), saves], [true, rows, 1], reply)
   }
   // The same for an attempt of its own page.
   const job = setup(t, ['a-open', 'b'])
