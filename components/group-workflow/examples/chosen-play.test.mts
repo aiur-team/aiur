@@ -2,6 +2,7 @@
 // Request, the gate display, the handoff, the writer's receipt, the saved checks and the acceptance decision are real. So are the SQLite
 // files, the design files, the game file and the process that plays it.
 // The identities, grants, design source, landing, controller, exposure, history, clock and interruption are simulated. Nothing is deployed.
+// So is the host that gives a replaced design a new outcome version and its own check. No component does this yet.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -11,11 +12,11 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { credit, observe, type Owners, type Run, type Served } from '../../group-tickets/examples/served-evidence.mts'
-import type { PromiseSet } from '../../group-tickets/src/acceptance.ts'
+import { checkEarned, type PromiseSet } from '../../group-tickets/src/acceptance.ts'
 import { request, type Project } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import type { GateReader } from '../review.ts'
-import { consume, evidenceOf, findReceipt, handOver, keyOf, refuse, type Design, type Host, type Writer } from './chosen-input.mts'
+import { consume, evidenceOf, findReceipt, handOver, keyOf, refuse, type Design, type Host, type Order, type Writer } from './chosen-input.mts'
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const gate = { project: 'game', run: 'run-1', definition: 'def-1', step: 'build' }
@@ -23,12 +24,19 @@ const designs = [['short', 'A jump crosses 1 tile.'], ['long', 'A jump crosses 2
   option, service: 'design', accountRef: 'studio', artifactId: 'jumps/' + option, version: 'v1', format: 'text/plain',
   sourceRef: 'studio-' + option, bytes: text.length, digest: sha(text) } satisfies Design }))
 const records = designs.map(({ record }) => record)
+// A later version of the long jump. Option, label and place stay the same.
+const farther = 'A jump crosses 3 tiles.', replaced = records.map(record => record.option === 'long' ?
+  { ...record, version: 'v2', sourceRef: 'studio-long-2', bytes: farther.length, digest: sha(farther) } : record)
 
 // Worked out by hand from the approved text, never from a build: start on tile 0, cross 2 tiles to 2, cross 2 more to 4.
 // The short default reaches only 0, 1, 2 with the same controls.
 const controls = ['jump', 'jump'], expected = '0 2 4'
 const definition = 'Two jumps from tile 0 land on tile 2 and then on tile 4', check = 'jumps@' + sha(definition).slice(0, 8)
 const end = { kind: 'live', branch: 'main', target: 'play', cohort: 'players', check } as const
+type Jumps = { check: string, expected: string }
+const jumps: Jumps = { check, expected }
+/** The check of one exact order. Three tiles to 3 and three more to 6, also worked out by hand. */
+const checkOf = (key: string): Jumps => ({ check: `jumps@${sha('Two jumps from tile 0 land on tile 3 and then on tile 6').slice(0, 8)} for ${key}`, expected: '0 3 6' })
 
 /** The game is a program of its own. It gets the controls and prints every tile that it stood on. */
 const game = (tiles: number) => `let tile = 0
@@ -49,36 +57,52 @@ function choose(t: TestContext) {
   for (const { text, record } of designs) writeFileSync(join(dir, record.option), text)
   const state: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const requests: GateReader['requests'] = { project: gate.project, transact: (_, decide) => decide(state, 'creator', 1) }
-  const evidenceHash = evidenceOf(records), id = { request_id: 'jump', revision: 1 }
-  request.open(requests, { ...id, key: 'ask', evidenceHash, question: 'Which jump?', options: [],
-    review: { mode: 'multiple', cards: [{ id: 'short', label: 'Short' }, { id: 'long', label: 'Long' }] }, responder: { user: 'creator' },
-    blocking: true, requiredEffect: { step: gate.step, reason: 'The builder needs one jump' } })
-  const card = request.read(requests, id.request_id)
-  assert.ok(typeof card === 'object')
-  const { optionsHash } = card
-  const answer = answers.review({ project: gate.project, transact: (_, decide) => decide(state, { kind: 'user', id: 'creator' }) },
-    { ...id, optionsHash, key: 'answer',
-      review: { likes: [{ id: 'short' }, { id: 'long' }], dislikes: [], reviewAgain: false, verdict: 'approve', primary: 'long' } })
-  assert.ok(typeof answer === 'object')
-  const review = { ...id, evidenceHash, reviewer: 'creator', optionsHash }
-  const host: Host = {
-    reader: { requests, current: () => ({ ...gate, version: 1, grant: 'viewer', ref: 'gate', review }) },
-    designs: () => records, grant: () => 'grant', locate: design => ({ served: design, path: join(dir, design.option) }),
+  const id = { request_id: 'jump' }, file = ({ option, version }: Design) => join(dir, version === 'v1' ? option : option + ' ' + version)
+  /** Open the next round with these designs and approve the long one. */
+  function round(revision: number, designs: Design[]) {
+    const evidenceHash = evidenceOf(designs)
+    request.open(requests, { ...id, revision, key: 'ask-' + revision, evidenceHash, question: 'Which jump?', options: [],
+      review: { mode: 'multiple', cards: [{ id: 'short', label: 'Short' }, { id: 'long', label: 'Long' }] }, responder: { user: 'creator' },
+      blocking: true, requiredEffect: { step: gate.step, reason: 'The builder needs one jump' } })
+    const card = request.read(requests, id.request_id)
+    assert.ok(typeof card === 'object')
+    const { optionsHash } = card
+    const answer = answers.review({ project: gate.project, transact: (_, decide) => decide(state, { kind: 'user', id: 'creator' }) },
+      { ...id, revision, optionsHash, key: 'answer-' + revision,
+        review: { likes: [{ id: 'short' }, { id: 'long' }], dislikes: [], reviewAgain: false, verdict: 'approve', primary: 'long' } })
+    assert.ok(typeof answer === 'object')
+    const review = { ...id, revision, evidenceHash, reviewer: 'creator', optionsHash }
+    const design = designs.find(({ option }) => option === 'long')!
+    return { designs, review, order: { ...gate, ...id, revision, command_id: answer.command_id, design } }
   }
-  return { dir, host, order: { ...gate, ...id, command_id: answer.command_id, design: records[1] } }
+  let now = round(1, records)
+  const { order } = now
+  /** The creator approves the later version of the same option. Nobody has built it yet. */
+  function replace() {
+    writeFileSync(file(replaced[1]), farther)
+    now = round(2, replaced)
+    return now.order
+  }
+  const host: Host = {
+    reader: { requests, current: () => ({ ...gate, version: 1, grant: 'viewer', ref: 'gate', review: now.review }) },
+    designs: () => now.designs, grant: () => 'grant', locate: design => ({ served: design, path: file(design) }),
+  }
+  return { dir, host, order, replace }
 }
 
 /** One builder with its own files, and one target that serves the file that it wrote. */
-function setup({ dir, host, order }: ReturnType<typeof choose>, name: keyof typeof builders) {
-  const root = join(dir, name), file = join(root, 'game.js'), key = keyOf(order)
+function setup({ dir, host, order }: Omit<ReturnType<typeof choose>, 'replace'>, name: keyof typeof builders) {
+  const root = join(dir, name), file = join(root, 'game.js')
   mkdirSync(root)
+  // Every change of this ticket that landed, newest last.
+  const landed = [keyOf(order)]
   let built = 0, runs = 0, ms = 10
   function inDb<T>(path: string, use: (db: DatabaseSync) => T) {
     using db = new DatabaseSync(join(root, path))
     return use(db)
   }
   /** Write the output of the saved receipt to the game file. An interruption leaves the first half. */
-  function publish(interrupted = false) {
+  function publish(interrupted = false, key = landed.at(-1)!) {
     const receipt = inDb('writer.db', db => findReceipt(db, key))
     assert.ok(typeof receipt === 'object' && 'output' in receipt && receipt.output)
     writeFileSync(file, interrupted ? receipt.output.slice(0, receipt.output.length / 2) : receipt.output)
@@ -88,7 +112,7 @@ function setup({ dir, host, order }: ReturnType<typeof choose>, name: keyof type
   const writer = (interrupted: boolean): Writer => ({
     async take(order, path) {
       inDb('writer.db', db => consume(db, order, path, design => { built++; return builders[name](design) }))
-      return publish(interrupted)
+      return publish(interrupted, keyOf(order))
     },
     find: async key => inDb('writer.db', db => findReceipt(db, key)),
     refuse: async key => inDb('writer.db', db => refuse(db, key)),
@@ -100,9 +124,9 @@ function setup({ dir, host, order }: ReturnType<typeof choose>, name: keyof type
 
   const measure = () => sha(readFileSync(file)), log: (Served & { ms: number })[] = []
   /** The target starts to serve the file that is there now. */
-  const serve = () => { log.push({ deployment: 'D', at: log.length + 1, build: measure(), changes: [key], enabled: true, ms: ++ms }) }
+  const serve = () => { log.push({ deployment: 'D', at: log.length + 1, build: measure(), changes: [...landed], enabled: true, ms: ++ms }) }
   /** Read the file now and play exactly these bytes. */
-  function play() {
+  function play({ check, expected }: Jumps = jumps) {
     const startedMs = ++ms, bytes = readFileSync(file)
     const { status, stdout } = spawnSync(process.execPath, ['-', ...controls], { input: bytes, encoding: 'utf8' })
     const trail = status === 0 ? stdout.trim() : 'no game'
@@ -110,30 +134,40 @@ function setup({ dir, host, order }: ReturnType<typeof choose>, name: keyof type
       receipt: 'run ' + ++runs, startedMs, endedMs: ++ms }
     return { trail, run }
   }
-  const last = () => log.at(-1)!
+  const last = () => log.at(-1)!, land = (order: Order) => { landed.push(keyOf(order)) }
   const owners: Owners = {
     nowMs: () => ++ms,
-    landing: branch => ({ branch, landed: true, changes: [key] }),
+    landing: branch => ({ branch, landed: true, changes: [...landed] }),
     // It measures the file again each time. Its history knows only what it started to serve.
-    controller: target => ({ target, deployment: 'D', at: last().at, build: measure(), changes: [key] }),
+    controller: target => ({ target, deployment: 'D', at: last().at, build: measure(), changes: last().changes }),
     exposure: (target, cohort) => ({ target, cohort, enabled: true, at: last().at }),
     history: (target, cohort, fromMs, toMs) => ({ target, cohort, fromMs, toMs, complete: true,
       states: log.slice(log.findLastIndex(row => row.ms <= fromMs)).map(({ ms: _, ...state }) => state) }),
     check: async () => play().run,
   }
   const step = { scope: 'game', ref: '7', generation: '1', outcome: 'O1', version: 1, workKey: 'jump' }
-  const set: PromiseSet = { scope: 'game', ref: '7', generation: '1', version: 'links', complete: true,
+  let current = step, set: PromiseSet = { scope: 'game', ref: '7', generation: '1', version: 'links', complete: true,
     agreements: [{ ...step, end, agreedMs: 5 }], steps: [{ ...step, status: 'active' }] }
+  /** The host's own decision, simulated: the outcome gets a second version with this check. The first one stays in the list. */
+  function promise(check: string) {
+    current = { ...step, version: 2 }
+    set = { ...set, version: 'links-2', agreements: [...set.agreements, { ...current, end: { ...end, check }, agreedMs: ++ms }],
+      steps: [{ ...step, status: 'replaced' }, { ...current, status: 'active' }] }
+  }
   async function look(run?: Run) {
     using db = new DatabaseSync(join(root, 'seen.db'))
-    return await observe(step, set, { ...owners, ...(run && { check: async () => run }) }, db)
+    return await observe(current, set, { ...owners, ...(run && { check: async () => run }) }, db)
   }
+  const assess = () => inDb('seen.db', db => credit(current, set, owners, db))
   /** Open the saved checks again. Met or not, the receipt of the earned check or the reason, and the continuity. */
-  const now = () => inDb('seen.db', db => {
-    const { result: { steps: [row] }, continuity } = credit(step, set, owners, db)
+  function now() {
+    const { result: { steps: [row] }, continuity } = assess()
     return [row.met, row.met === true ? row.earned?.receipt : row.reason, continuity]
-  })
-  return { root, file, build, publish, serve, play, look, now, built: () => built }
+  }
+  /** What the files keep for the first version: its saved checks and the writer's receipt. */
+  const past = () => [inDb('seen.db', db => db.prepare('SELECT * FROM observations WHERE step=? ORDER BY id').all(JSON.stringify(Object.values(step)))),
+    inDb('writer.db', db => findReceipt(db, keyOf(order)))]
+  return { root, file, build, publish, serve, play, land, promise, look, assess, now, past, set: () => set, built: () => built }
 }
 
 test('two builders consume the same approved jump, and only the one that plays it earns credit', async t => {
@@ -221,4 +255,63 @@ test('a good file that is there only while somebody plays earns nothing for the 
   await world.look(run)
   // The play passed and the target never changed. Only the digest of the played bytes shows that it was another file.
   assert.deepEqual([trail, world.now()], [expected, [null, 'evidence does not match', 'steady']])
+})
+
+test('a replaced design earns credit only with the check of its own order, and the first result stays in its history', async t => {
+  for (const own of [false, true]) {
+    const choice = choose(t), world = setup(choice, 'chosen'), keyA = keyOf(choice.order)
+    await world.build()
+    world.serve()
+    const old = world.play()
+    assert.equal(await world.look(old.run), 'saved')
+    assert.deepEqual([old.trail, world.now()], [expected, [true, 'run 1', 'steady']])
+    const { result: { steps: [first] }, evidence } = world.assess(), past = world.past()
+    assert.ok(first.met && first.earned)
+
+    // A new round approves version 2 of the same option. The target does not move, and nobody has built from it.
+    const order = choice.replace(), key = keyOf(order), mine = checkOf(key)
+    assert.deepEqual([order.revision, order.design.option, order.design.version, key === keyA], [2, 'long', 'v2', false])
+    // Until the host changes the promise, nothing here knows about the new design. The old proof still holds.
+    assert.deepEqual([world.now(), checkEarned(first.earned, world.set(), evidence).state], [[true, 'run 1', 'steady'], 'holds'])
+
+    world.promise(own ? mine.check : check)
+    assert.deepEqual(world.now(), [null, 'no evidence', 'no check'], 'the saved check belongs to the first version')
+    // First the old result is read again, and then the old check is run again. Both played the first design.
+    await world.look(old.run)
+    const again = world.now(), fresh = world.play()
+    await world.look(fresh.run)
+    assert.equal(fresh.trail, expected)
+    if (!own) {
+      // The limit: with the old check in the new promise, the first design earns credit for the second one.
+      assert.deepEqual([again, world.now()], [[true, 'run 1', 'steady'], [true, 'run 2', 'steady']])
+      continue
+    }
+    const wrong = [null, 'evidence does not match', 'steady']
+    assert.deepEqual([again, world.now(), world.now()], [wrong, wrong, wrong])
+    // The new check on the old build sees the wrong jump.
+    await world.look(world.play(mine).run)
+    assert.deepEqual(world.now(), [false, 'check failed', 'steady'])
+
+    const built = await world.build()
+    assert.deepEqual(built, { kind: 'consumed', order, receipt: { key, digest: sha(farther), bytes: farther.length, output: game(3) } })
+    world.land(order)
+    assert.deepEqual(world.now(), [false, 'not served', 'changed'], 'landed, but the target does not serve it yet')
+    world.serve()
+    assert.deepEqual(world.now(), [null, 'no evidence', 'changed'], 'a new build needs a new check')
+    // Neither the old check nor a pass of the same jumps for the other order says anything about this promise.
+    for (const other of [jumps, checkOf(keyA)]) {
+      const { trail, run } = world.play(other)
+      await world.look(run)
+      assert.deepEqual([trail, run.passed, world.now()], [mine.expected, other !== jumps, wrong])
+    }
+    const last = world.play(mine)
+    await world.look(last.run)
+    assert.deepEqual([last.trail, world.now()], [mine.expected, [true, 'run 6', 'steady']])
+    const { result } = world.assess(), [second] = result.steps
+    assert.ok(result.accepted && second.met && second.earned)
+    assert.deepEqual([first.earned.at, second.earned.at, second.earned.version, second.earned.end.check], [1, 2, 2, mine.check])
+    // The first version is over. Its saved check, receipt and proof are as they were.
+    assert.deepEqual([world.past(), checkEarned(first.earned, world.set(), evidence).state], [past, 'ended'])
+    assert.deepEqual([first.earned.receipt, first.earned.end.check, world.built()], ['run 1', check, 2])
+  }
 })
