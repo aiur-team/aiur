@@ -1,16 +1,18 @@
 # Aiur V1 engineering handoff
 
-Updated January 1, 2027 at 16:09 UTC · Target Sunday, January 3 for a supervised exercise · Integration in progress
+Worker status updated January 1, 2027 at 19:34 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
-## January 1, 2027 at 19:10 UTC · Worker handoff
+## January 1, 2027 at 19:34 UTC · Worker handoff
 
 **[Stop in effect](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8288216775).** The previous outside worker is off Aiur. The hourly follow-up is paused. Do not page, assign, resume or count that worker as trial capacity. No trial is scheduled. Earlier availability and dates below are historical. Reconcile outstanding reservations on the same desk.
 
 **[P1 #10456](https://github.com/aiur-team/aiur/issues/10456) comes first.** Follow the [dispatch correction](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8288452063). Publish the current row before proposing a writer. Consider project and outside capacity together. Record answers on the ticket and findings on the exact PR revision. A chat relay cannot substitute for a published pickup or a review. Keep a willing author first in line to repair their own draft under a fresh confirmation when needed. Record the disposition and credit before replacing work.
 
-At this check the [published page](queue/README.md) was still in planning on `2ab3fedd`. V1 had advanced to `047613f3`. The assignment table below is the older checkpoint, not a live list of availability. Check [pickup status](queue/PICKUP.md), current GitHub facts and the original desk before any dispatch. The [two-ticket plan](queue/TRIAL.md) is on hold.
+[Queue .133](queue/README.md) is in planning on `047613f3`. At capture all 104 offers had holds, including the five unresolved desk reservations. #10559 and #10613 still have the earlier generations. #10753, #10796 and #10800 also have reservations. The old #10773 entry has left the desk and #10805 still holds files. Read the full [desk comparison](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289052218) and [outside worker evidence](https://github.com/aiur-team/aiur/blob/d7b879e60cbb12eb7f81d931b2e8440a6f285357/docs/research/2027-01-01-worker-experience/EVIDENCE.md). The [access map](https://github.com/aiur-team/aiur/blob/d7b879e60cbb12eb7f81d931b2e8440a6f285357/docs/research/2027-01-01-worker-experience/ACCESS.md) separates minimum setup from optional tools.
+
+**Resume with the original desk.** Verify stopped work, retained edits, exact PR head and intended next step individually. Reconcile before any new confirmation. For #10613 a proposed generation 6 cannot supersede the unresolved generation 5. Keep #10773 and #10797 pending the continuation decision. Use [the pickup guide](queue/PICKUP.md) and [the existing publication procedure](queue/method.md#resume-a-planning-publication) for later updates. The [two-ticket plan](queue/TRIAL.md) remains stopped. All assignment and decision lists under the 16:09 checkpoint are historical.
 
 ## Resume the lead
 

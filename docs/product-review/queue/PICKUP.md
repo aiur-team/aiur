@@ -4,7 +4,7 @@
 
 ## Can I start?
 
-**Read `mode`, `taken` and `base` first.** At 16:05 UTC on January 1, 2027 the [checked snapshot](https://github.com/aiur-team/aiur/blob/c165b87f8608f562e2b9a1c05750030eee93bd50/docs/product-review/queue/README.md) had 104 offered tickets, **0 available through shared pickup** and V1 base `2ab3fedd`. The [trial is stopped](TRIAL.md). No restart window or staffed pickup interval is confirmed. Check the data timestamp and V1 revision again before relying on a page.
+**Read `mode`, `taken` and `base` first.** The [queue](README.md) shows the observation time, V1 commit, open work and holds. In `planning`, **0 tickets can be claimed through this page** even if the list contains offers. The [trial is stopped](TRIAL.md). No restart window or staffed pickup interval is confirmed. Check the data timestamp and V1 revision again before relying on a page.
 
 | What you see | What it lets you do |
 | --- | --- |

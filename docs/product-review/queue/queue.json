@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.132",
-  "base": "2ab3fedde2ec4ef79414d9341b9615631ab0691b",
-  "taken": "2027-01-01 16:05:29 UTC",
+  "revision": "2027-01-01.133",
+  "base": "047613f328d4097976b95de754681cba31bbd785",
+  "taken": "2027-01-01 19:34:06 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -181,6 +181,7 @@
     "10779",
     "10794",
     "10796",
+    "10800",
     "10376",
     "10235",
     "10237",
@@ -1584,10 +1585,9 @@
       "offered": true,
       "title": "Runner · distinguish an acknowledged turn pause from a ticket hold or cancellation",
       "scope": "Runner pause",
-      "outcome": "Clean stopped checkout on #10729. 1a057cc7 restores uncertainty on refused resume. Hold the package decision and live adapter proof for the owner.",
+      "outcome": "#10729 landed. The local resume case preserves uncertainty on refusal. Keep independent evidence for the actual live adapter outstanding. No launch.",
       "holds": [
-        "PR #10729",
-        "review · project owner"
+        "field · project owner"
       ],
       "files": [
         "components/group-runner/src/pause.ts",
@@ -1630,11 +1630,10 @@
       "offered": true,
       "title": "Triggers · connect review readiness and feedback to the approved worker without a lead relay",
       "scope": "Review events",
-      "outcome": "#10775 follows the recovered event into an installed reviewer session. Verify actual review, correction and delivery independently.",
+      "outcome": "The installed ready-event case landed in #10785. Trace an authorized review through correction and receipt. A returned external draft still needs a separate permitted reader. Never promote it automatically.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10775, #10413, #10437, #10461",
-        "PR #10785",
         "waiting · integration"
       ],
       "files": [],
@@ -1670,10 +1669,9 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "PR #10704 at 49624e19 is stopped. The installed receiver and remembered ceiling are simulated. Native confirmation is still missing.",
+      "outcome": "The counted turn in #10704 landed. The installed receiver and remembered ceiling used simulated inputs. An authorized native receiver must still prove the same profile after restart. No launch.",
       "holds": [
-        "PR #10704",
-        "review · project owner"
+        "field · project owner"
       ],
       "files": [
         "scripts/packages/cases/worker-receiver.handoff.test.mjs"
@@ -1692,11 +1690,10 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Check the actual earlier keys and notice in #10674. #10782 follows both updated checks into one worker’s next turn.",
+      "outcome": "The two-check case in #10793 landed. Verify the actual earlier keys and notice with #10674 and confirm both current checks reach the same worker.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10674, #10782",
-        "PR #10793",
         "assessment · Intake owner"
       ],
       "files": [],
@@ -1790,11 +1787,10 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "#10751 reads the same finding on a new wait. Check the installed third-finding case after #10708 and the two together.",
+      "outcome": "The third-finding and same-head receipt cases landed in #10723 and #10760. Verify the two together across both event delivery and an independent sweep.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10708, #10751",
-        "PR #10723, #10760",
         "assessment · integration"
       ],
       "files": [],
@@ -1808,7 +1804,7 @@
       "offered": true,
       "title": "Aiur V1 · Agent coordination and handoffs",
       "scope": "Handoffs",
-      "outcome": "Collect short acknowledgements, original checkout returns and next owners. Keep PR findings on the PR. Reconcile every outstanding claim before replacement.",
+      "outcome": "Publish each current scope before proposing a writer. Keep findings on the PR. Reconcile outstanding requests and returns on the same desk. The outside trial is stopped. No outreach.",
       "holds": [
         "Awaiting exact return files",
         "active · Codex"
@@ -1838,10 +1834,9 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Generation 7 returned clean at d4cd45d0 on #10587. Verify corrected and unresolved returns. Keep the three files held. No trial.",
+      "outcome": "The owner stopped the trial. No outreach or pickup. #10587 landed. Two local returns used simulated GitHub. Compare the full path from confirmation through a fork draft, reader, author repair and the next independent job. Keep live proof open.",
       "holds": [
-        "PR #10587",
-        "review · Cloud A"
+        "assessment · Codex lead"
       ],
       "files": [
         "components/donate/host.mts",
@@ -1879,10 +1874,9 @@
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "PR #10694 at b91b3dd3 is stopped. The installed example uses a simulated endpoint. Leave the real receipt and approval open.",
+      "outcome": "#10694 landed with a simulated endpoint. Check the actual receipt requirement separately from the local example. No live dispatch.",
       "holds": [
-        "PR #10694",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "scripts/packages/cases/lost-wake.handoff.test.mjs",
@@ -1902,12 +1896,12 @@
       "offered": true,
       "title": "Donate · Continue authorized work after each checkpoint and resume after interruptions",
       "scope": "Contributor instructions",
-      "outcome": "#10735 covers queue lag, #10764 shared descriptions and #10602 the command. Rehearse resuming through the full order.",
+      "outcome": "The guide now distinguishes planning from a confirmed start. Check interruption, review-only access and re-entry into the same order with #10735 and #10764. Give a reason and the next permissible action. No restart.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10735, #10764",
         "PR #10489",
-        "review · Codex and PC-Aiurv1"
+        "assessment · Codex and PC-Aiurv1"
       ],
       "files": [],
       "needs": {}
@@ -1920,7 +1914,7 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "#10788 proved the returning-worker example. Check current links #10659 and #10757 and compare a real returning reader with the project host.",
+      "outcome": "Compare one returning worker on both routes using the landed cases for #10659 and #10757. Verify the same eligible scope and the same reason for a hold on a newly observed page.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10757, #10659",
@@ -1934,7 +1928,7 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Verify #10659 discovery and #10673 return. #10770 removes the duplicated queue traversal. Compare both workers at the same revision.",
+      "outcome": "Compare withdrawal, uncertain confirmation and handback with #10659 and #10673 landed. #10770 still owns the common queue reader. No live pickup.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10673, #10770, #10659",
@@ -1951,11 +1945,11 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "#10766 checks the operation. #10797 covers live conflicts and reopened prerequisites after #10757 lands. Verify #10773 and compare the actual command and host.",
+      "outcome": "#10757 landed. The owner decision on continuation remains open. Keep #10773 and #10797 separate from the stopped trial. Compare the actual command and host with identical evidence before recommending release.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10717, #10773, #10797, #10494, #10456, #10600, #10602",
-        "PR #10702, #10746, #10805",
+        "PR #10805",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2007,10 +2001,9 @@
       "offered": true,
       "title": "Donate · Report the Scheduler decision for a confirmed pickup after an unrelated landing",
       "scope": "Confirmed claim read",
-      "outcome": "PR #10702 at 82a06bdd is stopped. The decision comes from Scheduler. The running host still lacks agreed continuation publication.",
+      "outcome": "The Scheduler answer in #10702 landed. Compare the result for each current pickup against #10602 and #10717. No claim release or host activation.",
       "holds": [
-        "PR #10702",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "components/donate/desk.mts",
@@ -2034,7 +2027,6 @@
       "outcome": "Reuse #10764 for list, #10740 for feedback and #10741 for lag. Preserve original returns and explain a missing local commit.",
       "holds": [
         "Waiting for #10600, #10673, #10740, #10741, #10764",
-        "PR #10750, #10752, #10678",
         "waiting · available worker"
       ],
       "files": [
@@ -2058,9 +2050,9 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Generation 5 from caac9fbe. Compare two editors after a lost reply and a full picture store. Local only. Return by 17:05 UTC.",
+      "outcome": "Generation 5 remains unresolved on the desk. The author reported stopping. The proposed generation 6 has no confirmation. Preserve both drafts and require the original desk to reconcile before repair.",
       "holds": [
-        "active · cloud-ci"
+        "reserved · cloud-ci"
       ],
       "files": [
         "components/conversation-widget/src/bind.ts",
@@ -2082,10 +2074,9 @@
       "offered": true,
       "title": "Usage · Read an attempt at the current ledger position inside settlement",
       "scope": "Current Usage read",
-      "outcome": "Stopped checkout returned. PR #10649 retains both files and awaits the owner’s decision on 3f8eea85.",
+      "outcome": "#10649 landed. Verify the current ledger position after an older usage correction and preserve any uncertainty about the settling attempt.",
       "holds": [
-        "PR #10649",
-        "review · Cloud J"
+        "assessment · integration"
       ],
       "files": [
         "components/group-usage/events.ts",
@@ -2129,10 +2120,9 @@
       "offered": true,
       "title": "Donate · Give Scheduler the linked file scopes of later tickets before the first choice",
       "scope": "Shared linked PR scopes",
-      "outcome": "Stopped revision 6ded479c on #10669 passed functional review. Wait for the exact owner decision.",
+      "outcome": "#10669 landed. Check the linked-file case with #10488 when an open PR names only one file of another ticket.",
       "holds": [
-        "PR #10669",
-        "review · Cloud F"
+        "assessment · integration"
       ],
       "files": [
         "components/donate/plan.mjs",
@@ -2151,10 +2141,9 @@
       "offered": true,
       "title": "Donate · Keep a checkout return and a new session from succeeding at the same time",
       "scope": "Checkout handback",
-      "outcome": "The checkout returned. #10678 b352f0cb keeps its files for the owner decision. The contributor checks interrupted commands before clearing a lock.",
+      "outcome": "#10678 landed. Verify the interrupted return and new session on the same checkout with #10494. Neither loss of a reply nor a restart can authorize another writer.",
       "holds": [
-        "PR #10678",
-        "review · Cloud H"
+        "assessment · integration"
       ],
       "files": [
         "components/donate/dispatch.mjs",
@@ -2220,10 +2209,9 @@
       "offered": true,
       "title": "Tests and Verify · Pin the history of an unordered retry and a conflicting old report",
       "scope": "Installed evidence order",
-      "outcome": "PR #10703 at b338048d is stopped. Compare the stored verdict with the separate Verify response. Keep the file held until settlement.",
+      "outcome": "#10703 landed. Compare the stored verdict with the separate Verify response on unordered failures and disputed old reports.",
       "holds": [
-        "PR #10703",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "scripts/packages/cases/evidence.test.mjs"
@@ -2238,10 +2226,9 @@
       "offered": true,
       "title": "Triggers · Hold a third repair finding until the same writer reads the second",
       "scope": "Third repair finding",
-      "outcome": "D stopped at d453568e on #10723 after I and lead reads. The installed handoff script needs an owner decision.",
+      "outcome": "#10723 landed. Confirm that #10437 cannot pass a third finding ahead of an unread second one. Keep the receipt test separate from a real wake.",
       "holds": [
-        "PR #10723",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "scripts/packages/cases/review-cycle.handoff.test.mjs"
@@ -2261,10 +2248,9 @@
       "offered": true,
       "title": "Donate · Publish the shared continuation decision for a confirmed assignment in a local host replay",
       "scope": "Publish confirmed decisions",
-      "outcome": "Wait for #10587 and the verified adapter. Simulate publication of the existing Scheduler decision on an opted-in host. Keep the two-return trial fixed.",
+      "outcome": "#10587 and #10702 landed. Verify local publication of the existing Scheduler answer for one opted-in pickup, including a lost reply and an unrelated landing. The stopped trial excludes this feature.",
       "holds": [
         "Waiting for #10600",
-        "PR #10587",
         "waiting · project worker"
       ],
       "files": [
@@ -2306,10 +2292,9 @@
       "offered": true,
       "title": "Donate · Continue permitted work when the published queue is one landing behind",
       "scope": "Wait for a queue refresh",
-      "outcome": "0be31a61 clarifies queue lag. H and lead reads confirmed. Hold the instruction change for the owner.",
+      "outcome": "#10746 landed. Check the queue-lag guidance with #10487 from a current checkout, a pending request and an earlier checkout.",
       "holds": [
-        "PR #10746",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "components/donate/SKILL.md"
@@ -2325,10 +2310,9 @@
       "offered": true,
       "title": "Donate · Keep review feedback readable after an unrelated V1 landing",
       "scope": "Read an existing draft",
-      "outcome": "H returned #10750 at e045ff64 after G and lead reads. Owner decision on helper. Preserve fresh assignment and actual current checkout checks.",
+      "outcome": "#10750 landed. Read the exact draft review after V1 moves. Confirm in #10602 that reading alone cannot resume editing.",
       "holds": [
-        "PR #10750",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "components/donate/feedback.mjs",
@@ -2347,10 +2331,9 @@
       "offered": true,
       "title": "Donate · Distinguish a valid queue on another V1 revision from an unreadable queue",
       "scope": "Command refresh reason",
-      "outcome": "E returned #10752 at b8928d71. Review the healthy queue mismatch and incomplete queue stops with #10746 before pickup.",
+      "outcome": "#10752 landed. Compare a valid page on an older commit with an incomplete page using #10735 guidance and #10602.",
       "holds": [
-        "PR #10752",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "components/donate/queue.ts",
@@ -2369,10 +2352,9 @@
       "offered": true,
       "title": "Review delivery · Read each repair receipt against the current wait after a writer parks again",
       "scope": "Reused finding on a new wait",
-      "outcome": "PR #10760 at 673c3693 returned. Confirm the second wait needs its own read of the same finding. Independent check by F.",
+      "outcome": "#10760 landed. Confirm #10437 requires the correct receipt for the second wait even for the same finding and the same author.",
       "holds": [
-        "PR #10760",
-        "review · project owner"
+        "assessment · integration"
       ],
       "files": [
         "scripts/packages/cases/held-repair.handoff.test.mjs"
@@ -2392,10 +2374,10 @@
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "A reproduced the lost save acknowledgment after a competing write. G reads the next limited recovery fix on #10761. Return unavailable if the record cannot be established.",
+      "outcome": "Generation 4 is still held after its deadline. Check the reported return and latest head of #10761 on the original desk. No reassignment on expiry.",
       "holds": [
         "PR #10761",
-        "review · cloud-a"
+        "reserved · cloud-a"
       ],
       "files": [
         "components/group-runner/examples/attempt-source.mts",
@@ -2436,10 +2418,9 @@
       "offered": true,
       "title": "Scheduler · Recheck linked pull requests that appear during the same assignment pass",
       "scope": "New PR between selections",
-      "outcome": "G returned draft #10804 on 300d2a11. Compare the two reservations and preserve uncertainty when the open PR list has no ticket links. C read.",
+      "outcome": "The new-PR case landed in #10804. Verify the current pass in #10488 when a PR arrives after one reservation and when it has no ticket link.",
       "holds": [
-        "PR #10804",
-        "review · cloud-g"
+        "assessment · integration"
       ],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
@@ -2503,10 +2484,9 @@
       "offered": true,
       "title": "Donate · Use the shared Scheduler queue reader for order, dependencies and work in progress",
       "scope": "One structural queue reader",
-      "outcome": "After #10741 and #10764 use the shared page reader once. Keep the contributor’s own-operation context, terms and reason text.",
+      "outcome": "#10741 landed. Check #10764 and the shared description before using the Scheduler reader for both routes. Preserve checkout-specific claims, consent and reason text.",
       "holds": [
         "Waiting for #10741, #10764",
-        "PR #10752",
         "waiting · project worker"
       ],
       "files": [
@@ -2527,10 +2507,10 @@
       "offered": true,
       "title": "Scheduler · Record the assigned checks needed to continue after an unrelated landing",
       "scope": "Local check evidence",
-      "outcome": "F and E check the assigned tests and the proven empty case, retaining the current Telemetry case. Return through 16:48 UTC.",
+      "outcome": "The old reservation has left the desk. Keep #10805 and the related scope held. The requested new generation is unconfirmed. Await the continuation decision before a new assignment.",
       "holds": [
         "PR #10805",
-        "active · cloud-f"
+        "review · project owner"
       ],
       "files": [
         "components/group-scheduler/examples/local-check.mts",
@@ -2548,10 +2528,9 @@
       "offered": true,
       "title": "Review · Follow a recovered ready event through the installed reviewer session",
       "scope": "Review after restart",
-      "outcome": "#10785 stopped at c128f197. C independently checked the late event and the five-turn control. Owner decision pending.",
+      "outcome": "#10785 landed. Verify the recovered reviewer session with #10380. Identify the next owner if no live receiver can accept it.",
       "holds": [
-        "PR #10785",
-        "review · cloud-h"
+        "assessment · integration"
       ],
       "files": [
         "scripts/packages/cases/review-start.handoff.test.mjs"
@@ -2593,10 +2572,9 @@
       "offered": true,
       "title": "Intake · Deliver every corrected check to the same installed worker on a shared ticket",
       "scope": "Multi-outcome handoff",
-      "outcome": "D returned #10793 at 0f948e07. E and B checked both orders. An unconfirmed move stays unsettled. Owner decision pending.",
+      "outcome": "#10793 landed. Confirm both current checks survive a later correction on the actual #10408 handoff. Uncertain delivery remains unresolved.",
       "holds": [
-        "PR #10793",
-        "review · cloud-d"
+        "assessment · Intake owner"
       ],
       "files": [
         "scripts/packages/cases/corrected-worker.handoff.test.mjs"
@@ -2691,10 +2669,10 @@
       "offered": true,
       "title": "Build Queue · Apply a repair’s one priority increase to the filed ticket and its current generation",
       "scope": "Filed repair priority",
-      "outcome": "H has stopped on #10802 at e6ae5468. Recheck the final decision if a second transaction saves and loses its reply. I reads independently and B follows up.",
+      "outcome": "Generation 2 is still held after the reported return of #10802. Reconcile the stopped checkout, final revision and second transaction before any further assignment.",
       "holds": [
         "PR #10802",
-        "review · cloud-h"
+        "reserved · cloud-h"
       ],
       "files": [
         "components/group-queue/examples/filed-repair.mts",
@@ -2716,11 +2694,10 @@
       "offered": true,
       "title": "Scheduler · Recheck competing PRs and reopened prerequisites before a confirmed worker continues",
       "scope": "Changed facts after confirmation",
-      "outcome": "After #10757, keep a confirmed worker from continuing across another PR on its file or an open prerequisite with an old receipt.",
+      "outcome": "#10757 landed. Preserve the requested pause pending the continuation decision. Distinguish a confirmed conflicting PR or reopened input from missing evidence.",
       "holds": [
         "Waiting for #10757",
-        "PR #10804",
-        "waiting · available worker"
+        "waiting · project owner"
       ],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
@@ -2742,8 +2719,11 @@
       "offered": true,
       "title": "BO-36 · Align the active Inbox acceptance text with confirmed replacements and preserve the filed ticket",
       "scope": "Inbox acceptance rule",
-      "outcome": "Show what a confirmed replacement proves in BO-36 and both active ticket views. Keep the original filing unchanged.",
-      "holds": [],
+      "outcome": "Generation 1 is still held. #10806 covers the three files. Reconcile the stopped checkout and head on the same desk. Preserve the original filing and its receipt.",
+      "holds": [
+        "PR #10806",
+        "reserved · cloud-request"
+      ],
       "files": [
         "docs/formal/BO-36.mts",
         "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts",
@@ -2773,17 +2753,6 @@
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
     },
     {
-      "issue": 10773,
-      "op": "a2f3d84d90ecdcc70f4bc9d7d9f0c2c23fd9777aca7569ab1444418d5dce3312",
-      "generation": "1",
-      "expiresAtMs": 1798822109849,
-      "files": [
-        "components/group-scheduler/examples/local-check.mts",
-        "components/group-scheduler/examples/local-check.test.mts"
-      ],
-      "packetDigest": "00cdf723f148c1c081283b53fc6ac6dbe38b0b4bbb9311f6e5fad7cb022492fd"
-    },
-    {
       "issue": 10613,
       "op": "55117f8ba135d8e667f7b9b0039dd9308349082f22cf807012d49901331f5814",
       "generation": "5",
@@ -2796,6 +2765,40 @@
         "components/documentation-site/test/public-site.spec.ts"
       ],
       "packetDigest": "0d9bbbad1f01c7aab176009de23d52a42f9e1baa59ce64f68f69ba4209999d99"
+    },
+    {
+      "issue": 10753,
+      "op": "45d24c35b4b9c7a303bd5222cebb02ca6381d37d0b4fbaea653689fab88dbe56",
+      "generation": "4",
+      "expiresAtMs": 1798826770417,
+      "files": [
+        "components/group-runner/examples/attempt-source.mts",
+        "components/group-runner/examples/attempt-source.test.mts"
+      ],
+      "packetDigest": "938816ddd7c4e99066c47e62b4f6765c2ac1e83a7d9f2d65e1451b41cddd12a6"
+    },
+    {
+      "issue": 10796,
+      "op": "d545b135cdcc66d88d677cdc0f6561f6d5760efe57f612f0e665b388cb2961b3",
+      "generation": "2",
+      "expiresAtMs": 1798826770645,
+      "files": [
+        "components/group-queue/examples/filed-repair.mts",
+        "components/group-queue/examples/filed-repair.test.mts"
+      ],
+      "packetDigest": "58fc8e94b7e3785b18bd9ef5a5239a751e7a857597e513e140b51f97dff88e3a"
+    },
+    {
+      "issue": 10800,
+      "op": "7afa621cff793724ba15517ed4c7883e857512cb9e6b51f3046ff073d3c1ee99",
+      "generation": "1",
+      "expiresAtMs": 1798826779559,
+      "files": [
+        "docs/formal/BO-36.mts",
+        "docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-36.md",
+        "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts"
+      ],
+      "packetDigest": "a463363aa4c5581e57b0a71b310f71fa5c9861102258684c50ef0a3047c416cb"
     }
   ]
 }
