@@ -21,7 +21,8 @@ function setup(t: TestContext, { order = [11, 12, 13], offers = all }: { order?:
   const location = createDesk(join(home, 'desk.sqlite'), 'repo')
   let now = 10, turn: Promise<unknown> = Promise.resolve()
   const open = () => openDesk(location, () => now)
-  const facts = { order, offers, places: 3, validUntilMs: 1000, until: 1000, repairs: [] as number[], stale: [] as number[], claims: [] as number[], claimed: [] as string[], again: [] as number[], pulls: new Set<number>(), scopes: {} as Record<number, string[]> }
+  const facts = { order, offers, places: 3, validUntilMs: 1000, until: 1000, repairs: [] as number[], stale: [] as number[], claims: [] as number[], claimed: [] as string[], again: [] as number[], pulls: new Set<number>(), scopes: {} as Record<number, string[]>,
+    reviews: [] as number[], workers: {} as Record<number, string[]>, shares: {} as Record<string, object> }
   const desk = open(), effects: string[] = []
   /** By default the host counts the whole desk in the same reading. Each code ticket there uses one place. */
   const counted = () => desk.snapshot().outstanding.map(row => row.op)
@@ -30,11 +31,12 @@ function setup(t: TestContext, { order = [11, 12, 13], offers = all }: { order?:
   const batch = (): Batch => ({
     revision: base, observedMs: 1, validUntilMs: facts.until, newWork: places(counted()), checked: [], claimed: facts.claimed,
     issues: facts.order.map(number => ({ number, id: 'id-' + number, updated: facts.stale.includes(number) ? 'r2' : 'r1', open: true, clear: true,
-      pull: facts.pulls.has(number) ? { number: number + 100, head, action: facts.repairs.includes(number) ? 'repair' : null, writer: 'A' } : null })),
+      pull: facts.pulls.has(number) ? { number: number + 100, head, action: facts.repairs.includes(number) ? 'repair' : facts.reviews.includes(number) ? 'review' : null, writer: 'A' } : null })),
     jobs: facts.order.map(number => ({ number, id: 'id-' + number, updated: 'r1', original: null,
-      ...(facts.repairs.includes(number) ? { operation: 'repair', pull: number + 100, head } : { operation: 'code' }), workers: [...all, 'A2', 'A0', 'D'], needs: [], scopes: facts.scopes[number] ?? ['src/' + number] })),
+      ...(facts.repairs.includes(number) ? { operation: 'repair', pull: number + 100, head } : facts.reviews.includes(number) ? { operation: 'review', pull: number + 100, head } : { operation: 'code' }),
+      workers: facts.workers[number] ?? [...all, 'A2', 'A0', 'D'], needs: [], scopes: facts.scopes[number] ?? ['src/' + number] })),
     offers: facts.offers.map(optionId => ({ gateway: 'local', optionId, budget: optionId, sampleId: 's', slots: 1, observedMs: 1,
-      validUntilMs: facts.validUntilMs, capabilities: ['code'], binding: { service: 'peer', tenantRef: 't', projectRef: 'p', connectionRevision: base } })),
+      validUntilMs: facts.validUntilMs, capabilities: ['code', 'review'], binding: { service: 'peer', tenantRef: 't', projectRef: 'p', connectionRevision: base }, ...facts.shares[optionId] })),
     queue: { queue: 'aiur/v1', project: 'aiur', base, revision: 'q1', order: facts.order.map(String), holds: [], dependencies: {}, conflicts: [],
       priorities: Object.fromEntries(facts.order.map(n => [n, 1])), claims: facts.claims.map(issue => ({ issue, files: ['src/' + issue] })) },
   })
@@ -390,6 +392,141 @@ test('a rival that arrives after one reservation takes nothing back, and the int
   } })
   assert.deepEqual([picked, why], [{ 12: 'A', 13: 'C' }, { 14: 'intake limit' }])
   assert.ok(single(w.load()))
+})
+
+/** Only A can do 11 and only B can do 13. Both can do 12. The order changes as soon as the desk has `first`. */
+function reordered(t: TestContext, order: number[], next: number[], first = 'op-11') {
+  const w = setup(t, { order, offers: ['A', 'B'] }), tried: string[] = []
+  w.facts.places = 2
+  w.facts.workers = { 11: ['A'], 12: ['A', 'B'], 13: ['B'] }
+  const change: Partial<AvailableHost> = { queue: async () => { if (w.desk.lookup(first)) w.facts.order = next; return w.host.queue() },
+    desk: { ...w.desk, reserve(task) { tried.push(task.workKey + '/' + task.holder); return w.desk.reserve(task) } } }
+  return { ...w, tried, change }
+}
+
+test('a worker that this pass has reserved takes no part in a later decision, so a changed order moves only the others', async t => {
+  for (const order of [[11, 13, 12], [13, 11, 12]]) for (const offers of [['A', 'B'], ['B', 'A']]) {
+    // The first reservation stays. Then 12 comes before the other ticket, and only the other worker is left for it.
+    const [first, second] = order, left = first === 11 ? 'B' : 'A', mine = first === 11 ? 'A' : 'B', name = order + ' ' + offers
+    const w = reordered(t, order, [12, 11, 13], 'op-' + first)
+    w.facts.offers = offers
+    const one = await w.run(w.change, 1)
+    assert.deepEqual([one.picked, one.why[second], w.tried], [{ [first]: mine }, 'refresh queue', [first + '/' + mine]], name)
+    const kept = w.desk.lookup('op-' + first)
+    const two = await w.run(w.change, 1)
+    assert.deepEqual([two.picked, two.why[second], w.tried], [{ 12: left }, 'intake limit', [first + '/' + mine, '12/' + left]], name)
+    assert.deepEqual([w.desk.lookup('op-' + first), w.load()], [kept, { [identity[mine]]: ['op-' + first], [identity[left]]: ['op-12'] }], name)
+    // One call with two rounds does the same.
+    const both = reordered(t, order, [12, 11, 13], 'op-' + first)
+    assert.deepEqual([(await both.run(both.change)).picked, both.tried], [{ [first]: mine, 12: left }, w.tried], name)
+    // With the same priority both go on at once.
+    const same = reordered(t, order, order)
+    assert.deepEqual([(await same.run(same.change, 1)).picked, same.tried.sort()], [{ 11: 'A', 13: 'B' }, ['11/A', '13/B']], name)
+  }
+})
+
+test('a job that would now go to another worker is not reserved for the old one', async t => {
+  // First 13 goes to B and 12 to C. In the new order 12 takes B, so 13 belongs to C.
+  const w = reordered(t, [11, 13, 12], [12, 11, 13])
+  w.facts.offers = all
+  w.facts.places = 3
+  w.facts.workers = { 11: ['A'], 12: ['B', 'C'], 13: ['B', 'C'] }
+  await w.run(w.change, 1)
+  assert.deepEqual(w.tried, ['11/A'])
+  assert.deepEqual((await w.run(w.change, 1)).picked, { 12: 'B', 13: 'C' })
+})
+
+test('a reservation with a lost reply and one whose ticket is held or gone by now still fill their worker', async t => {
+  const lost = reordered(t, [11, 13, 12], [12, 11, 13]), { reserve } = lost.change.desk!
+  const once = { ...lost.change, desk: { ...lost.desk, reserve(task: Parameters<typeof reserve>[0]) { const claim = reserve(task); if (task.op === 'op-11') throw Error('reply lost'); return claim } } }
+  const { picked } = await lost.run(once)
+  assert.deepEqual([picked, lost.tried, lost.load()], [{ 12: 'B' }, ['11/A', '12/B'], { ann: ['op-11'], ben: ['op-12'] }])
+  for (const next of [{ order: ['12', '11', '13'], holds: ['11'] }, { order: ['12', '13'], priorities: { 12: 1, 13: 1 } }]) {
+    const w = reordered(t, [11, 13, 12], [11, 13, 12]), queue = w.host.queue
+    await w.run({ ...w.change, queue: async () => ({ ...await queue(), ...w.desk.lookup('op-11') && next }) }, 1)
+    assert.deepEqual(w.tried, ['11/A'])
+  }
+  // Its files stay taken, so 14 does not come before 13.
+  const files = reordered(t, [11, 14, 13], [11, 14, 13])
+  files.facts.scopes[14] = ['src/11']
+  files.facts.workers[14] = ['B']
+  assert.deepEqual((await files.run(files.change, 1)).picked, { 11: 'A', 13: 'B' })
+  // A job that the host refused before its reservation leaves its worker free for 12, so 13 keeps B.
+  const free = reordered(t, [11, 13, 12], [11, 13, 12])
+  await free.run({ ...free.change, current: job => job.number !== 11, queue: async () => { free.facts.order = [12, 11, 13]; return free.host.queue() } }, 1)
+  assert.deepEqual(free.tried, ['13/B'])
+})
+
+test('each reservation of this pass uses its place, its budget and its limits once', async t => {
+  const limit = (remaining: number) => ({ limits: [{ id: 'both', sampleId: 's', remaining }] }), budget = (slots: number) => ({ budget: 'both', slots })
+  const shares: [string, (left: number) => Record<string, object>][] = [['limit', left => ({ A: limit(left), B: limit(left) })], ['budget', left => ({ A: budget(left), B: budget(left) })],
+    ['a budget and a limit', left => ({ A: { ...budget(left) }, B: limit(left) })]]
+  // Enough for both, also if the desk already shows 11. Only one: 13 was never planned.
+  for (const [name, share] of shares) for (const [left, tried] of [[2, ['11/A', '13/B']], [1, ['11/A']]] as const) {
+    const w = reordered(t, [11, 13, 12], [11, 13, 12])
+    w.facts.shares = share(left)
+    await w.run(w.change, 1)
+    assert.deepEqual(w.tried, tried, name + ' ' + left)
+  }
+  // Two places. 11 has one of them. C could do 14, which now comes first, so 13 waits for the next decision.
+  for (const places of [2, 3]) {
+    const w = reordered(t, [11, 13, 14], [14, 11, 13])
+    w.facts.offers = all
+    w.facts.places = places
+    w.facts.workers[14] = ['C']
+    await w.run(w.change, 1)
+    assert.deepEqual(w.tried, places === 2 ? ['11/A'] : ['11/A', '13/B', '14/C'])
+    assert.deepEqual((await w.run(w.change, 1)).picked, places === 2 ? { 14: 'C' } : {})
+  }
+  // The same for the last start of a shared limit.
+  const w = reordered(t, [11, 13, 14], [14, 11, 13])
+  w.facts.offers = all
+  w.facts.places = 3
+  w.facts.workers[14] = ['C']
+  w.facts.shares = { A: limit(2), B: limit(2), C: limit(2) }
+  await w.run(w.change, 1)
+  assert.deepEqual(w.tried, ['11/A'])
+})
+
+test('an operation that the desk had before the pass keeps its turn in the plan, so it does not stop another job', async t => {
+  // B and C can do 11, and C has more room in its shared budget. 12 uses the same budget and comes later. Found by the second reader.
+  for (const kind of ['released ticket', 'open review'] as const) {
+    const w = setup(t, { order: [11, 12], offers: ['B', 'C', 'D'] }), both = { budget: 'both', slots: 2 }, ticketed = kind === 'released ticket'
+    w.facts.workers = { 11: ['B', 'C'], 12: ['D'] }
+    w.facts.shares = { C: both, D: both }
+    if (!ticketed) { w.facts.reviews.push(11, 12); w.facts.pulls.add(11).add(12) }
+    const old = w.take('D', 'op-12', ticketed ? ticket(12) : { workKey: 'review-112', scopes: ['review-112'] })
+    if (ticketed) assert.ok(w.desk.acknowledge(old) && w.desk.returnEvidence(old, digest) && w.desk.release(old, digest))
+    const { batch, steps } = await w.host.batch(), { ready, held } = await prepareTeam(batch, [], steps, w.host)
+    assert.deepEqual([ready.map(row => row.assignment.holder), held.map(row => row.number + ' ' + row.reason)], [['C'], ['12 recover existing operation']], kind)
+  }
+})
+
+test('a review or a repair of this pass fills its worker, but takes no place for a new ticket', async t => {
+  for (const kind of ['reviews', 'repairs'] as const) for (const next of [[11, 13, 12], [12, 11, 13]]) {
+    const w = reordered(t, [11, 13, 12], next)
+    w.facts[kind].push(11)
+    w.facts.pulls.add(11)
+    w.facts.places = 1
+    // A writer does not review its own PR.
+    const mine = kind === 'reviews' ? 'B' : 'A', other = kind === 'reviews' ? 'A' : 'B', key = kind === 'reviews' ? 'review-111' : '11'
+    w.facts.workers = { 11: [mine], 12: ['A', 'B'], 13: [other] }
+    const { picked } = await w.run(w.change, 1)
+    const same = next[0] === 11
+    assert.deepEqual([picked, w.tried], same ? [{ 11: mine, 13: other }, [key + '/' + mine, '13/' + other]] : [{ 11: mine }, [key + '/' + mine]], kind + next)
+    if (!same) assert.deepEqual((await w.run(w.change, 1)).picked[12], other)
+  }
+  // Two tickets of one pull request give one review, and the new ticket keeps its worker.
+  const w = setup(t, { order: [12, 14, 13], offers: ['B', 'C'] })
+  w.facts.reviews.push(12, 14)
+  for (const n of [12, 14]) w.facts.pulls.add(n)
+  const one = { async batch() {
+    const next = await w.host.batch(), { issues, jobs } = next.batch
+    for (const row of issues) if (row.pull) row.pull.number = 112
+    for (const row of jobs) if (row.pull) row.pull = 112
+    return next
+  } }
+  assert.deepEqual(await w.run(one, 1), { picked: { 12: 'B', 13: 'C' }, problem: undefined, why: { 14: 'PR already selected' } })
 })
 
 test('no round starts more tickets than there are places, whatever the next number already includes', async t => {
