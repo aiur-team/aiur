@@ -5,25 +5,27 @@ import { auditChecks, type Audit, type AuditStore, type CheckedWindow } from '..
 /** Where a pass is. All windows through position `next` were read, and nobody independent looked yet at the ones in `manual`. */
 export type Place = { project: string, check: string, next: number, manual: readonly number[] }
 /**
- * The answer counts from the first window, also after a continued pass. `windows` has only the rows of this call, and their `result` can be bad news.
- * - `covered` · Each closed window has a saved look of an independent login. It says nothing about later windows.
- * - `manual` · All were read, but another independent login must look at the positions in `manual`.
+ * `from` is the position where this call began, and `windows` has only its rows. Their `result` can be bad news.
+ * - `covered` · The call began at the first window, and each closed window has a saved look of an independent login.
+ * - `continued` · The same for the windows after `from`. It does not claim that anybody looked at an earlier one. Only a call from the start can say that.
+ * - `manual` · The end was reached, but another independent login must look at the positions in `manual`. Earlier windows are as in `continued`.
  * - `incomplete` · It stopped for the reason in `why`. Windows after `next` were not handed out. Continue with this answer, or start again.
  * - `empty` · No deadline is over yet, so there was nothing to look at.
  */
-export type Observed = Place & { windows: CheckedWindow[] } &
-  ({ kind: 'covered' | 'manual' | 'empty' } | { kind: 'incomplete', why: 'page limit' | 'unavailable' | Exclude<Audit['kind'], 'audit'> })
+export type Observed = Place & { from: number, windows: CheckedWindow[] } &
+  ({ kind: 'covered' | 'continued' | 'manual' | 'empty' } | { kind: 'incomplete', why: 'page limit' | 'unavailable' | Exclude<Audit['kind'], 'audit'> })
 
 /**
  * Call it from a host that goes on when the coordinating session and the runner stop. `auditChecks` saves the looks. A found or confirmed notice is no look.
  * Start again at any time: a repeated look changes nothing. Each pass from the start reads all closed windows again.
  * @param ask - Read at most `maxPages` pages with `limit` windows each.
- * @param earlier - Only the unchanged answer of an earlier pass. Never build it from the place of the alerts, because those windows had no look.
+ * @param earlier - Only the unchanged answer of an earlier pass. Never build it from the place of the alerts, because those windows may have had no look.
  */
 export function observeChecks({ project, check, maxPages, limit = 100 }: { project: string, check: string, maxPages: number, limit?: number }, store: AuditStore, earlier?: Place): Observed {
   const windows: CheckedWindow[] = [], manual = [...earlier?.manual ?? []]
-  let next = earlier?.next ?? 0
-  const at = () => ({ project, check, next, manual, windows })
+  const from = earlier?.next ?? 0
+  let next = from
+  const at = () => ({ project, check, from, next, manual, windows })
   if (!Number.isSafeInteger(maxPages) || maxPages < 1 || (earlier && (earlier.project !== project || earlier.check !== check))) return { kind: 'incomplete', why: 'invalid', ...at() }
   for (let page = 0; page < maxPages; page++) {
     let audit: Audit
@@ -35,7 +37,8 @@ export function observeChecks({ project, check, maxPages, limit = 100 }: { proje
       next = window.position
       if (!window.watched) manual.push(next)
     }
-    if (!audit.more) return { kind: !next ? 'empty' : manual.length ? 'manual' : 'covered', ...at() }
+    // The caller kept the earlier answer, so nothing in it can prove the looks before this call.
+    if (!audit.more) return { kind: !next ? 'empty' : manual.length ? 'manual' : from ? 'continued' : 'covered', ...at() }
   }
   return { kind: 'incomplete', why: 'page limit', ...at() }
 }

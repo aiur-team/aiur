@@ -137,8 +137,8 @@ test('the observer looks at all 102 windows after the alerts reached their end, 
 
 test('the replay refuses an observer that trusts the alerts, and a reader that skips them', async t => {
   const fails = (tell: Tell, observe: Observe, message: RegExp) => assert.rejects(replay(t, tell, observe), error => error instanceof assert.AssertionError && message.test(error.message))
-  // The place of the alerts is behind every window, so this pass gets none of them and still reports the end.
-  await fails(tell, (host, login) => observeChecks(ask, host.store(login), { project, check, next: host.cursor()!, manual: [] }), /watch-1/)
+  // The place of the alerts is behind every window, so this pass gets none of them and cannot say "covered".
+  await fails(tell, (host, login) => observeChecks(ask, host.store(login), { project, check, next: host.cursor()!, manual: [] }), /\+ +'continued',\n- +'covered'/)
   // A found notice counts here as a look at everything before it.
   await fails(tell, host => ({ kind: host.notices().every(([, status]) => status === 'confirmed') ? 'covered' : 'manual', next: host.cursor()!, windows: [] }), /watch-1/)
   await fails(async () => {}, observe, /check-missed/)
@@ -149,13 +149,16 @@ test('a partial pass names its next position, and a new process continues there 
   await history(restart)
   const first = observeChecks({ ...ask, maxPages: 1 }, restart().store('watch-1'))
   assert.ok(first.kind === 'incomplete')
-  assert.deepEqual([first.why, first.next, first.windows.length, restart().looks().length], ['page limit', 100, 100, 100])
+  assert.deepEqual([first.why, first.from, first.next, first.windows.length, restart().looks().length], ['page limit', 0, 100, 100, 100])
   const saved: Place = JSON.parse(JSON.stringify(first)), host = restart(), rest = observeChecks({ ...ask, maxPages: 1 }, host.store('watch-2'), saved)
-  assert.deepEqual([rest.kind, rest.next, rest.windows.map(({ position }) => position)], ['covered', days, [101, 102]])
+  assert.deepEqual([rest.kind, rest.from, rest.next, rest.windows.map(({ position }) => position)], ['continued', 100, days, [101, 102]])
   assert.deepEqual(host.looks(), [...by('watch-1', 100), 'watch-2', 'watch-2'])
-  assert.deepEqual([observeChecks(ask, host.store('watch-1')).kind, host.looks().length], ['covered', days])
+  // Only a call from the start can speak for every window. It repeats no look.
+  const whole = observeChecks(ask, host.store('watch-1'))
+  assert.deepEqual([whole.kind, whole.from, host.looks().length], ['covered', 0, days])
   // No new window, then one more.
-  assert.deepEqual([observeChecks(ask, host.store('watch-1'), rest).windows, host.looks().length], [[], days])
+  const none = observeChecks(ask, host.store('watch-1'), rest)
+  assert.deepEqual([none.kind, none.from, none.windows, host.looks().length], ['continued', days, [], days])
   assert.equal(await host.run(days), 'unchanged')
   assert.equal(observeChecks(ask, host.store('watch-1')).next, days)
   host.ms += 6 * HOUR
@@ -181,7 +184,7 @@ test('a lost answer, an ended right or a clock that moved back after the first p
     assert.deepEqual([seen.why, seen.next, seen.windows.length, host.looks().length], [why, 100, 100, looks])
     const next = restart()
     if (why === 'clock moved back') next.ms++
-    assert.deepEqual([observeChecks(ask, next.store('watch-2'), seen).kind, next.looks().length], ['covered', days], why)
+    assert.deepEqual([observeChecks(ask, next.store('watch-2'), seen).kind, next.looks().length, observeChecks(ask, next.store('watch-2')).kind], ['continued', days, 'covered'], why)
   }
 })
 
