@@ -139,7 +139,6 @@
       "components/donate/feedback.mjs",
       "components/donate/queue.ts",
       "components/donate/README.md",
-      "components/donate/SKILL.md",
       "components/donate/feedback.test.mjs",
       "components/donate/cli.test.mjs",
       "components/donate/queue.test.mjs",
@@ -298,18 +297,6 @@
     },
     "ownerAction": "The project writer handles the installed script. A second reader can check the event order independently."
   },
-  "10710": {
-    "files": [
-      "docs/formal/BO-30.mts",
-      "docs/formal/BO-30/hosts.mts",
-      "components/group-scheduler/test/host-comparison.test.mts"
-    ],
-    "needs": {
-      "9172": 9701,
-      "9174": 9712
-    },
-    "ownerAction": "The project writer updates the formal model. Independent readers can check the concrete tie and bounds without writing."
-  },
   "10717": {
     "files": [
       "components/donate/host.mts",
@@ -397,6 +384,56 @@
     "needs": {
       "9142": 9656,
       "9185": 9677
+    }
+  },
+  "10732": {
+    "files": [
+      "components/group-workflow/examples/chosen-input.mts",
+      "components/group-workflow/examples/chosen-input.test.mts"
+    ],
+    "needs": {
+      "9118": 9532,
+      "9131": 9550,
+      "9132": 9645,
+      "10540": 10549,
+      "10599": 10631,
+      "10707": 10715
+    }
+  },
+  "10734": {
+    "files": [
+      "components/group-triggers/examples/promise-source.mts",
+      "components/group-triggers/examples/promise-source.test.mts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9094": 9897,
+      "9127": 9539,
+      "9128": 9548,
+      "10558": 10575,
+      "10719": 10727
+    }
+  },
+  "10735": {
+    "files": [
+      "components/donate/SKILL.md"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9172": 9701
+    },
+    "ownerAction": "Project writer for contributor instructions. Owner decides on landing before shared file pickup."
+  },
+  "10736": {
+    "files": [
+      "components/group-tickets/examples/served-evidence.mts",
+      "components/group-tickets/examples/served-evidence.test.mts",
+      "components/group-tickets/examples/ACCEPTANCE.md"
+    ],
+    "needs": {
+      "9094": 9897,
+      "10541": 10577,
+      "10679": 10685
     }
   }
 }
