@@ -13,8 +13,9 @@ type Asked = Parameters<typeof recoverPromise>[0]
  * One page of all tickets with saved promises, also closed ones. `revision` is the version of the whole list. It must change with every
  * change of a ticket, a promise, the list or a permission of this reader. Set `complete` only if this page has all its tickets with all
  * their saved links. If this reader may not see one of them, the page is not complete. `next` is null only on the last page.
- * A live attempt needs a report with `stop: null`. No report means that it could not be read. While a ticket is open, list the step of
- * each active promise. Without it nobody can tell whether the step is done or was not read.
+ * Every ticket with an active promise needs its current report, a live attempt one with `stop: null`. No report means that it could not
+ * be read. List the step of each active promise until the ticket has a proven end. Without both, nobody can tell whether the step is done or
+ * was not read. So a ticket that somebody closed without a proof makes the source incomplete until its record is repaired.
  */
 export type PromisePage = { project: string, revision: string, readMs: number, complete: boolean, tickets: readonly Ticket[], next: string | null }
 export type PromiseHost = {
@@ -53,15 +54,20 @@ async function readList(project: string, actor: string, host: PromiseHost) {
   return { tickets, revision, readMs }
 }
 
-/** A closed ticket whose owner says that it was delivered or cancelled has no steps left. Its link stays until its owner settles it. */
+/** Nothing is left to do and the end is proven, also just before the ticket is closed or while that is held. Its link stays until its owner settles it. */
 function ended(ticket: Ticket, atMs: number) {
-  return decide({ ...ticket, atMs }).delivered !== null && !ticket.evidence.steps.length
+  const { evidence } = ticket
+  return decide({ ...ticket, atMs, evidence: { ...evidence, closed: true } }).delivered !== null && !evidence.steps.length
 }
 
-/** Whether nothing that decides this promise is unknown. `recoverPromise` names only its first reason, so a gap can hide behind it. */
+/**
+ * Whether nothing that decides this promise is unknown. `recoverPromise` names only its first reason, so a gap can hide behind it. This covers
+ * everything that it calls `coverage`. It allows unread prerequisites of other steps, and one more state: a proven end without a step.
+ */
 function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
   const { evidence, report, publishedHead } = ticket, steps = evidence.steps.filter(({ id }) => id === workKey)
   return report !== null && (steps.length === 1 || ended(ticket, atMs)) && decide({ ...ticket, atMs, evidence: { ...evidence, steps } }).coverage.complete &&
+    evidence.steps.every(({ id }) => text(id)) && new Set(evidence.steps.map(({ id }) => id)).size === evidence.steps.length &&
     evidence.children.every(child => typeof child === 'boolean') &&
     evidence.prs.every(({ id, head, base }) => [id, head, base].every(text)) &&
     [report.progress, report.branch, publishedHead].every(value => value === null || text(value))
@@ -94,10 +100,10 @@ export async function readPromiseSource({ project, actor, name = 'promises' }: {
     for (const { ticket, promise, asked, grant } of open) {
       const answer = recoverPromise(asked, { ...ticket, atMs }, grant && { ...grant, notify: false })
       if (answer.status === 'withheld' || !known(ticket, atMs, promise)) return incomplete()
-      if (answer.status === 'unresolved' && (answer.reason === 'stale' || (answer.reason === 'coverage' && !ended(ticket, atMs)))) return incomplete()
+      if (answer.status === 'unresolved' && answer.reason === 'stale') return incomplete()
       const { scope, ref, generation, outcome, version, workKey, attempt } = asked
       const pulls = answer.pulls.map(pull => JSON.stringify([pull.id, pull.head, pull.base])).sort()
-      items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls }), by: 'tickets' })
+      items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls, proof: ticket.evidence.proof }), by: 'tickets' })
     }
     return { project, name, readMs, items }
   } catch { return incomplete() }

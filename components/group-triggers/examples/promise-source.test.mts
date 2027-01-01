@@ -184,7 +184,13 @@ test('two tickets with equal work keys and versions stay two items in any order'
   assert.deepEqual([forth, forth.id, forth.digest === base.digest], [back, base.id, false])
   const torn = [pulls[0], { ...pulls[0], head: 'h2' }]
   assert.deepEqual(await pulled(torn), await pulled(torn.toReversed()))
-  assert.notDeepEqual(await pulled(torn), await pulled([pulls[0], { ...pulls[0], head: 'h3' }]))
+  // Two pulls with one ID are not settled. Each of their fields still counts.
+  for (const change of [{ head: 'h3' }, { base: 'next' }]) assert.notDeepEqual(await pulled(torn), await pulled([pulls[0], { ...torn[1], ...change }]))
+  const named = torn.map(row => ({ ...row, id: '6' }))
+  assert.notDeepEqual(await pulled(torn), await pulled(named))
+  // The same closed ticket with another end is a change.
+  const ends = await Promise.all((['noChange', 'cancelled'] as const).map(proof => items(new Tickets(done({ proof, prs: [] })))))
+  assert.deepEqual([ends[0][0].id === ends[1][0].id, ends[0][0].digest === ends[1][0].digest], [true, false])
 })
 
 const gone = { ...interrupted('T').promises[0], status: 'withdrawn' as const }
@@ -203,6 +209,8 @@ test('a complete empty source has no items, and a promise that is not settled is
     ['only a replaced one', [{ ...interrupted('T'), promises: [{ ...gone, status: 'replaced' }] }], 0],
     ['a stop that nobody confirmed', [report({ stop: null })], 1], ['a claim that is not clear', [evidence({ competingOffer: true })], 1],
     ['a delivered ticket', [done()], 1], ['a cancelled ticket', [done({ proof: 'cancelled', prs: [] })], 1],
+    ['a delivered ticket that is not closed yet', [done({ closed: false })], 1],
+    ['a delivered ticket whose closing is held', [{ ...done({ closed: false }), holds: { pause: { version: '1', actor: 'owner', reason: 'wait' } } }], 1],
     ['a delivered ticket beside an open one', [done(), interrupted('U')], 2],
     ['a live attempt', [evidence({ attempt: 'running' }, report({ stop: null }))], 1],
     ['gaps of another step', [evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: 'sound' }] })], 1],
@@ -235,7 +243,9 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
     ['a cancelled ticket with a child that is no answer', done({ proof: 'cancelled', prs: [], children: ['yes' as never] })],
     ['a delivered ticket with an older report', { ...done(), report: { ...done().report!, revision: 'r0' } }],
     ['an open ticket whose step is gone', evidence({ steps: [], prs: [pull] })],
-    ['another step that is listed twice', evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: 'sound' }, { ...steps[0], id: 'sound' }] })],
+    ['a delivered ticket with another pull in review', done({ prs: [merged, { ...pull, id: '5' }] })],
+    ['another step without a name behind an unconfirmed stop', evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: ' ' }] }, report({ stop: null }))],
+    ['another step that is listed twice behind an unconfirmed stop', evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: 'sound' }, { ...steps[0], id: 'sound' }] }, report({ stop: null }))],
     ['a blank branch behind an unconfirmed stop', report({ stop: null, branch: ' ' })],
     ['a blank published head behind an unclear claim', { ...evidence({ competingOffer: true }), publishedHead: '' }],
     ['a child that is no answer', evidence({ children: ['yes' as never] })],
