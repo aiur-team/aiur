@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.54",
-  "base": "22b76978f3fe8ee341d030adba99c5492b6dc283",
-  "taken": "2027-01-01 07:59:04 UTC",
+  "revision": "2027-01-01.55",
+  "base": "8f97df44b5541c0ff7334bd1613d1d416c3a63cc",
+  "taken": "2027-01-01 08:03:41 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 93,
+    "queued": 94,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -30,6 +30,8 @@
     "10291",
     "10553",
     "10557",
+    "10573",
+    "10574",
     "10447",
     "10538",
     "9064",
@@ -48,8 +50,6 @@
     "10405",
     "10415",
     "10153",
-    "10523",
-    "10531",
     "10541",
     "10542",
     "10544",
@@ -60,6 +60,7 @@
     "10561",
     "10562",
     "10567",
+    "10576",
     "10458",
     "10459",
     "10376",
@@ -109,6 +110,7 @@
     "9343"
   ],
   "holds": [
+    "10456",
     "10488",
     "10494",
     "10493",
@@ -142,8 +144,6 @@
     "10405",
     "10415",
     "10153",
-    "10523",
-    "10531",
     "10541",
     "10542",
     "10544",
@@ -273,8 +273,6 @@
     "10497": 3,
     "10498": 3,
     "10512": 3,
-    "10523": 2,
-    "10531": 2,
     "10538": 1,
     "10541": 2,
     "10542": 2,
@@ -287,7 +285,10 @@
     "10560": 2,
     "10561": 2,
     "10562": 2,
-    "10567": 2
+    "10567": 2,
+    "10573": 1,
+    "10574": 1,
+    "10576": 2
   },
   "waves": [
     [
@@ -328,8 +329,6 @@
       "10497",
       "10498",
       "10512",
-      "10523",
-      "10531",
       "10541",
       "10542",
       "10544",
@@ -342,6 +341,9 @@
       "10561",
       "10562",
       "10567",
+      "10573",
+      "10574",
+      "10576",
       "9318",
       "9321",
       "9349",
@@ -1483,7 +1485,7 @@
       "offered": true,
       "title": "Triggers · connect review readiness and feedback to the approved worker without a lead relay",
       "scope": "Review events",
-      "outcome": "Use #10566 to test recovery when one review blocks a later one. Join the persisted results with live delivery and correction on the intended worker.",
+      "outcome": "Exercise the installed sweep in #10574, then join its saved results with real correction and delivery on the intended worker.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10413, #10437, #10461",
@@ -1662,7 +1664,7 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "#10554 landed in #10563. A late read stayed consumed after a restart. Verify the real lost wake and field transfer under #10461.",
+      "outcome": "Compare the early acknowledgement after restart in #10573. Complete the real lost wake and worker transfer under #10461.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -1707,7 +1709,9 @@
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
       "outcome": "The host landed in #10534. Reconcile successive returns of one draft and verify that a later handback remains readable in the offline host. Keep live pickup off.",
-      "holds": [],
+      "holds": [
+        "active · Cloud A"
+      ],
       "files": [
         "components/donate/host.mts",
         "components/donate/host.test.mts",
@@ -1939,51 +1943,6 @@
         "9067": 9473
       }
     },
-    "10523": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10523#issuecomment-8274562240"
-      ],
-      "question": "Can a replay recover an edit without guessing who was moved from the final permutation?",
-      "offered": true,
-      "title": "Build Queue · Preserve which ticket an offline editor moved through lost replies",
-      "scope": "Offline priority edit",
-      "outcome": "Review the saved ticket on a full restart in #10570. Keep checking that an edit for one ticket cannot be returned as another.",
-      "holds": [
-        "PR #10570",
-        "review · Cloud H"
-      ],
-      "files": [
-        "components/group-queue/test/editor-intent-replay.test.ts"
-      ],
-      "needs": {
-        "9169": 9720,
-        "9170": 9720,
-        "9171": 9924
-      }
-    },
-    "10531": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10531#issuecomment-8274748512"
-      ],
-      "question": "When a saved answer no longer belongs to its own options, can an intact list still report complete or create revision work?",
-      "offered": true,
-      "title": "Request · Withhold a revision when a saved answer no longer matches the offered choices",
-      "scope": "Blocking answer coverage",
-      "outcome": "Reject unmatched saved choices in revision work. Preserve intact answers and mark every page partial until the latest evidence is usable.",
-      "holds": [
-        "PR #10572",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/request/request-service/open.ts",
-        "components/request/request-service/review.test.ts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9117": 9484,
-        "10492": 10503
-      }
-    },
     "10538": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10538#issuecomment-8274908897"
@@ -2011,6 +1970,7 @@
       "scope": "Served evidence reader",
       "outcome": "Build a callable reader from current deployment, exposure and a user check. Reject a mid-probe switch even when both endpoints match.",
       "holds": [
+        "PR #10577",
         "active · Cloud F"
       ],
       "files": [
@@ -2146,7 +2106,8 @@
       "scope": "Promise corrections",
       "outcome": "Track a correction by ticket generation and outcome version even with unchanged work key. Reopen an audit around a missed day and lost response.",
       "holds": [
-        "active · Cloud B"
+        "PR #10575",
+        "review · Cloud B"
       ],
       "files": [
         "components/group-triggers/examples/promise-source.mts",
@@ -2272,6 +2233,66 @@
         "9268": 9666
       },
       "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
+    },
+    "10573": {
+      "question": "Can the same delivery evidence yield a different accepted task when a restart separates acceptance from the proof of a read?",
+      "offered": true,
+      "title": "Triggers · Keep an early task acceptance and the earliest delivery across an inbox restart",
+      "scope": "Repair receipt replay",
+      "outcome": "Compare a split receipt with the same facts in one observation. Preserve early acceptance, the earliest delivery and conflicts without another send.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/repair-receipts.mts",
+        "components/group-triggers/examples/repair-receipts.test.mts"
+      ],
+      "needs": {
+        "9251": 9444,
+        "9253": 9902,
+        "10521": 10532,
+        "10554": 10563
+      }
+    },
+    "10574": {
+      "question": "If PR 8 waits, will the installed sweep deliver PR 9 and recover exactly one booking after the reply is lost?",
+      "offered": true,
+      "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
+      "scope": "Installed review sweep",
+      "outcome": "Reuse #10571 in the installed review cycle. Persist both events, recover the second admission and prove one correctly addressed turn while the first waits.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/ready-inbox.ts",
+        "components/group-triggers/examples/ready-inbox.mts",
+        "components/group-triggers/package.json",
+        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+      ],
+      "needs": {
+        "9125": 9543,
+        "9126": 9926,
+        "9128": 9548,
+        "9129": 9647,
+        "10378": 10395,
+        "10379": 10397,
+        "10566": 10571
+      },
+      "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
+    },
+    "10576": {
+      "question": "Can the model claim 64 points for an unidentified pool even when the aggregate correctly stays unknown?",
+      "offered": true,
+      "title": "Verify · Compare each Quota pool with the implementation when account identity is unknown",
+      "scope": "Quota pool comparison",
+      "outcome": "Align BO-23 with Quota’s per-pool result for unknown accounts. Compare one and two windows, both source orders and verified aliases.",
+      "holds": [],
+      "files": [
+        "docs/formal/BO-23.mts",
+        "docs/formal/BO-23/pools.mts",
+        "components/group-quota/test/pool-comparison.test.ts"
+      ],
+      "needs": {
+        "9144": 9659,
+        "9145": 9673
+      },
+      "ownerAction": "The model edit requires a project worker. Independent comparisons can use the same evidence within existing permissions."
     }
   }
 }

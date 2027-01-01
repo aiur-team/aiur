@@ -166,27 +166,6 @@
       "9067": 9473
     }
   },
-  "10523": {
-    "files": [
-      "components/group-queue/test/editor-intent-replay.test.ts"
-    ],
-    "needs": {
-      "9169": 9720,
-      "9170": 9720,
-      "9171": 9924
-    }
-  },
-  "10531": {
-    "files": [
-      "components/request/request-service/open.ts",
-      "components/request/request-service/review.test.ts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "10492": 10503
-    }
-  },
   "10541": {
     "files": [
       "components/group-tickets/examples/served-evidence.mts",
@@ -333,5 +312,47 @@
       "9268": 9666
     },
     "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
+  },
+  "10573": {
+    "files": [
+      "components/group-triggers/examples/repair-receipts.mts",
+      "components/group-triggers/examples/repair-receipts.test.mts"
+    ],
+    "needs": {
+      "9251": 9444,
+      "9253": 9902,
+      "10521": 10532,
+      "10554": 10563
+    }
+  },
+  "10574": {
+    "files": [
+      "components/group-triggers/ready-inbox.ts",
+      "components/group-triggers/examples/ready-inbox.mts",
+      "components/group-triggers/package.json",
+      "scripts/packages/cases/review-cycle.handoff.test.mjs"
+    ],
+    "needs": {
+      "9125": 9543,
+      "9126": 9926,
+      "9128": 9548,
+      "9129": 9647,
+      "10378": 10395,
+      "10379": 10397,
+      "10566": 10571
+    },
+    "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
+  },
+  "10576": {
+    "files": [
+      "docs/formal/BO-23.mts",
+      "docs/formal/BO-23/pools.mts",
+      "components/group-quota/test/pool-comparison.test.ts"
+    ],
+    "needs": {
+      "9144": 9659,
+      "9145": 9673
+    },
+    "ownerAction": "The model edit requires a project worker. Independent comparisons can use the same evidence within existing permissions."
   }
 }
