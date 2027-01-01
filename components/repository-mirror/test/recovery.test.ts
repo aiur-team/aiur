@@ -76,6 +76,9 @@ test('either source can lack the review head of one edit, and a conflict is neve
       assert.equal(delivery(full, { ...full, ...same }), 'confirmed', JSON.stringify([state, same, 'hook']))
       assert.equal(delivery({ ...full, ...same }, full), 'confirmed', JSON.stringify([state, same, 'sweep']))
     }
+    // Only an absent head can be filled. An untyped host can send null.
+    const empty = { ...full, head: null } as unknown as Partial<Observation>
+    assert.deepEqual([delivery(empty, full), delivery(full, empty)], ['unknown', 'unknown'])
     assert.equal(delivery({ ...full, draft: undefined, open: undefined }, { ...full, head: undefined }), 'confirmed')
     assert.equal(delivery({ ...full, head: undefined }, { ...full, draft: undefined, open: undefined }), 'confirmed')
     for (const conflict of [{ head: 'H2' }, { draft: true }, { open: false }, { review: 'DISMISSED' }, { review: undefined },

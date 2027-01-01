@@ -35,7 +35,7 @@ function delivery(check: HookCheck, graceMs: number): Delivery {
   if (hook !== null) {
     if (!hook || !same(check, hook) || hook.source !== 'hook') return 'unknown'
     // Storage rereads when only the hook has the head. That does not make the delivery another edit.
-    const swept = { ...edit, head: edit.head ?? hook.head }
+    const swept = { ...edit, head: edit.head === undefined ? hook.head : edit.head }
     const actual = observe(hook, () => hook.objectId === edit.objectId ? swept : null)
     if (typeof actual === 'string') return 'unknown'
     // Storage accepts any repeated deletion. A delivery must also agree on its facts. A deleted branch is compared already.
