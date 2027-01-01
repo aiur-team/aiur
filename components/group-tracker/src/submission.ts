@@ -10,6 +10,11 @@ type Transfer = { source: { ref: string, revision: string }, survivor: { ref: st
 type Content = { needs: readonly string[], consumer: string, corrects?: { ref: string, command: string, revision: string, done: string } }
 type Effect = Readonly<{ repoId: string, workKey: string, holder: string, op: string, generation: string, scope: string, digest: string }>
 
+/** One message for the owner of `owned`. `key` names it, `ref` is what it is about, and `other` is the key of a second notice about the same change. */
+type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string, other?: string }
+/** A changed step of an outcome. `change` is its name for `applied`. */
+type Revised = { command: string, revision: string, change?: string }
+
 /** One saved ticket. `applied` names each change that came with a key. A held ticket is never closed as a duplicate. */
 export type IntakeTicket = {
   generation: string, revision: string, open: boolean, held?: boolean
@@ -26,8 +31,8 @@ export type IntakeState<C extends Leases = Leases> = {
   /** The ticket that was made or extended under a request key. Kept when the ticket is Done. */
   keys: Map<string, string>
   effects: Map<string, Effect>
-  /** Messages for owners, one for each key. A host delivers them later and never needs to ask again whom they are for. */
-  notices: Map<string, { to: string, generation: string, ref: string }>
+  /** Messages for owners, one for each key. A host delivers them later and never needs to ask again whom they are for. `also` is another key that this one message settles. */
+  notices: Map<string, { to: string, generation: string, ref: string, also?: string }>
   claims: C
 }
 
@@ -116,11 +121,16 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     return ticket
   }
 
-  /** The original is still the merged ticket that was seen, and the Command still has the approved answer. An unknown is a no. */
-  const correctable = ({ tickets }: IntakeState<C>, now: Now, { corrects }: Content) => {
-    if (!corrects) return true
+  /**
+   * Why this change must not be saved now, read in the step of its write. A correction needs the merged original that was seen and the approved
+   * answer of its Command. A change of an open ticket is refused only if its owner says that it is not current. An owner that cannot say leaves it as before.
+   */
+  const outdated = ({ tickets }: IntakeState<C>, now: Now, { corrects }: Content, revised?: Revised): 'stale' | 'unknown' | undefined => {
+    if (!corrects) return revised && now.recorded(revised.command, revised.revision) === false ? 'stale' : undefined
     const original = tickets.get(corrects.ref)
-    return !!original && !original.open && !original.closed && original.revision === corrects.done && now.recorded(corrects.command, corrects.revision) === true
+    if (!original || original.open || original.closed || original.revision !== corrects.done) return 'stale'
+    const recorded = now.recorded(corrects.command, corrects.revision)
+    return recorded === true ? undefined : recorded === null && revised ? 'unknown' : 'stale'
   }
 
   /**
@@ -167,44 +177,87 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     })
   }
 
+  /** The ticket that has the work of this one now. A closed duplicate names its survivor. */
+  const lasting = ({ tickets }: IntakeState<C>, ref: string) => {
+    for (let at = tickets.get(ref); at?.closed; at = tickets.get(ref)) ref = at.closed.survivor
+    return ref
+  }
+  /** For each ticket the changes that were saved on the duplicates closed into it, the farthest one first. They are no changes of this ticket. */
+  function duplicates({ tickets }: IntakeState<C>) {
+    const into = new Map<string, { ref: string, applied: string[] }[]>()
+    for (const [ref, { closed, applied }] of tickets) if (closed) into.set(closed.survivor, into.get(closed.survivor) ?? []).get(closed.survivor)!.push({ ref, applied })
+    return (ref: string) => {
+      const found = [...into.get(ref) ?? []]
+      // Each duplicate can have duplicates of its own. The loop reads what it adds.
+      for (const one of found) found.push(...into.get(one.ref) ?? [])
+      const inherited = found.reverse().flatMap(({ ref, applied }) => applied.map(change => ({ ref, change })))
+      return inherited.length ? { inherited } : {}
+    }
+  }
+
+  function notify({ project, key, to, generation, owned, ref, other }: Notice) {
+    return store.transact(project, (state, now) => {
+      if (right(now) !== 'publish') throw new Error('not available')
+      const sent = other === undefined ? undefined : state.notices.get(other)
+      if (state.notices.has(key) || sent?.also === key) return 'sent' as const
+      // A caller without `other` can ask again for a key that another notice settled, for example after the ticket was moved.
+      for (const { also } of state.notices.values()) if (also === key) return 'sent' as const
+      if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
+      // A person who heard of a duplicate has heard of its survivor.
+      if (sent?.to === to && lasting(state, sent.ref) === lasting(state, ref)) {
+        sent.also = key
+        return 'sent' as const
+      }
+      if (now.canReceive(to, ref) !== true) return 'unavailable' as const
+      state.notices.set(key, { to, generation, ref })
+      return 'sent' as const
+    })
+  }
+
   return {
     async search(project: string) {
-      return look(project, (state, ms) => ({ complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, applied, corrects }]) =>
-        ({ project, ref, revision, needs, consumers, applied, claim: owner(state, ref, ms), ...(corrects !== undefined && { corrects }) })) }))
+      return look(project, (state, ms) => {
+        const from = duplicates(state)
+        return { complete: true, tickets: [...state.tickets].filter(([, ticket]) => ticket.open).map(([ref, { revision, needs, consumers, applied, corrects }]) =>
+          ({ project, ref, revision, needs, consumers, applied, ...from(ref), claim: owner(state, ref, ms), ...(corrects !== undefined && { corrects }) })) }
+      })
     },
     async resolve(project: string, key: string) {
       return look(project, state => {
         const ref = state.keys.get(key)
         if (ref === undefined) return null
-        const { open, needs } = find(state, ref)
-        return { ref, ...(!open && { done: { needs } }) }
+        const { open, needs, applied } = find(state, ref)
+        return { ref, ...(!open && { done: { needs, applied, ...duplicates(state)(ref) } }) }
       })
     },
     async owner(project: string, ref: string) { return look(project, (state, ms) => { find(state, ref); return owner(state, ref, ms) }) },
     /** A duplicate that was closed has no finished work. */
     async finished(project: string, ref: string) { return look(project, (state, ms) => { const { open, closed, revision } = find(state, ref); return open || closed ? null : { claim: owner(state, ref, ms), revision } }) },
 
-    async create(project: string, key: string, content: Content) {
-      const { needs, consumer, corrects } = content
-      const answer = write<{ kind: 'created' | 'exists', ref: string } | { kind: 'stale' }>(project, key, ['create', needs, consumer, corrects ?? null], (state, now) => {
+    async create(project: string, key: string, content: Content, revised?: Revised) {
+      const { needs, consumer, corrects } = content, change = revised?.change
+      const answer = write<{ kind: 'created' | 'exists', ref: string } | { kind: 'stale' | 'unknown' }>(project, key, ['create', needs, consumer, corrects ?? null, ...(change === undefined ? [] : [change])], (state, now) => {
         const ref = state.keys.get(key)
-        return ref !== undefined ? { kind: 'exists', ref } : correctable(state, now, content) ? undefined : { kind: 'stale' }
+        if (ref !== undefined) return { kind: 'exists', ref }
+        const kind = outdated(state, now, content, revised)
+        return kind && { kind }
       }, ({ tickets, keys }, next) => {
         const ref = 'T' + next()
-        tickets.set(ref, { generation: 'g' + next(), revision: 'r' + next(), open: true, needs: [...needs], consumers: [consumer], applied: [], ...(corrects && { corrects: corrects.ref }), rows: [] })
+        tickets.set(ref, { generation: 'g' + next(), revision: 'r' + next(), open: true, needs: [...needs], consumers: [consumer], applied: change === undefined ? [] : [change], ...(corrects && { corrects: corrects.ref }), rows: [] })
         keys.set(key, ref)
         return { kind: 'created', ref }
       })
       return answer === 'busy' ? { kind: answer } as const : answer
     },
-    async extend({ project, ref, expectedRevision, claim }: { project: string, ref: string, expectedRevision: string, claim: Owner | 'unknown' }, change: string, content: Content, key: string) {
+    async extend({ project, ref, expectedRevision, claim }: { project: string, ref: string, expectedRevision: string, claim: Owner | 'unknown' }, change: string, content: Content, key: string, revised?: Revised) {
       const { needs, consumer } = content
-      return write<'extended' | 'stale'>(project, key, ['extend', ref, expectedRevision, change], (state, now) => {
+      return write<'extended' | 'stale' | 'unknown'>(project, key, ['extend', ref, expectedRevision, change], (state, now) => {
         const ticket = find(state, ref), kept = state.keys.get(key)
         // The first ticket of a request keeps it. The caller must look the key up again.
         if (kept !== undefined && kept !== ref) return 'stale'
         if (kept === ref && ticket.applied.includes(change)) return 'extended'
-        return ticket.open && ticket.revision === expectedRevision && equal(owner(state, ref, now.ms), claim) && correctable(state, now, content) ? undefined : 'stale'
+        if (!ticket.open || ticket.revision !== expectedRevision || !equal(owner(state, ref, now.ms), claim)) return 'stale'
+        return outdated(state, now, content, revised)
       }, (state, next) => {
         const ticket = find(state, ref)
         Object.assign(ticket, { revision: 'r' + next(), needs: [...new Set([...ticket.needs, ...needs])], consumers: [...new Set([...ticket.consumers, consumer])], applied: [...ticket.applied, change] })
@@ -215,18 +268,11 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
 
     /**
      * Save one message for the owner of `owned`, once for each key. The right of the sender and the claim of the receiver are read
-     * in the same step as the recipient's access. Only an ownership change calls for another lookup.
+     * in the same step as the recipient's access. Only an ownership change calls for another lookup. With `other` it decides like `tellOnce`.
      */
-    async tell({ project, key, to, generation, owned, ref }: { project: string, key: string, to: string, generation: string, owned: string, ref: string }) {
-      return store.transact(project, (state, now) => {
-        if (right(now) !== 'publish') throw new Error('not available')
-        if (state.notices.has(key)) return 'sent' as const
-        if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
-        if (now.canReceive(to, ref) !== true) return 'unavailable' as const
-        state.notices.set(key, { to, generation, ref })
-        return 'sent' as const
-      })
-    },
+    async tell(message: Notice) { return notify(message) },
+    /** The same, but a person who got the notice `other` about this ticket hears nothing more. That notice then settles this key for good. */
+    async tellOnce(message: Notice & { other: string }) { return notify(message) },
 
     /** The context side of one project, for a confirmed duplicate. */
     shelf(project: string) {
