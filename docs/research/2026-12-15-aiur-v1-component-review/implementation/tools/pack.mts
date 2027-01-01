@@ -173,6 +173,11 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
   })
   const ownership=upstreams.length ? upstreams.map(dep=>'- ['+dep.id+' · '+displayName(byId(plan.tickets,dep.id))+']('+dep.id+'.md#interfaces)').join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
+  const publicView = id==='BO-29' || id==='BO-40'
+    ? '\n\n[Public contributor view]('+anchor+'/blob/v1/docs/spec/public-build-queue.md) · '+(id==='BO-29'
+      ? 'Publish the ranked tickets and hold reasons for outside contributors. Keep machine allocation and account data private.'
+      : 'Show the dependency waves, open prerequisites and conflicts behind each public ticket. Keep blocked work visible.')
+    : ''
   save('components/'+id+'.md',`# ${heading}
 
 ${groupLink(id)}${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)${model}
@@ -181,7 +186,7 @@ ${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one 
 
 ## Outcome
 
-${view.summary} ${view.example}${view.providers?'\n\n**Planned providers**\n\n'+view.providers.map(p=>'- **'+p.name+'** — '+p.use).join('\n'):''}
+${view.summary} ${view.example}${view.providers?'\n\n**Planned providers**\n\n'+view.providers.map(p=>'- **'+p.name+'** — '+p.use).join('\n'):''}${publicView}
 
 **Proposed skill** · ${code(skills.get(id)!)} · [Skill directory](../integration/SKILLS.md)
 
