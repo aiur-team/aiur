@@ -114,15 +114,6 @@
       "9178": 9549
     }
   },
-  "10512": {
-    "files": [
-      "components/github-access/src/admission.ts",
-      "components/github-access/src/admission.test.ts"
-    ],
-    "needs": {
-      "9067": 9473
-    }
-  },
   "10544": {
     "files": [
       "docs/api.json"
@@ -236,21 +227,6 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
-    }
-  },
-  "10625": {
-    "files": [
-      "components/group-triggers/examples/repair-receipts.mts",
-      "components/group-triggers/examples/repair-receipts.test.mts"
-    ],
-    "needs": {
-      "9128": 9548,
-      "9129": 9647,
-      "9251": 9444,
-      "9253": 9902,
-      "10521": 10532,
-      "10554": 10563,
-      "10573": 10590
     }
   },
   "10626": {
@@ -373,5 +349,28 @@
       "10635": 10647
     },
     "ownerAction": "A project worker edits the reference. Reuse H’s earlier local comparison with credit."
+  },
+  "10659": {
+    "files": [
+      "components/donate/plan.mjs",
+      "components/donate/plan.test.mjs"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9172": 9701,
+      "10580": 10605,
+      "10603": 10628
+    },
+    "ownerAction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently."
+  },
+  "10661": {
+    "files": [
+      "components/group-tracker/src/submission.ts",
+      "scripts/packages/cases/correction-notices.handoff.test.mjs"
+    ],
+    "needs": {
+      "9088": 9450
+    },
+    "ownerAction": "A project worker edits the tracker and the installed check together. A separate Intake replay will follow this handback."
   }
 }
