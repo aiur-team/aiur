@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.126",
+  "revision": "2027-01-01.127",
   "base": "71696bad1b9c9f8580cdd533f3c9e765559e590b",
-  "taken": "2027-01-01 15:04:16 UTC",
+  "taken": "2027-01-01 15:10:32 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 102,
+    "queued": 103,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -74,6 +74,7 @@
     "10768",
     "10774",
     "10779",
+    "10786",
     "10376",
     "10235",
     "10237",
@@ -125,6 +126,7 @@
     "10413",
     "10291",
     "10600",
+    "10613",
     "10659",
     "10673",
     "10674",
@@ -139,6 +141,9 @@
     "10764",
     "10773",
     "10775",
+    "10780",
+    "10781",
+    "10782",
     "10447",
     "10461",
     "10487",
@@ -319,7 +324,8 @@
     "10779": 2,
     "10780": 1,
     "10781": 1,
-    "10782": 1
+    "10782": 1,
+    "10786": 2
   },
   "waves": [
     [
@@ -372,6 +378,7 @@
       "10780",
       "10781",
       "10782",
+      "10786",
       "9318",
       "9321",
       "9349",
@@ -636,7 +643,8 @@
       9064
     ],
     "10153": [
-      10779
+      10779,
+      10786
     ],
     "10234": [
       10408,
@@ -1340,9 +1348,9 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "C’s timing study keeps its separate evidence. #10779 restores a missing subprocess input without changing timeout, workflow or test coverage expectations.",
+      "outcome": "Use #10779 for the missed Scheduler case and #10786 for the missing resume command. C keeps the full-job timing evidence separate.",
       "holds": [
-        "Waiting for #10779",
+        "Waiting for #10779, #10786",
         "assessment · Cloud C"
       ],
       "files": [
@@ -2044,8 +2052,10 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Resume only from the local caac9fbe checkpoint. Keep second-editor sends distinct and avoid a duplicate after picture storage fills.",
-      "holds": [],
+      "outcome": "Generation 5 from caac9fbe. Compare two editors after a lost reply and a full picture store. Local only. Return by 17:05 UTC.",
+      "holds": [
+        "active · cloud-ci"
+      ],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts",
@@ -2574,7 +2584,7 @@
       "offered": true,
       "title": "Review · Follow a recovered ready event through the installed reviewer session",
       "scope": "Review after restart",
-      "outcome": "H returned #10785 at c6d44d93. Include repository-mirror with Runner and Triggers for the installed check. Owner decides.",
+      "outcome": "Genuine dispatch of late signals remains on #10785. B showed a constant event handler still passed. Hold for the corrected case.",
       "holds": [
         "PR #10785",
         "review · cloud-h"
@@ -2618,8 +2628,10 @@
       "offered": true,
       "title": "Attention Inbox · Retire an answered creator review after a partial refresh and restart",
       "scope": "Answered creator review",
-      "outcome": "Use the Request owner’s exact decision in the panel. Retire a confirmed creator review once across a partial refresh and restart, leaving the next revision open.",
-      "holds": [],
+      "outcome": "With cloud-request, check a confirmed creator review across partial refresh and restart. Return by 17:05 UTC.",
+      "holds": [
+        "active · cloud-runner"
+      ],
       "files": [
         "components/attention-inbox/test/inbox-panel.test.ts"
       ],
@@ -2636,8 +2648,10 @@
       "offered": true,
       "title": "Scheduler · Demonstrate a returning worker taking the next free ticket through the ordinary desk",
       "scope": "Return to the same queue",
-      "outcome": "Use a fresh ordinary pass to select a returning worker after confirmed release. Keep the prior PR files held.",
-      "holds": [],
+      "outcome": "Generation 2 through 17:05 UTC. G and C keep an unreleased worker busy across two passes. Hold earlier open PR paths.",
+      "holds": [
+        "active · cloud-g"
+      ],
       "files": [
         "components/group-scheduler/examples/README.md",
         "components/group-scheduler/examples/project-return.test.mts"
@@ -2655,8 +2669,10 @@
       "offered": true,
       "title": "Intake · Deliver every corrected check to the same installed worker on a shared ticket",
       "scope": "Multi-outcome handoff",
-      "outcome": "Pass both current outcomes and their checks to the worker on its existing claim. Compare the received turns.",
-      "holds": [],
+      "outcome": "Generation 2 through 17:05 UTC. D and B compare delivery of both checks and preserve an unresolved need after a transfer.",
+      "holds": [
+        "active · cloud-d"
+      ],
       "files": [
         "scripts/packages/cases/corrected-worker.handoff.test.mjs"
       ],
@@ -2666,6 +2682,23 @@
         "10470": 10677
       },
       "ownerAction": "A project writer owns the installed case. The owner decides on this revision."
+    },
+    "10786": {
+      "question": "What named installed test actually ran when the package command returned success?",
+      "offered": true,
+      "title": "Testing · Correct the resume command and require the named installed case result",
+      "scope": "Installed case receipt",
+      "outcome": "Fix the documented four-package resume check and show how to confirm the exact installed case ran.",
+      "holds": [],
+      "files": [
+        "TESTING.md"
+      ],
+      "needs": {
+        "9340": 9446,
+        "10144": 10150,
+        "10148": 10152
+      },
+      "ownerAction": "Project documentation writer. The owner decides on the revision."
     }
   },
   "claims": [
@@ -2723,6 +2756,51 @@
         "scripts/ci/plan.test.mts"
       ],
       "packetDigest": "8064a184dfa1b3631dad52b3e7c3ffffa1b21af5a48f96a696951a97c1d4fcbe"
+    },
+    {
+      "issue": 10613,
+      "op": "55117f8ba135d8e667f7b9b0039dd9308349082f22cf807012d49901331f5814",
+      "generation": "5",
+      "expiresAtMs": 1798823103164,
+      "files": [
+        "components/conversation-widget/examples/game-editor.test.ts",
+        "components/conversation-widget/examples/game-editor.ts",
+        "components/conversation-widget/src/bind.test.ts",
+        "components/conversation-widget/src/bind.ts",
+        "components/documentation-site/test/public-site.spec.ts"
+      ],
+      "packetDigest": "0d9bbbad1f01c7aab176009de23d52a42f9e1baa59ce64f68f69ba4209999d99"
+    },
+    {
+      "issue": 10780,
+      "op": "4d01ebe011627c41346f6cee0e6d4f9300abf1ce7dec2ff4cd4b4e0d929b73e1",
+      "generation": "1",
+      "expiresAtMs": 1798823103470,
+      "files": [
+        "components/attention-inbox/test/inbox-panel.test.ts"
+      ],
+      "packetDigest": "19ec15c8f1d0d8e85256042f5edb19fd1cc3c3d8440b657ce4b6ec1318b7d205"
+    },
+    {
+      "issue": 10781,
+      "op": "40c91accf20ac2969fbf41375f4a2a55bb38144d955179e2b9fc6df90580d652",
+      "generation": "2",
+      "expiresAtMs": 1798823103815,
+      "files": [
+        "components/group-scheduler/examples/README.md",
+        "components/group-scheduler/examples/project-return.test.mts"
+      ],
+      "packetDigest": "e82a2884e680860a6bf7e86aab381cc4031c3e3b23f0b7f1219ea2947feef364"
+    },
+    {
+      "issue": 10782,
+      "op": "63ca13735784a3d7d3e2d11d73a810768eec05c0aceba2c6df65483e825d7ea3",
+      "generation": "2",
+      "expiresAtMs": 1798823104076,
+      "files": [
+        "scripts/packages/cases/corrected-worker.handoff.test.mjs"
+      ],
+      "packetDigest": "a54537da17db3406c161490380d3a5dc9d6019a3fe1f1f68e3d4e18a3e4b0906"
     }
   ]
 }

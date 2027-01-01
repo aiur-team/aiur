@@ -431,3 +431,59 @@ test('ticket rows show the exact title and the direct dependents in queue order'
     assert.deepEqual(ids(lines.join('')).sort(), [...users].sort(), id)
   }
 })
+
+test('a PR arriving before publication requires a fresh pass and only its actual paths hold jobs', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const { planCapture, planningInputs, pageStamp } = await import('./capture.mjs')
+  const { projectPass, reviewFacts } = await import('./start.mjs')
+  const root = pathToFileURL(process.cwd() + '/components/')
+  const { observePlanning, publishPlanning } = await import(new URL('group-queue/examples/planning-refresh.mts',root))
+  const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
+  const base = 'a'.repeat(40), head = 'b'.repeat(40), ids = [1,2,3,4]
+  const scopes = Object.fromEntries(ids.map(n => [n,{files:['components/demo/' + n + '.ts'],needs:{}}]))
+  const local = { 'scopes.json':JSON.stringify(scopes), 'work.txt':'1 2 3 4' }
+  const initial = planCapture({
+    base,revision:'day.1',taken:'2027-01-01 10:00:00 UTC',closed:{},reports:{},followUpLandings:{},
+    issues:ids.map(n => [n,'Job '+n,[],[],false,0,'now']),pulls:[],pullFiles:{},changes:{},claimsDigest:'c'.repeat(64)
+  },local)
+  for (const moved of [false,true]) {
+    const path = 'components/demo/other.ts', old = scopes[2].files[0]
+    const file = moved ? { filename:path,status:'renamed',previous_filename:old } : { filename:path,status:'added' }
+    const latest = planCapture({
+      ...initial,revision:'day.2',taken:'2027-01-01 10:01:00 UTC',pulls:[[7,'v1',head]],
+      pullFiles:{7:{sha:head,paths:moved ? [old,path] : [path],tickets:[]}},changes:{7:{changed:1,files:[file]}}
+    },local,initial)
+    let current = initial, there = null, builds = 0, writes = 0, acknowledgements = 0
+    const selections = []
+    const host = {
+      heads:async () => ({base,branch:'planning-'+writes,mode:'planning'}),
+      inputs:async () => planningInputs(current),
+      build:async seen => {
+        const observed = current
+        assert.deepEqual(seen.inputs,planningInputs(observed))
+        const published = {
+          base,revision:observed.revision,taken:observed.taken,queue:'demo/v1',project:'demo',
+          order:ids.map(String),priorities:{1:1,2:1,3:1,4:1},donations:scopes,claims:[],dependencies:{},holds:[],conflicts:[]
+        }
+        const { batch,off } = await projectPass(root,published,scopes,reviewFacts(observed))
+        assert.equal(off.size,0)
+        const plan = planTeam(batch,[],1)
+        assert.equal(plan.problem,undefined)
+        selections.push(plan.choices.map(choice => choice.number))
+        if (++builds === 1) current = latest
+        return pageStamp(observed.revision,{'sources.json':JSON.stringify(observed),'queue.json':JSON.stringify(published)})
+      },
+      exclusive:fn => fn(),deskGaps:() => [],readback:async () => there,
+      publish:async page => { there=page; writes++; return 'sent' },
+      acknowledge:async () => { acknowledgements++ }
+    }
+    const stale = await publishPlanning(await observePlanning(host),host)
+    assert.equal(stale.status,'withheld')
+    assert.ok(stale.reasons.includes('pull #7'))
+    assert.deepEqual([writes,acknowledgements,there],[0,0,null])
+    const retry = await publishPlanning(await observePlanning(host),host)
+    assert.equal(retry.status,'published')
+    assert.deepEqual([writes,acknowledgements,there.revision],[1,1,'day.2'])
+    assert.deepEqual(selections,[ids,moved ? [1,3,4] : ids])
+  }
+})

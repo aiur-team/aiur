@@ -524,5 +524,16 @@
       "10470": 10677
     },
     "ownerAction": "A project writer owns the installed case. The owner decides on this revision."
+  },
+  "10786": {
+    "files": [
+      "TESTING.md"
+    ],
+    "needs": {
+      "9340": 9446,
+      "10144": 10150,
+      "10148": 10152
+    },
+    "ownerAction": "Project documentation writer. The owner decides on the revision."
   }
 }

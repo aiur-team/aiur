@@ -80,6 +80,10 @@ Use [capture.mjs](capture.mjs) with the existing [planning example](https://gith
 
 Call `planCapture(fresh, localFacts(read), saved)` with the last complete sources as `saved`. Keep that result with the two rendered files. When a reply is lost, first read back the previous attempt. Retain its original revision, time and source bytes for the same observation. Listing order alone does not require another push. Compare the actual files with `pageStamp` before acknowledging. Different current links, a changed claim, a blocker, a changed scope or a changed rule require a new observation. A stale saved observation fails replay.
 
+Finish local preparation before taking the first complete observation. If a new PR arrives during rendering, the publisher can return `withheld` even when the changed files are unrelated. The shared observation contributes to each issue revision, so one PR can appear alongside every ticket in the comparison. Compare the actual PR and issue rows before interpreting that count.
+
+On `withheld`, leave every existing reservation intact. Collect a fresh complete observation, assign a new revision for changed facts and run the same Scheduler again. Repeat the desk and branch checks under the lock, verify publication, and check again before assigning anyone. In the [four-ticket replay](order.test.mjs), an unrelated new PR preserved all four choices on the next pass. A rename from one of the approved files held that job and left the other three eligible. The stale snapshot produced zero writes and zero acknowledgements in both cases.
+
 `planningInputs` adapts the saved evidence to the existing planning comparison. Compare another complete read before publication. The V1 decision owns the publication result. The local test drops both the reply and its first readback. The next pass recovers exactly one published page. An offline replay alone cannot guarantee that live evidence stayed still. Retain the final branch, mode and desk checks below and recheck again at reservation.
 
 ### Keep a running trial intact
