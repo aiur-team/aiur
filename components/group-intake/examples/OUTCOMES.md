@@ -45,7 +45,7 @@ Read these apart:
 - **Saved** · `notice: 'sent'` says that the notice is saved for somebody, now or earlier.
 - **Received** · Nothing here shows that a person got or read it.
 - **Open** · `notice: 'not confirmed'` says that a notice may be missing. It does not say that one was lost, or that anybody had the ticket.
-- **No `notice`** · Nobody has the ticket now, and no open notice is known.
+- **No `notice`** · There was nothing to tell, or nobody has the ticket now. No open notice is known.
 
 Cover again after `not confirmed`. The same notice goes to the holder of now, also if the ticket is merged, and a saved one is not repeated. If nobody has the ticket, the answer stays, and a person has to look. A new request without a worker has no open notice and stays quiet.
 
