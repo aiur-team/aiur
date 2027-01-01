@@ -680,6 +680,35 @@ test('the old card stays while Request cannot prove that it was replaced without
   client.close()
 })
 
+// Unlike a cut page, Request lists the current revision here. Only the panel's own limit hides it, and no stale card fills the view.
+for (const kind of ['open', 'openReview'] as const) test(`a full panel drops a replaced card and shows its new revision once there is space (${kind})`, () => {
+  const host = machine(), client = panel(host)
+  const rest = Array.from({ length: limit - 1 }, (_, i) => 'R' + String(i + 1).padStart(3, '0'))
+  host[kind]('R000')
+  for (const object of rest) host.open(object)
+  assert.deepEqual([client.refresh()?.rows.length, client.paint()?.gaps], [limit, []])
+  // A new request comes first on Request's page, so the page cuts off R511. The panel keeps that card and has one row too many.
+  host.status.now++
+  host.open('A')
+  host.status.now++
+  host[kind]('R000', 2)
+  const page = request.list(host.authority, { limit })
+  assert.ok(typeof page === 'object' && page.next && page.items.some(row => row.request_id === 'R000' && row.revision === 2))
+  for (let i = 0; i < 2; i++) {
+    const full = client.refresh()
+    assert.deepEqual(objects(full), ['A', ...rest].map(object => object + '@1'))
+    assert.deepEqual([full?.gaps, full?.decisions], [[gap('requests'), { kind: 'more' }], []])
+  }
+
+  const answer = client.answer(requestLink('R001'))
+  assert.ok(typeof answer === 'object')
+  const next = client.refresh()
+  assert.deepEqual(objects(next), ['A@1', 'R000@2', ...rest.slice(1).map(object => object + '@1')])
+  // The only decision is the answer that made the space.
+  assert.deepEqual([next?.gaps, next?.decisions], [[], [answer.command_id]])
+  client.close()
+})
+
 test('25 answers reach both full panels once across a restart without retiring a newer revision', () => {
   const id = (n: number) => n === 4 ? 'R' : 'R' + String(n).padStart(3, '0')
   const ids = Array.from({ length: limit }, (_, i) => id(i))
