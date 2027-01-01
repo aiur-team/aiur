@@ -151,15 +151,23 @@ keep this safe:
 | Part | What it does | What it cannot do |
 | --- | --- | --- |
 | Runner | Admits the repair once. The other caller finds that admission. | See a pause or a missing stop. |
-| The store given to Message Delivery | Reads the saved message, decides and saves in one transaction. It then dispatches once. It sends one wake for two callers, even without the lock below. If the host reads before that transaction, another ticket's message can be lost, and a retry of that ticket then sends again. If there is also no lock and both callers read before either saves, both send a wake. | See a pause that is saved between the check and the transaction. |
+| The store given to Message Delivery | Reads the saved messages and the ticket, decides and saves in one transaction. A refusal saves nothing. It then dispatches once. It sends one wake for two callers, even without the lock below. If a newer writer takes the ticket in between, it refuses the older one. If the host reads the messages before that transaction, another ticket's message can be lost, and a retry of that ticket then sends again. If there is also no lock and both callers read before either saves, both send a wake. | Read the stops, which come from Runner just before it. Cover the Runner admission, which is in another file. |
 | A lock for each ticket, from the example host | Joins reading the stops and the ticket with the action that follows, once for the notice, once for the admission and once for the message. Every change of the ticket or its stops takes the same lock. | Stop a wake whose message is already saved. |
 
 A pause that is saved first stops the next action. A pause that comes during an
 action waits until it is saved. If the message was saved first, its wake still goes
-out after the pause. Without the lock a pause can be saved after the check and
-before the message. The message is then still saved and its one wake follows the
-pause. The lock ends when its process dies, so a dead caller blocks
-nobody. Another ticket has its own lock and continues.
+out after the pause.
+
+Without the lock, a pause that is saved before the message transaction still stops the
+message for both callers, because that transaction reads the ticket itself. The notice
+and the admission need the lock. Without it, a pause can be saved after the check, and
+the repair is then admitted without a message. The stops are also read before the
+message transaction. If a message to another writer is saved after that read, no stop
+is known for that writer and the repair stays held. A saved stop that is withdrawn in
+between is not seen.
+
+The lock ends when its process dies, so a dead caller blocks nobody. Another ticket has
+its own lock and continues.
 
 A caller that dies after the message is saved and before the wake leaves the writer
 without a wake. No later pass sends it again. The receipt stays `unknown`, and the
