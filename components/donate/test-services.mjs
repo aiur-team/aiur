@@ -120,6 +120,8 @@ function github(api,write) {
 const plan = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
 const sources = [...['donate','group-build-order','group-queue','group-scheduler','work-claims'].map(name=>'components/'+name),
   'components/group-quota/windows.ts',
+  // The Scheduler reads CI's import graph after V1 moved.
+  'scripts/ci','scripts/api-docs','scripts/api-docs.mts','scripts/packages','docs/formal/catalog.mts',
   ...['graph.json','tracker.json','tools/allowed-paths.mjs','launch/order.json','launch/donate-scopes.json'].map(name=>plan+name)]
 /** The published description of one ticket's bounded contribution. */
 export const entry = ({issue,title,caller,files,needs=[],proofs={}}) =>
@@ -142,7 +144,7 @@ export function project(t,root,tasks) {
   mkdirSync(lead,{mode:0o700})
   for (const name of sources) cpSync(join(root,name),join(seed,name),{recursive:true,filter:path=>!path.includes('node_modules')})
   const common = {PATH:process.env.PATH,HOME:home,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
-    REMOTE:remote,OFFERS:JSON.stringify(tasks.map(task=>[task.issue,task.title]))}
+    REMOTE:remote,...(env.AIUR_TYPESCRIPT && {AIUR_TYPESCRIPT:env.AIUR_TYPESCRIPT}),OFFERS:JSON.stringify(tasks.map(task=>[task.issue,task.title]))}
   const git = (cwd,...args) => execFileSync('git',args,{cwd,env:common,encoding:'utf8',stdio:'pipe'}).trim()
   git(seed,'init','-b','v1')
   const identity = cwd => { git(cwd,'config','user.name','Fixture'); git(cwd,'config','user.email','fixture@example.org') }
@@ -202,14 +204,15 @@ export function project(t,root,tasks) {
       }}
   }
   const leadArgs = args => [...node,join(seed,'components/donate/desk.mts'),args[0],lead,...args.slice(1).map(String)]
-  const answer = (code,text) => ({ok:code===0,text,value:code===0 ? JSON.parse(text) : undefined})
+  const answer = (code,out,err='') => ({ok:code===0,text:err+out,value:code===0 ? JSON.parse(out) : undefined})
+  // After a landing this builds CI's import graph, which is slow on a busy machine.
   function desk(patch,...args) {
-    const {status,stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch},encoding:'utf8',timeout:15000})
-    return answer(status,stdout+stderr)
+    const {status,stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch},encoding:'utf8',timeout:60000})
+    return answer(status,stdout,stderr)
   }
   /** The printed text of a command that also warns. */
   function deskText(...args) {
-    const {stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:common,encoding:'utf8',timeout:15000})
+    const {stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:common,encoding:'utf8',timeout:60000})
     return stderr+stdout
   }
   const deskRace = (patch,...args) => new Promise(done=>{
