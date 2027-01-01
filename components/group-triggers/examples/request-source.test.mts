@@ -1,4 +1,5 @@
 // The creator changes a provisional choice, and nobody hears of it. The next check must find it, and its link must reach the right person.
+// It must also find a reminder route that was lost or came back, and another reminder time.
 // Real: Request, Inbox, takeCase, runCheck, auditChecks and two SQLite files. Simulated: the people, their rights, the clock, the follow-up facts and the stops.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { takeCase, type Assignment } from '../../attention-inbox/src/assignment.
 import type { CaseLink } from '../../attention-inbox/src/inbox.ts'
 import { request, type Project, type Question } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
-import { listWaits, type FollowUp } from '../../request/request-service/waits.ts'
+import { listWaits, type FollowUp, type Wait } from '../../request/request-service/waits.ts'
 import { auditChecks, runCheck, type AuditState, type AuditStore, type Reading } from '../audit.ts'
 import { windowStart } from '../plan.ts'
 import { readRequestSource, type Audience, type RequestHost, type RequestPart, type RequestView } from './request-source.mts'
@@ -34,6 +35,8 @@ class Desk {
   rights: Record<RequestPart, Set<string>> = { changes: new Set(['coordinator', 'second']), revisions: new Set(['author', 'helper']), requests: new Set(['creator']) }
   signer: RequestView['signer']
   followUp: FollowUp | undefined = { kind: 'routine', route: 'reachable', remindAtMs: null }
+  /** Other facts for one Request. */
+  own: Record<string, FollowUp> = {}
   files: DatabaseSync[]
   constructor(dir: string) {
     this.files = ['requests', 'audit'].map(name => new DatabaseSync(join(dir, name + '.sqlite')))
@@ -65,7 +68,7 @@ class Desk {
     this.edit(({ requests }) => requests.notifications.clear(), project)
   }
   host: RequestHost = { transact: (project, actor, read) => this.edit(({ requests, routes }) => read({ project, actor, nowMs: this.ms, requests, routes, signer: this.signer,
-    followUps: new Map([...requests.history.values()].flatMap(rows => this.followUp ? [[rows.at(-1)!.receipt.receipt, this.followUp]] : [])),
+    followUps: new Map([...requests.history].flatMap(([id, rows]) => { const facts = this.own[id] ?? this.followUp; return facts ? [[rows.at(-1)!.receipt.receipt, facts]] : [] })),
     allowed: (login, part) => this.rights[part].has(login) }), project) }
   read(audience: Audience) { return readRequestSource(audience, this.host) }
   links(audience: Audience) {
@@ -114,16 +117,19 @@ function start(t: TestContext) {
   /** A new process over the same files. */
   return (day = 0) => { const desk = new Desk(dir); desk.ms += day * DAY; desks.push(desk); return desk }
 }
+/** The waits of the creator, straight from Request. */
+function waitsOf(desk: Desk) {
+  const waits = listWaits({ transact: (_, run) => desk.host.transact('game', 'creator', ({ nowMs, requests, followUps }) => run({ project: 'game', user: 'creator', nowMs, requests, followUps })) })
+  assert.ok(typeof waits === 'object' && waits.complete)
+  return waits.items
+}
 const items = (desk: Desk, audience: Audience) => desk.read(audience).reading.items?.length ?? null
 
 test('after a lost notice and a missed day the changed answer shows once and links to the coordinator, and Tuesday stays missed', async t => {
   const restart = start(t), control = start(t)
   // Control: the same week with only the waits of the creator.
-  const waitsOnly = (desk: Desk) => (): Reading => {
-    const waits = listWaits({ transact: (_, run) => desk.host.transact('game', 'creator', ({ nowMs, requests, followUps }) => run({ project: 'game', user: 'creator', nowMs, requests, followUps })) })
-    assert.ok(typeof waits === 'object' && waits.complete)
-    return { project: 'game', name: 'requests', readMs: desk.ms, items: waits.items.map(({ object, revision }) => ({ id: object, digest: String(revision), by: 'request-service' })) }
-  }
+  const waitsOnly = (desk: Desk) => (): Reading => ({ project: 'game', name: 'requests', readMs: desk.ms,
+    items: waitsOf(desk).map(({ object, revision }) => ({ id: object, digest: String(revision), by: 'request-service' })) })
   const week: [typeof restart, (desk: Desk) => (() => Reading) | undefined, unknown[][], string][] = [
     [restart, () => undefined, [['saved', 'unchanged', 0], ['saved', 'changed', 1], ['saved', 'unchanged', 1]], 'unchanged missed changed unchanged'],
     [control, waitsOnly, [['saved', 'unchanged', 0], ['saved', 'unchanged', 0], ['saved', 'unchanged', 0]], 'unchanged missed unchanged unchanged'],
@@ -345,4 +351,88 @@ test('a wait that is asked again, a second wait and a permission that now covers
   assert.deepEqual([await at(), await at()], [['saved', 'changed', 1], ['saved', 'unchanged', 1]])
   for (const id of ['mill', 'mine']) desk.open(gate(id))
   assert.deepEqual([await at(), desk.links(creator).map(({ object }) => object)], [['saved', 'changed', 3], ['map', 'mill', 'mine']])
+})
+
+/** What the owner of the reminders says. The check only reads it. */
+const reminder = (route: FollowUp['route'], remindAtMs: number | null): FollowUp => ({ kind: 'routine', route, remindAtMs })
+
+test('a reminder route that comes back after a missed day is a change, and so is a lost route or another time, but never the clock alone', async t => {
+  const past = MONDAY, saturday = MONDAY + 5 * DAY
+  // Each day is a new process over the same two files. On Saturday only the clock moves, and the reminder becomes due.
+  const week: [number, FollowUp][] = [[0, reminder('unreachable', past)], [2, reminder('reachable', past)], [3, reminder('reachable', past)], [4, reminder('reachable', saturday)],
+    [5, reminder('reachable', saturday)], [6, reminder('unreachable', saturday)], [7, reminder('unreachable', saturday)], [8, reminder('unknown', saturday)], [9, reminder('unknown', null)]]
+  /** A control: the same waits with another comparison. */
+  const other = (pick: (wait: Wait, nowMs: number) => unknown[]) => (desk: Desk) => (): Reading => ({ project: 'game', name: 'requests', readMs: desk.ms,
+    items: waitsOf(desk).map(wait => ({ id: wait.object, digest: JSON.stringify(pick(wait, desk.ms)), by: 'request-service' })) })
+  const comparisons: [string, (desk: Desk) => (() => Reading) | undefined, string][] = [
+    ['this source', () => undefined, 'changed missed changed unchanged changed unchanged changed unchanged changed changed'],
+    ['step and decision only', other(wait => [wait.step, wait.decision]), 'changed missed unchanged unchanged unchanged unchanged unchanged unchanged unchanged unchanged'],
+    ['also the clock', other((wait, nowMs) => [wait.step, wait.decision, wait.route, wait.remindAtMs, nowMs]), 'changed missed changed changed changed changed changed changed changed changed'],
+    // Saturday is the false one.
+    ['also whether it is due', other(wait => [wait.step, wait.decision, wait.route, wait.remindAtMs, wait.reminderDue]), 'changed missed changed unchanged changed changed changed unchanged changed changed'],
+  ]
+  for (const [name, source, days] of comparisons) {
+    const process = start(t), first = process()
+    first.open(gate('map'))
+    const before = first.edit(state => state), due: boolean[] = []
+    for (const [day, followUp] of week) {
+      const desk = process(day)
+      desk.followUp = followUp
+      due.push(waitsOf(desk)[0].reminderDue)
+      const [kind, , found] = await desk.run('day ' + day, creator, source(desk))
+      assert.deepEqual([kind, found, desk.reads], ['saved', 1, 1], name)
+      // The saved Requests stay as they were. Nobody got a notice or the work.
+      assert.deepEqual([desk.edit(state => state), desk.edit(({ routes }) => routes.size), desk.notices.length], [before, 0, 0])
+    }
+    assert.deepEqual(due, [false, true, true, false, true, false, false, false, false])
+    assert.equal(process(10).days().join(' '), days, name)
+  }
+})
+
+test('a retry of the run that found the route again reads nothing, also if the route is lost meanwhile', async t => {
+  for (const [lose, again] of [['before', 'saved'], ['after', 'already saved']] as const) {
+    const restart = start(t), monday = restart()
+    monday.open(gate('map'))
+    monday.followUp = reminder('unreachable', MONDAY)
+    await monday.run('monday', creator)
+    const wednesday = restart(2), next = restart(2), last = restart(2)
+    wednesday.lose = lose
+    await assert.rejects(wednesday.run('wednesday', creator), /stopped|lost reply/)
+    assert.deepEqual([await next.run('wednesday', creator), next.reads], [[again, 'changed', 1], lose === 'before' ? 1 : 0])
+    last.followUp = reminder('unreachable', MONDAY)
+    for (const name of ['wednesday', 'another wake']) assert.deepEqual(await last.run(name, creator), ['already saved', 'changed', 1])
+    assert.deepEqual([last.reads, restart(3).days().join(' ')], [0, 'changed missed changed'])
+  }
+})
+
+test('a changed reminder keeps the same item, concerns only its own person, and an incomplete day in between hides nothing', async t => {
+  const desk = start(t)(), all = () => everyone.map(audience => desk.read(audience).reading.items)
+  desk.open(gate('map'))
+  desk.open(layout('grid'))
+  desk.answer('grid', 'wide')
+  desk.followUp = reminder('unreachable', MONDAY)
+  const [changes, revisions, [wait]] = all() as NonNullable<Reading['items']>[], link = desk.links(creator)
+  await desk.run('monday', creator)
+  desk.followUp = reminder('reachable', MONDAY)
+  const after = all()
+  assert.deepEqual([after[0], after[1], after[2]!.map(({ id, by }) => ({ id, by })), desk.links(creator)], [changes, revisions, [{ id: wait.id, by: wait.by }], link])
+  assert.notEqual(after[2]![0].digest, wait.digest)
+  // Nobody can read the reminder on Tuesday. That is a gap, and Wednesday is compared with Monday.
+  desk.ms += DAY
+  desk.followUp = undefined
+  assert.deepEqual(await desk.run('tuesday', creator), ['saved', 'incomplete', undefined])
+  desk.ms += DAY
+  desk.followUp = reminder('reachable', MONDAY)
+  assert.deepEqual(await desk.run('wednesday', creator), ['saved', 'changed', 1])
+})
+
+test('each wait is compared with its own reminder, also when two of them swap', async t => {
+  const desk = start(t)(), back = reminder('reachable', MONDAY), lost = reminder('unreachable', MONDAY), later = reminder('unreachable', MONDAY + DAY)
+  for (const id of ['map', 'mill']) desk.open(gate(id))
+  const days: [FollowUp, FollowUp, string][] = [[back, back, 'changed'], [back, lost, 'changed'], [back, lost, 'unchanged'], [lost, back, 'changed'], [lost, later, 'changed'], [later, lost, 'changed'], [back, lost, 'changed']]
+  for (const [i, [map, mill, result]] of days.entries()) {
+    desk.own = { map, mill }
+    assert.deepEqual(await desk.run('day ' + i, creator), ['saved', result, 2], 'day ' + i)
+    desk.ms += DAY
+  }
 })

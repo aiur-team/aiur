@@ -3,7 +3,7 @@
 import { revisionCases, type Assignment, type CaseStore } from '../../attention-inbox/src/assignment.ts'
 import { inbox, type CaseLink, type CasePage } from '../../attention-inbox/src/inbox.ts'
 import { request, type Project } from '../../request/request-service/open.ts'
-import { listWaits, type WaitContext } from '../../request/request-service/waits.ts'
+import { listWaits, type Wait, type WaitContext } from '../../request/request-service/waits.ts'
 import type { Reading } from '../audit.ts'
 
 /** `changes` are for a coordinator, `revisions` for the author or the new handler, and `requests` for the person whose answer blocks a step. */
@@ -25,7 +25,13 @@ export type RequestHost = {
 type Page = CasePage | 'forbidden' | 'unavailable'
 const all = { limit: Number.MAX_SAFE_INTEGER }
 
-/** The pages of the three parts, and what each wait waits for. */
+/**
+ * What is compared for one wait. A reminder route that is lost or back, or another reminder time, is news. `reminderDue` also changes
+ * when only the clock moves on, so it stays out.
+ */
+const waitDigest = ({ step, decision, route, remindAtMs }: Wait) => JSON.stringify([step, decision, route, remindAtMs])
+
+/** The pages of the three parts, and what is compared for each wait. */
 function readParts(audience: Audience, view: RequestView) {
   const { project, actor } = audience
   if (view.project !== project || view.actor !== actor) return 'unavailable'
@@ -54,7 +60,7 @@ function readParts(audience: Audience, view: RequestView) {
   const rights = audience.parts.filter(part => view.allowed(actor, part) === true)
   // The reader of revisions can refuse although the right is there now. That is a gap too.
   for (const part of audience.parts) if (!rights.includes(part) || pages[part] === 'forbidden') pages[part] = rights.length ? 'unavailable' : 'forbidden'
-  return { nowMs, pages, waiting: new Map(typeof waits === 'string' ? [] : waits.items.map(({ object, step, decision }) => [object, JSON.stringify([step, decision])])) }
+  return { nowMs, pages, waiting: new Map(typeof waits === 'string' ? [] : waits.items.map(wait => [wait.object, waitDigest(wait)])) }
 }
 
 /**
