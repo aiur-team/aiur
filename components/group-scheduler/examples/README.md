@@ -28,7 +28,7 @@ const { ready, held } = await prepareTeam(batch, catalog, steps, host)
 | Input | What the lead supplies |
 | --- | --- |
 | `steps` | Map issue number to operation, expected prior generation, lease length, approved branch, scope, languages, stop condition and acceptance check. |
-| `queue` | Read the current page again and join every unreleased ticket claim of this desk. The desk has no list. Save each operation key, also for donors, before its reservation and look all of them up here. If one cannot be read, fail. A missing claim can let both tickets of a pair start. Leave out `review-<PR number>` claims. `current` checks those. |
+| `queue` | Read the current page again and join every unreleased ticket claim of this desk. One `desk.snapshot()` lists them all, also those of donors and of work that nobody announced, and expired or returned work until its release. A ticket claim has the issue number as its `workKey`. If the desk cannot answer, fail. A missing claim can let both tickets of a pair start. Leave out `review-<PR number>` claims. `current` checks those. |
 | `instructions` | Needed for a ticket without an original, because [the packet command](../../../CONTRIBUTING.md#hand-over-a-follow-up) requires one. Otherwise `supply instructions` holds it and reserves nothing. |
 | `exclusive` | One lock for every process that reserves on this desk, donor pickup included. Hold it until the decision returns. |
 | `current` | Recheck the authenticated worker, capacity, permissions, funding, live issue, PR and target. Exclude conflicting writes. A read-only review can coexist with the original writer. Recognize only our confirmed effects on the ticket. |
@@ -42,6 +42,22 @@ Each reservation repeats the whole selection on the current page, inside the loc
 Serialize each operation with a single lead. Give every writer a distinct folder. Use the same clock as the desk and bound each host call by the remaining time. After all calls settle, recheck the batch, offer and lease deadlines at one instant. The local ticket deadline bounds checkout and publication. A timeout never proves that a worker stopped, a checkout is clean or a PR succeeded. Use a fresh operation only after reconciling the previous one.
 
 A ready item still needs a live check and the worker's acknowledgement. Recheck reviewer identity, PR head and all relevant reservations through each action. A review key and a file path are different scopes. The desk alone cannot detect a new review that should hold a repair. Send the packet only to the chosen worker. Confirm the same assignment, packet digest, deadline and scope before edits. If a reply goes missing, use `desk.lookup(op)` and [reconcile the original operation](../../work-claims/examples/README.md). Leave the checkout and ownership intact. Recover with the original operation, work key and scopes even if the packet format changes. Independent tickets can continue.
+
+### Project work on the current ticket terms
+
+`prepareTeam` keeps the files and prerequisites of its first reading. For approved project work call [`prepareProject`](project-queue.mts) instead. It supplies `queue` and reads the published terms, the open pull requests and the whole desk again inside each decision.
+
+```ts
+const host = { desk, repoId, now, exclusive, current, verify, ...localWriters(project), approved, published }
+const { problem, ready, held } = await prepareProject(catalog, host)
+```
+
+- **`approved()`** gives the lead's own records: `batch` without `claimed`, `checked` and `queue`, the merged PR of each verified prerequisite in `receipts`, and `steps`.
+- **`published()`** gives the Build Queue `page` with its ticket terms, and `pulls` with every open V1 pull request and all its changed paths, also without a linked ticket. Fail if a list is incomplete. A PR that `approved()` names and this list lacks stops the pass until both agree. This call runs inside the shared lock, so bound its time.
+
+Files and receipts must equal the published ones exactly. Otherwise `check published files` or `check prerequisite receipts` holds that ticket until the lead approves the new terms or the page is corrected. `refresh snapshot` and `refresh queue` mean that something changed before the reservation and nothing was reserved. Call again. Other tickets go on. The narrower file rule for donors does not apply here, and no text on the page approves anything. Files of other operations at the desk and of open pull requests hold every job that needs them. A change after the reservation is not checked here.
+
+To put another caller around the same inputs, use `projectHost(catalog, host)`. Its `batch()` starts each pass.
 
 ### One approved follow-up outside the build order
 
@@ -61,7 +77,7 @@ Keep two private records by operation. Save the request before `desk.reserve` an
 **Try it locally** with Node 24 in a trusted checkout. For pickup set `AIUR_TYPESCRIPT` to the [isolated installation](../../../TESTING.md#check-the-changed-components)’s `node_modules/typescript/lib/typescript.js`.
 
 ```sh
-node --test components/group-scheduler/examples/{queue,team,prepare,pickup}.test.mts
+node --test components/group-scheduler/examples/{project-queue,queue,team,prepare,pickup}.test.mts
 ```
 
 The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.
