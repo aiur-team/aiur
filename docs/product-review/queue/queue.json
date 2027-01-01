@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.96",
-  "base": "6ada98d9e010620514df9fbdfc7f61788f08c14a",
-  "taken": "2027-01-01 12:06:19 UTC",
+  "revision": "2027-01-01.97",
+  "base": "31fffbaa243fc51303dc673da42f0ca4d039ce0f",
+  "taken": "2027-01-01 12:11:37 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 88,
+    "queued": 87,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -27,7 +27,6 @@
     "10613",
     "10616",
     "10659",
-    "10671",
     "10673",
     "10674",
     "10686",
@@ -108,7 +107,6 @@
     "10487",
     "10406",
     "10433",
-    "10412",
     "10413",
     "10437",
     "10291",
@@ -117,10 +115,11 @@
     "10613",
     "10616",
     "10659",
-    "10671",
     "10673",
     "10674",
     "10686",
+    "10688",
+    "10689",
     "10447",
     "10461",
     "10488",
@@ -149,6 +148,7 @@
     "10559",
     "10634",
     "10682",
+    "10687",
     "10376",
     "10235",
     "10237",
@@ -271,7 +271,6 @@
     "10634": 2,
     "10643": 1,
     "10659": 1,
-    "10671": 1,
     "10673": 1,
     "10674": 1,
     "10682": 2,
@@ -316,7 +315,6 @@
       "10616",
       "10634",
       "10659",
-      "10671",
       "10673",
       "10674",
       "10682",
@@ -624,7 +622,6 @@
       10689
     ],
     "10488": [
-      10671,
       10659
     ],
     "10494": [
@@ -812,6 +809,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9183, #9206, #10682",
+        "PR #10695",
         "needs-triage",
         "human:todo",
         "owner · operator"
@@ -1571,17 +1569,26 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10412#issuecomment-8274143415"
       ],
-      "question": "Which settlement survives a reordered second landing report if the same ticket now names a different reviewed head?",
+      "question": "Which observation, if any, can be explained by a later admission of the same pull request? Does unrelated work continue while the contest remains held?",
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
-      "outcome": "Reconcile A’s frozen four-file draft from 7d211610 for contested settlement on top of #10607. Confirm the saved checkout remains untouched.",
-      "holds": [
-        "Awaiting exact return files",
-        "reserved · Cloud A"
+      "outcome": "Reconcile the stopped 7d211610 draft on V1. Keep a named work association and verified exit of the same admission contested in both orders. No repeat submission.",
+      "holds": [],
+      "files": [
+        "components/merge-queue/src/resume.ts",
+        "components/merge-queue/test/queue-consumer.test.mts",
+        "components/merge-queue/test/shared-landing.test.mts",
+        "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md"
       ],
-      "files": [],
-      "needs": {}
+      "needs": {
+        "9100": 9460,
+        "9101": 9885,
+        "9102": 9885,
+        "9103": 9900,
+        "10607": 10611
+      },
+      "ownerAction": "A project worker takes the stopped draft once. Keep the Integration note scoped to the two settlement reports. The parent stays open for the installed caller and mixed readers."
     },
     "10413": {
       "question": "After reopening a sent notice and losing the reply, which saved operation distinguishes a delivered wake from a pending one?",
@@ -1608,6 +1615,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10688, #10689",
+        "PR #10692",
         "assessment · Inbox team"
       ],
       "files": [],
@@ -1774,6 +1782,7 @@
       "scope": "Repair delivery",
       "outcome": "Generation 3 through 13:34 UTC. #10515 covered the first case. Exercise one saved message and lost wake in the installed fixture. Only the simulated endpoint promises one receipt.",
       "holds": [
+        "PR #10694",
         "active · Cloud G"
       ],
       "files": [
@@ -1811,9 +1820,9 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Recheck capacity after #10671 and linked scopes after #10659. Compare shared limit debits between first plan and reservation without duplicating the calculation.",
+      "outcome": "#10671 landed with the corrected first available pairing. Compare shared limit debits across plan and reservation. Recheck linked scopes after #10659.",
       "holds": [
-        "Waiting for #10671, #10659",
+        "Waiting for #10659",
         "assessment · integration"
       ],
       "files": [
@@ -1933,6 +1942,7 @@
       "scope": "Project continuation",
       "outcome": "Through 13:54 UTC. Recheck a confirmed project worker at a command boundary. Use the same operation, evidence and original handback.",
       "holds": [
+        "PR #10691",
         "active · Cloud F"
       ],
       "files": [
@@ -2092,28 +2102,6 @@
       },
       "ownerAction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently."
     },
-    "10671": {
-      "question": "With two workers and a new top choice, will the second worker still take the best remaining ticket?",
-      "offered": true,
-      "title": "Scheduler · Reconsider the displaced worker’s next ticket when a higher rank becomes free",
-      "scope": "Scheduler reassignment",
-      "outcome": "The revised #10676 e831487a covers an earlier booking against a shared limit. Confirm F’s independent read. One later capacity pass belongs to #10488.",
-      "holds": [
-        "PR #10676",
-        "review · Cloud C"
-      ],
-      "files": [
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701,
-        "10553": 10594,
-        "10603": 10628
-      }
-    },
     "10673": {
       "question": "When a return gets ahead of a new session in the same checkout, can both commands report success?",
       "offered": true,
@@ -2166,6 +2154,7 @@
       "scope": "Independent fleet coverage",
       "outcome": "Stopped at 574cd608 for review. Verify partial, complete and unknown alongside a budget shared between projects. Through 13:54 UTC.",
       "holds": [
+        "PR #10695",
         "active · test-t2"
       ],
       "files": [
@@ -2205,8 +2194,11 @@
       "offered": true,
       "title": "Work Claims · Pin the result of returning only one of two reserved files",
       "scope": "Complete claim return",
-      "outcome": "Show that an incomplete return leaves both files held and a complete return in either order releases both. Keep claim behavior unchanged.",
-      "holds": [],
+      "outcome": "Through 14:06 UTC. Review #10693 for the two-file return. Verify both the original receipt and the current reservation.",
+      "holds": [
+        "PR #10693",
+        "active · Cloud D"
+      ],
       "files": [
         "components/work-claims/src/claim.test.ts"
       ],
@@ -2220,8 +2212,11 @@
       "offered": true,
       "title": "Release Automation · Show which targets of a saved plan still need verification",
       "scope": "Unsettled release targets",
-      "outcome": "Project outstanding targets for one known immutable plan from saved publisher records and current verification. Reopen the same records. Never submit anything.",
-      "holds": [],
+      "outcome": "Through 14:06 UTC. Review #10692 for independent release target verification. Reopen the same records without submitting.",
+      "holds": [
+        "PR #10692",
+        "active · Cloud I"
+      ],
       "files": [
         "components/release-automation/examples/publication-holds.mts",
         "components/release-automation/examples/publication-holds.test.mts"
@@ -2238,8 +2233,10 @@
       "offered": true,
       "title": "Merge Queue · List admissions missing a receipt without running reconciliation",
       "scope": "Uncertain queue admissions",
-      "outcome": "Expose bounded, read-only pages of pending and uncertain admissions on a host-pinned view of the existing QueueRecord. Leave all landing decisions to #10412.",
-      "holds": [],
+      "outcome": "Through 14:06 UTC. Page pending and uncertain admissions on an immutable host view. Do not change settlement or contact a provider.",
+      "holds": [
+        "active · proof-p1b"
+      ],
       "files": [
         "components/merge-queue/src/admission-holds.ts",
         "components/merge-queue/src/admission-holds.test.ts",
@@ -2315,17 +2312,6 @@
       "packetDigest": "1bbc2700a2cef9c854c0207f2520d9135757b7f1c54061a8c4bf977346cdd08b"
     },
     {
-      "issue": 10671,
-      "op": "37fc15c03ed801a5f383f5c0a99846709d89ff37a05f583a1c65335c55e921e8",
-      "generation": "1",
-      "expiresAtMs": 1798809468988,
-      "files": [
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "packetDigest": "599bcebebd9768669af52233a899811d0370cba4be35e606c27919f0c159e507"
-    },
-    {
       "issue": 10674,
       "op": "67774b1a581bf6b0034c64ec000f916c33ced02f94089b46a2283a50efb4f33b",
       "generation": "1",
@@ -2398,6 +2384,39 @@
         "components/group-scheduler/examples/continuation.test.mts"
       ],
       "packetDigest": "15119830618153d0c44d9ccd227ba5466849232ae9f82c8c6b1e7db38d049a20"
+    },
+    {
+      "issue": 10688,
+      "op": "c66f15e6220201ff91a6123f822c05ae2fb30f27a09e1160cd741a5f1e1c9520",
+      "generation": "1",
+      "expiresAtMs": 1798812418737,
+      "files": [
+        "components/release-automation/examples/publication-holds.mts",
+        "components/release-automation/examples/publication-holds.test.mts"
+      ],
+      "packetDigest": "e0de4a1c60d9ef4a3cf5223dbe73d7edeb51c28cd3e2baaa7c4198b827983daf"
+    },
+    {
+      "issue": 10689,
+      "op": "a4509705a59513926d68fb65cbe571e48d76100fba88a566339eeaf1ca355da4",
+      "generation": "1",
+      "expiresAtMs": 1798812419281,
+      "files": [
+        "components/merge-queue/package.json",
+        "components/merge-queue/src/admission-holds.test.ts",
+        "components/merge-queue/src/admission-holds.ts"
+      ],
+      "packetDigest": "ad7ec7576019f4b2f54570c373c4448349f3e0843a55d6add9db8817e8c8d49c"
+    },
+    {
+      "issue": 10687,
+      "op": "408e81d6d3acec87cff76ed2b4bde768fbaef540a0da18d939dd380cf938fa1c",
+      "generation": "1",
+      "expiresAtMs": 1798812419661,
+      "files": [
+        "components/work-claims/src/claim.test.ts"
+      ],
+      "packetDigest": "8cf099f5271292cdb63c9c25c86b8f3a2d06303b71f3f3729a0dcf6a521e0a4d"
     }
   ]
 }
