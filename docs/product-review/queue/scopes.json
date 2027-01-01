@@ -234,18 +234,6 @@
     },
     "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
   },
-  "10686": {
-    "files": [
-      "components/group-scheduler/examples/continuation.mts",
-      "components/group-scheduler/examples/continuation.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701,
-      "10593": 10648
-    }
-  },
   "10689": {
     "files": [
       "components/merge-queue/src/admission-holds.ts",
@@ -268,16 +256,6 @@
       "9340": 9446
     },
     "ownerAction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
-  },
-  "10698": {
-    "files": [
-      "components/group-runner/examples/attempt-attention.mts",
-      "components/group-runner/examples/attempt-attention.test.mts"
-    ],
-    "needs": {
-      "9063": 9497,
-      "10633": 10662
-    }
   },
   "10708": {
     "files": [
@@ -318,20 +296,6 @@
       "10500": 10539
     }
   },
-  "10724": {
-    "files": [
-      "components/group-scheduler/examples/team.mts",
-      "components/group-scheduler/examples/available.test.mts"
-    ],
-    "needs": {
-      "9172": 9701,
-      "9174": 9712,
-      "10553": 10594,
-      "10603": 10628,
-      "10671": 10676,
-      "10700": 10706
-    }
-  },
   "10725": {
     "files": [
       "components/merge-queue/src/resume.ts",
@@ -343,34 +307,6 @@
       "9102": 9885,
       "9103": 9900,
       "10607": 10611
-    }
-  },
-  "10732": {
-    "files": [
-      "components/group-workflow/examples/chosen-input.mts",
-      "components/group-workflow/examples/chosen-input.test.mts"
-    ],
-    "needs": {
-      "9118": 9532,
-      "9131": 9550,
-      "9132": 9645,
-      "10540": 10549,
-      "10599": 10631,
-      "10707": 10715
-    }
-  },
-  "10734": {
-    "files": [
-      "components/group-triggers/examples/promise-source.mts",
-      "components/group-triggers/examples/promise-source.test.mts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9094": 9897,
-      "9127": 9539,
-      "9128": 9548,
-      "10558": 10575,
-      "10719": 10727
     }
   },
   "10735": {
@@ -451,16 +387,41 @@
       "10663": 10670
     }
   },
-  "10744": {
+  "10751": {
     "files": [
-      "components/build-activity-board/src/views.ts",
-      "components/build-activity-board/src/views.test.ts"
+      "scripts/packages/cases/held-repair.handoff.test.mjs"
     ],
     "needs": {
-      "9214": 9913,
-      "9279": 9670,
-      "9280": 9681,
-      "9281": 9681
+      "9128": 9548,
+      "9129": 9647,
+      "9251": 9444,
+      "9253": 9902,
+      "10672": 10683,
+      "10697": 10712
+    },
+    "ownerAction": "Project writer for the installed case. The second reader may independently trace the receipts. Owner decision before landing."
+  },
+  "10753": {
+    "files": [
+      "components/group-runner/examples/attempt-source.mts",
+      "components/group-runner/examples/attempt-source.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "10633": 10662,
+      "10698": 10711
+    }
+  },
+  "10754": {
+    "files": [
+      "components/group-workflow/examples/chosen-play.test.mts"
+    ],
+    "needs": {
+      "9130": 9542,
+      "9131": 9550,
+      "10540": 10549,
+      "10599": 10631,
+      "10732": 10747
     }
   }
 }
