@@ -620,7 +620,7 @@ test('saved findings that are not available are left out, and never look like an
     ['review notice', s => { for (const notice of s.state.notifications.values()) notice.kind = 'requestReview' }],
     ['empty notice', s => { for (const key of s.state.notifications.keys()) s.state.notifications.set(key, undefined as never) }],
     ['blank wait', s => { s.state.wait!.id = ' ' }], ['wait without an ID', s => { s.state.wait!.id = undefined as never }],
-    ...[{ pull: undefined }, { findings: undefined }, { wait: 'other' }, { attempt: 'other' }, ...[' ', null, 7].map(bad => ({ findings: ['finding', bad] })), { findings: new Array(1) }].map((damage): [string, (s: Host) => void] => ['damaged notice', s => {
+    ...[{ pull: undefined }, { findings: undefined }, { findings: [] }, { wait: 'other' }, { attempt: 'other' }, ...[' ', null, 7].map(bad => ({ findings: ['finding', bad] })), { findings: new Array(1) }].map((damage): [string, (s: Host) => void] => ['damaged notice', s => {
       for (const notice of s.state.notifications.values()) Object.assign(notice, damage)
     }]),
   ]

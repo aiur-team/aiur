@@ -58,7 +58,7 @@ function recorded({ attempt, wait, publishedHead, notifications, evidence, ...ti
   const notification = repairKey(ticket, attempt, wait.id), notice = notifications.get(notification)
   if (!notifications.has(notification)) return { findings: [] }
   if (notice?.kind !== 'repair' || notice.wait !== wait.id || notice.attempt !== attempt || notice.writer !== actor || notice.claimGeneration !== claimGeneration ||
-      !notice.pull || !Array.isArray(notice.findings) || !Array.from(notice.findings).every(text)) return
+      !notice.pull || !Array.isArray(notice.findings) || !notice.findings.length || !Array.from(notice.findings).every(text)) return
   const pulls = evidence.prs.filter(pr => pr.id === notice.pull.id), [pr] = pulls
   if (pulls.length !== 1 || publishedHead !== notice.pull.head || pr.head !== notice.pull.head || pr.base !== notice.pull.base) return
   return { notification, findings: [...new Set(notice.findings)], ...(pr.finding && { current: pr.finding.revision }) }
