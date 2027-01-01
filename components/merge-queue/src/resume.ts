@@ -102,11 +102,12 @@ function unexplained(operations: QueueRecord['operations'], row: Operation) {
  */
 function contests(operations: QueueRecord['operations']) {
   // `known` marks a single report that says no more than the receipt of its work does. That one still fits a batch with other old receipts.
+  // Beside another claim it does not count: an older version saved what the receipt implies there, held the work, and left nothing to tell the two apart.
   const commits = new Map<string, { claim: Claim, reported: boolean, known: boolean }[]>()
   const at = (row: Operation, commit: string) => targetOf(row.observation.intent) + commit
   for (const [key, row] of operations) for (const claim of claimsOf(key, row)) {
     const id = at(row, claim.commit), claims = commits.get(id) ?? []
-    claims.push({ claim, reported: !!row.claims?.includes(claim), known: same(claim.keys, [key]) && claim.members.every(m => resolution(row)?.verifiedMembers.some(a => same(a, m))) })
+    claims.push({ claim, reported: !!row.claims?.includes(claim), known: row.claims?.length === 1 && same(claim.keys, [key]) && claim.members.every(m => resolution(row)?.verifiedMembers.some(a => same(a, m))) })
     commits.set(id, claims)
   }
   const found = new Map<string, Contest>()
