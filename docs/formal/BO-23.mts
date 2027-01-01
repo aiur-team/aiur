@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { combined, decide, type Freshness, type Pool, type Reading, type Weaker, type Window } from './BO-23/pools.mts'
+export { combined, decide, type Pool, type Reading, type Weaker, type Window }
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-23.md, integration/reviews/14-26.md, integration/methods.json (V1-23-B),
-// integration/HOST-CAPACITY.md. This owner has no merged code yet.
-// Domain of the meters: every list of up to four readings from 15, each seen at five times. They hold two hosts that disagree, a newer revision, a weaker
-// source, the next period, a short window before and after its reset, unknown use, unknown reset, one login name at two hosts without an account,
+// integration/HOST-CAPACITY.md. components/group-quota/test/pool-comparison.test.ts compares `decide` and `combined` with the merged code.
+// Domain of the meters: every list of up to four readings from 16, each seen at five times. They hold two hosts that disagree, a newer revision, a weaker
+// source, the next period, a short window before and after its reset, unknown use, unknown reset, one login name at two hosts without an account, one of them with both windows,
 // a real zero, an old window that is not required, and the same account name at
 // another provider. Domain of the forecast: 4 amounts left, 5 burn rates, 4 numbers of agents, 4 resets and fresh or old readings.
 export const contract = {
@@ -20,16 +22,17 @@ export const contract = {
   invariants: [
     'The order in which hosts report changes nothing.',
     'Two logins of one account are one pool. Equal names, or an equal account name at another provider, prove no shared pool. Without a verified account, each host has its own pool.' +
+      ' Its readings are withheld and its amount is unknown, also after a newer reading.' +
       ' A login that was seen in two pools shows no amount.',
     'In one window the latest period counts, then the strongest source, then its newest revision. If these are equal and disagree, the use is unknown until a newer reading settles it.',
-    'An amount is called free only if every required window has a current and complete reading. It is the smallest rest of the required windows, never an average.' +
+    'An amount is called free only if the account is verified and every required window has a current and complete reading. It is the smallest rest of the required windows, never an average.' +
       ' Any other window is shown and changes nothing.',
     'A reading is old when it reaches its age limit or its reset. A passed reset is never a proof of a refill.',
-    'An old, missing or contradicting reading keeps its time and is shown. It never becomes zero use.',
+    'An old, missing or contradicting reading of a verified account keeps its time and is shown. It never becomes zero use.',
     'A forecast needs a current reading and a measured burn. Without a reset it does not claim that something is left over. It permits nothing.',
     'An agent sees windows and freshness. It never sees an account, a login name or a raw failure. Nobody sees a pool or a login name without access to that login.',
   ],
-  progress: 'One newer reading of the strongest source for each required window makes the amount known again, whatever arrived before.',
+  progress: 'One newer reading of the strongest source for each required window makes the amount of a verified account known again, whatever arrived before.',
   exclusions: [
     'Use that happened after a reading. The amount can be too high by what was used since, so BO-25 reserves before it spends.',
     'Which windows a job needs. The caller names each one, also a window that counts only for one model.',
@@ -46,72 +49,6 @@ export const contract = {
     'V1-23-D': 'view: the operator and the agent see the same numbers. The agent sees no identity and no failure text. An outage shows no amount.',
   },
 } as const
-
-export type Reading = {
-  provider: string, account: string | undefined, login: string, window: string
-  // Who read it. Two hosts can use the same login name for two accounts.
-  host: string
-  // null: the meter answered, but without this value.
-  used: number | null, resetMs: number | null
-  observedMs: number, rank: number, revision: number
-}
-type Freshness = 'fresh' | 'partial' | 'stale' | 'conflict' | 'missing'
-export type Window = { window: string, used: number | null, resetMs: number | null, observedMs: number | null, freshness: Freshness }
-export type Pool = { provider: string, account: string | undefined, logins: string[], windows: Window[], left: number | null }
-export type Weaker = 'the last report wins' | 'the better report wins' |
-  'ignore the rank' | 'ignore the revision' | 'an older period may win' | 'ignore the age' | 'ignore the reset' | 'a reset is a refill' |
-  'unknown use is zero' | 'unknown reset is fine' | 'skip a missing window' | 'average the windows' | 'each login is a pool' |
-  'providers share accounts' | 'an empty account is an account' | 'every window ever seen counts' | 'equal login names are one account' | 'zero use is no reading' | 'an old conflict is settled'
-
-/** One pool for each account, with every window and the points that are proven free now. */
-export function decide(given: readonly Reading[], required: readonly string[], nowMs: number, maxAgeMs: number, weaker?: Weaker): Pool[] | 'invalid' {
-  // A number that is absent or impossible is unknown. Then the amount is unknown too.
-  const real = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
-  const readings = given.map(row => ({ ...row, account: weaker === 'an empty account is an account' ? row.account : row.account || undefined,
-    used: real(row.used) && row.used! >= 0 && !(row.used === 0 && weaker === 'zero use is no reading') ? row.used : null, resetMs: real(row.resetMs) ? row.resetMs : null }))
-  if (readings.some(row => ![row.provider, row.login, row.window, row.host].every(text => typeof text === 'string' && text))) return 'invalid'
-  if (!readings.every(({ observedMs, rank, revision }) => [observedMs, rank, revision, nowMs, maxAgeMs].every(real)) || !required.length) return 'invalid'
-  // A login without a stable account is a pool of its own at each host, and nobody may add it to another one.
-  const name = ({ provider, account, login, host }: Reading) => JSON.stringify([weaker === 'providers share accounts' ? '' : provider,
-    ...(account === undefined || weaker === 'each login is a pool' ? ['login', login, weaker === 'equal login names are one account' ? '' : host] : ['account', account])])
-  function read(window: string, all: readonly Reading[]): Window {
-    const nothing: Window = { window, used: null, resetMs: null, observedMs: null, freshness: 'missing' }
-    if (!all.length) return nothing
-    const top = (rows: readonly Reading[], value: (row: Reading) => number) => rows.filter(row => value(row) === Math.max(...rows.map(value)))
-    const dated = all.filter(({ resetMs }) => resetMs !== null)
-    let best = weaker === 'an older period may win' ? dated : top(dated, ({ resetMs }) => resetMs!)
-    if (weaker !== 'ignore the rank') best = top(best, ({ rank }) => rank)
-    if (weaker !== 'ignore the revision') best = top(best, ({ revision }) => revision)
-    if (weaker === 'the last report wins') best = best.slice(-1)
-    const seen = Math.max(...best.map(({ observedMs }) => observedMs))
-    // Without its reset nobody knows which period a later reading belongs to.
-    const undated = all.filter(({ resetMs, observedMs }) => resetMs === null && observedMs >= seen).sort((a, b) => b.observedMs - a.observedMs || Number(b.used) - Number(a.used))[0]
-    if (undated && weaker !== 'unknown reset is fine') return { window, used: undated.used, resetMs: null, observedMs: undated.observedMs, freshness: 'partial' }
-    if (undated) best = [undated]
-    const { resetMs } = best[0], observedMs = Math.max(...best.map(row => row.observedMs)), values = new Set(best.map(({ used }) => used))
-    if (values.size > 1 && weaker !== 'the better report wins' && !(weaker === 'an old conflict is settled' && nowMs - observedMs > 20))
-      return { window, used: null, resetMs, observedMs, freshness: 'conflict' }
-    const used = values.size > 1 ? Math.min(...[...values].map(Number)) : best[0].used
-    const over = resetMs !== null && nowMs >= resetMs && weaker !== 'ignore the reset', old = nowMs - observedMs >= maxAgeMs && weaker !== 'ignore the age'
-    if (over && weaker === 'a reset is a refill') return { window, used: 0, resetMs, observedMs, freshness: 'fresh' }
-    if (used === null && weaker === 'unknown use is zero') return { window, used: 0, resetMs, observedMs, freshness: 'fresh' }
-    return { window, used, resetMs, observedMs, freshness: observedMs > nowMs || used === null ? 'partial' : over || old ? 'stale' : 'fresh' }
-  }
-  return [...Map.groupBy(readings, name)].sort(([a], [b]) => a < b ? -1 : 1).map(([, rows]) => {
-    const names = [...new Set([...required, ...rows.map(({ window }) => window)])].sort(), windows = names.map(window => read(window, rows.filter(row => row.window === window)))
-    const needed = windows.filter(({ window }) => required.includes(window) || weaker === 'every window ever seen counts')
-    const counted = weaker === 'skip a missing window' ? needed.filter(({ freshness }) => freshness !== 'missing') : needed
-    const rests = counted.map(({ used }) => 100 - used!), known = counted.every(({ freshness }) => freshness === 'fresh')
-    return { provider: rows[0].provider, account: rows[0].account, logins: [...new Set(rows.map(({ login }) => login))].sort(), windows,
-      left: !known ? null : weaker === 'average the windows' ? rests.reduce((sum, rest) => sum + rest, 0) / rests.length : Math.max(0, Math.min(...rests)) }
-  })
-}
-
-/** The points of several pools. Pools that might be the same account are never added. */
-export function combined(pools: readonly Pool[]) {
-  if (!pools.length || pools.some(({ account, left }) => account === undefined || left === null)) return null
-  return pools.reduce((sum, { left }) => sum + left!, 0)
-}
 
 export type Load = { left: number | null, burnPerAgentHour: number | null, agents: number, nowMs: number, resetMs: number | null }
 const hour = 3_600_000
@@ -172,7 +109,12 @@ test('BO-23 refused: a missing window, a conflict, an unknown account, no access
   assert.deepEqual([at([twenty, ninety, short()])[0].left, at([twenty, ninety, short()])[0].windows[1].freshness], [null, 'conflict'])
   // Two logins called "main" at two hosts, and no stable account.
   const unnamed = [reading({ account: undefined }), short({ account: undefined }), reading({ account: undefined, login: 'b' }), short({ account: undefined, login: 'b' })]
-  assert.deepEqual([at(unnamed).map(({ left }) => left), combined(at(unnamed))], [[50, 50], null])
+  assert.deepEqual([at(unnamed).map(({ left }) => left), combined(at(unnamed))], [[null, null], null])
+  const numbered = decide(unnamed, both, 100, 50, 'an unknown account has an amount')
+  assert.deepEqual([numbered !== 'invalid' && numbered.map(({ left }) => left), numbered !== 'invalid' && combined(numbered)], [[50, 50], null])
+  // A newer reading names no account, so nothing is shown as current.
+  const newer = at([...unnamed, reading({ account: undefined, used: 40, revision: 6, observedMs: 95 })])
+  assert.deepEqual([newer[0].left, newer[0].windows.map(({ used, freshness }) => [used, freshness])], [null, [[null, 'missing'], [null, 'missing']]])
   // null and an empty text name no account either.
   const noName = (account: unknown) => at(['a', 'b'].flatMap(login => [reading({ account: account as string, login }), short({ account: account as string, login })]))
   for (const account of [null, '']) assert.deepEqual([noName(account).length, combined(noName(account))], [2, null])
@@ -189,8 +131,8 @@ test('BO-23 refused: a missing window, a conflict, an unknown account, no access
     return view({ pools }, a, may, 'agent')
   }
   assert.deepEqual([at(halves).map(({ left }) => left), seen()], [[null, null], { is: 'unavailable' }])
-  const joined = seen('equal login names are one account')
-  assert.equal('left' in joined && joined.left, 50)
+  // Joined by their name they would look like one known pool.
+  assert.equal(seen('equal login names are one account').is, 'known')
   // A real zero is shown as zero, and everything is free. Without a value nothing is known.
   const fresh = (used: number | null) => { const seen = view({ pools: at([reading({ used }), short({ used: 0 })]) }, a, may, 'agent')
     return 'windows' in seen ? [seen.left, seen.windows.map(item => item.used), seen.windows[1].freshness] : [] }
@@ -237,7 +179,7 @@ const meters: readonly [name: string, reading: Reading][] = [
   ['no use', reading({ used: null, revision: 8, observedMs: 98 })],
   ['no reset', reading({ used: 30, resetMs: null, revision: 9, observedMs: 99 })], ['short 50', short()], ['short old', short({ used: 1, resetMs: 95 })],
   ['short 0', short({ login: 'b', used: 0, revision: 4, resetMs: 180 })],
-  ['empty name', reading({ account: '', login: 'f', used: 61 })],
+  ['empty name', reading({ account: '', login: 'f', used: 61 })], ['empty name', short({ account: '', login: 'f', used: 63 })],
   ['empty name 2', short({ account: '', login: 'f', used: 62, host: 'm2' })], ['old model', reading({ window: 'old model', used: 99, resetMs: 94 })],
   ['other provider', reading({ provider: 'p2', login: 'e', used: 1 })],
 ]
@@ -255,8 +197,8 @@ function meterLists(weaker?: Weaker, stopAt?: string) {
       const others = strangers.filter(name => had.has(name)).length, mine = [...had].some(name => !strangers.includes(name))
       if (pools.length !== others + Number(mine)) faults.add('wrong pools')
       if (strangers.slice(0, 2).some(name => had.has(name)) && combined(pools) !== null) faults.add('added without identity')
-      // Each of the two hosts read only one window, and nobody knows that it is one account.
-      if (pools.some(({ account, left }) => account !== 'Q' && left !== null)) faults.add('free without proof')
+      // One host can read both windows, and still nobody knows the account.
+      if (pools.some(({ account, left }) => account !== 'Q' && left !== null)) faults.add('amount without identity')
       if (!mine || own.length !== 1) continue
       // What is really known about the week, as [use, time], from the names. The latest and strongest word counts.
       const week = had.has('no reset') ? undefined : had.has('next 5') ? [5, 97, 300] : had.has('no use') ? undefined :
@@ -283,7 +225,7 @@ function meterLists(weaker?: Weaker, stopAt?: string) {
 test('BO-23 bounded: every order of up to four readings at five times', () => {
   const { counts, shown, faults } = meterLists()
   assert.deepEqual([...faults], [])
-  assert.deepEqual([counts, shown], [{ known: 39_608, unknown: 230_992 }, ['conflict', 'fresh', 'missing', 'partial', 'stale']])
+  assert.deepEqual([counts, shown], [{ known: 48_356, unknown: 299_464 }, ['conflict', 'fresh', 'missing', 'partial', 'stale']])
 })
 
 function forecasts(weaker?: Parameters<typeof forecast>[1]) {
@@ -338,7 +280,7 @@ test('BO-23 negative control: each weaker rule breaks the promise it was meant t
     'unknown reset is fine': 'free without proof',
     'skip a missing window': 'free without proof', 'average the windows': 'too much', 'each login is a pool': 'wrong pools', 'providers share accounts': 'wrong pools',
     'an old conflict is settled': 'free without proof', 'an empty account is an account': 'wrong pools', 'every window ever seen counts': 'hidden amount', 'equal login names are one account': 'wrong pools',
-    'zero use is no reading': 'hidden amount',
+    'zero use is no reading': 'hidden amount', 'an unknown account has an amount': 'amount without identity',
   }
   for (const [weaker, fault] of Object.entries(expected)) assert.ok(meterLists(weaker as Weaker, fault).faults.has(fault), weaker)
   for (const [weaker, fault] of [['no burn means no use', 'forecast without input'], ['no reset means enough', 'surplus without a reset'], ['one agent only', 'wrong hours']] as const)

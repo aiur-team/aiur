@@ -27,6 +27,7 @@
     "dist/build-ticket-views.js", "dist/build-ticket-views.d.ts", "dist/build-ticket.css",
     "dist/build-executor.js", "dist/build-executor.d.ts", "dist/build-executor.css",
     "dist/build-shell.js", "dist/build-shell.d.ts",
+    "dist/build-recovery.js", "dist/build-recovery.d.ts",
     "dist/build-icons.js", "dist/build-icons.d.ts",
     "dist/build-board.js", "dist/build-board.d.ts",
     "dist/build-controls.js", "dist/build-controls.d.ts",

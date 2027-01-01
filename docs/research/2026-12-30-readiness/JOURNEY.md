@@ -1,5 +1,7 @@
 # One ticket, two findings and a lost reply
 
+> **Current evidence.** See [the interrupted review and lost-launch tests](RECEIVE.md) for the installed results and simulated boundaries. The [caller map](FACTORY.md) identifies the host at each step.
+
 [Readiness](README.md) · [Operations](OPERATIONS.md) · [Owner decisions](DECISIONS.md) · [Measurements](MEASUREMENT.md)
 
 **This is the acceptance test.** No uninterrupted live journey has been observed. Start with one bounded, reversible change. For example, “Let me reopen the last preview.” Add “make it work offline” and “this screenshot also shows the wrong project name.” Preserve the three outcomes independently. Reopening the intended build, reopening it without a network and fixing the title each need different evidence. Do the rehearsal on fixtures first.

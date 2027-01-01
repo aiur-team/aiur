@@ -1,5 +1,7 @@
 # Ten decisions from the owner review
 
+> **Updated December 31.** The [second review](SECOND.md) reconciles each request below. Keep OGM's existing writer. Accept the measured display delay for that view. Keep verification work parallel and defer the broad productivity comparison until an end-to-end result exists.
+
 [Forecast](README.md) · [One ticket](JOURNEY.md) · [All operations](OPERATIONS.md) · [What to measure](MEASUREMENT.md)
 
 The [December 30 handoff](https://github.com/aiur-team/aiur/blob/0774eb688ca34ac4666a75f7ae874805697c5ccc/docs/product-review/2026-12-30-v1-readiness-handoff.md) sets the questions. Each answer below names the next observation that could change the decision. A recommendation does not turn on a permission.

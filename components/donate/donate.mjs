@@ -7,7 +7,9 @@ import { session } from './session.mjs'
 import { enforceModel, discover, providerURL } from './models.mjs'
 import { announce, notice, recentStarts } from './notice.mjs'
 import { checkPreview, preview, reminder } from './preview.mjs'
-import { eligible, nextOffer, offers, policy, repo, requireThat, root } from './plan.mjs'
+import { pickups } from './dispatch.mjs'
+import { readOrderPage } from './queue.ts'
+import { eligible, nextOffer, policy, repo, requireThat, root, units } from './plan.mjs'
 
 // Public release metadata only. Never send a token, account identifier or prompt.
 async function catalog(url) {
@@ -60,6 +62,47 @@ function runCodexLogin() {
   return stdout + '\n' + stderr
 }
 
+/** Give a new contributor one reason and one next step. A candidate is never a claim. */
+async function showNext() {
+  const again = 'then run next again.'
+  let base, page, offer, mine
+  const skipped = []
+  try {
+    page = await readOrderPage(get)
+    if (page.mode === 'planning') {
+      units(page)
+      // A paused queue must not hide what this checkout still holds.
+      const held = await pickups({git,get,send:post,user:api('user')}).open(page)
+      if (held) console.log(held+'\n')
+      return console.log('Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/'+repo+'/issues/10456. '+
+        'Open questions and past reports for agreed read-only work: https://github.com/'+repo+'/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
+    }
+    base = get('git/ref/heads/v1').object.sha
+    const user = api('user')
+    mine = await pickups({git,get,send:post,user}).open(page, base)
+    if (!mine && git('rev-parse','HEAD') === base && page.base === base) offer = await nextOffer(user, get, policy, page, skipped)
+  } catch (error) {
+    const reason = error.code || error instanceof SyntaxError || error instanceof TypeError ? 'Cannot read trusted local or provider state.' : error.message
+    throw Error('A check failed, so no ticket is offered. '+reason+' Next: resolve this, '+again)
+  }
+  if (mine) return console.log(mine)
+  requireThat(git('rev-parse','HEAD') === base, 'This checkout is not the current V1. Next: make a fresh V1 clone beside this one, for example for a second ticket, and keep this one, '+again)
+  requireThat(page.base === base, 'The queue does not cover the newest V1 commit yet. Your checkout is fine. Next: wait for the queue update, '+again)
+  if (!offer) {
+    const live = skipped.filter(row=>row.reason).map(row=>'#'+row.issue+' '+row.reason)
+    if (skipped.length && !live.length) return console.log('No available Donate task. Every ticket that could start now is taken: '+
+      skipped.map(row=>'#'+row.issue).join(', ')+'. Do not start work. Next: wait for a return, '+again)
+    return console.log('No available Donate task. No queued ticket can start now. Do not start work.'+(live.length ? ' On GitHub, '+live.join('; ')+'.' : '')+
+      ' Next: run list to see why each other one waits.')
+  }
+  const { task, recent, position, priority } = offer
+  console.log('Candidate #'+task.issue+', P'+priority+', queue position '+position+'. It is not yours yet. No assignment needed.')
+  if (recent) console.log('Someone posted a start note here. It reserves nothing. The shared pickup decides.')
+  console.log('https://github.com/'+repo+'/issues/'+task.issue, '\n'+task.title, '\nResult:', task.caller, '\nFiles:', task.files.join(', '))
+  if (task.ownerAction) console.log('Left for the owner:', task.ownerAction)
+  console.log('Next: node components/donate/donate.mjs check '+task.issue)
+}
+
 async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   requireThat(!extra.length, 'Unexpected argument.')
   if (action === 'stop') {
@@ -81,21 +124,17 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     else console.log('Estimate only, in percentage points of each plan limit. No work authorized.', JSON.stringify(result,null,2))
     return
   }
-  const tasks = offers()
   if (action === 'next') {
     requireThat(!value, 'Use next without an issue number.')
-    requireThat(git('rev-parse','HEAD') === get('git/ref/heads/v1').object.sha,
-      'Use a fresh V1 checkout to find the next task.')
-    const offer = await nextOffer(api('user'), get)
-    if (!offer) return console.log('No available Donate task. Do not start work.')
-    const { task, recent } = offer
-    console.log(recent ? 'Recent start. Check for overlap first.' : 'Open for Donate. No assignment needed.',
-      'https://github.com/'+repo+'/issues/'+task.issue, task.title, '\n', task.caller, '\n', task.files.join(', '))
-    return
+    return showNext()
   }
   if (action === 'list') {
-    console.log('Offline scope only. Run next for current GitHub offers. This list grants no work.')
-    for (const task of tasks) console.log('#'+task.issue, task.title, '\n ', task.caller, '\n ', task.files.join(', '))
+    const queue = units(await readOrderPage(get))
+    console.log('Build Queue', queue.revision+'. This list grants no work. Run next for a live check.')
+    for (const issue of queue.issues) {
+      const {position,priority,task,waits} = queue.find(issue)
+      console.log(position+'. P'+priority, '#'+issue, task?.title ?? '', waits.length ? '\n  Waits: '+waits.join('. ') : '\n  Free in the queue: '+task.files.join(', '))
+    }
     return
   }
   if (action === 'models') {
@@ -109,10 +148,22 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   }
 
   const path = git('rev-parse','--path-format=absolute','--git-path','aiur-donate.json')
-  requireThat(['check','start','verify','ready','review','revise'].includes(action),
-    'Use next, preview, reminder, list, models, model, check, start, verify, ready, review, revise or stop.')
-  const task = tasks.find(t => String(t.issue) === value)
-  requireThat(task, 'Choose an issue from the project list.')
+  requireThat(['request','return','check','start','verify','ready','review','revise'].includes(action),
+    'Use next, preview, reminder, list, models, model, check, request, start, verify, ready, review, revise, return or stop.')
+  requireThat(/^[1-9]\d{0,8}$/.test(value), 'Choose an issue from the Build Queue.')
+  const issue = Number(value)
+  if (action === 'request' || action === 'return') {
+    const named = consent && consent !== '--post'
+    const pr = named ? Number(consent) : undefined, flag = named ? publicNotice : consent
+    requireThat((!named || (/^[1-9]\d*$/.test(consent) && Number.isSafeInteger(pr))) && (named || !publicNotice),
+      'Supply an optional PR number, then --post.')
+    requireThat(!existsSync(path), 'End the local session with stop first.')
+    // Nobody should hold a ticket that they have no allowance to work on.
+    if (action === 'request' && flag) checkPreview(preview())
+    const shared = pickups({git,get,send:post,user:api('user')})
+    return action === 'return' ? shared.giveBack(issue,pr,flag)
+      : shared.request(issue,get('git/ref/heads/v1').object.sha,policy,pr,flag)
+  }
   const start = action === 'start'
   const revise = action === 'revise'
   const follow = revise || action === 'review'
@@ -127,6 +178,8 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
 
   const user = api('user')
   const base = get('git/ref/heads/v1').object.sha
+  const task = units(await readOrderPage(get,action==='review' ? undefined : base)).find(issue)?.task
+  requireThat(task, 'The Build Queue describes no contribution for this ticket.')
   const head = git('rev-parse','HEAD')
   if (action === 'review') {
     console.log(JSON.stringify(await feedback(task,user,get,Number(consent),head,base)))
@@ -146,12 +199,17 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     if (revise) revision.evidence = evidence
     else requireThat(isDeepStrictEqual(evidence,revision.evidence), 'Review changed. Stop and recheck the trusted review.')
   }
-  const key = { base, issue:task.issue, account:user.id, ...current }
+  const shared = pickups({git,get,send:post,user})
   if (action === 'check') {
+    await shared.available(task,base)
     console.log('Eligible issue. Check usage and the setup preferences for public start notes.')
     console.log(notice(current.model))
+    console.log('With permission for the public request.\nNext: node components/donate/donate.mjs request '+task.issue+' --post < ~/usage.json')
     return
   }
+  // A start, every recheck and publication need the same live pickup. Only the lead's desk grants it.
+  const pick = await shared.confirmed(task,base,revision?.pr)
+  const key = { base, issue:task.issue, account:user.id, pickup:pick.op, generation:pick.generation, ...current }
 
   const branch = 'donate/' + task.issue
   requireThat(git('branch', '--show-current') === branch, 'Use a dedicated branch named ' + branch + '.')
@@ -160,7 +218,7 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     if (revise) requireThat(git('diff','--name-only','--no-renames','-z',base,head).split('\0')
       .filter(Boolean).every(f=>task.files.includes(f)), 'Unexpected files in this PR. Stop and review.')
     const reading = preview()
-    const end = checkPreview(reading)
+    const end = Math.min(checkPreview(reading),pick.expiresAtMs)
     // Reserve locally before the only write to GitHub. An uncertain start is never retried.
     writeFileSync(path, JSON.stringify({pending:true}), { mode:0o600, flag:'wx' })
     if (start) {
@@ -170,11 +228,13 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
       else console.log('No public note requested. Check for overlapping work.')
     }
     const updated = await eligible(task,user,get,policy,revision?.pr)
-    requireThat(updated===status && Date.now()<end && get('git/ref/heads/v1').object.sha===base,
+    const again = await shared.confirmed(task,base)
+    requireThat(again.op===pick.op && again.generation===pick.generation && updated===status && Date.now()<end && get('git/ref/heads/v1').object.sha===base,
       'Time or scope changed while announcing. Stop before editing.')
     writeFileSync(path, JSON.stringify({key,status:updated,end,limits:reading.limits,revision}))
     console.log('Work session valid until', new Date(end).toISOString(), 'Recheck usage and scope before continuing.')
-    console.log('Only edit', task.files.join(' and '), '\nRead: node docs/v1.mts', task.issue)
+    console.log('Only edit', task.files.join(' and '), '\nRead the ticket', task.brief ? 'and: node docs/v1.mts '+task.brief : 'and V1.md')
+    if (task.ownerAction) console.log('Left for the owner:', task.ownerAction)
     return
   }
   requireThat(saved, 'No local permission. Check the setup authorization and run start or revise.')

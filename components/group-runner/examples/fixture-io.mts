@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Saved, Store } from '../src/public-session.ts'
 import { model } from './local-responses.mts'
 
 const source = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\ntest('trim', () => assert.equal(' x', 'x'))\n"
@@ -68,24 +67,25 @@ export function observer(work: string, job: Job, threadId: string, turnId: strin
   }
 }
 
-/** One serialized client at a time. A new reader has no write connection. */
-export function stores(root: string, readOnly: boolean) {
-  const reservations = new DatabaseSync(join(root, 'attempts.db'), { readOnly })
-  if (!readOnly) reservations.exec('CREATE TABLE sessions (attempt TEXT PRIMARY KEY, state TEXT) STRICT')
-  const sessions: Store = {
-    transact(attempt, decide) {
-      const saved = reservations.prepare('SELECT state FROM sessions WHERE attempt=?').get(attempt)
-      const { result, save } = decide(saved && JSON.parse(String(saved.state)) as Saved | undefined)
-      if (save) reservations.prepare('INSERT OR REPLACE INTO sessions VALUES (?, ?)').run(attempt, JSON.stringify(save))
-      return result
-    },
+function connection(root: string, readOnly: boolean) {
+  return new DatabaseSync(join(root, 'attempts.db'), { readOnly, timeout: 1000 })
+}
+
+/** Create one private writer or observe committed decisions through an independent connection. */
+export function stores(root: string, readOnly: boolean, sessionStore: typeof import('../src/store.ts').sessionStore) {
+  const reservations = connection(root, readOnly)
+  try {
+    const sessions = sessionStore(reservations, readOnly ? 'observe' : 'create')
+    return { reservations, sessions }
+  } catch (error) {
+    reservations.close()
+    throw error
   }
-  return { reservations, sessions }
 }
 
 /** A separate read-only handle must see the commitment while the writer is still alive. */
 export function requireSavedTurn(root: string, attempt: string, thread: string, turn: string) {
-  const { reservations: db } = stores(root, true)
+  const db = connection(root, true)
   try {
     const row = db.prepare('SELECT 1 FROM codex_turns WHERE attempt=? AND thread=? AND turn=?').get(attempt, thread, turn)
     assert(turn && row, 'Missing or different saved turn')

@@ -7,6 +7,7 @@
   "engines": { "node": ">=24.2.0" },
   "files": [
     "dist/attempt.js", "dist/attempt.d.ts",
+    "dist/store.js", "dist/store.d.ts",
     "dist/admission.js", "dist/admission.d.ts",
     "dist/public-session.js", "dist/public-session.d.ts",
     "dist/checks.js", "dist/checks.d.ts",
@@ -23,8 +24,9 @@
     "dist/usage.js", "dist/usage.d.ts",
     "NOTICE"
   ],
-  "aiurTypes": { "./attempt": "node", "./codex": "node", "./recovery": "node", "./usage": "node" },
+  "aiurTypes": { "./attempt": "node", "./store": "node", "./codex": "node", "./recovery": "node", "./usage": "node" },
   "exports": {
+    "./store": { "types": "./dist/store.d.ts", "import": "./dist/store.js" },
     "./funded": { "types": "./dist/funded.d.ts", "import": "./dist/funded.js" },
     "./usage": { "types": "./dist/usage.d.ts", "import": "./dist/usage.js" },
     "./profile": { "types": "./dist/profile.d.ts", "import": "./dist/profile.js" },

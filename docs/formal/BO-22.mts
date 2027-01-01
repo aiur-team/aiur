@@ -5,7 +5,7 @@ import test from 'node:test'
 // integration/LOOPS.md, components/group-usage/{ticket,events,price}.ts and #9930.
 // Domain of the ledger: every list of up to four deliveries from 15. They hold two sessions with the same event number, a correction, a second host,
 // a contradiction, another account, an unnamed session, a missing account, one session reported as events and as a counter, a counter with a correction, a drop and a new epoch, and one save that fails.
-// Domain of a ticket read: 144 combinations of access, snapshot, index, record and gaps. Of an attempt read: 7 identity fields, each right or changed,
+// Domain of a ticket read: 144 combinations of access, snapshot, index, record, partial removal and gaps. Of an attempt read: 7 identity fields, each right or changed,
 // access and 5 kinds of evidence. Of a price: 5 token counts per category, unknown included, and each rate known or missing.
 // Of the costs: 4 invoices and every order of up to four reads with two rate tables.
 // Assignment: one authorized attempt, two ticket generations, a missing or observed release, an attempted change and two delivery failures.
@@ -29,6 +29,7 @@ export const contract = {
     'A snapshot keeps its total after later rows.',
     'A permission counts only for the repository or project it names.',
     'No access, no record, removed history and an outage are four different answers. None of them is zero.',
+    'The total that is left in a partly removed history is only a lower bound. It is shown, and it is never called complete.',
     'An attempt is found only by its full identity: project, provider, run, attempt, account, unit and snapshot. Evidence that may belong to it but lacks a part makes it incomplete.',
     'A new price changes no token count and no reported charge. A charge keeps its own currency, is never added to an estimate, and is unknown if it is missing.',
     'A category without a rate or a count is named as missing, never free.',
@@ -42,7 +43,7 @@ export const contract = {
     'A drop of a counter that is higher again at the next reading, when the low reading never arrived.',
   ],
   tickets: {
-    'V1-22-A': 'readTicket: 120 input and 30 output for one repository, noRecord for the other, compacted after the index was lost.',
+    'V1-22-A': 'readTicket: 120 input and 30 output for one repository, noRecord for the other, compacted after the index was lost, and at least 100 and 1 after a partial removal.',
     'V1-22-B': 'add and total: 7 and 11 under event 1 give 18, a correction gives 20, and a mirror changes nothing. A failed save has no receipt.',
     'V1-22-C': 'price and readCost: a new price in USD keeps the invoice in EUR. 100 input with 40 cached at 2 and 1 for each million cost 0.00016. A missing rate is reported.',
     'V1-22-D': 'readAttempt and show: a reference opens only the attempt it was made for. Every reader shows the same numbers, and an outage shows no number. Handoff #9930 retains the original assignment across replay.',
@@ -121,7 +122,7 @@ export function total(ledger: readonly Row[], snapshot = ledger.length, weaker?:
 
 type Cell = { input: number, output: number, reported: string | null, gaps: readonly string[] }
 export type Repository = { id: string, index: ReadonlyMap<string, string> | null, cells: ReadonlyMap<string, Cell>, compacted: boolean }
-type TicketWeaker = 'read before asking' | 'a lost index is no record' | 'a missing cell is no record' | 'hide the gaps' | 'an outage is no record' | 'access to any repository'
+type TicketWeaker = 'read before asking' | 'a lost index is no record' | 'a missing cell is no record' | 'hide the gaps' | 'trust the row that is left' | 'an outage is no record' | 'access to any repository'
 /** What one ticket used in one repository, or why there is no number. */
 export function readTicket(repository: Repository | undefined, permits: (repository: string) => boolean, identifier: string, weaker?: TicketWeaker) {
   if (!repository?.id) return weaker === 'an outage is no record' ? 'noRecord' : 'unavailable'
@@ -132,7 +133,9 @@ export function readTicket(repository: Repository | undefined, permits: (reposit
   if (id === '') return 'unavailable'
   if (!cell) return repository.compacted !== false && weaker !== 'a missing cell is no record' ? 'compacted' : 'noRecord'
   if (!whole(cell.input) || !whole(cell.output) || !Array.isArray(cell.gaps)) return 'unavailable'
-  return { repository: repository.id, id: id!, input: cell.input, output: cell.output, reported: cell.reported, complete: !cell.gaps.length || weaker === 'hide the gaps' }
+  // The removed part may have belonged to this ticket.
+  const complete = (!cell.gaps.length || weaker === 'hide the gaps') && (repository.compacted === false || weaker === 'trust the row that is left')
+  return { repository: repository.id, id: id!, input: cell.input, output: cell.output, reported: cell.reported, complete }
 }
 type Answer = ReturnType<typeof readTicket>
 /** What the command line, the page and the budget reader print. An answer without a number never becomes zero. */
@@ -249,6 +252,11 @@ test('BO-22 refused: no access, a lost index, an outage, another project, a miss
   assert.deepEqual([lacks({ compacted: undefined, cells: new Map() }),
     lacks({ cells: new Map([['t1', { input: 1, output: 1, reported: null }]]) }), lacks({ id: '' }), lacks({ index: new Map([['5698', '']]) })],
     ['compacted', 'unavailable', 'unavailable', 'unavailable'])
+  // After a partial removal a number that is left, a missing number, no record and no access stay apart.
+  const left = { cells: new Map([['t1', { input: 100, output: 1, reported: null, gaps: [] }]]), compacted: true }
+  assert.deepEqual([show(lacks(left)), show(lacks({ ...left, compacted: undefined })), show(lacks({ ...left, compacted: false })), lacks({ ...left, cells: new Map() }),
+    lacks({ cells: new Map() }), readTicket(aiur(left), () => false, '5698')],
+    ['100 in, 1 out at least, charged unknown', '100 in, 1 out at least, charged unknown', '100 in, 1 out, charged unknown', 'compacted', 'noRecord', 'forbidden'])
   assert.equal(price({ input: 1, cached: 0, output: 0 }, { input: -1n }), 'invalid')
   assert.deepEqual(price({ input: 1, cached: 0, output: 0 }, { input: 0n }), { estimate: '0', complete: true, missing: [] })
   assert.deepEqual(price({ input: 100, cached: 40, output: 0 }, { input: 2n * million }), { estimate: '0.00012', complete: false, missing: ['cached'] })
@@ -333,7 +341,9 @@ function tickets(weaker?: TicketWeaker) {
       if (found && !permitted && result !== 'forbidden') faults.add('seen without access')
       if (result === 'noRecord' && (!found || index === 'lost' || compacted)) faults.add('unknown shown as none')
       if (typeof result !== 'string' && (index !== 'has it' || cell !== 'good' || result.input !== 120)) faults.add('wrong number')
-      if (typeof result !== 'string' && result.complete === gap) faults.add('gap hidden')
+      if (name === 'complete' && gap) faults.add('gap hidden')
+      if (name === 'complete' && compacted) faults.add('removal hidden')
+      if (name === 'partial' && !gap && !compacted) faults.add('doubt without reason')
       if (typeof result === 'string' && found && permitted && index === 'has it' && cell === 'good') faults.add('number lost')
       if (typeof result === 'string' && /\d/.test(show(result))) faults.add('unknown shown as number')
     }
@@ -377,7 +387,7 @@ function prices(weaker?: Parameters<typeof price>[2]) {
 test('BO-22 bounded: every ticket read, attempt read and price of the domain', () => {
   const all = [tickets(), attempts(), prices()]
   assert.deepEqual(all.flatMap(({ faults }) => [...faults]), [])
-  assert.deepEqual(all.map(({ counts }) => counts), [{ compacted: 20, complete: 2, forbidden: 36, noRecord: 8, partial: 2, unavailable: 76 },
+  assert.deepEqual(all.map(({ counts }) => counts), [{ compacted: 20, complete: 1, forbidden: 36, noRecord: 8, partial: 3, unavailable: 76 },
     { complete: 1, forbidden: 640, incomplete: 5, unavailable: 634 }, { complete: 95, invalid: 240, partial: 665 }])
 })
 
@@ -427,7 +437,7 @@ test('BO-22 negative control: each weaker rule breaks the promise it was meant t
   for (const [weaker, fault] of Object.entries(ledger)) assert.ok(histories(weaker as Weaker, fault).faults.has(fault), weaker)
   const reads: Record<TicketWeaker, string> = {
     'read before asking': 'seen without access', 'a lost index is no record': 'unknown shown as none', 'a missing cell is no record': 'unknown shown as none',
-    'hide the gaps': 'gap hidden', 'an outage is no record': 'unknown shown as none', 'access to any repository': 'seen without access' }
+    'hide the gaps': 'gap hidden', 'trust the row that is left': 'removal hidden', 'an outage is no record': 'unknown shown as none', 'access to any repository': 'seen without access' }
   for (const [weaker, fault] of Object.entries(reads)) assert.ok(tickets(weaker as TicketWeaker).faults.has(fault), weaker)
   for (const field of scopeFields) assert.ok(attempts(field).faults.has('charge of another attempt'), field)
   assert.ok(attempts('gaps').faults.has('false completeness') && attempts('evidence without a name').faults.has('false completeness') && attempts('access').faults.has('seen without access'))

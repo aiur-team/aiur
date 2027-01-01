@@ -127,6 +127,21 @@ test('two known facts about one version must match and a missing one is allowed'
   assert.equal(action({ ...pull, open: false }, pull), 'refresh')
 })
 
+test('a head that an active pull request lacked needs a fresh read', () => {
+  const sparse: Observation = { ...comment, kind: 'pullRequest', draft: false, open: true }, full: Observation = { ...sparse, head: 'aaa', source: 'sweep' }
+  assert.equal(action(full, sparse), 'refresh')
+  assert.equal(action({ ...full, source: 'hook' }, { ...sparse, source: 'sweep', open: undefined }), 'refresh')
+  assert.equal(decide(full, sparse).eventId, decide(sparse).eventId)
+  for (const head of [undefined, '', ' ']) assert.equal(action({ ...full, head }, sparse), 'duplicate')
+  assert.deepEqual([sparse, full, { ...full, head: 'bbb' }].map(input => action(input, full)), ['duplicate', 'duplicate', 'refresh'])
+  // A closed one waits for its next change, and the order of versions still decides first.
+  assert.equal(action({ ...full, open: false }, { ...sparse, open: false }), 'duplicate')
+  assert.deepEqual([action({ ...full, version: t2 }, sparse), action(full, { ...sparse, version: t2 })], ['emit', 'older'])
+  assert.equal(action(full, { ...sparse, deleted: true }), 'older')
+  assert.equal(action({ ...full, deleted: true }, sparse), 'emit')
+  for (const kind of ['comment', 'review', 'check', 'issue'] as const) assert.equal(action({ ...full, kind }, { ...sparse, kind }), 'duplicate')
+})
+
 test('a commit alone cannot order two branch moves', () => {
   const at = (head: string, before?: string): Observation =>
     ({ ...branch, head, version: head, normalizedHash: head, before })

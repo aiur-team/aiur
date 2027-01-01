@@ -299,3 +299,232 @@ test('only explicit blocking changes create revision work, scoped to one project
   assert.equal(page(), 'unavailable')
   assert.equal(page(undefined, ''), 'invalid')
 })
+
+function answered(ids: readonly string[], choice = 'wide', project = 'P') {
+  const { client, projects } = fixture()
+  for (const request_id of ids) {
+    assert.ok(typeof request.open(client(project), { ...layout, request_id, key: request_id }) === 'object')
+    assert.ok(typeof answers.respond({ transact: (_, decide) => decide(projects.get(project)!, { kind: 'user', id: 'owner' }) },
+      { request_id, revision: 1, choice, key: 'reply-' + request_id }) === 'object')
+  }
+  const changes = (query = { limit: 10 } as Parameters<typeof request.changes>[1], write = true) =>
+    request.changes({ ...client(project, write), project }, query)
+  return { client, projects, changes, saved: projects.get(project)! }
+}
+
+function rows(result: ReturnType<typeof request.changes>) {
+  assert.ok(typeof result === 'object', String(result))
+  return result
+}
+
+test('a changed provisional answer is found without its notice, and the same answer is not', () => {
+  const { projects, changes, saved } = answered(['R-15'])
+  saved.notifications.clear()
+  const before = structuredClone(saved)
+  const page = rows(changes({ limit: 10 }, false))
+  const { command_id } = saved.history.get('R-15')![0].command!
+  const { reference, ...item } = page.items[0]
+  assert.match(reference, /^[0-9a-f]{64}$/)
+  assert.deepEqual(item, { request_id: 'R-15', revision: 1, command_id, evidenceHash: 'preview-1', choice: 'wide' })
+  assert.deepEqual(page, { project: 'P', items: page.items, total: 1, coverage: { complete: true } })
+  assert.deepEqual(projects.get('P'), before)
+  const same = rows(answered(['R-15'], 'compact').changes())
+  assert.deepEqual(same, { project: 'P', items: [], total: 0, coverage: { complete: true } })
+})
+
+test('an answer accepted from the delegated Executor counts like one from the user', () => {
+  const { client, projects } = fixture()
+  const { request_id, revision } = layout
+  request.open(client('P'), { ...layout, responder: { user: 'owner', executor: 'helper' } })
+  const command = answers.respond({ transact: (_, decide) => decide(projects.get('P')!, { kind: 'executor', id: 'helper', delegated: true }) },
+    { request_id, revision, choice: 'wide', key: 'reply' })
+  assert.ok(typeof command === 'object' && command.responder === 'helper')
+  const page = rows(request.changes({ ...client('P'), project: 'P' }, { limit: 1 }))
+  assert.deepEqual([page.items[0]?.command_id, page.coverage.complete], [command.command_id, true])
+})
+
+test('only the newest revision can hold a current change', () => {
+  const { client, projects, changes } = answered(['R-15'])
+  const next = { ...layout, revision: 2, key: 'two', evidenceHash: 'preview-2' }
+  assert.ok(typeof request.open(client('P'), next) === 'object')
+  assert.deepEqual(rows(changes()), { project: 'P', items: [], total: 0, coverage: { complete: true } })
+  const past = request.read(client('P'), 'R-15', 1)
+  assert.ok(typeof past === 'object' && past.command?.choice === 'wide' && past.provisionalOption === 'compact')
+  assert.equal(projects.get('P')!.history.get('R-15')!.length, 2)
+})
+
+test('blocking questions and whole reviews stay with their own readers', () => {
+  const { client, projects, changes } = answered(['R-15'])
+  const author = { ...client('P'), project: 'P' }
+  request.open(author, art)
+  request.open(author, { ...art, request_id: 'review', key: 'review', options: [],
+    review: { mode: 'multiple', cards: [{ id: 'a', label: 'A' }] } })
+  assert.ok(typeof answers.respond({ transact: (_, decide) => decide(projects.get('P')!, { kind: 'user', id: 'owner' }) },
+    { request_id: 'art', revision: 1, choice: 'hold', key: 'art' }) === 'object')
+  request.open(author, { ...layout, request_id: 'open', key: 'open' })
+  const page = rows(changes())
+  assert.deepEqual([page.items.map(item => item.request_id), page.coverage.complete], [['R-15'], true])
+})
+
+test('doubtful evidence is left out and makes coverage partial while good rows stay', () => {
+  type Row = NonNullable<ReturnType<Project['history']['get']>>[number]
+  const damage: Record<string, (row: Row, project: Project) => void> = {
+    'answer lost': row => { delete row.command },
+    'only the receipt left': (row, project) => {
+      for (const [key, value] of project.notifications) {
+        if (value.receipt === row.command!.receipt) project.notifications.delete(key)
+      }
+      delete row.command
+    },
+    'receipt without a revision': (row, project) => {
+      for (const map of [project.receipts, project.notifications]) {
+        for (const value of map.values()) if (value.receipt === row.command!.receipt) Reflect.deleteProperty(value, 'revision')
+      }
+      delete row.command
+    },
+    'receipt for revision 0': (row, project) => { project.receipts.set('zero', { ...row.receipt, revision: 0 }) },
+    'receipt for half a revision': (row, project) => { project.notifications.set('half', { ...row.receipt, revision: 0.5 }) },
+    'only the notice left': (row, project) => {
+      for (const [key, value] of project.receipts) if (value.receipt === row.command!.receipt) project.receipts.delete(key)
+      delete row.command
+    },
+    'receipts blank': (row, project) => {
+      for (const map of [project.receipts, project.notifications]) {
+        for (const [key, value] of map) if (value.receipt === row.command!.receipt) map.set(key, { ...value, receipt: '' })
+      }
+      row.command!.receipt = ''
+    },
+    'nobody named': row => {
+      Reflect.deleteProperty(row.command!, 'responder')
+      Reflect.deleteProperty(row.input, 'responder')
+    },
+    'answer null': row => { Object.assign(row, { command: null }) },
+    'answer blank': row => { row.command!.command_id = ' ' },
+    'choice not offered': row => { row.command!.choice = 'other' },
+    'responder not named': row => { row.command!.responder = 'visitor' },
+    'answer receipt gone': (row, project) => {
+      for (const [key, value] of project.receipts) if (value.receipt === row.command!.receipt) project.receipts.delete(key)
+    },
+    'second answer receipt': (row, project) => {
+      project.receipts.set('other', { ...row.receipt, receipt: 'other' })
+    },
+    'second answer notice': (row, project) => {
+      project.notifications.set('other', { ...row.receipt, receipt: 'other' })
+    },
+    'both kinds of answer': row => { Object.assign(row, { reviewCommand: {} }) },
+    'nonblocking review': row => { row.input.review = { mode: 'single', cards: [{ id: 'a', label: 'A' }] } },
+    'evidence blank': row => { row.input.evidenceHash = '' },
+    'options changed': row => { row.input.options = ['compact', 'wide', 'extra'] },
+    'options missing': row => { Reflect.deleteProperty(row.input, 'options') },
+    'provisional missing': row => { delete row.input.provisionalOption },
+    'provisional not offered': row => { row.input.provisionalOption = 'other' },
+    'blocking with a provisional option': row => { row.input.blocking = true },
+    'blocking with both': row => {
+      Object.assign(row.input, { blocking: true, requiredEffect: { step: 'ship', reason: 'sign-off' } })
+    },
+    'blocking without an effect': row => {
+      row.input.blocking = true
+      delete row.input.provisionalOption
+    },
+    'blocking without a step': row => {
+      Object.assign(row.input, { blocking: true, requiredEffect: { step: ' ', reason: 'sign-off' } })
+      delete row.input.provisionalOption
+    },
+    'blocking without a reason': row => {
+      Object.assign(row.input, { blocking: true, requiredEffect: { step: 'ship', reason: ' ' } })
+      delete row.input.provisionalOption
+    },
+    'kind unknown': row => { Reflect.deleteProperty(row.input, 'blocking') },
+    'named effect': row => { row.input.requiredEffect = { step: 'ship', reason: 'sign-off' } },
+    'question missing': row => { Reflect.deleteProperty(row, 'input') },
+    'other request': row => { row.input.request_id = 'elsewhere' },
+    'other revision': row => { row.input.revision = 7 },
+    'newer revision lost': (row, project) => {
+      project.receipts.set('next', { ...row.receipt, revision: 2, receipt: 'next' })
+    },
+    'newer notice only': (row, project) => {
+      project.notifications.set('next', { ...row.receipt, revision: 2, receipt: 'next' })
+    },
+    'request lost': (_, project) => { project.history.delete('doubtful') },
+    'no history': (_, project) => { project.history.set('doubtful', []) },
+  }
+  for (const [name, change] of Object.entries(damage)) {
+    const { changes, saved } = answered(['doubtful', 'good'])
+    change(saved.history.get('doubtful')![0], saved)
+    const page = rows(changes())
+    assert.deepEqual([page.items.map(item => item.request_id), page.total], [['good'], 1], name)
+    assert.deepEqual(page.coverage, { complete: false }, name)
+    assert.ok(!JSON.stringify(page).includes('doubtful'), name)
+  }
+  for (const map of ['receipts', 'notifications'] as const) {
+    const { changes, saved } = answered(['good'])
+    Object.assign(saved, { [map]: new Map([...saved[map], ['none', null]]) })
+    const page = rows(changes())
+    assert.deepEqual([page.items.length, page.coverage], [1, { complete: false }], map)
+  }
+  const { changes, saved } = answered(['good'])
+  saved.gaps.push('lost page of secret-request')
+  const page = rows(changes())
+  assert.deepEqual([page.items.length, page.coverage], [1, { complete: false }])
+  assert.ok(!JSON.stringify(page).includes('secret'))
+})
+
+test('a page cut, a cursor or a doubtful row further on never looks like the whole answer', () => {
+  const { projects, changes } = answered(['A', 'B', 'C'])
+  const first = rows(changes({ limit: 2 }))
+  assert.deepEqual([first.items.map(item => item.request_id), first.next, first.total], [['A', 'B'], 'B', 3])
+  const last = rows(changes({ limit: 2, cursor: first.next }))
+  assert.deepEqual([last.items.map(item => item.request_id), last.after, last.total], [['C'], 'B', 3])
+  assert.ok(!Object.hasOwn(last, 'next'))
+  const beyond = rows(changes({ limit: 2, cursor: 'Z' }))
+  assert.deepEqual([beyond.items, beyond.after, beyond.total], [[], 'Z', 3])
+  delete projects.get('P')!.history.get('C')![0].command
+  assert.deepEqual(rows(changes({ limit: 1 })).coverage, { complete: false })
+  assert.deepEqual(rows(changes({ limit: 1, cursor: 'C' })).coverage, { complete: false })
+  for (const query of [{ limit: 0 }, { limit: 1.5 }, { limit: 1, cursor: ' ' }]) assert.equal(changes(query), 'invalid')
+})
+
+test('pages can miss a change while the count agrees, and one uncut page cannot', () => {
+  const { client, projects, changes } = answered(['B', 'C', 'D'])
+  const ids = (page: ReturnType<typeof rows>) => page.items.map(item => item.request_id)
+  const first = rows(changes({ limit: 2 }))
+  assert.deepEqual([ids(first), first.total], [['B', 'C'], 3])
+  request.open(client('P'), { ...layout, request_id: 'B', key: 'B2', revision: 2 })
+  request.open(client('P'), { ...layout, request_id: 'A', key: 'A' })
+  answers.respond({ transact: (_, decide) => decide(projects.get('P')!, { kind: 'user', id: 'owner' }) },
+    { request_id: 'A', revision: 1, choice: 'wide', key: 'reply-A' })
+  const last = rows(changes({ limit: 2, cursor: first.next }))
+  assert.deepEqual([ids(last), last.next, last.total], [['D'], undefined, 3])
+  assert.equal(last.after, 'C')
+  const whole = rows(changes({ limit: 10 }))
+  assert.deepEqual([ids(whole), whole.next, whole.after, whole.coverage.complete], [['A', 'C', 'D'], undefined, undefined, true])
+  for (const [request_id, revision] of [['A', 2], ['B', 3], ['C', 2], ['D', 2]] as const) {
+    assert.ok(typeof request.open(client('P'), { ...layout, request_id, revision, key: request_id + revision }) === 'object')
+  }
+  const retired = rows(changes({ limit: 2, cursor: first.next }))
+  assert.deepEqual([ids(retired), retired.after, retired.total], [[], 'C', 0])
+  assert.equal(changes({ limit: retired.total }), 'invalid')
+  assert.deepEqual(rows(changes()), { project: 'P', items: [], total: 0, coverage: { complete: true } })
+})
+
+test('one Request ID in two projects gives two references, and a refused reader learns nothing', () => {
+  const left = answered(['R-15'], 'wide', 'P'), right = answered(['R-15'], 'compact', 'Q')
+  const item = rows(left.changes()).items[0]
+  assert.deepEqual(rows(right.changes()).items, [])
+  const copy = structuredClone(left.saved)
+  const other = rows(request.changes({ project: 'Q', transact: (_, read) => read(copy, 'reader', 1) }, { limit: 1 }))
+  assert.notEqual(other.items[0].reference, item.reference)
+  assert.deepEqual(rows(left.changes()).items[0], item)
+  for (const change of ['command_id', 'receipt'] as const) {
+    const journal = structuredClone(left.saved), command = journal.history.get('R-15')![0].command!
+    const old = command[change]
+    command[change] = 'other'
+    if (change === 'receipt') for (const map of [journal.receipts, journal.notifications]) {
+      for (const [key, value] of map) if (value.receipt === old) map.set(key, { ...value, receipt: 'other' })
+    }
+    const changed = rows(request.changes({ project: 'P', transact: (_, read) => read(journal, 'reader', 1) }, { limit: 1 }))
+    assert.notEqual(changed.items[0].reference, item.reference, change)
+  }
+  assert.equal(request.changes({ project: 'P', transact: () => 'forbidden' }, { limit: 1 }), 'forbidden')
+  assert.equal(request.changes({ project: '', transact: () => assert.fail() }, { limit: 1 }), 'invalid')
+})

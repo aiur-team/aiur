@@ -1,10 +1,14 @@
 import { analyzeOrder } from '../../group-build-order/planner/analyzeOrder.ts'
 import { place, type Host, type Task } from '../src/place.ts'
 import { rankHosts } from '../src/targets.ts'
+import { type QueuePage, readQueue } from './queue.mts'
 
-/** A reviewed, scoped assignment. Worker IDs name already running, funded options approved for this exact operation. */
+/**
+ * A reviewed, scoped assignment. Worker IDs name already running, funded options approved for this exact operation.
+ * Use null when the ticket comes from no original. Never guess one from its prerequisites.
+ */
 export type Job = {
-  number: number, original: number, id: string, updated: string
+  number: number, original: number | null, id: string, updated: string
   operation: 'code' | 'repair' | 'review', pull?: number, head?: string
   workers: string[], scopes: string[], needs: number[]
 }
@@ -20,9 +24,12 @@ export type Batch = {
   offers: Host[], jobs: Job[], issues: Ticket[], checked: number[]
   /** Every scope in use. Writers hold files. A reviewer holds review-<PR number>. */
   claimed: string[]
+  /** The Build Queue page with current claims. Only fitStandalone, for work outside the queue, can leave it out. */
+  queue?: QueuePage
 }
 
-type Original = { original: number, order: number, needs: number[], excluded?: boolean }
+/** Evidence for prerequisites and exclusions. It never ranks work. */
+type Original = { original: number, needs: number[], excluded?: boolean }
 type Choice = Job & { worker: string, gateway: string, sample: string, base: string }
 type Hold = { number: number, reason: string }
 type Plan = { choices: Choice[], held: Hold[], problem?: string }
@@ -32,15 +39,14 @@ const distinct = <T,>(xs: T[]) => new Set(xs).size === xs.length
 const named = (s: string) => typeof s === 'string' && !!s.trim()
 const commit = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{40}$/.test(s)
 
-type Ranked = { rank: number, t: { id: string, component: string, tracker: number, depends_on: readonly string[] } }
+type Row = { t: { id: string, component: string, tracker: number, depends_on: readonly string[] } }
 
-/** Convert the trusted V1 rollout order. Only direct dependencies block work. */
-export function originals(rows: readonly Ranked[], exclude: (component: string, id: string) => boolean): Original[] {
+/** Read prerequisites from the trusted V1 rollout. Its order has no effect. Only direct dependencies block work. */
+export function originals(rows: readonly Row[], exclude: (component: string, id: string) => boolean): Original[] {
   const ids = new Map(rows.map(({ t }) => [t.id, t.tracker]))
-  if (ids.size !== rows.length || !distinct([...ids.values()]) || !distinct(rows.map(r => r.rank)))
-    throw Error('Duplicate ticket, ID or rank')
-  return rows.map(({ t, rank }) => ({
-    original: t.tracker, order: rank, ...(exclude(t.component, t.id) ? { excluded: true } : {}),
+  if (ids.size !== rows.length || !distinct([...ids.values()])) throw Error('Duplicate ticket or ID')
+  return rows.map(({ t }) => ({
+    original: t.tracker, ...(exclude(t.component, t.id) ? { excluded: true } : {}),
     needs: t.depends_on.map(id => {
       const input = ids.get(id)
       if (!input) throw Error('Unknown prerequisite ' + id)
@@ -61,17 +67,21 @@ function current(b: Batch, catalog: Original[], at: number) {
     distinct(b.jobs.map(j => j.number)) && distinct(b.issues.map(t => t.number)) && distinct(b.issues.map(t => t.id)) &&
     distinct(b.offers.map(h => h.optionId)) && distinct(catalog.map(t => t.original)) &&
     b.issues.every(t => numbered(t.number) && named(t.id) && named(t.updated)) &&
-    catalog.every(t => numbered(t.original) && numbered(t.order) && list(t.needs, numbered)) &&
-    b.jobs.every(j => numbered(j.number) && numbered(j.original) && list(j.scopes, named) && j.scopes.length > 0 &&
+    catalog.every(t => numbered(t.original) && list(t.needs, numbered)) &&
+    b.jobs.every(j => numbered(j.number) && (j.original === null || numbered(j.original)) && list(j.scopes, named) && j.scopes.length > 0 &&
       list(j.workers, named) && list(j.needs, numbered) && ['code','repair','review'].includes(j.operation))
 }
 
-function dependencies(batch: Batch, catalog: Original[]) {
-  const opening = new Set(batch.issues.filter(t => t.open !== false).map(t => t.number))
+type Queue = NonNullable<ReturnType<typeof readQueue>>
+
+function dependencies(batch: Batch, catalog: Original[], queue?: Queue) {
+  const opening = new Set([...batch.issues.filter(t => t.open !== false).map(t => t.number), ...queue?.order ?? []])
   const edges = batch.jobs.flatMap(j => {
+    // The original says where a follow-up comes from. By itself it is no dependency.
     const original = catalog.find(o => o.original === j.original)
     const inputs = [...(original?.needs ?? []), ...j.needs]
-    if (j.number !== j.original) inputs.push(j.original)
+    // The queue orders new work. An open PR already exists.
+    if (j.operation === 'code') inputs.push(...queue?.needs(j.number) ?? [])
     return inputs.map(n => ({ kind: 'depends_on' as const, from: String(j.number), to: String(n) }))
   })
   const ids = new Set([...batch.jobs.map(j => String(j.number)), ...edges.map(e => e.to)])
@@ -127,7 +137,7 @@ function taskFor(j: Job, t: Ticket, offers: Host[], order: number, pendingWorker
 export function fitStandalone(batch: Batch, atMs: number): Choice | string {
   if (!current(batch, [], atMs)) return 'refresh snapshot'
   const [job] = batch.jobs
-  if (batch.jobs.length !== 1 || job.operation !== 'code' || job.number === job.original ||
+  if (batch.jobs.length !== 1 || job.operation !== 'code' || job.original === null || job.number === job.original ||
     job.workers.length !== 1 || !job.needs.includes(job.original) || !distinct(job.needs)) return 'check follow-up'
   if (!batch.newWork) return 'intake limit'
   if (job.scopes.some(scope => batch.claimed.includes(scope))) return 'overlapping work'
@@ -156,9 +166,12 @@ function consume(offers: Host[], worker: string, debits: string[]) {
 }
 
 /**
- * Preview one maintainer batch at a trusted revision. Ticket status, active claims, approved scope,
- * reviewer independence and intake allowance must be checked by their owners again before dispatch.
- * @param catalog - Original priorities and hard inputs from this checkout's build order.
+ * Preview one batch at a trusted V1 commit and Build Queue revision. This is the one selection for every worker.
+ * Where a worker comes from never counts. A ticket that looks free but has no job stops later new work, because
+ * nobody knows whether it comes first. Supply the job with no workers if nobody may take it.
+ * Ticket status, active claims, approved scope, reviewer independence and intake allowance must be checked by
+ * their owners again before dispatch.
+ * @param catalog - Hard inputs and exclusions from this checkout's build order. The queue alone ranks.
  * @param pending - Unresolved tickets and their workers from this pass. Keep their places within the same urgency.
  * @returns Ordered proposals and reasons for every omitted job. Nothing is reserved or sent.
  */
@@ -169,7 +182,9 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number, pendin
       .map(j => ({ number: j.number, reason: problem })) : [],
   })
   if (!current(batch, catalog, atMs)) return hold('refresh snapshot')
-  const order = dependencies(batch, catalog)
+  const queue = readQueue(batch.queue, batch.revision)
+  if (!queue) return hold('refresh queue')
+  const order = dependencies(batch, catalog, queue)
   if (!order.ok) return hold(order.message)
 
   const { revision } = batch
@@ -194,13 +209,22 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number, pendin
     const original = catalog.find(c => c.original === job.original)
     let why: string | undefined
     if (order.cycles.has(work)) why = 'dependency cycle'
-    else if (!original) why = 'unknown original'
-    else if (original.excluded) why = 'outside current order'
+    else if (job.original !== null && !original) why = 'unknown original'
+    else if (original?.excluded) why = 'outside current order'
     else if (job.number !== job.original && catalog.some(c => c.original === job.number)) why = 'original mismatch'
-    else why = reason(batch, job, ticket, order.holds.find(h => h.ticket === work)?.on)
+    else why = reason(batch, job, ticket, order.holds.find(h => h.ticket === work)?.on) ?? queue.stops(job.number, job.scopes, job.operation)
     if (why) held.push({ number: job.number, reason: why })
     else outstanding.set(work, job)
   }
+  const unknown = queue.order.find(n => !batch.jobs.some(j => j.number === n) && !queue.needs(n).length && !queue.stops(n, [], 'code'))
+  if (unknown) held.push({ number: unknown, reason: 'missing job' })
+  for (const [work, { number, operation }] of outstanding) {
+    if (!unknown || operation !== 'code' || queue.position(number)! < queue.position(unknown)!) continue
+    held.push({ number, reason: 'missing job for #' + unknown })
+    outstanding.delete(work)
+  }
+  // A partner with an open PR is in progress, whether or not the desk still holds it.
+  const started = new Set(batch.issues.filter(t => t.pull).map(t => t.number))
 
   while (outstanding.size) {
     const tasks: Task[] = []
@@ -216,14 +240,14 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number, pendin
       const busy = job.pull && reserved.has('review-' + job.pull) ? 'review already reserved'
         : job.operation !== 'review' && [...paths].some(scope => reserved.has(scope) || elsewhere(scope, job.pull))
           ? 'overlapping work' : undefined
-      if (busy || (job.operation === 'code' && !allowance)) {
-        held.push({ number: job.number, reason: busy ?? 'intake limit' })
+      const partner = job.operation === 'code' ? queue.partners(job.number).find(n => started.has(n)) : undefined
+      if (busy || partner || (job.operation === 'code' && !allowance)) {
+        held.push({ number: job.number, reason: busy ?? (partner ? 'must follow #' + partner : 'intake limit') })
         outstanding.delete(work)
         continue
       }
       const ticket = batch.issues.find(t => t.number === job.number)!
-      const priority = catalog.find(c => c.original === job.original)!.order
-      tasks.push(taskFor(job, ticket, offers, priority, pending?.get(job.number)))
+      tasks.push(taskFor(job, ticket, offers, queue.position(job.number)!, pending?.get(job.number)))
     }
     if (!tasks.length) break
     const choice = place({
@@ -246,6 +270,7 @@ export function planTeam(batch: Batch, catalog: Original[], atMs: number, pendin
     const job = outstanding.get(choice.work)!
     choices.push({ ...structuredClone(job), base: revision, gateway: choice.gateway, worker: choice.optionId, sample: choice.sampleId })
     if (job.pull) pulls.add(job.pull)
+    started.add(job.number)
     const footprint = (job.pull && linked.get(job.pull)) || job.scopes
     for (const scope of footprint) reserved.add(scope)
     if (job.operation === 'code') allowance--

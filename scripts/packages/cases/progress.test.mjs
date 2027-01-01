@@ -8,6 +8,7 @@ import test from 'node:test'
 import { chooseProvider } from '@aiur/group-providers/choose'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
+import { sessionStore } from '@aiur/group-runner/store'
 import { openSession } from '@aiur/group-runner/session'
 import { importTrace, importSummary, tracePositions } from '@aiur/group-telemetry/import'
 import { observe } from '@aiur/group-telemetry/observe'
@@ -34,15 +35,10 @@ function choose() {
 
 test('A worker reports without a tick and corrects its estimate after a cold reconnect', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'progress-')), file = join(dir, 'runs.db')
-  let db = new DatabaseSync(file)
+  let db = new DatabaseSync(file, { timeout: 1000 })
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }) })
-  db.exec('CREATE TABLE sessions (attempt TEXT PRIMARY KEY, state TEXT)')
-  const sessions = { transact(attempt, decide) {
-    const row = db.prepare('SELECT state FROM sessions WHERE attempt=?').get(attempt)
-    const { result, save } = decide(row && JSON.parse(row.state))
-    if (save) db.prepare('REPLACE INTO sessions VALUES (?, ?)').run(attempt, JSON.stringify(save))
-    return result
-  } }
+  let current = sessionStore(db, 'create')
+  const sessions = { transact: (id, decide) => current.transact(id, decide) }
   const selected = choose(), intent = { key: 'job', intentDigest: 'review' }
   assert.deepEqual([selected.model, selected.effort], ['writer-3', 'high'])
   const { attempt } = reserveAttempt(intent, db)
@@ -82,7 +78,9 @@ test('A worker reports without a tick and corrects its estimate after a cold rec
   const update = { attempt, key: 'build', percent: 100, step: 'compile' }
   assert.equal(first.milestone(update), true)
   db.close()
-  db = new DatabaseSync(file)
+  db = new DatabaseSync(file, { timeout: 1000 })
+  current = sessionStore(db)
+  assert.deepEqual(reserveAttempt(intent, db, { attempt, payload }), { attempt, admitted: false })
   now = 30
   run.progressIntervalMs = 10
   run.limits.deadlineMs += now

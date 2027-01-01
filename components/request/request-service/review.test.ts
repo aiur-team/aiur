@@ -3,6 +3,7 @@ import test from 'node:test'
 import { reviewCard } from '../request-widget/review.ts'
 import { request, type Project, type Question, type Authority } from './open.ts'
 import { request as answers, type ResponseAuthority, type Responder } from './respond.ts'
+import type { Review } from './review.ts'
 
 const cards = [{ id: 'one', label: 'Option A' }, { id: 'two', label: 'Option B' }]
 const question = {
@@ -251,6 +252,242 @@ test('request changes explicitly without picking a card, preserving every reason
   for (const changed of [{ ...review, reviewAgain: false }, { ...review, dislikes: [{ id: 'two', reason: 'Dull' }] }]) {
     assert.equal(answers.review(write, { ...pinned, review: changed }), 'conflict')
   }
+})
+
+test('a request to review again reaches its author without a verdict, even after the notice is lost', () => {
+  const { state, write, read } = host()
+  const opener: typeof read = { project: 'game', transact: (_, apply) => apply(state, 'designer', 100) }
+  const opened = request.open(opener, { ...question, review: { mode: 'multiple', cards } })
+  const shown = request.read(read, 'layout')
+  assert.ok(typeof opened === 'object' && typeof shown === 'object')
+  const review = { ...no, notes: 'Show me more', reviewAgain: true }
+  const work = (viewer = opener) => {
+    const page = request.revisions(viewer, { limit: 5 })
+    assert.ok(typeof page === 'object')
+    return page.items
+  }
+  const prompts = () => {
+    const page = request.list(read, { limit: 5 })
+    assert.ok(typeof page === 'object')
+    return page.items.length
+  }
+  assert.deepEqual([work(), prompts()], [[], 1])
+  const command = answers.review(write, { request_id: 'layout', revision: 1, key: 'decide', optionsHash: shown.optionsHash, review })
+  assert.ok(typeof command === 'object')
+  // One notice for the opening and one for the answer. The creator is not asked again.
+  assert.deepEqual([...state.notifications.values()], [opened, { request_id: 'layout', revision: 1, receipt: command.receipt }])
+  assert.equal(prompts(), 0)
+  state.notifications.clear()
+  const before = structuredClone(state)
+  const [{ reference, ...item }, ...rest] = work()
+  assert.deepEqual(rest, [])
+  assert.match(reference, /^[0-9a-f]{64}$/)
+  assert.deepEqual(item, { request_id: 'layout', revision: 1, author: 'designer', command_id: command.command_id,
+    evidenceHash: 'mock-v1', step: 'mock' })
+  assert.equal(command.responder, 'creator')
+  // The listing stays project-wide. Every authorized reader sees the same opener.
+  assert.deepEqual(work(read), work())
+  assert.equal('verdict' in command.review, false)
+  assert.deepEqual([state, prompts()], [before, 0])
+  assert.doesNotMatch(JSON.stringify(work()), /Show me more|decide/)
+  const entry = state.history.get('layout')![0]
+  entry.input.evidenceHash = 'swapped mock'
+  assert.deepEqual(work(), [])
+})
+
+test('only an explicit request to look again pages through author work', () => {
+  const { state, read, write } = host()
+  const answersById: Record<string, Review | undefined> = {
+    a: { ...no, reviewAgain: true }, b: { ...no, notes: 'Hmm' }, c: { ...picks, reviewAgain: true },
+    d: undefined, e: { ...no, verdict: 'revise' }, f: { ...picks, verdict: 'approve' }, g: { ...no, dislikes: [], reviewAgain: true },
+  }
+  for (const [request_id, review] of Object.entries(answersById)) {
+    assert.equal(typeof request.open(read, { ...question, request_id, key: 'open-' + request_id }), 'object')
+    const shown = request.read(read, request_id)
+    assert.ok(typeof shown === 'object')
+    if (review) assert.equal(typeof answers.review(write, { request_id, revision: 1, key: 'to-' + request_id,
+      optionsHash: shown.optionsHash, review }), 'object')
+  }
+  const before = structuredClone(state), seen: string[] = []
+  let cursor: string | undefined
+  do {
+    const page = request.revisions(read, { limit: 1, cursor })
+    assert.ok(typeof page === 'object' && page.items.length === 1)
+    assert.equal(page.after, cursor)
+    seen.push(page.items[0].request_id)
+    cursor = page.next
+  } while (cursor)
+  assert.deepEqual(seen, ['a', 'c', 'e', 'g'])
+  assert.deepEqual(state, before)
+})
+
+test('a lost or damaged blocking answer leaves every page of author work partial', () => {
+  const setup = () => {
+    const { state, read, write } = host()
+    const ask = (request_id: string, revision = 1) =>
+      request.open(read, { ...question, request_id, revision, key: `open-${request_id}-${revision}` })
+    for (const request_id of ['a', 'b', 'c']) {
+      assert.equal(typeof ask(request_id), 'object')
+      const shown = request.read(read, request_id)
+      assert.ok(typeof shown === 'object')
+      assert.equal(typeof answers.review(write, { request_id, revision: 1, key: 'to-' + request_id,
+        optionsHash: shown.optionsHash, review: { ...no, reviewAgain: true } }), 'object')
+    }
+    const pages = (reader = read) => [{ limit: 5 }, { limit: 1 }, { limit: 1, cursor: 'b' }].map(query => {
+      const page = request.revisions(reader, query)
+      return typeof page === 'string' ? page : [page.items.map(x => x.request_id).join(''), page.coverage]
+    })
+    return { state, read, write, ask, pages, row: state.history.get('b')![0] }
+  }
+  const whole = { complete: true, gaps: [] }, partial = { complete: false, gaps: [] }
+  const { review, ...scalar } = question
+  const choices = { ...scalar, request_id: 'b', key: 'choices', revision: 2, options: ['approve', 'revise'] }
+  const choice = { request_id: 'b', revision: 2, choice: 'revise', key: 'choice' }
+
+  const damage: Record<string, (env: ReturnType<typeof setup>) => void> = {
+    'answer lost': ({ row }) => { delete row.reviewCommand },
+    'answer lost, only its notice left': ({ row, state }) => {
+      delete row.reviewCommand
+      for (const [key, { receipt, request_id }] of state.receipts) {
+        if (request_id === 'b' && receipt !== row.receipt.receipt) state.receipts.delete(key)
+      }
+    },
+    'choices changed': ({ row }) => { row.input.review = { mode: 'single', cards: cards.toReversed() } },
+    'choices lost': ({ row }) => { delete row.input.review },
+    'rating names no card': ({ row }) => { row.reviewCommand!.review = { ...no, dislikes: [{ id: 'other' }], reviewAgain: true } },
+    'scalar answer lost': ({ read, write, state }) => {
+      assert.equal(typeof request.open(read, choices), 'object')
+      assert.equal(typeof answers.respond(write, choice), 'object')
+      delete state.history.get('b')![1].command
+    },
+  }
+  for (const [name, apply] of Object.entries(damage)) {
+    const env = setup()
+    assert.deepEqual(env.pages(), [['abc', whole], ['a', whole], ['c', whole]])
+    apply(env)
+    const before = structuredClone(env.state)
+    assert.deepEqual(env.pages(), [['ac', partial], ['a', partial], ['c', partial]], name)
+    assert.deepEqual(env.state, before)
+    assert.deepEqual(env.pages({ ...env.read, transact: () => 'forbidden' }), Array(3).fill('forbidden'))
+    // Missing history can hide whole rows, so it still refuses the list.
+    env.state.gaps.push('missing page')
+    assert.deepEqual(env.pages(), Array(3).fill('unavailable'))
+    env.state.gaps.pop()
+    // The unanswered replacement is ordinary open work, not a gap.
+    assert.equal(typeof env.ask('b', env.state.history.get('b')!.length + 1), 'object')
+    assert.deepEqual(env.pages(), [['ac', whole], ['a', whole], ['c', whole]], name)
+  }
+
+  const { state, read, write, pages } = setup()
+  const { requiredEffect, ...optional } = choices
+  assert.equal(typeof request.open(read, { ...optional, blocking: false, provisionalOption: 'approve' }), 'object')
+  assert.equal(typeof answers.respond(write, choice), 'object')
+  delete state.history.get('b')![1].command
+  assert.deepEqual(pages(), [['ac', whole], ['a', whole], ['c', whole]])
+  const changes = request.changes(read, { limit: 5 })
+  assert.ok(typeof changes === 'object' && !changes.coverage.complete)
+})
+
+test('a saved choice that does not match its own options gives no work and leaves every page partial', () => {
+  type Row = Project['history'] extends Map<string, (infer T)[]> ? T : never
+  const setup = (options: string[], choice?: string) => {
+    const { state, read, write } = host()
+    const { review, ...scalar } = question
+    const ask = (request_id: string, input: Partial<Question> = {}) => assert.equal(typeof request.open(read,
+      { ...scalar, request_id, key: ['open', request_id, input.revision ?? 1].join(), options: ['publish', 'revise'], ...input }), 'object')
+    const answer = (request_id: string, choice: string, revision = 1) => assert.equal(typeof answers.respond(write,
+      { request_id, revision, choice, key: ['to', request_id, revision].join() }), 'object')
+    // A is a choice, C a review. Both owe work and stay intact.
+    ask('a')
+    answer('a', 'revise')
+    ask('b', { options })
+    if (choice) answer('b', choice)
+    ask('c', { options: [], review })
+    const shown = request.read(read, 'c')
+    assert.ok(typeof shown === 'object')
+    assert.equal(typeof answers.review(write, { request_id: 'c', revision: 1, key: 'to-c',
+      optionsHash: shown.optionsHash, review: { ...no, reviewAgain: true } }), 'object')
+    const pages = (reader = read) => [{ limit: 5 }, { limit: 1 }, { limit: 1, cursor: 'b' }, { limit: 1, cursor: 'c' }].map(query => {
+      const page = request.revisions(reader, query)
+      return typeof page === 'string' ? page : [page.items.map(x => x.request_id).join(''), page.coverage.complete]
+    })
+    return { state, read, ask, answer, pages, row: state.history.get('b')![0] }
+  }
+  const listed = (ids: string, complete: boolean) => [[ids, complete], ['a', complete], ['c', complete], ['', complete]]
+
+  // Ordinary states stay complete, with work only for an offered revise.
+  assert.deepEqual(setup(['publish', 'hold'], 'hold').pages(), listed('ac', true))
+  assert.deepEqual(setup(['publish', 'revise'], 'revise').pages(), listed('abc', true))
+  assert.deepEqual(setup(['publish', 'revise']).pages(), listed('ac', true))
+
+  const hold = ['publish', 'hold'], revise = ['publish', 'revise']
+  const damage: [string, string[], string, (row: Row) => void][] = [
+    ['another choice', hold, 'hold', row => { row.command!.choice = 'other' }],
+    ['a revise that was never offered', hold, 'hold', row => { row.command!.choice = 'revise' }],
+    ['a choice that was lost', hold, 'hold', row => { delete (row.command as Partial<NonNullable<Row['command']>>).choice }],
+    ['a changed list that still has the choice', hold, 'hold', row => { row.input.options = ['hold', 'delete'] }],
+    ['a list that gained revise', hold, 'hold', row => { row.input.options = [...hold, 'revise']; row.command!.choice = 'revise' }],
+    ['another order under a real revise', revise, 'revise', row => { row.input.options = revise.toReversed() }],
+    ['another hash under a real revise', revise, 'revise', row => { row.optionsHash = 'a'.repeat(64) }],
+    ['an entry that cannot be hashed', revise, 'revise', row => { row.input.options = ['revise', 1n as never] }],
+    ['no list', revise, 'revise', row => { row.input.options = { length: 2 } as never }],
+    ['a lost list', revise, 'revise', row => { delete (row.input as Partial<Question>).options }],
+  ]
+  for (const [name, options, choice, apply] of damage) {
+    const env = setup(options, choice)
+    assert.deepEqual(env.pages(), listed(choice === 'revise' ? 'abc' : 'ac', true), name)
+    apply(env.row)
+    const before = structuredClone(env.state)
+    assert.deepEqual(env.pages(), listed('ac', false), name)
+    assert.deepEqual(env.state, before, name)
+    assert.deepEqual(env.pages({ ...env.read, transact: () => 'forbidden' }), Array(4).fill('forbidden'))
+    // A new revision is the way out. Open, it is ordinary waiting. Answered, its own options count.
+    env.ask('b', { revision: 2 })
+    assert.deepEqual(env.pages(), listed('ac', true), name)
+    env.answer('b', 'revise', 2)
+    assert.deepEqual(env.pages(), listed('abc', true), name)
+    assert.deepEqual(env.state.history.get('b')![0], before.history.get('b')![0], name)
+  }
+
+  // A provisional choice blocks nobody, so its damage stays with request.changes.
+  const env = setup(hold)
+  env.ask('b', { revision: 2, options: hold, blocking: false, provisionalOption: 'hold', requiredEffect: undefined })
+  env.answer('b', 'publish', 2)
+  env.state.history.get('b')![1].command!.choice = 'revise'
+  assert.deepEqual(env.pages(), listed('ac', true))
+  const changes = request.changes(env.read, { limit: 5 })
+  assert.ok(typeof changes === 'object' && !changes.coverage.complete)
+})
+
+test('revoked access hides the request to review again and a new revision retires it', () => {
+  const { state, read, write, input, pinned } = prepared('multiple')
+  const review = { ...no, reviewAgain: true }
+  const ids = (reader = read) => {
+    const page = request.revisions(reader, { limit: 5 })
+    return typeof page === 'string' ? page : page.items.map(x => [x.request_id, x.revision])
+  }
+  const sent = { ...pinned, review }
+  assert.equal(typeof answers.review(write, sent), 'object')
+  assert.deepEqual(ids(), [['layout', 1]])
+  assert.equal(ids({ ...read, transact: () => 'forbidden' }), 'forbidden')
+  assert.deepEqual(ids({ ...read, project: 'other' }), [])
+  state.gaps.push('missing page')
+  assert.equal(ids(), 'unavailable')
+  state.gaps.pop()
+
+  // The saved answer cannot gain a verdict. The replacement carries the next decision.
+  const approve = { ...picks, verdict: 'approve' as const }
+  assert.equal(answers.review(write, { ...sent, key: 'later', review: approve }), 'conflict')
+  assert.deepEqual(ids(), [['layout', 1]])
+  assert.equal(typeof request.open(read, { ...input, key: 'replace', revision: 2, evidenceHash: 'mock-v2' }), 'object')
+  assert.deepEqual(ids(), [])
+  assert.equal(typeof answers.review(write, sent), 'object')
+  assert.equal(answers.review(write, { ...sent, key: 'late' }), 'stale')
+  assert.deepEqual(ids(), [])
+  const next = request.read(read, 'layout')
+  assert.ok(typeof next === 'object')
+  assert.equal(typeof answers.review(write, { ...sent, key: 'second', revision: 2, optionsHash: next.optionsHash, review: approve }), 'object')
+  assert.deepEqual(ids(), [])
 })
 
 test('the standalone widget round trips selected and empty judgments through one owner', () => {

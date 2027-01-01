@@ -26,6 +26,14 @@ The recipient compares the delivered record field by field with the independentl
 
 The lead authenticates callers and checks evidence outside the journal. SQLite serializes claim and delivery decisions together. Real Work Claims handles acquisition and live release. Expiry ends the lease while unresolved checkout paths stay blocked. This example cannot fence a remote publisher, stop a worker, coordinate independent journal copies or detect a backup restored over the same identity.
 
+## Plan from the same desk
+
+Call `const { outstanding, generation } = desk.snapshot()` inside the lead's scheduling decision. This reads every unresolved delivery at one desk time, including work another caller reserved without sending a notice. Use the entire set of held scopes, including those with a non-ticket work key. Keep operations and this view private.
+
+Each row gives the work key, operation, scopes, generation, expiry, packet digest, delivery status and whether its lease was live at that instant. Reserved, acknowledged and returned deliveries all occupy their paths. An expired lease still occupies them until reconciliation. Only a successful release or reconciliation removes the row.
+
+Use `generation(task.workKey)` from that same read as the expected prior generation. It is a decimal string, initially `'0'`, and survives handback. The desk checks it again at reservation. A snapshot cannot grant work or replace a live check. If the clock or journal fails, stop and reconcile. Never substitute an empty list.
+
 ## Check the assignment from another machine
 
 `peer.mts` asks, compares and acknowledges without a custom script. Both maintainers copy single lines over a channel that they already trust. The journal stays with the lead.

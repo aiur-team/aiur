@@ -48,6 +48,24 @@ test('partial compaction never reports a missing ticket as no usage', () => {
   assert.equal(read({ ...other, compacted: true }), 'compacted')
 })
 
+test('a retained total in a partly compacted repository is readable but never complete', () => {
+  const read = (gaps: string[], compacted = true) => usage.ticket(query, ledger({ ...sample(120, gaps), compacted }))
+  for (const [gaps, expected] of [[[], ['compacted']], [['missing interval'], ['missing interval', 'compacted']]]) {
+    const result = read(gaps)
+    assert.ok(typeof result !== 'string')
+    assert.deepEqual(result.coverage, { complete: false, gaps: expected })
+    assert.deepEqual(result.totals, { tokens: { input: 120, output: 30 } })
+  }
+  // A host that leaves the flag out has not ruled out retired usage.
+  const { compacted: _, ...unstated } = sample(120)
+  const unknown = usage.ticket(query, ledger(unstated as Repository))
+  assert.ok(typeof unknown !== 'string')
+  assert.equal(unknown.coverage.complete, false)
+  const whole = read([], false)
+  assert.ok(typeof whole !== 'string')
+  assert.deepEqual(whole.coverage, { complete: true, gaps: [] })
+})
+
 test('S1 retains its original totals after S2 and a missing snapshot never falls forward', () => {
   const source = ledger()
   for (const [snapshot, input] of [['S2', 150], ['S1', 120]] as const) {

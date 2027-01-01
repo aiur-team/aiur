@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Binding, Effective, Guide, Provider, Run } from './session.ts'
+import type { Binding, Effective, Guide, Provider, ReceiverNeed, Run } from './session.ts'
 import { copyBinding } from './identity.ts'
 
 type Problem =
@@ -47,6 +47,33 @@ export function preflight(input: Run, binding: Binding, now: number) {
     ? hold(run, { field: 'guide', reason: 'over-limit', requiredBytes: preloadBytes,
       limitBytes: maxGuideBytes, shortfall: preloadBytes - maxGuideBytes }) : undefined
   return { run, guides, invalid, setup }
+}
+
+const receiverNeeds = ['guides', 'generation', 'funding'] as const satisfies readonly ReceiverNeed[]
+
+type Limits = { known: readonly ReceiverNeed[], valid: boolean } | undefined
+
+/** @internal Read the declaration once, since it can run adapter code. Omitted is undefined. An invalid list keeps the needs that it names. */
+export function readLimits(receiver: Pick<Provider, 'unsupported'>): Limits {
+  try {
+    const value: unknown = receiver.unsupported
+    if (value === undefined) return
+    if (Array.isArray(value)) {
+      const names: unknown[] = [...value], known = receiverNeeds.filter(need => names.includes(need))
+      return { known, valid: names.every(name => known.some(need => need === name)) }
+    }
+  } catch { /* Unreadable. Say nothing about the adapter. */ }
+  return { known: [], valid: false }
+}
+
+/** @internal After any answer, a missing one is unusable instead of undeclared. An unusable answer stops all new work, so it lifts no limit. For silence, openSession applies this only to a run with guides, a claim generation or funding. */
+export const nextLimits = (before: Limits, now: Limits): Limits => now ?? (before && { ...before, valid: false })
+
+/** @internal Name the limits that this run meets, and an unusable answer. Only a fresh funded attempt with guides needs an answer at all. */
+export function checkReceiver(limits: Limits, binding: Binding, guides: number, fresh: boolean) {
+  const needs = { guides: guides > 0, generation: binding.generation !== undefined, funding: binding.funding !== undefined }
+  const unknown = limits ? !limits.valid : fresh && needs.funding && needs.guides
+  return [...(limits?.known ?? []).filter(need => needs[need]), ...(unknown ? ['unknown'] : [])].map(need => 'receiver ' + need)
 }
 
 function mismatch(binding: Binding, effective: Effective): Problem | undefined {

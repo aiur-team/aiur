@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { sessionStore } from '@aiur/group-runner/store'
 import { openSession } from '@aiur/group-runner/session'
 import { linkUsage } from '@aiur/group-runner/usage'
 import { read } from '@aiur/group-tracker/tracker'
@@ -17,25 +18,11 @@ const origin = { project: target.project, provider: 'broker', run: 'task-4' }
 const rates = (_, revision) => ({ revision, currency: 'USD',
   perMillion: { input: revision === 'old' ? '2' : '3', cached: '0', cacheWrite: '0', output: '1' } })
 
-function storage(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, state TEXT)')
-  return { transact(id, decide) {
-    db.exec('BEGIN IMMEDIATE')
-    try {
-      const row = db.prepare('SELECT state FROM sessions WHERE id=?').get(id)
-      const { result, save } = decide(row && JSON.parse(row.state))
-      if (save) db.prepare('REPLACE INTO sessions VALUES (?, ?)').run(id, JSON.stringify(save))
-      db.exec('COMMIT')
-      return result
-    } catch (error) { db.exec('ROLLBACK'); throw error }
-  } }
-}
-
 function host(db, attempt, observed = model) {
   const binding = { attempt, role: 'code', route: 'preferred', account: 'requested', model: 'worker-3' }
   const record = { binding, session: 'session-4', provider: origin.provider, run: origin.run, model: observed,
     ticket: { ...target, generation: 'first', privateNote: 'not a tracker input' } }
-  return { sessions: storage(db), ledger: db, assign: assignAttempt, record,
+  return { sessions: sessionStore(db), ledger: db, assign: assignAttempt, record,
     permits: (id, project) => id === attempt && (project === undefined || project === origin.project),
     async observe() { return record },
     async fetchPage(request) {
@@ -72,7 +59,8 @@ function meter(db, attempt) {
 
 async function afterReopening(t) {
   const dir = mkdtempSync(join(tmpdir(), 'usage-')), file = join(dir, 'owner.db')
-  let db = new DatabaseSync(file)
+  let db = new DatabaseSync(file, { timeout: 1000 })
+  sessionStore(db, 'create')
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }) })
   const a = host(db, 'one')
   await work(a)
@@ -87,7 +75,7 @@ async function afterReopening(t) {
   assert.equal(first.duplicate, false)
   db.close()
 
-  db = new DatabaseSync(file)
+  db = new DatabaseSync(file, { timeout: 1000 })
   const b = host(db, 'one')
   let fetched = 0
   b.fetchPage = async () => { fetched++; return { ...page, generation: 'second' } }
@@ -115,6 +103,7 @@ async function afterReopening(t) {
 
 async function withoutEvidence(t) {
   const db = new DatabaseSync(':memory:')
+  sessionStore(db, 'create')
   t.after(() => db.close())
   const a = host(db, 'two', null)
   await work(a)

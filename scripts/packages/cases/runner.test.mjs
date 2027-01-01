@@ -8,6 +8,7 @@ import * as session from '@aiur/group-runner/session'
 import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { codexTurn } from '@aiur/group-runner/codex'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
+import { sessionStore } from '@aiur/group-runner/store'
 
 test('Runner recovers one admission and one lost Codex reply without extending the deadline', async t => {
   assert.deepEqual(Object.keys(session), ['openSession'])
@@ -103,4 +104,54 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   assert.deepEqual(await recoverAttempt(intent.key, 0, recovery), { ...ended, exit: 0,
     outcome: 'answer', answerRef: 'file', outputDigest: hash('report') })
   assert.deepEqual(calls, ['turn/start', 'thread/read', 'thread/read'])
+  await changedResult(t)
 })
+
+// A saved result is withheld when another connection changes its admission or session.
+async function changedResult(t) {
+  const dir = mkdtempSync(new URL('./result-', import.meta.url))
+  const file = join(dir, 'owner.db')
+  const writer = new DatabaseSync(file)
+  let reader
+  t.after(() => {
+    reader?.close()
+    writer.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const intent = { key: 'task', intentDigest: 'local' }
+  const { attempt } = reserveAttempt(intent, writer)
+  const payload = { inputHash: 'X', revision: 'R', deadlineMs: 500, limitRef: 'L' }
+  assert.deepEqual(reserveAttempt(intent, writer, { attempt, payload }), { attempt, admitted: true })
+  const binding = { attempt, route: 'local', account: 'owner', model: 'test', role: 'operator' }
+  const store = sessionStore(writer, 'create')
+  const save = change => store.transact(attempt, () => ({ result: true,
+    save: { binding, session: 'S', turns: 1, turnOpen: false, delivered: [], ...change } }))
+  save()
+  reader = new DatabaseSync(file, { readOnly: true, timeout: 1000 })
+  let grants = 0, lookups = 0, change = {}
+  const source = {
+    reservations: reader, sessions: sessionStore(reader, 'observe'),
+    access: () => { change[++grants]?.(); return 'result' },
+    async lookup() {
+      lookups++
+      return { ...payload, binding, session: 'S', turn: 1, disposition: 'Terminal', exit: 0, events: [] }
+    },
+    async cancel() { assert.fail('a read must not cancel') },
+  }
+  const recover = at => {
+    grants = lookups = 0
+    change = at ?? {}
+    return recoverAttempt(intent.key, 0, source)
+  }
+  const ended = { attempt, disposition: 'Terminal', exit: 0, events: [] }
+  assert.deepEqual(await recover(), ended)
+  assert.equal(await recover({ 3: () => save({ turns: 2 }) }), 'uncertain')
+  assert.equal(lookups, 1)
+  save()
+  assert.equal(await recover({ 2: () => save({ binding: { ...binding, account: 'other' } }) }), 'uncertain')
+  assert.equal(lookups, 0)
+  save()
+  assert.deepEqual(await recover(), ended)
+  assert.equal(await recover({ 2: () => writer.exec("UPDATE attempts SET intent='changed'") }), 'uncertain')
+  assert.equal(lookups, 0)
+}

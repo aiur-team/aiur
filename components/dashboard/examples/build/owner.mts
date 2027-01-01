@@ -14,6 +14,7 @@ type FrameOptions = {
 
 export async function snapshot({projectPlanning,planningInput}: typeof import('../../../build-activity-board/src/planning.ts'), second = false, additionalHistory = 0, privateCount = 1, options: FrameOptions = {}) {
   const read = await fixture(second,privateCount,additionalHistory)
+  read.maxAgeMs = 30_000
   options.configure?.(read)
   const { repository,grant,executor,epoch,generation,queueRevision,orderRevision } = read.current
   const binding = { actor:'operator',account:'workspace',grantRevision:'a',project:repository,

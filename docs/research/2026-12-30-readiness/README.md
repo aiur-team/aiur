@@ -1,5 +1,7 @@
 # What can Aiur deliver by Monday?
 
+> **[Read the second voice review first](SECOND.md)** for the updated forecast, decisions and outstanding evidence. [Follow all 11 stages](FACTORY.md), [inspect the receiving end](RECEIVE.md) or [compare the OGM evidence](FIELD.md). This page retains the earlier forecast and original queue.
+
 **December 31, 2026 · Decision for January 4, 08:00 UTC** · [Owner handoff](https://github.com/aiur-team/aiur/blob/0774eb688ca34ac4666a75f7ae874805697c5ccc/docs/product-review/2026-12-30-v1-readiness-handoff.md) · [Delivery plan](https://github.com/aiur-team/aiur/issues/10291) · [Initial forecast](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8237838932)
 
 **Plan on a supervised demonstration.** A developer can inspect a ranked build, compare a ticket with its prerequisites, prepare a worker and inspect evidence from a controlled installation. The biggest unproved promise is that the factory will recover one real provider turn after losing contact, finish the work, wake both sides of review and verify the result without a coordinator moving it along. Keep the existing OGM dispatcher and writer in control.

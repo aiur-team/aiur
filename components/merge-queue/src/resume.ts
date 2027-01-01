@@ -5,7 +5,13 @@ import { confirmLanding, observedHeads, type LandingRead, type Submission } from
 type Observation = QueueJournal extends Map<string, infer Row> ? Row : never
 type Queued = Extract<Observation, { kind: 'queued' }>
 type Resolution = ReturnType<typeof confirmLanding>
-type Operation = { request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string }
+type Departure = Extract<Resolution, { kind: 'left' }>
+type Claim = { commit: string, keys: readonly string[], members: Submission['members'] }
+type Operation = {
+  request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
+  claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued.
+  departure?: Departure // A verified exit that awaits the end of its pass, or that contradicts a reported landing.
+}
 
 /** Keep every original admission and its resolution together, including departed entries. */
 export type QueueRecord = { operations: Map<string, Operation> }
@@ -18,11 +24,16 @@ export type QueueHost = Pick<ProtectedQueue, 'provider' | 'atomic' | 'enqueue' |
   landing(submission: Submission): Promise<LandingRead | undefined>
 }
 
-/** A verified departure identifies one follow-up. Only a complete landing resolves every member. */
+/**
+ * A verified departure identifies one follow-up. Only a complete landing resolves every member.
+ * `contested` gives no credit, even where `contest.receipt` was reported earlier. Its evidence needs a person,
+ * who also checks what already used that receipt. The pull requests stay reserved.
+ */
 export type QueueLine = {
   key: string, members: Submission['members'], entry?: string
-  state: Awaited<ReturnType<typeof enqueueReviewed>>['kind'] | Resolution['kind']
-  commit?: string, reason?: string, followUp?: Extract<Resolution, { kind: 'left' }>['followUp']
+  state: Awaited<ReturnType<typeof enqueueReviewed>>['kind'] | Resolution['kind'] | 'contested'
+  commit?: string, reason?: string, followUp?: Departure['followUp']
+  contest?: { claims: readonly Claim[], receipt?: 'landed' | 'partial' | 'left', exit?: Departure['followUp'] }
 }
 
 function submission({ intent, entry }: Queued): Submission {
@@ -39,6 +50,51 @@ function settled(operation: Operation) {
   return kind === 'landed' || kind === 'left'
 }
 
+const targetOf = ({ repo, branch }: { repo: string, branch: string }) => JSON.stringify([repo, branch])
+
+// Records from before claims were kept have only their receipt. It cannot tell whether two of them shared a batch.
+function claimsOf(key: string, row: Operation): readonly Claim[] {
+  if (row.claims) return row.claims
+  const receipt = resolution(row)
+  return receipt && 'commit' in receipt ? [{ commit: receipt.commit, keys: [key], members: receipt.verifiedMembers }] : []
+}
+
+/**
+ * Derive every contradiction from the saved claims, so the order in which they arrived cannot matter.
+ * Uses the record only. A finished landing is never read from the host again.
+ */
+function contests(operations: QueueRecord['operations']) {
+  const commits = new Map<string, { claim: Claim, old: boolean }[]>()
+  const at = (row: Operation, commit: string) => targetOf(row.observation.intent) + commit
+  for (const [key, row] of operations) for (const claim of claimsOf(key, row)) {
+    const id = at(row, claim.commit), claims = commits.get(id) ?? []
+    claims.push({ claim, old: !row.claims })
+    commits.set(id, claims)
+  }
+  const found = new Map<string, readonly Claim[]>()
+  for (const [key, row] of operations) {
+    const own = claimsOf(key, row).filter(claim => claim.keys.includes(key))
+    if (!own.length) continue
+    const places = [...new Set(own.map(claim => claim.commit))], allies = new Set(own.flatMap(claim => claim.keys))
+    const shared = places.flatMap(commit => commits.get(at(row, commit))!)
+    const rival = shared.some(({ claim, old }) => !(old && !row.claims) && claim.keys.some(other => !allies.has(other)))
+    const parts = own.filter(claim => claim.keys.length === 1)
+    const split = !parts.some(claim => same(claim.members, row.observation.intent.members)) &&
+      parts.some(claim => !same(claim.members, parts[0].members))
+    if (rival || split || places.length > 1 || row.departure || resolution(row)?.kind === 'left') {
+      const evidence = shared.map(({ claim }) => claim)
+      found.set(key, evidence.filter((claim, i) => evidence.findIndex(other => same(other, claim)) === i)
+        .sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
+    }
+  }
+  // A group lands together. Doubt about one admission is doubt about the others.
+  for (const claims of [...found.values()]) for (const claim of claims) for (const key of claim.keys) {
+    const row = operations.get(key)
+    if (row && !found.has(key) && claimsOf(key, row).some(own => same(own, claim))) found.set(key, claims)
+  }
+  return found
+}
+
 // Reuse admission's reservation rules. A final entry frees the target but never frees its own key.
 function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, recovering = false): ProtectedQueue {
   const { key } = request
@@ -50,7 +106,13 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
       if (recovering && !existing) throw new Error('Original reservation unavailable')
       const journal: QueueJournal = new Map()
       if (existing) journal.set(key, existing.observation)
-      else for (const [id, row] of operations) if (!settled(row)) journal.set(id, row.observation)
+      else {
+        // A final entry has left the writer. A contest still reserves its own pull requests and nothing else.
+        const contested = contests(operations)
+        const repeats = ({ intent }: Observation) => intent.members.some(m => request.admission.members.some(next => next.pr === m.pr))
+        for (const [id, row] of operations)
+          if (!settled(row) || (contested.has(id) && repeats(row.observation))) journal.set(id, row.observation)
+      }
       const result = decide(journal)
       const observation = journal.get(key)
       if (observation && observation !== existing?.observation && !(existing?.associatedAt && observation.kind === 'refused'))
@@ -61,9 +123,7 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
 }
 
 // A group read may have waited behind another observer. Check every saved approval under the same lock.
-function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
-  const { admissions } = read
-  if (!Array.isArray(admissions) || admissions.length < 2) return
+function savedGroup(operations: QueueRecord['operations'], original: Submission, admissions: readonly Submission[]) {
   const group = new Map<string, Operation>()
   for (const item of admissions) {
     const sibling = operations.get(item?.key)
@@ -72,8 +132,13 @@ function settleGroup(operations: QueueRecord['operations'], original: Submission
         item.repo !== original.repo || item.branch !== original.branch || item.base !== original.base) return
     group.set(item.key, sibling)
   }
-  const current = group.get(original.key)
-  if (!current) return
+  if (group.has(original.key)) return group
+}
+
+function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead, admissions: readonly Submission[]) {
+  const group = savedGroup(operations, original, admissions)
+  if (!group) return
+  const current = group.get(original.key)!
 
   // The host can retain group metadata on a departure. Its receipt covers only the named entry.
   if (read.exit) {
@@ -109,35 +174,125 @@ function rememberMembership(operations: QueueRecord['operations'], original: Sub
   }
 }
 
-async function settle(store: QueueStore, host: QueueHost, observation: Queued) {
+type Seen = { original: Submission, observation: Queued, read: LandingRead }
+
+async function look(host: QueueHost, observation: Queued): Promise<Seen | undefined> {
   const original = submission(observation)
-  let read: LandingRead | undefined
   try {
-    read = structuredClone(await host.landing(structuredClone(original)))
+    const read = structuredClone(await host.landing(structuredClone(original)))
+    if (read) return { original, observation, read }
   } catch {
-    return
+    // A missing read settles nothing.
   }
-  if (!read) return
-  store.transact(({ operations }) => {
-    const current = operations.get(original.key)
-    if (!current || !same(current.observation, observation)) return
-    rememberMembership(operations, original, read)
-    if (settled(current)) return
-    const { admissions } = read
-    if (admissions !== undefined) {
-      if (!Array.isArray(admissions)) return
-      if (admissions.length > 1) return settleGroup(operations, original, read)
-      if (admissions.length === 1 && !same(admissions[0], original)) return
+}
+
+// List each landing that one read would support, whoever asked for it. Every admission of a joined group shares one claim.
+function landingClaims({ history, mappings, admissions }: LandingRead) {
+  const claims: { admissions: readonly Submission[], commit: string, members: Submission['members'] }[] = []
+  function add(named: readonly Submission[], rows: LandingRead['mappings']) {
+    const result = confirmLanding(named[0], { history, mappings: rows, ...(named.length > 1 && { admissions: named }) })
+    if ('commit' in result)
+      claims.push({ commit: result.commit, admissions: named, members: named.length > 1 ? named.flatMap(a => a.members) : result.verifiedMembers })
+  }
+  if (!Array.isArray(mappings)) return claims
+  for (const row of mappings) if (row?.test?.request) add([row.test.request], [row])
+  if (Array.isArray(admissions) && admissions.length > 1 && admissions.every(a => Array.isArray(a?.members))) {
+    const members = admissions.flatMap(a => a.members)
+    add(admissions, mappings.filter(row => same(row?.test?.members, members)))
+  }
+  return claims
+}
+
+// Save a claim with each exact admission it names. While one is missing or awaits its reply, the reader keeps the claim too.
+function rememberClaims(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
+  for (const { commit, admissions, members } of landingClaims(read)) {
+    const keys = admissions.map(a => a.key)
+    const queued = admissions.flatMap(a => {
+      const observation = operations.get(a.key)?.observation
+      return observation?.kind === 'queued' ? [{ key: a.key, exact: same(submission(observation), a) }] : []
+    })
+    // Evidence for a changed admission belongs to nobody here.
+    if (queued.some(({ exact }) => !exact)) continue
+    const holders = new Set(queued.map(({ key }) => key))
+    if (queued.length < keys.length) holders.add(original.key)
+    for (const key of holders) {
+      const row = operations.get(key)!, claim = { commit, keys, members }, saved = claimsOf(key, row)
+      if (!saved.some(old => same(old, claim))) row.claims = [...saved, claim]
     }
-    const result = confirmLanding(original, read, resolution(current))
-    if (result.kind !== 'left' || !current.associatedAt) current.settlement = result
+  }
+}
+
+// An exit does not disprove an association or a partial result. Keep the request reserved until its owner has looked.
+function mayLeave(row: Operation) {
+  const saved = resolution(row)
+  return !row.associatedAt && (!saved || (saved.kind === 'uncertain' && !saved.observed))
+}
+
+// Keep a verified exit apart from its outcome. It grants no follow-up and frees nothing before its pass is complete.
+function rememberExit(operations: QueueRecord['operations'], row: Operation, { original, read }: Seen) {
+  const { admissions } = read
+  if (row.departure || resolution(row)?.kind === 'left') return
+  if (admissions !== undefined && !(Array.isArray(admissions) && (admissions.length > 1
+    ? savedGroup(operations, original, admissions) : admissions.every(a => same(a, original))))) return
+  const result = confirmLanding(original, read)
+  if (result.kind === 'left') row.departure = result
+}
+
+function credit(operations: QueueRecord['operations'], current: Operation, { original, read }: Seen) {
+  const { admissions } = read
+  if (admissions !== undefined) {
+    if (!Array.isArray(admissions)) return
+    if (admissions.length > 1) return settleGroup(operations, original, read, admissions)
+    if (admissions.length === 1 && !same(admissions[0], original)) return
+  }
+  const result = confirmLanding(original, read, resolution(current))
+  if (result.kind !== 'left' || !current.associatedAt) current.settlement = result
+}
+
+function unchanged(operations: QueueRecord['operations'], { original, observation }: Seen) {
+  const row = operations.get(original.key)
+  if (row && same(row.observation, observation)) return row
+}
+
+// Save each report as it arrives. A later read that hangs cannot lose it.
+function remember(store: QueueStore, item: Seen) {
+  store.transact(({ operations }) => {
+    const row = unchanged(operations, item)
+    if (!row) return
+    rememberClaims(operations, item.original, item.read)
+    rememberMembership(operations, item.original, item.read)
+    rememberExit(operations, row, item)
   })
 }
 
-function line(key: string, row: Operation): QueueLine {
+// Decide only after every read has reported. Otherwise the first read would win.
+function settle(store: QueueStore, provider: string, seen: readonly Seen[]) {
+  store.transact(({ operations }) => {
+    const current = seen.flatMap(item => {
+      const row = unchanged(operations, item)
+      return row ? [{ item, row }] : []
+    })
+    // An earlier pass may have stopped after it saved an exit.
+    for (const row of operations.values()) {
+      if (!row.departure || !mayLeave(row) || row.observation.intent.provider !== provider) continue
+      row.settlement = row.departure
+      delete row.departure
+    }
+    const contested = contests(operations)
+    for (const { item, row } of current)
+      if (!settled(row) && !contested.has(item.original.key)) credit(operations, row, item)
+  })
+}
+
+function line(key: string, row: Operation, claims?: readonly Claim[]): QueueLine {
   const { observation } = row, result = resolution(row)
   const { kind: state, intent: { members } } = observation
   const identity = { key, members, ...('entry' in observation && { entry: observation.entry }) }
+  if (claims) {
+    const exit = result?.kind === 'left' ? result.followUp : row.departure?.followUp
+    return { ...identity, state: 'contested', contest: { claims,
+      ...(result && result.kind !== 'uncertain' && { receipt: result.kind }), ...(exit && { exit }) } }
+  }
   if (!result || result.kind === 'uncertain') return { ...identity, state }
   if (result.kind === 'left') return { ...identity, state: 'left', followUp: result.followUp }
   return { ...identity, state: result.kind, commit: result.commit }
@@ -146,17 +301,23 @@ function line(key: string, row: Operation): QueueLine {
 /**
  * Recover original submissions by lookup and reconcile their target history before any new admissions.
  * @param next - Explicit requests with current approval and checks. Pass an empty list to observe only.
+ * The host must bound each read. One that never returns keeps this pass from crediting or sending anything.
  * @returns Saved outcomes and any unsent requests. An exit never closes or resubmits a pull request.
  */
 export async function resumeQueue(store: QueueStore, host: QueueHost, next: readonly ReviewRequest[]): Promise<QueueLine[]> {
   const requests = structuredClone(next)
   const known = store.transact(({ operations }) => structuredClone([...operations]))
+  const seen: Seen[] = []
   for (const [, row] of known) {
     if (settled(row) || row.observation.kind === 'refused' || row.observation.intent.provider !== host.provider) continue
     const observation = row.observation.kind === 'queued' ? row.observation
       : await enqueueReviewed(row.request, writer(store, host, row.request, true))
-    if (observation.kind === 'queued') await settle(store, host, observation)
+    const read = observation.kind === 'queued' && await look(host, observation)
+    if (!read) continue
+    remember(store, read)
+    seen.push(read)
   }
+  if (seen.length || known.some(([, row]) => row.departure && !settled(row))) settle(store, host.provider, seen)
   const refused: QueueLine[] = []
   for (const request of requests) {
     const answer = await enqueueReviewed(request, writer(store, host, request))
@@ -165,6 +326,9 @@ export async function resumeQueue(store: QueueStore, host: QueueHost, next: read
       refused.push({ key: request.key, members, state: answer.kind, reason: answer.reason })
     }
   }
-  const saved = store.transact(({ operations }) => structuredClone([...operations].map(([key, row]) => line(key, row))))
+  const saved = store.transact(({ operations }) => {
+    const contested = contests(operations)
+    return structuredClone([...operations].map(([key, row]) => line(key, row, contested.get(key))))
+  })
   return [...saved, ...refused]
 }

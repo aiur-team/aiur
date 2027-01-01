@@ -24,6 +24,40 @@ const results = typeof page === 'object' && page.complete
 
 Pass the page directly to the Inbox requests reader for this project. A route can be unreachable or unknown. Keep the question visible. The default is to stay blocked. Optional feedback remains in the [general Request list](../request-service/open.ts).
 
+## Find a changed provisional answer
+
+A layout question let work go ahead with `compact`. The creator later chose `wide`, and the notice was lost. The question is answered, so `request.list` no longer shows it. Nothing was blocked, so neither `request.revisions` nor the waits show it.
+
+```ts
+import { request, type Authority } from '@aiur/request-service/open'
+
+declare const reader: Authority & { readonly project: string }
+const page = request.changes(reader, { limit: 20 })
+```
+
+- **Listed** · The newest revision of a nonblocking question whose saved answer differs from its provisional option. The same answer is not listed. Whole reviews and blocking questions keep their own readers.
+- **Still there** · Reading clears nothing. The entry stays until a newer revision replaces the question, so keep `reference` to skip a change you already handled. It names one exact answer in one project.
+- **Replaced** · A newer revision ends the current change. `request.read(reader, id, 1)` still returns the first revision with its old answer. That is history, not work to do now.
+- **More than one page** · Pass `next` as the cursor to handle entries in turn. Several pages never prove that you saw them all, even when the number you saw equals `total`: one entry can be replaced while another arrives behind the cursor. An entry that was listed before you started and did not change is always included if you start without a cursor and follow every `next`. For the whole list, read again without a cursor and with a larger positive `limit` that the host allows. `total` can be 0 by then, so never pass it as the limit. If the result is refused, unavailable, partial or still has a `next`, the whole list stays unconfirmed.
+- **Partial** · `coverage.complete: false` means some evidence in this project is missing or contradictory. The listed rows have intact evidence, but may already be replaced. An empty partial page never means that nothing changed. Recover the history first.
+
+Before acting, check both again:
+
+1. A fresh complete page without a cursor or `next` still lists the same `reference`.
+2. `request.read(reader, id)` without a revision shows the same revision, `evidenceHash`, `command_id` and choice.
+
+If either differs, drop the old entry. If either can't be read, hold the action. Both are separate reads, so keep the host's own check of the current state in place until the effect is done. A read of a named revision keeps succeeding after a replacement, so it can't confirm that a change is current. An entry reports a choice. It approves nothing and starts no work.
+
+### Give it to one coordinator
+
+Show each entry in the [Attention Inbox](../../attention-inbox/src/inbox.ts) as a `changes` row: `object` is the `reference`, `createdMs` is `null` and `open` is `true`. Mark the page incomplete if it is partial, was read with a cursor or has a `next`. One coordinator then takes the row with [takeCase](../../attention-inbox/src/assignment.ts). The other gets `taken`, and a retry with the same key returns the first receipt.
+
+- **Who** · The host permits project coordinators. The entry names no author, and [request.revisions](../request-service/open.ts) still sends a review to its author.
+- **Current** · In the lock that saves the assignment, the host reads `request.changes` again. Return `unavailable` unless the page is complete, without a cursor or `next`. A host that reuses an earlier list confirms answers that were already replaced. More entries than the host's largest `limit`, or one damaged question, therefore stop every `changes` take in the project until that is fixed.
+- **Replaced** · A newer question makes the old row `stale`, also for its holder. A different answer gets a new `reference` and can go to either coordinator.
+- **Still visible** · Taking a row hides it from nobody and finishes nothing. It stays until a newer revision, so the holder keeps the `reference` after handling it. These rows have no age and can fill a short list ahead of incidents and reviews without an age. Read `changes` in its own Inbox query.
+- **Access lost** · The holder's retry is `denied`. The other coordinator still gets `taken` until an operator, who must be a permitted coordinator too, reassigns the receipt. The receipt does not say whether the work was done. Check that before repeating it.
+
 ## Resolve the signer on every read
 
 Under the Request lock, supply `WaitContext.signer` only if this host can exercise `request:respond` for this user and project **and** the Executor has effective delegation. Omit the signer if either fact is denied or unknown. Check both again when applying a standing instruction, including on a retry.
@@ -57,4 +91,6 @@ The [installed example](../../../scripts/packages/cases/standing-decisions.hando
 - Answer, revoke access or lose the route between planning and dispatch. Each blocks the ping.
 - Restore the route and retry from another session. One ping is recorded.
 
-The simulated logins share a Request journal and a reminder owner. Sessions can have different rights. The owner keeps the final read and dispatch in one synchronous transaction. Real grants, scheduling, live delivery and cross-process locking remain untested.
+The [changed-answer example](../../../scripts/packages/cases/provisional-changes.handoff.test.mjs) loses the reply and the notice. A second coordinator finds the change once, across two retries. Then two coordinators see one Inbox row and one takes it. A review in the same project still goes to its author.
+
+The simulated logins share a Request journal and a reminder owner. Sessions can have different rights. The owner keeps the final read and dispatch in one synchronous transaction. The coordinators in the changed-answer example use two connections to one file, one call after another. Real grants, scheduling, live delivery and cross-process locking remain untested.
