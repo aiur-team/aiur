@@ -106,10 +106,10 @@ test('unrepresentable times and malformed batches do not become printable eviden
 })
 
 /** Record these operations in one epoch with a fixed clock, then export each one in a batch of its own, as separate mirrors. */
-async function mirrors(epoch: string, steps: [key: string, atMs: number][]) {
+async function mirrors(epoch: string, steps: [key: string, atMs: number, takes?: number][]) {
   let now = 0
   const log = recordOperations(context, permit, () => now)
-  for (const [key, atMs] of steps) { now = atMs; await log.call({ ...operation, key }, () => 1) }
+  for (const [key, atMs, takes = 0] of steps) { now = atMs; await log.call({ ...operation, key }, () => { now += takes }) }
   const saved = log.snapshot()!
   return steps.map((_, i): Batch => ({ ...saved, epoch, events: saved.events.filter(({ seq }) => seq === i + 1) }))
 }
@@ -133,6 +133,9 @@ test('operations of one millisecond keep their recorded order in every arrival o
     assert.deepEqual([arrivals.length, views.size], [other ? 120 : 6, 1], 'every arrival order gives one timeline')
     assert.doesNotMatch([...views][0]!, /epoch|seq/)
   }
+  // The tenth operation comes after the ninth. Sequences are numbers, not text.
+  const many = Array.from({ length: 12 }, (_, i): [string, number] => ['runner.step' + (i + 1), 42])
+  assert.deepEqual(replay(context, (await mirrors('m', many)).reverse(), permit)!.steps.map(({ key }) => key), many.map(([key]) => key))
 })
 
 test('a missing operation of one millisecond leaves the replay incomplete in every arrival order', async () => {
@@ -141,11 +144,14 @@ test('a missing operation of one millisecond leaves the replay incomplete in eve
     const { steps, incomplete } = replay(context, arrival, permit)!
     assert.deepEqual([steps.map(({ key }) => key), incomplete], [handover.filter((_, i) => all[i] !== missing).map(([key]) => key), true])
   }
+  // An older mirror that arrives last knew of one operation only. The largest count decides.
+  assert.equal(replay(context, [{ ...all[2]!, events: [] }, { ...all[0]!, started: 1 }], permit)!.incomplete, true)
 })
 
 test('distinct times come before the recorder and its sequence', async () => {
   // The clock of the first recorder went back by one millisecond. Time alone is shown, not a corrected order.
-  const all = [...await mirrors('m', [['claims.returnEvidence', 43], ['claims.release', 42]]), ...await mirrors('a', [['runner.start', 44], ['runner.stop', 44]]), ...await mirrors('z', [['intake.open', 41]])]
+  // The start counts, so the first operation stays first although it ends last.
+  const all = [...await mirrors('m', [['claims.returnEvidence', 43], ['claims.release', 42]]), ...await mirrors('a', [['runner.start', 44], ['runner.stop', 44]]), ...await mirrors('z', [['intake.open', 41, 9]])]
   for (const arrival of orders(all))
     assert.deepEqual(replay(context, arrival, permit)!.steps.map(({ key, atMs }) => [key, atMs]),
       [['intake.open', 41], ['claims.release', 42], ['claims.returnEvidence', 43], ['runner.start', 44], ['runner.stop', 44]])
