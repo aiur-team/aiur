@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.87",
-  "base": "b7dfebb3d0d753f52bd860c0d7c602c664419bd2",
-  "taken": "2027-01-01 10:57:07 UTC",
+  "revision": "2027-01-01.88",
+  "base": "31084f14a9c6a0c8cbd70b51a452bb77591e62f1",
+  "taken": "2027-01-01 11:02:43 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 92,
+    "queued": 90,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -79,8 +79,6 @@
     "10262",
     "10332",
     "10452",
-    "10497",
-    "10640",
     "9179",
     "9202",
     "9419",
@@ -171,8 +169,6 @@
     "10262",
     "10332",
     "10452",
-    "10497",
-    "10640",
     "9179",
     "9202",
     "9419",
@@ -271,7 +267,6 @@
     "10487": 1,
     "10488": 1,
     "10494": 1,
-    "10497": 3,
     "10538": 1,
     "10544": 2,
     "10553": 1,
@@ -284,7 +279,6 @@
     "10616": 1,
     "10633": 1,
     "10634": 2,
-    "10640": 3,
     "10643": 1,
     "10652": 1,
     "10653": 2,
@@ -321,7 +315,6 @@
       "10457",
       "10470",
       "10487",
-      "10497",
       "10544",
       "10553",
       "10559",
@@ -330,7 +323,6 @@
       "10616",
       "10633",
       "10634",
-      "10640",
       "10652",
       "10653",
       "10654",
@@ -1408,11 +1400,11 @@
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "The OGM comparison found 14 confirmed candidates against 20 from links. Check manual close #4449 and count qualifying plans. Keep the current writer. No trial.",
+      "outcome": "Six steps lack verified coverage on #4449. The 1,102-job sample yielded no qualifying plan. Keep the trial paused and isolate the #10296 refresh gap.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
-        "active · Codex, NUC - GM"
+        "active · NUC - GM"
       ],
       "files": [],
       "needs": {}
@@ -1433,7 +1425,7 @@
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
-      "outcome": "Offline pack verified on ee3a47d8. NUC - GM has the package steps. Check the first append in #10641 and separately compare in the real host.",
+      "outcome": "In both OGM builds line 181 remained visible 25 seconds after withdrawal. Compare normal quiet, a new line, refresh and reopening against the installed control.",
       "holds": [
         "Awaiting exact return files",
         "field · NUC - GM"
@@ -1870,27 +1862,6 @@
       "files": [],
       "needs": {}
     },
-    "10497": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10497#issuecomment-8274312326"
-      ],
-      "question": "Can a mirrored replay put release before return even when one recorder assigned a definite order?",
-      "offered": true,
-      "title": "Run Telemetry · Keep same-millisecond operations in recorded order across mirrors",
-      "scope": "Operation sequence",
-      "outcome": "#10650 landed. Confirm the final checkout and return the claim.",
-      "holds": [
-        "active · cloud-runner"
-      ],
-      "files": [
-        "components/group-telemetry/examples/invocations.mts",
-        "components/group-telemetry/examples/invocations.test.mts"
-      ],
-      "needs": {
-        "9177": 9547,
-        "9178": 9549
-      }
-    },
     "10538": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10538#issuecomment-8274908897"
@@ -1933,7 +1904,7 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "Generation 3 through 12:41 UTC. One place cannot fund two starts if two coordinators share an earlier operation.",
+      "outcome": "Generation 3 through 12:41 UTC. The two-coordinator repair on #10594 at f0346c65 passed the lead read.",
       "holds": [
         "PR #10594",
         "active · Cloud C"
@@ -1976,7 +1947,7 @@
       "offered": true,
       "title": "Scheduler · Decide once whether a confirmed worker can continue after V1 moves",
       "scope": "Shared continuation",
-      "outcome": "One repair on #10648 for the package-name import and a pure join module. Three paths require a fresh confirmed assignment.",
+      "outcome": "Generation 2 reconciled before editing. Bind the three-file generation to #10648 at 5557fa3f. Keep the join independent.",
       "holds": [
         "PR #10648",
         "review · Cloud B"
@@ -2092,7 +2063,7 @@
       "offered": true,
       "title": "Project checks · Record which project inputs a supported local check actually used",
       "scope": "Local check evidence",
-      "outcome": "Review the independent file record on #10664 at cc32d744. Keep its open PR as the hold.",
+      "outcome": "Repair #10664 on its existing branch. A partial record must be labeled incomplete. Resolve the base once and compare the record with #10593.",
       "holds": [
         "PR #10664",
         "review · Cloud A"
@@ -2151,24 +2122,6 @@
         "10586": 10630
       }
     },
-    "10640": {
-      "question": "Does the simulated clock wait the full interval at the exact instant of reset?",
-      "offered": true,
-      "title": "BO-02 · Model the fallback wait when a refusal names a reset that already passed",
-      "scope": "Clock boundary proof",
-      "outcome": "Through 12:36 UTC. Independently check BO-02 without reading the implementation patch.",
-      "holds": [
-        "PR #10665",
-        "active · cloud-proof"
-      ],
-      "files": [
-        "docs/formal/BO-02.mts"
-      ],
-      "needs": {
-        "9067": 9473
-      },
-      "ownerAction": "A project worker updates the reference. The local comparison can be checked independently within existing contributor terms."
-    },
     "10643": {
       "question": "Can closing one panel or completing an older send in another panel silently drop a new image while storage is full?",
       "offered": true,
@@ -2198,9 +2151,9 @@
       "offered": true,
       "title": "Runner · Distinguish loss before opening from failure to save an accepted session in the installed consumer",
       "scope": "Runner open boundaries",
-      "outcome": "Through 12:44 UTC. Separate a pre-call interruption and a failed ID commit at the installed boundary.",
+      "outcome": "Stopped checkout returned. The lead read the installed restart cases on #10667 at 45b109b4. Retain the boundary on #10417.",
       "holds": [
-        "active · proof-p2"
+        "review · proof-p2"
       ],
       "files": [
         "scripts/packages/cases/session-recovery.handoff.test.mjs"
@@ -2339,17 +2292,6 @@
       "packetDigest": "3f8520ce67dd3dd785bee5dbf4f62ae3c24cecc9310502ab6ad34a7ed2c3aa99"
     },
     {
-      "issue": 10497,
-      "op": "579259cd48a4c3b4130bf60de92f67e035fe915b5eee4979571ff550bb1acb31",
-      "generation": "1",
-      "expiresAtMs": 1798805241429,
-      "files": [
-        "components/group-telemetry/examples/invocations.mts",
-        "components/group-telemetry/examples/invocations.test.mts"
-      ],
-      "packetDigest": "cad25b7d5f651d526d5b542f800a7f3743834e68c77c9150daca89e48d5c9794"
-    },
-    {
       "issue": 10633,
       "op": "4ed98f11a6691f1ec2f7b067eadd5252a22969d4db9d576f23f917b864de4b5d",
       "generation": "1",
@@ -2362,16 +2304,6 @@
       "packetDigest": "f214347e3ad63c01979f35ffd7472ece8db6c9c43b4e1f267fc646e6f8cc8d69"
     },
     {
-      "issue": 10640,
-      "op": "28c7d3fcda1f892baab1c8ca77ee02e175e030502a2526f379b0c2a5f5f41782",
-      "generation": "1",
-      "expiresAtMs": 1798807007917,
-      "files": [
-        "docs/formal/BO-02.mts"
-      ],
-      "packetDigest": "58f69e013bbadf039d644e6e3bf87f363c3e16e19930c8555de896ca4ff875e8"
-    },
-    {
       "issue": 10553,
       "op": "ff003aeb40aa44a75df73419151ccd8c087b35523c9f57ba1da4fe4370fadcfc",
       "generation": "3",
@@ -2381,27 +2313,6 @@
         "components/group-scheduler/examples/available.test.mts"
       ],
       "packetDigest": "ba54702cdb86f4d8c3415967a326dbcb21e8c752c62c9e59f7a34911e11a1082"
-    },
-    {
-      "issue": 10652,
-      "op": "0f747da760b9d21937b8d8d05302d9f9c3b59b4156356de2b96f344f5ae1bef2",
-      "generation": "1",
-      "expiresAtMs": 1798807463377,
-      "files": [
-        "scripts/packages/cases/session-recovery.handoff.test.mjs"
-      ],
-      "packetDigest": "b17192c4ada840f4748dba253d1ac060f4d79684edcd9e3066c519ecd79505b2"
-    },
-    {
-      "issue": 10593,
-      "op": "96a9807ee40924de5112dda1db4c597074b81b623ebbc1e36bba83d39142557e",
-      "generation": "2",
-      "expiresAtMs": 1798807955593,
-      "files": [
-        "components/group-scheduler/examples/continuation.mts",
-        "components/group-scheduler/examples/continuation.test.mts"
-      ],
-      "packetDigest": "aead1e2bf990a209b936308f82274095ba54a4462caf3781902a12c44cf49fa1"
     },
     {
       "issue": 10659,

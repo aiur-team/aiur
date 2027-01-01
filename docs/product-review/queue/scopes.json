@@ -106,16 +106,6 @@
     },
     "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
   },
-  "10497": {
-    "files": [
-      "components/group-telemetry/examples/invocations.mts",
-      "components/group-telemetry/examples/invocations.test.mts"
-    ],
-    "needs": {
-      "9177": 9547,
-      "9178": 9549
-    }
-  },
   "10544": {
     "files": [
       "docs/api.json"
@@ -256,15 +246,6 @@
       "9155": 9945,
       "10586": 10630
     }
-  },
-  "10640": {
-    "files": [
-      "docs/formal/BO-02.mts"
-    ],
-    "needs": {
-      "9067": 9473
-    },
-    "ownerAction": "A project worker updates the reference. The local comparison can be checked independently within existing contributor terms."
   },
   "10643": {
     "files": [
