@@ -31,6 +31,27 @@ test('only enumerated prerequisites with positive delivery admit their step', ()
 
 const active = { confirmedLaunch: true, owner: 'self', attempt: 'waiting' } as const
 
+test('a no-change proof that also lists a merged PR needs reconciliation before it closes or delivers', () => {
+  const merged = { id: '8', head: 'H1', base: 'B', state: 'merged' } as const, open = { ...merged, id: '9', state: 'checks' } as const
+  const done = { confirmedLaunch: true, attempt: 'stopped', owner: 'self', steps: [] } as const
+  const cases = [
+    ['noChange', [], 'close', 'delivery verified', true],
+    ['merged', [merged], 'close', 'delivery verified', true],
+    ['merged', [merged, { ...merged, id: '9' }], 'close', 'delivery verified', true],
+    // closeIfCurrent refuses these too.
+    ['noChange', [merged], 'none', 'reconcile prior work', null],
+    ['merged', [], 'none', 'reconcile prior work', null],
+    ['noChange', [merged, open], 'none', 'await checks or review', null],
+    ['merged', [merged, open], 'none', 'await checks or review', null],
+  ] as const
+  for (const [proof, prs, action, reason, delivered] of cases) {
+    const now = project({ ...done, proof, prs }), name = proof + ' with ' + prs.length
+    assert.deepEqual([now.action, now.reason, now.delivered], [action, reason, null], name)
+    const later = project({ ...done, proof, prs, closed: true })
+    assert.deepEqual([later.action, later.reason, later.delivered], ['none', 'already closed', delivered], name)
+  }
+})
+
 test('optional feedback, a start offer and a queued launch all leave the ticket open', () => {
   const layout = { id: 'layout', required: false, answered: false }
   const optional = project({ steps: [{ ...enumerated, id: 'build', requests: [layout] }] })
