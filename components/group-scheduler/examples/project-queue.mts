@@ -79,22 +79,37 @@ async function join({ batch, receipts }: Approved, host: ProjectHost) {
 export function projectHost(catalog: Catalog, host: ProjectHost) {
   const decision = new AsyncLocalStorage<{ fresh?: Batch }>()
   let pass: { approved: Approved, planned: Batch } | undefined
+  /** The choices of the caller's plan by worker. The Scheduler asks `current` about each of them before the first reservation. */
+  const chosen = new Map<string, Choice>()
 
-  /** The next job for this worker, without the tickets in `skip`. */
-  const next = (batch: Batch, { worker }: Choice, skip: ReadonlySet<number>) => planTeam({
-    ...batch, offers: batch.offers.filter(row => row.optionId === worker),
-    jobs: batch.jobs.map(job => skip.has(job.number) ? { ...job, workers: [] } : job),
-  }, catalog, host.now()).choices[0]
+  /**
+   * The Scheduler's plan for these choices alone, without the tickets in `skip`. All other choices of this pass have used their shared
+   * budgets and limits. The offers are from the start of the pass, so they never contain that use and it counts once, as in the caller's plan.
+   */
+  const plan = (batch: Batch, wanted: readonly Choice[], skip: ReadonlySet<number>) => {
+    const working = (rows: readonly Choice[]) => batch.offers.filter(row => rows.some(job => job.worker === row.optionId))
+    const used = working([...chosen.values()].filter(job => !wanted.includes(job))).map(({ budget, limits = [] }) => new Set([budget, ...limits.map(({ id }) => id)]))
+    const left = (id: string, count: number | null) => count === null ? null : Math.max(0, count - used.filter(ids => ids.has(id)).length)
+    return planTeam({
+      ...batch, newWork: wanted.filter(job => job.operation === 'code').length,
+      offers: working(wanted).map(row => ({ ...row, slots: left(row.budget, row.slots), limits: row.limits?.map(limit => ({ ...limit, remaining: left(limit.id, limit.remaining) })) })),
+      jobs: batch.jobs.map(job => ({ ...job, workers: skip.has(job.number) ? [] : wanted.find(row => row.number === job.number)?.workers ?? job.workers })),
+    }, catalog, host.now()).choices
+  }
 
   function unchanged(job: Choice, fresh: Batch) {
-    const { planned } = pass!, skip = new Set<number>()
-    // Tickets before this one went to other workers, or the caller passed them over. Only one that became free since the plan comes before this job.
-    for (let n = next(planned, job, skip)?.number; n !== job.number; n = next(planned, job, skip)?.number) {
-      if (n === undefined) return false
-      skip.add(n)
+    const { approved, planned } = pass!, all = [...chosen.values()], skip = new Set<number>()
+    // The caller passed over each ticket that was free for these workers and is not in its plan.
+    for (;;) {
+      const more = plan(planned, all, skip).find(row => !all.some(({ number }) => number === row.number))
+      if (!more) break
+      skip.add(more.number)
     }
+    // What this pass has reserved stays as it is. All other choices are open again, because one worker that moves can move the next one.
+    const reserved = ({ number }: Choice) => { const op = approved.steps.get(number)?.op; return !!op && !!host.desk.lookup(op) }
+    const now = plan(fresh, all.filter(row => row.number === job.number || !reserved(row)), skip).find(row => row.number === job.number)
     // A newer pass can have another approval for the same ticket. Only the list of workers may be narrower in the caller's job.
-    return same({ ...next(fresh, job, skip), workers: [] }, { ...job, workers: [] })
+    return same({ ...now, workers: [] }, { ...job, workers: [] })
   }
 
   return {
@@ -111,6 +126,8 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
       return batch.queue!
     },
     current(job) {
+      for (const [worker, { number }] of chosen) if (number === job.number) chosen.delete(worker)
+      chosen.set(job.worker, job)
       const fresh = decision.getStore()?.fresh
       return (!fresh || unchanged(job, fresh)) && host.current(job)
     },
@@ -118,6 +135,7 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
     async batch() {
       const approved = structuredClone(await host.approved()), { batch, off } = await join(approved, host)
       pass = { approved, planned: batch }
+      chosen.clear()
       return { batch, steps: approved.steps, off }
     },
   } satisfies Host & Record<'batch', unknown>

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
-import { packetDigest, prepareTeam, type Host, type Step } from './team.mts'
+import { continueWork, workDigest, type Continuation, type Observed } from './continuation.mts'
+import { packetDigest, prepareTeam, recheckConfirmed, type Agreement, type ConfirmedHost, type Host, type Step } from './team.mts'
 import { type Batch } from './maintainers.mts'
 import type { QueuePage } from './queue.mts'
 import { createHash } from 'node:crypto'
@@ -342,4 +343,200 @@ test('the default packet prepares an original and holds a donor ticket or a chan
   git(lead, 'update-index', '--assume-unchanged', guide)
   assert.equal(git(lead, 'status', '--porcelain'), '')
   await refused(9172, place)
+})
+
+// Real: a prepared member, the desk, a small Git history and the shared decision on both sides. Simulated: the page, the agreement and what the worker reports
+// about its checkout. Where the decision has its own reason, only the decision is compared.
+async function confirmed(t: TestContext, acknowledged = true) {
+  const { batch, host, steps, run, advance } = fixture(t), before = process.cwd(), repo = mkdtempSync(join(tmpdir(), 'aiur-landed-'))
+  t.after(() => { process.chdir(before); rmSync(repo, { force: true, recursive: true }) })
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: repo, env, encoding: 'utf8', stdio: 'pipe' }).trim()
+  function land(path: string, text: string) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true })
+    writeFileSync(join(repo, path), text)
+    git('add', '-A')
+    git('commit', '-qm', path)
+    return git('rev-parse', 'HEAD')
+  }
+  git('init', '-q')
+  land('components/b/input.ts', 'export {}\n')
+  const target = 'components/a/target.ts', text = "import '../b/input.ts'\n", first = land(target, text)
+  process.chdir(repo)
+  batch.jobs = batch.jobs.slice(0, 1)
+  batch.issues = batch.issues.slice(0, 1)
+  Object.assign(batch, { revision: first, queue: queued(first, [11]) })
+  batch.jobs[0].scopes = [target]
+  steps.delete(12)
+  const { ready: [item] } = await run()
+  assert(item?.checkout)
+  if (acknowledged) assert(host.desk.acknowledge(item.assignment))
+  const { op, generation, packetDigest: task } = item.assignment, { path } = item.checkout, command = 'node --test'
+  const source = { queue: 'aiur/v1', project: 'aiur' }
+  const w = {
+    item, host, land, advance, first, tip: first, page: queued(first, [11]), task, returned: false, during: () => {},
+    agreement: { op, generation, landings: 'unrelated', queue: source, procedure: [], command } as Agreement | undefined,
+    publish(tip: string, more: Partial<QueuePage> = {}): void { w.tip = tip; w.page = { ...queued(tip, [11]), ...more } },
+    own: (more = {}) => ({ op, tip: w.tip, decision: 'continue', inputs: [], ...more }) as Continuation,
+    /** The worker's real answer for its text, after one complete check run. */
+    async worker(change: Partial<Observed> = {}): Promise<Continuation> {
+      const work = { [target]: text }, checks = { ran: true as const, checkout: path, command, work: workDigest(work), reads: [target], gaps: [], selection: [], revision: { base: first } }
+      const facts: Observed = { tip: w.tip, page: await w.lead.queue(), packetDigest: task, landings: 'unrelated', returned: false, local: { stage: 'verify', checkout: path, work, checks }, ...change }
+      return continueWork(op, { assignment: item.assignment, queue: source, procedure: [], checkout: path, command }, host.desk, async () => facts)
+    },
+    /** Without an answer given, the real worker is asked first. */
+    async ask(answer?: Continuation, checkout = path): Promise<(string | undefined)[]> {
+      const { decision, ...rest } = await recheckConfirmed(item, { checkout, answer: answer ?? await w.worker() }, w.lead)
+      return 'reason' in rest ? [decision] : [decision, rest.tip]
+    },
+    lead: {} as ConfirmedHost,
+  }
+  w.lead = {
+    desk: host.desk, decide: continueWork, exclusive: decide => decide(),
+    async queue() { return { ...w.page, claims: [...w.page.claims, ...host.desk.snapshot().outstanding.map(row => ({ issue: Number(row.workKey), files: row.scopes }))] } },
+    async agreement() { return w.agreement && { ...w.agreement } },
+    async head() { return w.tip },
+    async task() { w.during(); return w.task },
+    async returned() { return w.returned },
+  }
+  return w
+}
+
+test('a confirmed worker goes on after an unrelated landing and decides again after a changed input', async t => {
+  const w = await confirmed(t), before = w.host.desk.snapshot().outstanding
+  const docs = w.land('docs/a.md', 'text')
+  // The landing came first. The page follows later.
+  w.tip = docs
+  assert.deepEqual(await w.ask(), ['hold'])
+  // Another rank orders new work only.
+  w.publish(docs, { order: ['12', '11'], priorities: { 11: 1, 12: 1 } })
+  assert.deepEqual(await w.ask(), ['continue', docs])
+  w.publish(w.land('components/b/input.ts', 'export const changed = 1\n'))
+  // The project leaves an import to the worker, whose own text decides.
+  assert.deepEqual([await w.ask(), await w.ask(w.own())], [['fresh'], ['continue', w.tip]])
+  assert.deepEqual(w.host.desk.snapshot().outstanding, before)
+  assert.ok(w.host.desk.returnEvidence(w.item.assignment, 'e'.repeat(64)))
+})
+
+test('only the answers of the project and of this checkout together let the work go on', async t => {
+  const w = await confirmed(t), old = await w.worker(), reason = 'a new import changed'
+  w.publish(w.land('docs/a.md', 'text'))
+  const yes = await w.worker(), fresh = w.own({ decision: 'fresh', reason })
+  assert.deepEqual(await w.ask(yes), ['continue', w.tip])
+  assert.deepEqual(await w.ask(w.own({ decision: 'hold', reason })), ['hold'])
+  assert.deepEqual(await w.ask(fresh), ['fresh'])
+  // An answer for an older commit or another operation, and one about another folder, whatever it says. The project's own part is never enough.
+  for (const answer of [old, w.own({ op: 'op-12' }), w.own({ decision: 'allowed' })]) assert.deepEqual(await w.ask(answer), ['hold'])
+  for (const answer of [yes, fresh]) assert.deepEqual(await w.ask(answer, '/other'), ['hold'])
+  assert.equal((await recheckConfirmed(w.item, undefined, w.lead)).decision, 'hold')
+  // The task changed, and only the lead knows it.
+  w.task = 'f'.repeat(64)
+  assert.deepEqual(await w.ask(yes), ['fresh'])
+})
+
+test('without a saved agreement for exactly this operation no landing is passed', async t => {
+  const w = await confirmed(t), { agreement } = w
+  w.publish(w.land('docs/a.md', 'text'))
+  const yes = ['continue', w.tip], answers: [Agreement | undefined, (string | undefined)[]][] = [
+    [agreement, yes],
+    [{ ...agreement!, landings: 'none' }, ['fresh']],
+    [{ ...agreement!, landings: undefined }, ['hold']],
+    [undefined, ['hold']],
+    [{ ...agreement!, op: 'op-12' }, ['hold']],
+    // The same worker asked again and got a later claim. Its old agreement does not count for that.
+    [{ ...agreement!, generation: '2' }, ['hold']],
+  ]
+  for (const [saved, answer] of answers) {
+    w.agreement = saved
+    assert.deepEqual(await w.ask(), answer)
+  }
+  // It is private to the worker, so the worker's own answer has to show it.
+  w.agreement = { ...agreement!, landings: 'elsewhere' }
+  for (const [landings, answer] of [['unrelated', yes], ['none', ['fresh']], ['elsewhere', ['hold']], [undefined, ['hold']]] as const)
+    assert.deepEqual(await w.ask(await w.worker({ landings })), answer)
+  // It is withdrawn while the other facts are read.
+  w.agreement = agreement
+  w.during = () => { w.agreement = { ...agreement!, landings: undefined } }
+  assert.deepEqual(await w.ask(), ['hold'])
+  // Its procedure gains a file, in a new record or in the same one.
+  w.lead.agreement = async () => w.agreement
+  for (const change of [() => { w.agreement = { ...agreement!, procedure: ['components/b/input.ts'] } }, () => { w.agreement!.procedure = ['components/b/input.ts'] }]) {
+    w.agreement = { ...agreement! }
+    w.during = change
+    assert.deepEqual(await w.ask(), ['hold'])
+  }
+})
+
+test('a fact that is missing or moves during the check holds, and the assignment stays', async t => {
+  const w = await confirmed(t), { lead } = w, yes = await w.worker(), lost = async () => { throw Error('no answer') }
+  for (const name of ['exclusive', 'agreement', 'head', 'queue', 'task', 'returned']) {
+    w.lead = { ...lead, [name]: lost }
+    assert.deepEqual(await w.ask(yes), ['hold'], name)
+  }
+  w.lead = lead
+  const next = w.land('docs/a.md', 'text')
+  w.during = () => { w.during = () => {}; w.publish(next) }
+  assert.deepEqual(await w.ask(), ['hold'])
+  assert.deepEqual(await w.ask(), ['continue', next])
+  w.returned = true
+  assert.deepEqual(await w.ask(), ['hold'])
+  w.returned = false
+  // Another ticket has an unresolved claim: on the same file, and on the partner in a conflict.
+  const now = await w.worker()
+  w.publish(next, { claims: [{ issue: 12, files: w.item.assignment.scopes }] })
+  assert.deepEqual(await w.ask(now), ['hold'])
+  w.publish(next, { order: ['11', '12'], priorities: { 11: 1, 12: 1 }, conflicts: [['11', '12']], claims: [{ issue: 12, files: ['docs/b.md'] }] })
+  assert.deepEqual(await w.ask(now), ['fresh'])
+  w.publish(next)
+  // The claim expires during the question. Then the desk takes no return any more.
+  w.during = () => w.advance(500)
+  assert.deepEqual(await w.ask(), ['hold'])
+  assert.equal(w.host.desk.lookup('op-11')?.status, 'acknowledged')
+  assert.equal(w.host.desk.returnEvidence(w.item.assignment, 'e'.repeat(64)), false)
+})
+
+test('a decision that is not about this operation and the newest commit never lets the work go on', async t => {
+  const w = await confirmed(t), { lead } = w, old = { tip: w.tip, yes: await w.worker() }, reason = 'because'
+  w.publish(w.land('docs/a.md', 'text'))
+  type Decide = ConfirmedHost['decide']
+  const answer = (more = {}) => ({ op: 'op-11', tip: w.tip, decision: 'allowed', inputs: [], ...more }) as Continuation
+  const looked = (more = {}): Decide => async (_op, _confirmed, _desk, observe) => { await observe(); return answer(more) }
+  const wrong: [Decide, Continuation?][] = [
+    // Without a look at the facts, and without any answer.
+    [async () => answer()], [async () => { throw Error('no answer') }], [async () => undefined!],
+    [looked({ op: 'op-12' })], [looked({ decision: 'continue' })], [looked({ tip: old.tip }), old.yes],
+    ...['op-11', 'op-12'].flatMap(op => ['continue', 'allowed'].map((decision): [Decide] => [looked({ op, decision, tip: undefined })])),
+  ]
+  const ask = (decide: Decide, own = w.own()) => { w.lead = { ...lead, decide }; return w.ask(own) }
+  for (const [decide, own] of wrong) assert.deepEqual(await ask(decide, own), ['hold'])
+  assert.deepEqual(await ask(looked()), ['continue', w.tip])
+  assert.deepEqual(await ask(looked({ decision: 'fresh', reason })), ['fresh'])
+  // A hold from before any look keeps its own reason, but only for this operation. The desk can be read and not written.
+  for (const [op, expected] of [['op-11', reason], ['op-12', 'the decision is not about the newest V1 commit']]) {
+    w.lead = { ...lead, async decide(_op, _confirmed, desk) { assert.deepEqual(Object.keys(desk), ['lookup']); return { op, decision: 'hold', reason } } }
+    assert.deepEqual(await recheckConfirmed(w.item, undefined, w.lead), { op: 'op-11', decision: 'hold', reason: expected })
+  }
+})
+
+test('a confirmation that never reached the desk is no permission', async t => {
+  const w = await confirmed(t, false)
+  assert.deepEqual(await w.ask(w.own()), ['hold'])
+  assert.equal(w.host.desk.lookup('op-11')?.status, 'reserved')
+})
+
+test('another packet, another assignment or a review never goes on', async t => {
+  const w = await confirmed(t), { item } = w, { checkout: _, ...bare } = item
+  const local = { checkout: item.checkout!.path, answer: w.own() }
+  const others: [typeof item, string][] = [
+    [{ ...item, text: packet('other') }, 'not the confirmed assignment'],
+    [{ ...item, assignment: { ...item.assignment, scopes: ['components/a'] } }, 'not the confirmed assignment'],
+    [{ ...item, input: { ...item.input, role: 'review' } }, 'a review stays on its pull request'],
+    [bare, 'a review stays on its pull request'],
+  ]
+  for (const [other, reason] of others) assert.deepEqual(await recheckConfirmed(other, local, w.lead), { op: 'op-11', decision: 'hold', reason })
+})
+
+test('this adapter never imports the decision, so work on its users goes on after a landing', () => {
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, 'team.mts'), 'utf8'), /['"]\.\/continuation\.mts['"]/)
 })

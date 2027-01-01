@@ -15,7 +15,7 @@ function fixture() {
       return result
     },
   }
-  return { run: (request: Claim) => claim(request, store), advance: (ms: number) => { now += ms } }
+  return { run: (request: Claim) => claim(request, store), advance: (ms: number) => { now += ms }, leases: () => structuredClone(repos.get('R')?.leases) }
 }
 
 const a: Claim = {
@@ -57,6 +57,24 @@ test('cross-ticket publication scope is all or nothing', () => {
   const other = { ...a, workKey: '43', scopes: ['src/b', 'manifest'], op: 'other' }
   assert.equal(run(other), 'lost')
   assert.deepEqual(run({ ...other, op: 'retry', scopes: ['src/b'] }), first)
+})
+
+test('an incomplete return leaves both files reserved until all of them come back', () => {
+  for (const holder of ['manual', 'automatic']) for (const returned of a.scopes) {
+    const { run, advance, leases } = fixture(), own = { ...a, holder }
+    assert.deepEqual(run(own), first)
+    const before = leases()
+    advance(3)
+    const release = { ...own, action: 'release', expectedGeneration: '1', op: 'release' } as const
+    assert.equal(run({ ...release, scopes: [returned], op: 'partial' }), 'lost')
+    const other = { ...a, workKey: '43', holder: 'other' }
+    for (const scope of a.scopes) assert.equal(run({ ...other, scopes: [scope], op: 'take ' + scope }), 'lost')
+    // The replay is history, so compare the current lease too.
+    assert.deepEqual(run(own), first)
+    assert.deepEqual(leases(), before)
+    assert.deepEqual(run({ ...release, scopes: [...a.scopes].reverse() }), { generation: '1', expiresAtMs: 3 })
+    assert.deepEqual(run({ ...other, op: 'both' }), { generation: '1', expiresAtMs: 13 })
+  }
 })
 
 test('child grants stay inside the current parent and disjoint from siblings', () => {
