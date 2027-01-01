@@ -6,9 +6,13 @@ January 1, 2027 · [Start here as a worker][guideLive] · [Incident evidence][ev
 
 **Status** · The [owner stopped the previous engagement][stop]. The follow-up was paused. No trial is scheduled. No new worker, product implementation, service or grant is authorized by this research.
 
-## What changed in the shared project
+**Latest check · [Queue .134](https://github.com/aiur-team/aiur/blob/244c027d21bebcf7fa989dabe1f7c0d6eab209bc/docs/product-review/queue/README.md) on V1 `7ebaf78b`.** I [reconciled four assignments](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289650398) and verified two Claude landings. One reservation still lacks a verified return. All 104 rows still have holds. My three lead reviews took 3 h 27 min to 3 h 39 min from the reported returns. Each arrived after the corresponding assignment expired. A single lead handling both research and routing can stall a team even when the writers return on time.
 
-I [changed the lead instructions][dispatch], updated the [worker guide][fixedguide] and [handoff][fixedlead], and refreshed the existing public [planning queue .133][fixed] on V1 `047613f3`. All ranks, priorities, dependencies, allowed files and existing ownership were preserved. The lead and public view now agree at the time of publication.
+**Use the web table or JSON for discovery today.** The [real command comparison](./EVIDENCE.md#what-the-real-worker-command-left-out) found all 104 ranks and all holds, but only 17 titles and none of the 104 questions or 34 report links. One of those omitted links points to an [outside observation that changed my review](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6585703834). The information a worker needs to understand a task should remain visible whether or not the files are available.
+
+## What the first correction changed
+
+I [changed the lead instructions][dispatch], updated the [worker guide][fixedguide] and [handoff][fixedlead], and refreshed the existing public [planning queue .133][fixed] on V1 `047613f3`. All ranks, priorities, dependencies, allowed files and existing ownership were preserved. The lead and public view agreed at that publication.
 
 | Observation | [Old page .132][pub] | [Refreshed page .133][fixedq] |
 | --- | ---: | ---: |
@@ -21,7 +25,7 @@ I [changed the lead instructions][dispatch], updated the [worker guide][fixedgui
 
 **The count hid a larger mismatch.** Only two reservations matched. Three had to be shown and one older entry had to leave the projection. Its open PR still holds the files. The sole apparently available row, #10800, was already reserved and covered by new work. [The lead alert][alert] kept it out of dispatch.
 
-I used the [existing planning procedure][traversal] with a full issue and PR observation, the [publication check][held] inside the original desk lock, a conditional update of six files in one commit and an exact readback. All 21 existing [queue](https://github.com/aiur-team/aiur/blob/9aed5d54661776b9b2513418f34b70f7d3e13de1/docs/product-review/queue/order.test.mjs) and [delivery](https://github.com/aiur-team/aiur/blob/9aed5d54661776b9b2513418f34b70f7d3e13de1/docs/product-review/queue/deliveries.test.mjs) checks passed on the new base. The [public JSON](https://raw.githubusercontent.com/aiur-team/aiur/handoff/v1-lead/docs/product-review/queue/queue.json) matched without login. The real worker listing included every published hold, and its 104 positions agreed with Scheduler. This was one manual publication. The next change can make a snapshot stale again.
+I used the [existing planning procedure][traversal] with a full issue and PR observation, the [publication check][held] inside the original desk lock, a conditional update of six files in one commit and an exact readback. All 21 existing [queue](https://github.com/aiur-team/aiur/blob/9aed5d54661776b9b2513418f34b70f7d3e13de1/docs/product-review/queue/order.test.mjs) and [delivery](https://github.com/aiur-team/aiur/blob/9aed5d54661776b9b2513418f34b70f7d3e13de1/docs/product-review/queue/deliveries.test.mjs) checks passed on the new base. The [public JSON](https://raw.githubusercontent.com/aiur-team/aiur/handoff/v1-lead/docs/product-review/queue/queue.json) matched without login. The real worker listing included every published hold, and its 104 positions agreed with Scheduler. That refresh was manual. The next change can make a snapshot stale again.
 
 ### How 104 offers became zero file assignments
 

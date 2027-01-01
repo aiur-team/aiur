@@ -12,6 +12,8 @@ Test both orders of arrival. Compare equivalent decisions before committing any 
 
 **Keep three records separate.** The worker keeps private consent, limits and recovery material. The desk keeps the exclusive claim. The public task shows the least detail needed to understand its disposition. The worker and project should each be able to explain the next step after a restart without copying the other side’s private record.
 
+**First regression to run.** On [page .134](https://github.com/aiur-team/aiur/blob/244c027d21bebcf7fa989dabe1f7c0d6eab209bc/docs/product-review/queue/queue.json), compare the browser view, ordinary worker command and a richer client to the same published fields by issue ID. Each needs a direct way to read 104 valid titles, outcomes and questions, along with all 34 report links across 24 issues. Verify #10800’s outside observation remains discoverable behind a PR hold. A correct rank with missing descriptions fails this test. Keep all 104 holds. Repeat on the current queue using its own counts. [Actual baseline](./EVIDENCE.md#what-the-real-worker-command-left-out).
+
 ## Where to look for failure
 
 | Transition | Observable pass condition | Current evidence and existing work |

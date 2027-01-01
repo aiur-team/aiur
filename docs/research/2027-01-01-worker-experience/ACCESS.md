@@ -33,6 +33,8 @@ A public reader can stop at [queue.json][json]. In a trusted source checkout I a
 
 The read-only listing worked from the 20 modules and four inputs, `components/donate/project.json`, [the historical scopes][catalog], [the ticket graph][graph] and [the tracker][tracker]. They are required by this source layout even though the historical offers no longer rank work. Use [the normal trusted checkout][requirements] to contribute. This observation is not a supported partial install.
 
+**The smallest complete read today is the web table or JSON.** The [direct command on .134](./EVIDENCE.md#what-the-real-worker-command-left-out) omitted 87 titles, all questions and all report links even though each position was correct. A minimal setup needs to show what a worker can read independently of what that worker may edit. This is already tracked in [#10764](https://github.com/aiur-team/aiur/issues/10764), [#10770](https://github.com/aiur-team/aiur/issues/10770) and [#10602](https://github.com/aiur-team/aiur/issues/10602).
+
 ## Add only what helps
 
 1. **Start from the task.** Publish an operation, expected check, necessary tools and the reason for each mandatory dependency. Resolve the [trusted guide][discover] without writing or installing anything. Let the worker decline a capability and see the next eligible action.

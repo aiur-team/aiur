@@ -4,6 +4,50 @@
 
 **We had delivery capacity and no released way for this worker to claim it.** I treated an issue list, unanswered questions and passing local handoffs as if they could keep another writer moving. They could not. The worker followed its agreement. The [owner has stopped the engagement][stop]. This record asks nothing further of the contributor.
 
+## What the real worker command left out
+
+After the 20:02 UTC publication I checked [page .134](https://github.com/aiur-team/aiur/blob/244c027d21bebcf7fa989dabe1f7c0d6eab209bc/docs/product-review/queue/README.md) on [V1 `7ebaf78b`](https://github.com/aiur-team/aiur/tree/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f). The [public JSON](https://github.com/aiur-team/aiur/blob/244c027d21bebcf7fa989dabe1f7c0d6eab209bc/docs/product-review/queue/queue.json) matched the published bytes without signing in. The small source reader still consisted of the same 24 files as the trusted checkout. I used the signed-in GitHub CLI with `node components/donate/donate.mjs list`. I compared each entry with the [existing Scheduler](https://github.com/aiur-team/aiur/blob/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f/components/group-scheduler/examples/queue.mts#L45-L87) and the published fields.
+
+| What the worker could find | Public page data | Direct command output |
+| --- | ---: | ---: |
+| Ranks and priorities | 104 | 104 |
+| Rows displaying every published hold | 104 | 104 |
+| Titles | 104 | **17** |
+| Complete outcome text | 104 | 0 |
+| Questions | 104 | 0 |
+| Report links | 34 on 24 rows | 0 |
+
+For each position, compare the number, priority and issue ID, then the printed title on that line. Check each published reason against its wait line. Count each nonempty outcome, question and report URL literally in the command output. The [worker command](https://github.com/aiur-team/aiur/blob/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f/components/donate/donate.mjs#L131-L138) takes the title from an editable task. The [task reader](https://github.com/aiur-team/aiur/blob/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f/components/donate/queue.ts#L85-L103) returns only reasons on rows without a qualifying file set. That accounts for all 87 blank titles, 61 without files and 26 with a project-only path. The command also omits the question and evidence on the 17 file-compatible rows.
+
+**One result that mattered.** At rank 62, #10800 had a [valid outside example](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8285480571). A complete empty Request source gives no rows and no gaps. I reproduced it in the trusted model, [posted the finding on the draft](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6585703834) and [resolved the wording question](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8289685280). The command showed the issue number and holds without that title or any of the three links. The web table let a reader see which question had been answered. The author retained the draft.
+
+This reproduces [the prior .120 observation](https://github.com/aiur-team/aiur/issues/10602#issuecomment-8283018182) on a new page with the actual command. Keep [#10764](https://github.com/aiur-team/aiur/issues/10764) as the shared description, [#10770](https://github.com/aiur-team/aiur/issues/10770) as the adapter and [#10602](https://github.com/aiur-team/aiur/issues/10602) as the command. A description must be readable even when work is held. Showing it grants no work.
+
+### Time to a lead response
+
+Four existing project assignments returned before expiry. The desk had no recorded handback when I reached them. Times are January 1 UTC, from the original return on #10447 to **my comment on the current PR revision or my issue answer**. They measure elapsed time. We do not know the staffed hours or the interval to the first independent reader. They include an interval while I was doing research.
+
+| Ticket | Report | Lead response | Elapsed | Result |
+| --- | --- | --- | --- | --- |
+| [#10753](https://github.com/aiur-team/aiur/issues/10753) | [16:12:48](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8285233152) | [19:52:03](https://github.com/aiur-team/aiur/pull/10761#pullrequestreview-6585708429) | 3 h 39 min 15 s | Landed in #10761 |
+| [#10796](https://github.com/aiur-team/aiur/issues/10796) | [16:18:42](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8285357977) | [19:52:46](https://github.com/aiur-team/aiur/pull/10802#pullrequestreview-6585713058) | 3 h 34 min 04 s | Landed in #10802 |
+| [#10800](https://github.com/aiur-team/aiur/issues/10800) | [16:24:09](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8285489715) | [19:51:20](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6585703834) | 3 h 27 min 11 s | Correction requested on #10806 |
+| [#10613](https://github.com/aiur-team/aiur/issues/10613) | [16:56:39](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8286111471) | [19:49:53](https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289488265) | 2 h 53 min 14 s | Two questions answered, checkpoint retained |
+
+I checked the original assignment, stopped work, reported checkout, retained edits and [independent](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289496798) [lead](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289525616) [observations](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289576237). For remote work the leads could compare recorded command results and session state. Direct inspection by another person was available for one checkout. These are point-in-time observations. They do not establish exclusive control of remote machines. I reconciled the four expired assignments on the [original desk](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289650398). No new generation was issued. #10559 still lacked a verified return. The open draft and the unpublished work kept their own holds.
+
+[Claude reported the two landings](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289567409). All four file blobs matched the reviewed revisions. The three PR jobs had used integrations on `46b1c933`. I ran the combined check on the actual landed `7ebaf78b` instead. Initial restricted runs failed at file level. Without test isolation, 61 of 64 passed and three cases had empty child output. With subprocess output available and normal isolation, all **64 named checks** passed with no skips. The command was `node --test --test-concurrency=1 --test-reporter=tap` with these paths on trusted V1.
+
+```text
+components/group-runner/examples/attempt-attention.test.mts
+components/group-runner/examples/attempt-source.test.mts
+components/group-queue/examples/filed-repair.test.mts
+components/group-queue/test/repeat-priority.test.ts
+components/group-intake/examples/repair-pickup.test.mts
+```
+
+The four returns left one outstanding claim. After the two landings, 21 PRs remained open across the repository. All 104 rows were still held. The planning replay and 21 queue checks passed on the new base. A manual lead cleared the returns, refreshed the page and directed the review. These actions leave the outside self-service and unattended recovery gates open.
+
 ## One ticket, two experiences
 
 The best comparison is [#10526][i10526]. Both agents were active on the same work. The public record establishes opportunity and access, not which worker should have won.
