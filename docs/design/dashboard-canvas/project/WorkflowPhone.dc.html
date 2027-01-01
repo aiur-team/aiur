@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workflow instance — phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="aiur.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="aiur {{theme}}" style="width: 390px; min-height: 1900px; font-family: var(--sans); color: var(--fg); background: var(--bg); display: flex; flex-direction: column;">
+  <header class="top" style="padding: 0 14px; gap: 10px;">
+    <button type="button" class="btn sm" aria-label="Open navigation" style="width: 44px; height: 44px; padding: 0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button>
+    <span class="vt" style="margin: 0;">Workflows</span>
+    <span class="sp"></span>
+    <span class="cnt attn" title="3 need a command">3</span>
+  </header>
+  <div style="padding: 16px; display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <div class="eyebrow">OGM feature v3 · ogm-game · NUC</div>
+      <h1 style="font-family: var(--display); font-size: 1.25rem; line-height: 1.15; font-weight: 400; text-transform: uppercase;">#8341 Cellar entrance torchlight</h1>
+      <div class="row" style="gap: 6px;"><span class="chip">stage 4 of 6</span><span class="chip mono">3h 52m</span><span class="chip attn"><i></i>review: creative + merge</span></div>
+    </div>
+
+    <section class="panel" style="border-color: var(--attn-line); gap: 8px;">
+      <div class="row"><span class="chip attn">blocking · you</span><span class="sp"></span><span class="meta">next ≈40m</span></div>
+      <p style="font-weight: 600;">Prototype playtest opens when lanes A and B join.</p>
+      <p class="meta">Nothing to do yet. You will get one notification.</p>
+    </section>
+
+    <section class="panel" style="gap: 0; padding: 6px 14px;">
+      <div class="row" style="padding: 10px 0; border-bottom: 1px solid var(--hairline); flex-wrap: nowrap;"><span class="chip good" style="width: 30px; justify-content: center; padding: 0;">✓</span><div style="flex: 1;"><div style="font-weight: 600;">Concept</div><div class="meta">24m · no gate</div></div></div>
+      <div class="row" style="padding: 10px 0; border-bottom: 1px solid var(--hairline); flex-wrap: nowrap;"><span class="chip good" style="width: 30px; justify-content: center; padding: 0;">✓</span><div style="flex: 1;"><div style="font-weight: 600;">Requirements <span class="chip attn" style="height: 18px; font-size: .6rem;">2 tries</span></div><div class="meta">41m · revised after Mock #1</div></div></div>
+      <div style="padding: 10px 0; border-bottom: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 8px;">
+        <div class="row" style="flex-wrap: nowrap;"><span class="chip good" style="width: 30px; justify-content: center; padding: 0;">✓</span><div style="flex: 1;"><div style="font-weight: 600;">Visual mock <span class="chip attn" style="height: 18px; font-size: .6rem;">2 tries</span></div><div class="meta">1h 58m · 1h 12m waited on you</div></div></div>
+        <div class="grid2" style="gap: 8px; padding-left: 40px;">
+          <div class="shot scene-a" style="outline: 2px solid var(--block-line);"><span class="cap">#1 ✕ 14:48</span></div>
+          <div class="shot scene-b" style="outline: 2px solid var(--good-line);"><span class="cap">#2 ✓ 16:42</span></div>
+        </div>
+      </div>
+      <div style="padding: 10px 0; border-bottom: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 8px;">
+        <div class="row" style="flex-wrap: nowrap;"><span class="chip accent" style="width: 30px; justify-content: center; padding: 0;"><i></i></span><div style="flex: 1;"><div style="font-weight: 600;">In-engine prototype</div><div class="meta">47m so far · 2 lanes</div></div></div>
+        <div style="padding-left: 40px; display: flex; flex-direction: column; gap: 8px;">
+          <div class="card now" style="--p: 62%;"><div class="row" style="gap: 6px; flex-wrap: nowrap;"><span class="disc run cx">CX</span><span class="t" style="flex: 1;">A · scene build</span><span class="meta">62%</span></div></div>
+          <div class="card now" style="--p: 30%;"><div class="row" style="gap: 6px; flex-wrap: nowrap;"><span class="disc run cl">CL</span><span class="t" style="flex: 1;">B · torch audio</span><span class="meta">30%</span></div></div>
+          <div class="shot scene-c"><span class="rec">● REC 0:14</span><span class="cap">17:31 · Lane A walk-up</span></div>
+        </div>
+      </div>
+      <div class="row" style="padding: 10px 0; border-bottom: 1px solid var(--hairline); flex-wrap: nowrap;"><span class="chip dash" style="width: 30px; justify-content: center; padding: 0;">5</span><div style="flex: 1;"><div style="font-weight: 600;" class="muted">Implementation</div><div class="meta">needs #8338 · merged ✓ · merge approval</div></div></div>
+      <div class="row" style="padding: 10px 0; flex-wrap: nowrap;"><span class="chip dash" style="width: 30px; justify-content: center; padding: 0;">6</span><div style="flex: 1;"><div style="font-weight: 600;" class="muted">QA + verification</div><div class="meta">evidence · fail returns to 5</div></div></div>
+    </section>
+
+    <section class="panel">
+      <div class="eyebrow">Where the time went</div>
+      <div class="tstrip" role="img" aria-label="Work 54 percent, your review 31 percent, CI 4 percent, slot 3 percent, dependency 8 percent"><span class="w-work" style="width: 54%;"></span><span class="w-review" style="width: 31%;"></span><span class="w-ci" style="width: 4%;"></span><span class="w-slot" style="width: 3%;"></span><span class="w-dep" style="width: 8%;"></span></div>
+      <div class="row" style="gap: 10px;"><span class="lg"><b class="w-work"></b>work 2h 04m</span><span class="lg"><b class="w-review"></b>you 1h 12m</span><span class="lg"><b class="w-dep"></b>dep 19m</span><span class="lg"><b class="w-ci"></b>CI 9m</span></div>
+    </section>
+
+    <section class="panel">
+      <div class="row"><span class="eyebrow">Original request</span><span class="sp"></span><span class="meta">voice · 14:02</span></div>
+      <p style="font-size: .9rem;">“The cellar entrance is too dark. Add torches either side and make the door readable from across the room.”</p>
+    </section>
+
+    <div class="row" style="gap: 8px;">
+      <a class="btn" href="Chat.dc.html" style="flex: 1; min-height: 44px;">Open chat</a>
+      <button type="button" class="btn" style="flex: 1; min-height: 44px;">Pause ticket</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"light":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: (this.props.light ?? false) ? 'light' : '' };
+  }
+}
+</script>
+</body>
+</html>
