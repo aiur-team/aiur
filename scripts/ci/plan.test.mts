@@ -34,7 +34,7 @@ const restart = ['configuration','group-queue','group-runner','host-capacity','p
 const running = [...new Set([...progress.filter(name => name !== 'group-providers'), ...landing, ...restart])].sort()
 const session = [...running, 'group-usage'].sort()
 const reviewCycle = ['group-runner','group-tickets','group-triggers','group-workflow','message-delivery','repository-mirror','review-policy']
-const reviewingSession = [...new Set([...session, ...reviewCycle, 'spend-limits'])].sort()
+const reviewingSession = [...new Set([...session, ...reviewCycle, 'group-intake', 'spend-limits', 'work-claims'])].sort()
 const verify = (path: string) => owner('verify', path)
 const tests = (p: ReturnType<typeof plan>, path: string) => p.tests.some(file => file === path)
 
@@ -432,7 +432,7 @@ test('pack the changed owner and installed callers without reaching into unrelat
   assert.deepEqual(select('components/work-claims/src/claim.ts').packages, [...publication,'attention-inbox','group-runner','group-tracker','incident-alerts'].sort())
   assert.deepEqual(select(runner('src/session.ts')).packages, reviewingSession)
   const entry = select(runner('src/public-session.ts'))
-  assert.deepEqual(entry.packages, session)
+  assert.deepEqual(entry.packages, [...session, 'group-intake', 'group-tickets', 'work-claims'].sort())
   assert.deepEqual(entry.tests, [
     owner('group-providers','test/admission.test.ts'), runner('examples/delegate.test.mts'), runner('examples/native.test.mts'),
     runner('examples/recover-report.test.mts'), runner('src/agentProgress.test.ts'), runner('src/codex.test.ts'),
@@ -474,7 +474,7 @@ test('usage attribution selects the installed ledger and tracker only where need
   assert.deepEqual(select('scripts/packages/cases/tracker-recovery.handoff.test.mjs').packages, history)
   assert.deepEqual(select(owner('group-tracker', 'src/linear.ts')).packages, history)
   assert.deepEqual(select(owner('group-tracker', 'src/recovery.ts')).packages, ['github-access', ...admission])
-  assert.deepEqual(select(owner('group-tracker', 'src/submission.ts')).packages, ['attention-inbox','group-intake','group-tickets','group-tracker','incident-alerts','work-claims'])
+  assert.deepEqual(select(owner('group-tracker', 'src/submission.ts')).packages, ['attention-inbox','group-intake','group-runner','group-tickets','group-tracker','incident-alerts','work-claims'])
   assert.deepEqual(select('scripts/packages/cases/accounting.test.mjs').packages, accounting)
   assert.deepEqual(select(owner('group-tracker', 'src/tracker.ts')).packages,
     [...new Set([...accounting, ...admission, ...history])].sort())
