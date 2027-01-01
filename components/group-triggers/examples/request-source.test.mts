@@ -13,15 +13,23 @@ import type { CaseLink } from '../../attention-inbox/src/inbox.ts'
 import { request, type Project, type Question } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import { listWaits, type FollowUp, type Wait } from '../../request/request-service/waits.ts'
-import { auditChecks, runCheck, type AuditState, type AuditStore, type Reading } from '../audit.ts'
+import { auditChecks, runCheck, type AuditState, type AuditStore, type CheckPromise, type Reading } from '../audit.ts'
 import { windowStart } from '../plan.ts'
-import { readRequestSource, type Audience, type RequestHost, type RequestPart, type RequestView } from './request-source.mts'
+import { readRequestSource, requestCheck, type Audience, type RequestHost, type RequestPart, type RequestView } from './request-source.mts'
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, MONDAY = Date.UTC(2026, 11, 21), check = 'open requests'
 const coordinator: Audience = { project: 'game', actor: 'coordinator', parts: ['changes'] }
 const author: Audience = { project: 'game', actor: 'author', parts: ['revisions'] }
 const creator: Audience = { project: 'game', actor: 'creator', parts: ['requests'] }
 const everyone = [coordinator, author, creator]
+
+const promise: CheckPromise = { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['requests'] }
+type Bound = NonNullable<ReturnType<typeof requestCheck>>
+function bind(audience: Audience, registration = 'daily-v1') {
+  const bound = requestCheck(audience, registration)
+  assert.ok(bound)
+  return bound
+}
 
 type Saved = { requests: Project, routes: Map<string, Assignment> }
 const layout = (request_id: string, revision = 1): Question => ({ request_id, revision, key: request_id + revision, question: 'Which layout?', options: ['compact', 'wide', 'none'],
@@ -88,8 +96,11 @@ class Desk {
         current: { ...link, open: !!live, revision: live?.revision ?? link.revision, ...(live && 'author' in live && { author: live.author }) } })
     }, project) })
   }
+  /** Save a check in the journal of the project, beside the ones that it has. */
+  register(name: string, change: Partial<CheckPromise> = {}, project = 'game') {
+    this.change<AuditState, void>(1, project, { checks: new Map() }, ({ checks }) => { checks.set(name, { ...promise, ...change, runs: [], looks: new Map(), clockMs: 0 }) })
+  }
   store(caller: string): AuditStore {
-    const promise = { period: 'daily' as const, firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['requests'] }
     return { transact: (project, decide) => {
       const saves = caller === 'timer' && this.reads > 0
       if (saves && this.lose === 'before') throw Error('stopped')
@@ -99,14 +110,16 @@ class Desk {
       return answer
     } }
   }
-  async run(run: string, audience = coordinator, source = (): Reading => this.read(audience).reading) {
+  async run(run: string, audience = coordinator, source = (): Reading => this.read(audience).reading, name = check) {
     const { project } = audience
-    const answer = await runCheck({ project, check, windowUtcMs: windowStart('daily', this.ms), run }, this.store('timer'), async () => { this.reads++; return [source()] })
+    const answer = await runCheck({ project, check: name, windowUtcMs: windowStart('daily', this.ms), run }, this.store('timer'), async () => { this.reads++; return [source()] })
     assert.ok('receipt' in answer, answer.kind)
     return [answer.kind, answer.receipt.result, answer.receipt.found]
   }
-  days(project = 'game') {
-    const audit = auditChecks({ project, check }, this.store('watcher'))
+  /** One run of a bound check. */
+  view(bound: Bound, run = 'wake') { return this.run(run, bound, () => bound.read(this.host).reading, bound.check) }
+  days(project = 'game', name = check) {
+    const audit = auditChecks({ project, check: name }, this.store('watcher'))
     assert.ok(audit.kind === 'audit')
     return audit.windows.map(({ result }) => result)
   }
@@ -435,4 +448,104 @@ test('each wait is compared with its own reminder, also when two of them swap', 
     assert.deepEqual(await desk.run('day ' + i, creator), ['saved', result, 2], 'day ' + i)
     desk.ms += DAY
   }
+})
+
+test('two people with one check name share its first receipt, and with bound checks each gets its own answer in any order', async t => {
+  const people = [bind(author), bind(coordinator)], shown = (desk: Desk) => people.map(bound => desk.links(bound).map(({ object, revision }) => [object, revision]))
+  /** On Monday both have one item. Then the choice of the coordinator is replaced, the count stays, and nobody hears of it. */
+  async function monday(process: () => Desk, run: (desk: Desk) => Promise<unknown>) {
+    const desk = process()
+    desk.open(gate('mock'))
+    desk.answer('mock', 'revise')
+    desk.open(layout('grid'))
+    desk.answer('grid', 'wide')
+    await run(desk)
+    const before = shown(desk)
+    desk.open(layout('grid', 2))
+    desk.answer('grid', 'none', 2)
+    return before
+  }
+  // Control: one name for both. Each person uses another run name, and the coordinator still gets the answer of the author.
+  const shared = start(t), old = await monday(shared, desk => desk.run('author monday', author)), tuesday = shared(1)
+  assert.deepEqual([await tuesday.run('author tuesday', author), tuesday.reads], [['saved', 'unchanged', 1], 1])
+  assert.deepEqual([await tuesday.run('coordinator tuesday', coordinator), tuesday.reads], [['already saved', 'unchanged', 1], 1])
+  assert.deepEqual([shown(tuesday)[0], shown(tuesday)[1].map(([, revision]) => revision)], [old[0], [2]])
+
+  for (const order of [people, people.toReversed()]) {
+    const process = start(t), before = await monday(process, async desk => {
+      for (const { check } of people) desk.register(check)
+      for (const bound of order) assert.deepEqual(await desk.view(bound), ['saved', 'changed', 1])
+    })
+    const desk = process(1), answers = new Map([[people[0], 'unchanged'], [people[1], 'changed']])
+    for (const bound of order) assert.deepEqual(await desk.view(bound), ['saved', answers.get(bound), 1])
+    assert.equal(desk.reads, 2)
+    // Inbox shows the same: the work of the author as before, and the choice for the second revision.
+    const [own, choice] = shown(desk)
+    assert.deepEqual([own, choice.length, choice[0][1], choice[0][0] === before[1][0][0]], [before[0], 1, 2, false])
+    // The names are found again after a restart. A retry and another run name read nothing.
+    const again = process(1)
+    for (const run of ['wake', 'another wake']) for (const { project, actor, parts } of order) {
+      const bound = bind({ project, actor, parts })
+      assert.deepEqual(await again.view(bound, run), ['already saved', actor === 'author' ? 'unchanged' : 'changed', 1])
+    }
+    assert.equal(again.reads, 0)
+    assert.deepEqual(people.map(({ check }) => process(2).days('game', check).join(' ')), ['changed unchanged', 'changed changed'])
+  }
+})
+
+test('two sets of parts of one person are two checks, and lost access or a lost route stays with its own check', async t => {
+  const process = start(t), desk = process(), one = bind(coordinator), two = bind({ ...coordinator, parts: ['revisions', 'changes'] }), waits = bind(creator), all = [one, two, waits]
+  desk.rights.revisions.add('coordinator')
+  for (const { check } of all) desk.register(check)
+  desk.open(layout('grid'))
+  desk.answer('grid', 'wide')
+  desk.open(gate('map'))
+  const day = async (i: number, prepare: (next: Desk) => void = () => {}) => {
+    const next = process(i), answers: unknown[] = []
+    next.rights.revisions.add('coordinator')
+    prepare(next)
+    for (const bound of all) answers.push((await next.view(bound)).slice(1))
+    assert.equal(next.reads, all.length)
+    return answers
+  }
+  assert.deepEqual(await day(0), [['changed', 1], ['changed', 1], ['changed', 1]])
+  assert.deepEqual(await day(1, next => next.rights.revisions.delete('coordinator')), [['unchanged', 1], ['incomplete', undefined], ['unchanged', 1]])
+  assert.deepEqual(await day(2, next => { next.followUp = reminder('unreachable', null) }), [['unchanged', 1], ['unchanged', 1], ['changed', 1]])
+  // The facts about the reminder are missing. That is a gap for the creator and never an empty list.
+  assert.deepEqual(await day(3, next => { next.followUp = undefined }), [['unchanged', 1], ['unchanged', 1], ['incomplete', undefined]])
+})
+
+test('the name of a check covers every part of the reading and nothing else, and a reading that is not clear gets none', () => {
+  const both: Audience = { ...coordinator, parts: ['changes', 'revisions'] }, base = bind(both)
+  for (const parts of [['revisions', 'changes'], ['changes', 'revisions', 'changes']] as RequestPart[][]) assert.deepEqual([bind({ ...both, parts }).check, bind({ ...both, parts }).parts], [base.check, base.parts])
+  const others = [bind(both, 'daily-v2'), bind({ ...both, project: 'other' }), bind({ ...both, actor: 'second' }), bind(coordinator), bind({ ...both, parts: ['changes', 'revisions', 'requests'] })]
+  assert.equal(new Set([base, ...others].map(({ check }) => check)).size, 6)
+  // The caller changes its own object later. The check still reads what its name says.
+  const parts: RequestPart[] = ['changes'], changing = { ...coordinator, parts }, bound = bind(changing), asked: string[] = []
+  parts.push('revisions')
+  changing.actor = 'second'
+  const { links } = bound.read({ transact: (project, actor) => { asked.push(project, actor); return 'unavailable' } })
+  assert.ok(links !== 'denied')
+  assert.deepEqual([bound.check, bound.parts, asked, links.gaps], [bind(coordinator).check, ['changes'], ['game', 'coordinator'], [{ kind: 'source', project: 'game', source: 'changes' }]])
+  for (const blank of ['', ' ', '\ud800']) {
+    assert.equal(requestCheck(coordinator, blank), undefined)
+    for (const field of ['project', 'actor']) assert.equal(requestCheck({ ...coordinator, [field]: blank }, 'daily-v1'), undefined)
+  }
+  for (const wrong of [[], ['incidents'], ['changes', 'other']]) assert.equal(requestCheck({ ...coordinator, parts: wrong as never }, 'daily-v1'), undefined)
+})
+
+test('a shared check ends at a later window and keeps its history, and the bound checks begin there', async t => {
+  const process = start(t), monday = process(), end = MONDAY + 2 * DAY, people = [bind(author), bind(coordinator)]
+  monday.open(layout('grid'))
+  monday.answer('grid', 'wide')
+  monday.register(check)
+  await monday.run('monday')
+  const tuesday = process(1)
+  tuesday.change<AuditState, void>(1, 'game', { checks: new Map() }, ({ checks }) => { checks.get(check)!.untilMs = end })
+  for (const { check } of people) tuesday.register(check, { firstUtcMs: end })
+  assert.deepEqual(await tuesday.run('tuesday'), ['saved', 'unchanged', 1])
+  const wednesday = process(2)
+  // The first run of a new check has nothing to compare with, so open work shows once more.
+  for (const [i, found] of [['unchanged', 0], ['changed', 1]].entries()) assert.deepEqual(await wednesday.view(people[i]), ['saved', ...found])
+  assert.deepEqual([check, ...people.map(({ check }) => check)].map(name => process(3).days('game', name).join(' ')), ['changed unchanged', 'unchanged', 'changed'])
 })
