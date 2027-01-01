@@ -216,6 +216,8 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   const branch = 'donate/' + task.issue
   requireThat(git('branch', '--show-current') === branch, 'Use a dedicated branch named ' + branch + '.')
   if (start || revise) return shared.alone(async () => {
+    // Another one may have begun a session before this one got the lock.
+    requireThat(!existsSync(path), 'An existing permission needs attention. Stop it before continuing.')
     requireThat(!git('status','--porcelain') && (revise || head === base), 'Use a clean copy of the verified revision.')
     if (revise) requireThat(git('diff','--name-only','--no-renames','-z',base,head).split('\0')
       .filter(Boolean).every(f=>task.files.includes(f)), 'Unexpected files in this PR. Stop and review.')

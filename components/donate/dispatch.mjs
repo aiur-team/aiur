@@ -12,7 +12,8 @@ const usage = ' < ~/usage.json'
 export const locked = 'aiur-donate-pickup.json.lock'
 /** What the donor reads while the checkout is locked. */
 export const busy = 'Another pickup command of this checkout still runs, or one was interrupted. Do not edit. A confirmed pickup keeps its files.\n' +
-  'Next: wait until it has ended, then run the same command again. Only if you are sure that none runs any more, run this first: ' +
+  'Next: wait until it has ended, then run the same command again. ' +
+  'Only the donor decides to clear the lock, after checking that no such command runs any more. An agent asks them first. The donor then runs: ' +
   helper + 'stop && rmdir "$(git rev-parse --git-path ' + locked + ')"'
 
 /**

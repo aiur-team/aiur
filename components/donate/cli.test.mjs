@@ -242,7 +242,7 @@ function confirmed(t, draft) {
   }
   return {w,a,begins,back,pause,count,settle,session,lock}
 }
-const busy = /Another pickup command of this checkout still runs, or one was interrupted/
+const busy = /Another pickup command of this checkout still runs, or one was interrupted.*\n.*Only the donor decides to clear the lock, .* An agent asks them first\./
 
 for (const draft of [false,true]) {
   const name = draft ? 'a revision' : 'a new session'
@@ -284,6 +284,14 @@ for (const draft of [false,true]) {
     assert(a.run('verify',first.issue).ok)
   })
 
+  test('a second start that looked before '+name+' began changes nothing', async t => {
+    const {a,begins,pause,count,session} = confirmed(t,draft), second = await pause(begins,'user')
+    assert(a.run(...begins).ok)
+    const before = readFileSync(session,'utf8'), late = await second.finish()
+    assert.deepEqual([late.ok,readFileSync(session,'utf8'),count()],[false,before,[1,0,1]])
+    assert.match(late.text,/An existing permission needs attention/)
+  })
+
   test('the start of '+name+' that is late finds the return', async t => {
     const {a,begins,back,pause,count,session} = confirmed(t,draft)
     // Its first look found the confirmed pickup.
@@ -322,7 +330,7 @@ for (const draft of [false,true]) {
     for (const args of [back,begins]) assert.match(a.run(...args).text,busy)
     assert.deepEqual(count(),[0,0,1])
     // The donor knows that nothing runs, and uses the printed command.
-    const line = /run this first: (.+)$/m.exec(stopped.text)[1]
+    const line = /The donor then runs: (.+)$/m.exec(stopped.text)[1]
     assert(a.follow('Next: '+line).ok)
     assert(!existsSync(lock))
     assert(a.run(...begins).ok)
@@ -339,7 +347,7 @@ test('a killed or unanswered return is announced once, and then the same checkou
       await (await pause(back,pulls)).kill()
       assert.deepEqual(count(),[0,0,1])
       assert.match(a.run(...begins).text,busy)
-      assert(a.follow('Next: '+/run this first: (.+)$/m.exec(a.run(...back).text)[1]).ok)
+      assert(a.follow('Next: '+/The donor then runs: (.+)$/m.exec(a.run(...back).text)[1]).ok)
       assert(!existsSync(lock))
     } else {
       a.env.LOST = 'yes'
