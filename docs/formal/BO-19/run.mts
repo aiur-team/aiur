@@ -36,7 +36,7 @@ type Next = { state: State, answer: string }
 const to = (s: State, answer: string, change: Partial<State> = {}): Next => ({ answer, state: { ...s, ...change } })
 const edit = (s: State, index: number, change: Partial<Attempt>) => ({ b: s.b.map((item, i) => i === index ? { ...item, ...change } : item) })
 const turnLast = (s: State, change: Partial<Attempt>, answer = 'silence') => to(s, answer, edit(s, s.b.length - 1, change))
-// Every change of the attempts or the input is a new version.
+// Every change of the attempts of A or B, or of the input, is a new version of the one saved run.
 const newVersion = (read: State['read']) => ({ read: { x: read.x && { ...read.x, old: true }, y: read.y && { ...read.y, old: true } } })
 const currentOf = (s: State) => s.b.at(-1)?.input === s.input ? s.b.at(-1) : undefined
 const isHeld = (s: State, weaker?: Weaker) => (s.paused && weaker !== 'look at the blocker only') || (s.blocked && weaker !== 'look at the pause only')
@@ -167,8 +167,8 @@ export function step(s: State, action: Action, weaker?: Weaker): Next | undefine
   switch (action.do) {
     case 'startA':
       if (s.a !== 'idle') return
-      return s.stopped || isHeld(s, weaker) ? to(s, 'held') : to(s, 'started', { a: 'running', aStarts: s.aStarts + 1 })
-    case 'verifyA': return s.a === 'running' ? to(s, 'verified', { a: 'verified' }) : undefined
+      return s.stopped || isHeld(s, weaker) ? to(s, 'held') : to(s, 'started', { a: 'running', aStarts: s.aStarts + 1, ...newVersion(s.read) })
+    case 'verifyA': return s.a === 'running' ? to(s, 'verified', { a: 'verified', ...newVersion(s.read) }) : undefined
     case 'read': {
       const work = workFor(s, weaker)
       return to(s, work, { read: { ...s.read, [action.host]: { work, old: false } } })

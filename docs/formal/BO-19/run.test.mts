@@ -53,6 +53,19 @@ test('BO-19 recovery: two hosts race for one retry, a timeout spends nothing and
   assert.deepEqual([cancelled(true), cancelled(false)], ['retry', 'stop'])
 })
 
+test('BO-19 recovery: a start or a verification of A makes an older read of B stale, and a fresh read offers B once', () => {
+  const offerAgain: Action[] = [read, resume, pause, { do: 'arrive' }, { do: 'lookup' }, pause]
+  const needs: [Action[], string, number][] = [[[], 'started', 1], [go('f1'), 'retried', 0], [offerAgain, 'offered again', 1]]
+  for (const [before, offer, left] of needs) for (const [first, change] of [[[], { do: 'startA' }], [[{ do: 'startA' }], { do: 'verifyA' }]] as [Action[], Action][]) {
+    const path = [...before, ...first, read, change, resume], late = run(path), fresh = run([...path, read, resume, read, resume])
+    // The late host changes nothing: no attempt, no debit and no second offer.
+    assert.deepEqual([late.answers.at(-1), late.state.b, late.state.retriesLeft], ['stale', run(before).state.b, 1])
+    assert.deepEqual([fresh.answers.slice(-4), fresh.state.retriesLeft], [[{ started: 'start', retried: 'retry', 'offered again': 'offer' }[offer], offer, 'check', 'check'], left])
+  }
+  // Why group "gate" has more states: here B was offered from the old read before.
+  assert.deepEqual(run([...go('verified'), { do: 'changeInput' }, read, { do: 'startA' }, resume, read, resume]).answers.slice(-4), ['started', 'stale', 'start', 'started'])
+})
+
 test('BO-19 recovery: a start of C that came too late needs a new admission before it is tried again', () => {
   const late: Action[] = [...approved, release, { do: 'deadlineC' }, arriveC], refused: Action = { do: 'release', admitted: false }, newer: Action = { do: 'arriveC', admission: 2 }
   // Release, deadline, arrival, release, arrival. The second arrival carries the second admission.
@@ -63,10 +76,13 @@ test('BO-19 recovery: a start of C that came too late needs a new admission befo
   assert.equal(run([...late, arriveC], 'a refused start gets new time').state.cStarts, 1)
 })
 
+// Only "gate" and "agent" move A, and B cannot fail in them. So no group combines a start or verification of A with a retry of B. "gate" combines
+// it with a first and a second offer, for one host and only after the input of B changed. The six paths above add the retry, and
+// components/group-workflow/instance-comparison.test.ts plays twelve paths against the instance.
 test('BO-19 bounded: every reachable state of five groups keeps every promise', () => {
   const all = (['race', 'input', 'repeat', 'gate', 'agent'] as const).map(group => explore(group))
   assert.deepEqual(all.flatMap(({ found }) => [...found]), [])
-  assert.deepEqual(all.map(({ states, steps }) => [states, steps]), [[9_796, 81_578], [7_958, 69_678], [3_206, 26_438], [11_016, 169_588], [528, 4_408]])
+  assert.deepEqual(all.map(({ states, steps }) => [states, steps]), [[9_796, 81_578], [7_958, 69_678], [3_206, 26_438], [13_008, 200_368], [528, 4_408]])
   const answers = new Set(all.flatMap(item => [...item.answers]))
   for (const outcome of ['resume started', 'resume retried', 'resume offered again', 'resume held', 'resume overdue', 'resume stale', 'resume stop', 'resume check',
     'arrive refused', 'timeout unknown',
