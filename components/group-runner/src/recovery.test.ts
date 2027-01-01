@@ -369,6 +369,46 @@ test('the owner can prove a worker exited before receiving the final send', asyn
   assert.equal(await recoverAttempt('K', 5, source), 'uncertain')
 })
 
+test('reported guides are compared only with the ones saved for the same turn', async t => {
+  const { attempt, source, record, session, calls } = fixture(t)
+  const started = { attempt, disposition: 'Started', events: [] }, known = { ...started, requiredGuides: 'reported' }
+  const check = async (guides: unknown, expected: unknown, name: string) => {
+    const lookup = async () => Object.assign({}, record, guides !== undefined && { guides })
+    assert.deepEqual(await recoverAttempt('K', 5, { ...source, lookup }), expected, name)
+    const { disposition } = record
+    assert.deepEqual(await recoverAttempt('K', 5, { ...source, lookup, access: () => 'status' }),
+      expected === 'uncertain' ? expected : { attempt, disposition, events: [] }, name + ', status')
+  }
+  const malformed = [null, 'a,b', { 0: 'a', 1: 'b' }, ['a', 'b', 7], ['a', 'b', ' ']]
+  session.turnGuides = { turn: 1, digests: ['a', 'b'] }
+  session.delivered = ['a', 'c']
+  for (const list of [['a', 'b'], ['b', 'a'], ['a', 'optional', 'b']]) await check(list, known, list.join())
+  for (const list of [[], ['a'], ['a', 'c'], ...malformed]) await check(list, 'uncertain', JSON.stringify(list))
+  await check(undefined, started, 'an older receiver')
+  // Another check still decides first. A right list cannot repair a wrong turn.
+  record.turn = 2
+  await check(['a', 'b'], 'uncertain', 'other turn')
+  record.turn = 1
+
+  session.turnGuides = { turn: 1, digests: [] }
+  for (const list of [undefined, [], ['c']]) await check(list, started, 'no guide was required')
+  for (const list of malformed) await check(list, 'uncertain', 'no guide was required, ' + JSON.stringify(list))
+
+  // Without a list for this turn nothing is compared: an older row, or an older Runner that counted past the saved list.
+  for (const turn of [undefined, 1]) {
+    session.turns = record.turn = 2
+    session.turnGuides = turn ? { turn, digests: ['a', 'b'] } : undefined
+    for (const list of [undefined, [], ['a', 'b'], null]) await check(list, started, 'unknown guides')
+  }
+
+  // The second send was lost. Its guides say nothing about the first turn, where the worker stopped.
+  session.turnGuides = { turn: 2, digests: ['a', 'c'] }
+  Object.assign(record, { turn: 1, disposition: 'Terminal', exit: 0 })
+  for (const list of [undefined, ['a', 'b'], ['a', 'c'], null])
+    await check(list, { ...started, disposition: 'Terminal', exit: 0, unconfirmedTurn: 2 }, 'stopped before the second turn')
+  assert.deepEqual(calls, [])
+})
+
 test('owner-reported retention bounds distinguish an expired or future cursor from a quiet stream', async t => {
   const { source, record, event } = fixture(t)
   record.events = [event(9, 10)]

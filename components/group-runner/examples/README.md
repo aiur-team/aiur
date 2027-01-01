@@ -67,6 +67,13 @@ These are separate reads. They cannot see a change that is made and undone betwe
 the last read. The host must serialize launches, session changes and access through disclosure.
 Reading again later is safe. Never start the work again because a result is uncertain.
 
+An owner can also return `guides` from `lookup`: the digests that the receiver held for this turn, as the receiver recorded them.
+Never fill it from the plan or from the current session. Runner compares it with the required guides that it saved when it counted
+that turn. If all of them are there, a result reader gets `requiredGuides: 'reported'`. More guides are allowed.
+A missing required guide or a malformed list gives `uncertain`. Nothing is compared if the owner leaves `guides` out or if Runner saved
+no list for that turn, and a turn without required guides confirms none. A missing `requiredGuides` therefore means **not known**.
+It never says anything about other guides, tools, effort, subscriptions or what the worker did.
+
 Coordinated work also requires the host's live `owns` check inside the transaction.
 
 A writer takes the lock **before reading**, decides synchronously and commits before returning.
