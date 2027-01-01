@@ -36,7 +36,8 @@ export type Writer = {
   find(key: string): Promise<Receipt | Refusal | 'none'>
   refuse(key: string): Promise<Receipt | Refusal>
 }
-type Reason = 'decision' | 'no primary' | 'version' | 'grant' | 'bytes' | 'changed' | 'refused' | 'unresolved' | 'unavailable' | 'transaction'
+/** ambiguous means that the approved round has different records for the primary. Only a newly approved round with one record can go on. */
+type Reason = 'decision' | 'no primary' | 'version' | 'ambiguous' | 'grant' | 'bytes' | 'changed' | 'refused' | 'unresolved' | 'unavailable' | 'transaction'
 type Held = { kind: 'held', reason: Reason }
 
 const held = (reason: Reason): Held => ({ kind: 'held', reason })
@@ -64,8 +65,10 @@ function choose({ project, run, definition, step }: Gate, host: Host) {
     if (primary === undefined) return held('no primary')
 
     const designs = host.designs(request_id, revision)
-    const design = designs.find(({ option }) => option === primary)
+    const [design, ...others] = designs.filter(({ option }) => option === primary)
     if (!design || evidenceOf(designs) !== card.evidenceHash) return held('version')
+    // The creator approved an option, and the hash covers every record of it. Neither says which one of two is meant. A copy is the same file.
+    if (others.some(other => !isDeepStrictEqual(fields(other), fields(design)))) return held('ambiguous')
     const grant = host.grant(design)
     if (!grant) return held('grant')
     return { kind: 'chosen' as const, order: { ...gate, request_id, revision, command_id, design: { ...design } }, grant }
