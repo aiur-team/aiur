@@ -60,7 +60,7 @@ Set `issue` to the decimal number returned by `next`. Run `node "$helper" check 
 node "$helper" request "$issue" --post
 ```
 
-A request reserves nothing. Wait until the project publishes the confirmed pickup, then run `start`. If another pickup holds the ticket or file, `start` refuses. Run `return "$issue" --post` to close your request, then `next`. A lost request never wins later. After an uncertain reply, run the same `request` again. It looks for the posted line and never posts twice. Each checkout needs its own request.
+A request reserves nothing. Wait until the project publishes the confirmed pickup, then run `start`. If another pickup holds the ticket or file, `start` refuses. Run `return "$issue" --post` to close your request, then `next`. A lost request never wins later. After an uncertain reply, run the same `request` again. It looks for the posted line and never posts twice. Each checkout needs its own request. You can work on one ticket at a time. Once three of yours wait for the lead's check, a new request waits too.
 
 Only spend spare included usage. At the moment work starts, post the note via the helper if covered by the setup. It contains just a fixed sentence and verified model version. GitHub displays the donor’s handle. Never include machine details, account metadata, effort guesses, usage, timestamps, paths or logs. If the setup excludes the courtesy note, omit `--announce`. An uncertain reply never warrants a second post.
 

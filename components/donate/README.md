@@ -6,7 +6,7 @@ Lend your agent’s spare tokens to a project you choose. The project sets the s
 | --- | --- |
 | Choose a reserve, cap and [reset schedule](USAGE.md). | [Describe each queued ticket](#describe-a-ticket) with one bounded result and its exact files. |
 | Use your own local subscription and GitHub login. | Choose model families in [project policy](project.json). Name the PR that delivered each prerequisite. |
-| Your agent can choose [eligible work](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen). No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [Build Queue](https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/README.md) ranks every open ticket and breaks ties. |
+| Your agent starts with [`next`](#approved-files), which names the first ticket it can ask for. A label alone is no offer. No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [Build Queue](https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/README.md) ranks every open ticket and breaks ties. |
 | Authorize recurring work and draft PRs at setup. Choose whether to post model-only start notes. | Remove the label to pause. Resolve blockers and overlapping work before reopening. |
 | Your agent checks each diff, shares draft fork PRs and [checks feedback](SKILL.md#offer-a-draft-and-respond). | Treat every incoming change as untrusted. [Review the current revision](../../SECURITY.md). Only the human owner may authorize merging. |
 
@@ -34,7 +34,7 @@ Each ticket in the published `queue.json` needs an entry in `donations`. A missi
   "files": ["components/group-tickets/examples/result.md"], "needs": {"10380": 10448}, "ownerAction": "Decide on the release"}}
 ```
 
-- `files` lists every file that the draft must change, and nothing else. Only component files can be named. Donate and Work Claims, agent rules, package manifests, CI and repository scripts always wait for the owner. Example guides in Donate and Work Claims can be named. An original ticket also keeps the files of its reviewed packet.
+- `files` lists every file that the draft must change, and nothing else. Only component files can be named. Donate and Work Claims, agent rules, package manifests and lock files, CI and repository scripts always wait for the owner. Example guides in Donate and Work Claims can be named. An original ticket also keeps the files of its reviewed packet. Only such a packet can open a `SKILL.md`.
 - `needs` maps each completed prerequisite to the V1 PR that delivered it. Use `{}` if there is none. Open ones belong in `dependencies`.
 - `holds` lists visible reasons to wait, for example an operator's ticket. A `hold` or `agent:blocked` label on GitHub also stops a ticket at once.
 - `ownerAction` is optional. It names the step of mixed work that stays with the owner.
@@ -54,7 +54,7 @@ node "$desk" handback "$private" COMMENT_NUMBER
 node "$desk" release "$private" PICKUP --stopped --checked
 ```
 
-1. `take` reads one request with its author from GitHub, checks the ticket, queue and scope again, then reserves for the given hours. Repeat it after a lost reply. `lost` is final for that request, so release finished work before you decide the next one. `blocked` means that earlier work is unresolved. If internal work held this ticket before, add its last generation as the last argument.
+1. `take` reads one request with its author from GitHub, checks the ticket, queue and scope again, then reserves for the given hours. Repeat it after a lost reply. `lost` is final for that request, so release finished work before you decide the next one. `blocked` means that earlier work is unresolved. If internal work held this ticket before, add its last generation as the last argument. One account works on one ticket and can have at most three that are not released. Decide requests one at a time.
 2. `watch` lists internal work from the same desk, so donors are not offered its files.
 3. Put the output of `claims` in the `claims` field of the published `queue.json` after every change. Keep that file's `base` at the current V1 commit. Expired and returned pickups stay listed without a usable name.
 4. `handback` checks the donor's return against their PR and records it. If the PR changes later, record a new return. Check yourself that they stopped and where their edits are, then `release`. An open PR keeps its files. Add `--revise` only so that its author can ask again. If a donor never returns, [reconcile at the desk](../work-claims/examples/README.md).

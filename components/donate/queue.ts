@@ -42,8 +42,8 @@ const merged = (value: unknown): value is Record<string,number> => record(value)
   Object.entries(value).every(([issue,pr]) => id(issue) && positive(pr))
 
 // Component source, tests, guides and fixtures. The pickup and claim rules cannot be lent out by their own queue,
-// and neither can agent rules or package scripts. Separate example guides are fine.
-const ruled = /\/(?:AGENTS|CLAUDE)\.md$|\/package\.json$/i
+// and neither can agent rules, package manifests or lock files. Separate example guides are fine.
+const ruled = /\/(?:AGENTS|CLAUDE)\.md$|\/(?:package|package-lock|npm-shrinkwrap)\.json$/i
 const owned = /^components\/(?:donate|work-claims)\/(?!examples\/(?!README)[A-Z-]+\.md$)/
 const file = (value: unknown): value is string => typeof value === 'string' && !owned.test(value) && !ruled.test(value) &&
   /^components\/[a-z0-9-]+\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:[cm]?ts|tsx|[cm]?js|rs|sh|css|md|json)$/.test(value)

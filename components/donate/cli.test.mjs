@@ -138,6 +138,7 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   // A single guide is the whole assignment. Prove the CLI won't allow an extra file.
   assert.match(run(false,'request',String(guide.issue),'--post'),/already has a pickup/)
   assert.match(run(true,'return',issue,'--post'),/Posted on the ticket/)
+  assert(desk(env,'handback',world.comments().find(row=>row.body.startsWith('Donate return')).id).ok)
   assert.match(run(false,...start),/No confirmed pickup|Another pickup/)
   env.ISSUE=String(guide.issue)
   env.TITLE=guide.title

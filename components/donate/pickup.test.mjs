@@ -18,8 +18,8 @@ const [first,second,third] = tasks
 const hour = 3_600_000
 const begin = issue => ['start',issue,'--spare-only']
 
-function setup(t) {
-  const world = project(t,root,tasks)
+function setup(t,rows=tasks) {
+  const world = project(t,root,rows)
   const location = createDesk(join(world.home,'desk.sqlite'),'1241902373')
   world.write(join(world.lead,'location.json'),JSON.stringify(location))
   const publish = (env={}) => world.publish({claims:world.desk(env,'claims').value})
@@ -232,6 +232,9 @@ test('a returned draft keeps its files until the PR closes, and the file list is
   assert.match(a.run('return',first.issue,'--post').text,/Commits without a PR/)
   const published = {ISSUE:String(first.issue),PUBLISHED:a.git('rev-parse','HEAD'),FILES:JSON.stringify(first.files)}
   Object.assign(a.env,published)
+  a.git('commit','--allow-empty','-m','not pushed')
+  assert.match(a.run('return',first.issue,701,'--post').text,/differs from the PR/)
+  a.git('reset','--quiet','--hard','HEAD~1')
   assert(a.run('return',first.issue,701,'--post').ok)
   const back = w.comments().find(row=>row.body.startsWith('Donate return')).id
   assert.match(w.deskAt({...published,FILES:'["V1.md"]'},'handback',back).text,/other files/)
@@ -410,6 +413,13 @@ test('tickets that must follow each other are not both confirmed, and only the d
   const row = w.comments()[0], id = 99999
   w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...row,id,user:{id:58,type:'User'},body:formatReturn({issue:first.issue,op})}))
   assert.match(w.desk('handback',id).text,/Not this donor/)
+  // The owner of this pickup cannot return somebody else's PR either.
+  const c = w.checkout('c',third.issue,59), head = 'f'.repeat(40)
+  assert(c.run('request',third.issue,'--post').ok)
+  const own = w.desk('take',w.requests(third.issue)[0]).value.op
+  w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...row,id,user:{id:59,type:'User'},
+    issue_url:row.issue_url.replace(String(first.issue),String(third.issue)),body:formatReturn({issue:third.issue,op:own,work:{pr:701,head}})}))
+  assert.match(w.deskAt({ISSUE:String(third.issue),PUBLISHED:head,FILES:JSON.stringify(third.files)},'handback',id).text,/not the donor’s PR/)
 })
 
 test('next tells a new contributor one reason and one next step in every case', t => {
@@ -435,6 +445,53 @@ test('next tells a new contributor one reason and one next step in every case', 
   says(b,false,'Donate stopped. The queue does not cover the newest V1 commit yet. Your checkout is fine. Next: wait for the queue update, then run next again.')
   w.set({base:w.common.BASE,order:undefined})
   says(b,false,'Donate stopped. A check failed, so no ticket is offered. Incomplete or changed Build Queue. Refresh the published order. Next: resolve this, then run next again.')
+})
+
+test('one account holds one ticket at work and at most three in all, and others still get a turn', t => {
+  const more = [1,2].map(n=>({issue:11000+n,title:'More '+n,caller:'One result',files:['components/group-goals/examples/more-'+n+'.md'],needs:[]}))
+  const w = setup(t,[...tasks,...more]), ops = []
+  const ask = (name,task,account=57) => {
+    const donor = w.checkout(name,task.issue,account)
+    assert(donor.run('request',task.issue,'--post').ok)
+    return {donor,id:w.requests(task.issue).at(-1)}
+  }
+  const queue = [first,second,third,more[0]]
+  for (const [i,task] of queue.entries()) {
+    const {donor,id} = ask('d'+i,task)
+    if (i===3) {
+      assert.match(w.desk('take',id).text,/3 returned tickets that wait for a check/)
+      // Another person is not affected, and room appears only through a checked return.
+      assert.equal(w.desk('take',ask('other',more[1],58).id).value.result,'confirmed')
+      assert.equal(w.desk('release',ops[0],'--stopped','--checked').value.released,true)
+      assert.equal(w.desk('take',id).value.result,'confirmed')
+      // Expiry makes no room either.
+      assert.match(w.deskAt({SHIFT:String(100*hour)},'take',ask('late',first).id).text,/has not returned #11001/)
+      return
+    }
+    ops.push(w.desk('take',id).value.op)
+    if (i===0) {
+      const early = ask('early',second)
+      assert.match(w.desk('take',early.id).text,/has not returned #10238/)
+    }
+    assert(donor.run('return',task.issue,'--post').ok)
+    const back = w.desk('handback',given(w))
+    assert(back.ok,back.text)
+  }
+})
+
+test('three waiting returns do not stop an author from answering a review', t => {
+  const extra = {issue:11001,title:'More',caller:'One result',files:['components/group-goals/examples/more.md'],needs:[]}
+  const w = setup(t,[...tasks,extra])
+  for (const task of tasks) {
+    const donor = w.checkout('d'+task.issue,task.issue)
+    assert(donor.run('request',task.issue,'--post').ok)
+    assert.equal(w.desk('take',w.requests(task.issue)[0]).value.result,'confirmed')
+    assert(donor.run('return',task.issue,'--post').ok && w.desk('handback',given(w)).ok)
+  }
+  const author = w.checkout('author',extra.issue), pr = {ISSUE:'11001',PUBLISHED:w.page.base,FILES:JSON.stringify(extra.files)}
+  Object.assign(author.env,pr)
+  assert(author.run('request',extra.issue,701,'--post').ok)
+  assert.equal(w.deskAt(pr,'take',w.requests(extra.issue)[0]).value.result,'confirmed')
 })
 
 test('known limits: a copied checkout and a second desk each allow two writers', t => {

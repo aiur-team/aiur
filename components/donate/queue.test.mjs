@@ -78,9 +78,10 @@ test('each missing or unreadable field holds its own ticket and leaves the next 
   for (const name of ['Runner pilot','components/group-tickets','components/group-tickets/','../x.ts','components/a/../donate/plan.mjs','SECURITY.md',
     'AGENTS.md','.github/workflows/ci.yml','.agents/skills/x/SKILL.md','scripts/ci/run.mts','components/donate/plan.mjs','components/work-claims/src/claim.ts',
     'components/x/.env','components/x/a b.ts',
-    'components/donate/SKILL.md','components/x/AGENTS.md','components/x/CLAUDE.md','components/x/package.json','components/donate/examples/x.mjs','components/work-claims/examples/README.md','components/work-claims/examples/desk.mts'])
+    'components/donate/SKILL.md','components/x/AGENTS.md','components/x/CLAUDE.md','components/x/package.json','components/x/package-lock.json','components/x/npm-shrinkwrap.json','components/donate/examples/x.mjs','components/work-claims/examples/README.md','components/work-claims/examples/desk.mts'])
     assert.deepEqual(waits({files:[name]}),['A file needs the owner'],name)
   assert.deepEqual(waits({files:['components/work-claims/examples/CONTENTION.md']}),[])
+  assert.deepEqual(waits({files:['components/verify/SKILL.md']}),['A skill file needs the owner'])
   assert.deepEqual(waits({ownerAction:'Merge it'}),[])
   assert.match(waits({},{holds:[key]})[0],/Held/)
   assert.match(waits({},{dependencies:{[key]:[b.issue]}})[0],new RegExp('Needs #'+b.issue))
@@ -102,6 +103,8 @@ test('each missing or unreadable field holds its own ticket and leaves the next 
 test('an original ticket keeps its reviewed files, and the live Runner pilot stays with its operator', () => {
   const find = (issue,patch,more={}) => units({...menu,...more,donations:{...menu.donations,[issue]:{...menu.donations[issue],...patch}}}).find(issue)
   assert.deepEqual(find(a.issue,{}).waits,[])
+  const skill = offers().find(t=>t.files[0].endsWith('/SKILL.md')), own = String(skill.issue)
+  assert.deepEqual(units({...menu,order:[own],priorities:{[own]:2},donations:Object.fromEntries([entry({...skill,needs:[]})])}).find(skill.issue).waits,[])
   assert.deepEqual(find(a.issue,{files:['components/group-tickets/examples/other.md']}).waits,['Files outside its reviewed packet'])
   // Values of #9064 in queue 2027-01-01.5, with the details that it still lacks filled in. No GitHub label is involved.
   const order = ['9064','10417'], pilot = {offered:true,title:'Runner pilot',outcome:'One supervised attempt',files:['components/group-runner/PILOT.md'],needs:{},

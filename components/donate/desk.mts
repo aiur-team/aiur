@@ -20,6 +20,8 @@ const { eligible, free, policy, repo, units }: {
 
 const repoId = '1241902373'
 const hour = 3_600_000
+// One account works on one ticket. Returned ones may wait for a check, but nobody can occupy the whole queue.
+const maxHeld = 3
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 const op64 = (value: string) => /^[0-9a-f]{64}$/.test(value)
 
@@ -83,6 +85,18 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     return String(last)
   }
 
+  /** Count what one account still occupies on other tickets. Time alone never makes room. */
+  function makesRoom(account: number, issue: number, pr?: number) {
+    const held = entries().filter(entry => entry.account === account && entry.task?.workKey !== String(issue)).filter(({ op }) => {
+      const status = desk.lookup(op)?.status
+      return status && status !== 'released' && status !== 'reconciled'
+    })
+    const working = held.find(({ op }) => !existsSync(join(dir, op + '.return.json')))
+    need(!working, 'This account has not returned #' + working?.task?.workKey + '.')
+    // Answering a review of an open draft adds no new ticket.
+    need(pr || held.length < maxHeld, 'This account has ' + maxHeld + ' returned tickets that wait for a check.')
+  }
+
   /**
    * Use the desk's own unresolved work, which can be newer than the published list. This catches a ticket that must
    * follow other work. The desk itself decides about the same ticket or file, so those rows stay out.
@@ -112,6 +126,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       need(packetFor(task, base) === request.packet, 'The scope differs from the published one.')
       if (request.pr) need((await ownPull(request.pr, account, issue)).state === 'open', 'This PR is closed.')
       await eligible(task, { id: account }, get, project, request.pr)
+      makesRoom(account, issue, request.pr)
       if (!existsSync(join(dir, file))) save(file, { op, account, task: {
         action: 'acquire', repoId, workKey: String(issue), holder: 'github-' + account, op, scopes: task.files, base,
         packetDigest: request.packet, expectedGeneration: after ?? prior(String(issue)), ttlMs: hours * hour,

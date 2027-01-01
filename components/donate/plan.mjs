@@ -60,6 +60,8 @@ export function units(page) {
     if (!unit?.task) return unit
     const { known, original } = packet(issue)
     if (original && !unit.task.files.every(f=>original.files.has(f))) unit.waits.push('Files outside its reviewed packet')
+    // Our own agents follow these guides. Only a reviewed packet can open one.
+    if (!original && unit.task.files.some(f=>/\/SKILL\.md$/i.test(f))) unit.waits.push('A skill file needs the owner')
     const needs = [...new Set([...unit.task.needs,...original?.needs ?? []])]
     const brief = original ? issue : needs.findLast(n=>known.has(n))
     return {...unit,task:{...unit.task,needs,brief}}
