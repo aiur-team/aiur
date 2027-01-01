@@ -54,8 +54,16 @@ export function reviewCard(row: Snapshot | null | undefined) {
   const cards = review.cards.map(({ id, label }) => ({
     id, label, primary: id === saved?.primary, rating: ratings.get(id),
   }))
+  // Ratings alone approve nothing. Single mode keeps the other likes as a shortlist.
+  const approvedIds = saved?.verdict !== 'approve' ? undefined :
+    cards.filter(({ primary, rating }) => rating?.like && (primary || review.mode === 'multiple')).map(({ id }) => id)
   return {
     request_id, revision, question: row.question, evidenceHash: row.evidenceHash, mode: review.mode, cards,
+    /**
+     * The options that the saved answer approves, in card order and never empty. Undefined without an explicit approval.
+     * It counts for this revision only and opens no gate. Who answered is not checked here, so the host checks `answer.responder`.
+     */
+    approvedIds,
     answer: structuredClone(reviewCommand),
     /** Pass only to the host's authorized Request writer. It checks the whole answer and the current grant. */
     submission: saved ? undefined : (key: string, judgment: Judgment) =>

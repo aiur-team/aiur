@@ -514,6 +514,65 @@ test('the standalone widget round trips selected and empty judgments through one
   }
 })
 
+test('only an explicit approval names options: the favorite in single mode, every liked one in multiple mode', () => {
+  const deck = ['first', 'second', 'third', 'fourth'].map(id => ({ id, label: 'Same name' }))
+  const judged = { likes: [{ id: 'first' }, { id: 'second' }], dislikes: [{ id: 'third' }], primary: 'second', reviewAgain: false }
+  const { primary, ...open } = judged, approve = { ...judged, verdict: 'approve' as const }
+  for (const [mode, review, expected] of [
+    ['single', approve, ['second']], ['multiple', approve, ['first', 'second']],
+    ['multiple', { ...open, verdict: 'approve' }, ['first', 'second']],
+    ...(['single', 'multiple'] as const).flatMap(mode => [
+      [mode, judged, undefined], [mode, { ...judged, verdict: 'revise' }, undefined], [mode, { ...judged, reviewAgain: true }, undefined],
+      [mode, { likes: [], dislikes: [], reviewAgain: false }, undefined],
+    ] as const),
+  ] as const) {
+    const { read, write, state } = host(), input = { ...question, review: { mode, cards: deck } }, name = mode + ' ' + JSON.stringify(review)
+    assert.equal(typeof request.open(read, input), 'object')
+    const first = request.read(read, 'layout')
+    assert.ok(typeof first === 'object')
+    const draft = reviewCard(first)
+    assert.ok(draft?.submission && draft.approvedIds === undefined)
+    // The reply is lost. The retry names the same ratings in another order.
+    const sent = draft.submission('key', review), retry = { ...sent, review: { ...review, likes: review.likes.toReversed() } }
+    const command = answers.review(write, sent)
+    assert.deepEqual(answers.review(write, retry), command, name)
+    const before = structuredClone(state)
+    assert.deepEqual([before.receipts.size, before.notifications.size], [2, 2])
+    const show = () => {
+      const row = request.read(read, 'layout', 1, { key: 'key', review: retry.review, optionsHash: first.optionsHash })
+      assert.ok(typeof row === 'object' && row.submission === 'matched')
+      return reviewCard(row)!
+    }
+    const shown = show(), mine = shown.approvedIds
+    assert.deepEqual([mine], [expected], name)
+    // A caller that changes its copy changes neither the cards, the answer nor the next read.
+    const same = structuredClone({ cards: shown.cards, answer: shown.answer })
+    mine?.splice(0, 9, 'fourth')
+    assert.deepEqual({ cards: shown.cards, answer: shown.answer }, same)
+    assert.deepEqual(show().approvedIds, expected, name)
+    assert.deepEqual(state, before)
+    // An approval stays with its own revision.
+    assert.equal(typeof request.open(read, { ...input, revision: 2, key: 'open-2' }), 'object')
+    const next = request.read(read, 'layout')
+    assert.ok(typeof next === 'object' && next.revision === 2)
+    const fresh = reviewCard(next)
+    assert.ok(fresh && fresh.approvedIds === undefined)
+  }
+})
+
+test('approved options follow the cards, also in a row whose likes have another order', () => {
+  const deck = ['a', 'b', 'c'].map(id => ({ id, label: id })), { read, write } = host()
+  assert.equal(typeof request.open(read, { ...question, review: { mode: 'multiple', cards: deck } }), 'object')
+  const open = request.read(read, 'layout')
+  assert.ok(typeof open === 'object')
+  const review = { likes: [{ id: 'c' }, { id: 'a' }], dislikes: [], reviewAgain: false, verdict: 'approve' as const }
+  assert.equal(typeof answers.review(write, { request_id: 'layout', revision: 1, optionsHash: open.optionsHash, key: 'key', review }), 'object')
+  const row = request.read(read, 'layout')
+  assert.ok(typeof row === 'object' && row.reviewCommand)
+  // The service saves card order, so this row puts the sent order back.
+  assert.deepEqual(reviewCard({ ...row, reviewCommand: { ...row.reviewCommand, review } })?.approvedIds, ['a', 'c'])
+})
+
 test('an old widget defers on unsupported or incomplete owner data', () => {
   const { read, write } = prepared()
   const open = request.read(read, 'layout')

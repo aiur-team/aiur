@@ -200,12 +200,12 @@ const unseen=['Compact','Not rated','Wide','Not rated','Split','Not rated']
 type Snapshot=Exclude<Awaited<ReturnType<TicketRequestHost['read']>>,string>
 
 // The Request service and the widget's projection are real. A copy of the saved state stands in for a reload.
-function reviewed(t:TestContext, answer?:ReviewResponse['review'], mode:'single'|'multiple'='multiple') {
+function reviewed(t:TestContext, answer?:ReviewResponse['review'], mode:'single'|'multiple'='multiple', deck=cards) {
   const page=setup(t), signer={kind:'user', id:'creator'} as const
   let saved:Project={history:new Map(), notifications:new Map(), receipts:new Map(), gaps:[]}
   const reads={project:'P', transact:((_,apply)=>apply(saved,signer.id,100,signer)) as Authority['transact']}
   const writes={project:'P', transact:((_,apply)=>apply(saved,signer)) as ResponseAuthority['transact']}
-  const question={...card,options:[],review:{mode,cards}}
+  const question={...card,options:[],review:{mode,cards:deck}}
   assert.equal(typeof reader.open(reads,question),'object')
   const held=(revision?:number)=>{
     const view=reader.read(reads,'layout',revision)
@@ -269,6 +269,17 @@ test('the same approval chooses only the favorite in single mode and every liked
   for(const [mode,rule] of [['single',one],['multiple',several]] as const) {
     assert.deepEqual(await reviewed(t,answer,mode).show(),lines('No decision yet',rule,'Liked · Favorite','Liked'))
     assert.deepEqual(await reviewed(t,{...answer,verdict:'revise'},mode).show(),lines('Changes requested',rule,'Liked · Favorite','Liked'))
+  }
+})
+
+test('options with the same label stay apart by their ID',async t=>{
+  const deck=['a','b','c','d'].map(id=>({id,label:'Same name'}))
+  const answer={...nothing,likes:[{id:'b'},{id:'a'}],dislikes:[{id:'c'}],primary:'b',verdict:'approve'} as const
+  for(const [mode,rule,names,first] of [['single','One option can be chosen','Same name','Liked · Not chosen'],
+    ['multiple','Several options can be chosen','Same name, Same name','Liked · Chosen']] as const) {
+    const result='Approved · '+names
+    assert.deepEqual(await reviewed(t,answer,mode,deck).show(),['Request · '+result,'Revision 1 · Reviewed by creator','Which layout?',rule,
+      'Same name',first,'Same name','Liked · Favorite · Chosen','Same name','Disliked','Same name','Not rated',result])
   }
 })
 
