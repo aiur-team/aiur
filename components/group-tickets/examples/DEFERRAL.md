@@ -30,6 +30,25 @@ Release 5 goes live on another target, then on the right one while nobody listen
 7. If the result has `unclear`, show those versions to a person. A rank may have returned already, and the saved history cannot show it. Nothing is proposed, and a new hold gets `uncertain` and saves nothing. The ticket can still go on. See [unclear history](#limits).
 8. Ask [`decide`](../src/decide.ts) what may happen next. Admission and launch stay with their owners.
 
+## Run one pass over the saved times
+
+[`due-check.mts`](due-check.mts) is a small host for steps 3 to 7. It keeps the tickets, the queue and all receipts in one SQLite file, looks at every ticket once and exits. It prints one line for each ticket that waits for a check.
+
+```bash
+node components/group-tickets/examples/due-check.mts TICKETS.db RELEASES.db
+```
+
+| `status` | Meaning |
+| --- | --- |
+| `checked` | The time was reached. `queue` has the outcome or refusal of the queue if a rank had to return. Show `unclear` to a person, as in step 7 |
+| `later` | The check is planned for `dueMs`. Nothing was read or changed |
+| `missing time` | The ticket still needs a check, or nobody can tell, and none is planned. Nothing was changed, also if its end was reached. Show it to a person |
+| `withheld` or `uncertain` | The check had no right or no clear answer, or the ticket has left the queue. The time stays due for the next pass. Show a repeated one to a person |
+
+Your host still has to fill both files with `openHost`, `deferTicket` and `openReleases`, or its own stores. **It also has to start every pass, notice when none runs, and limit each lookup of a release.** The grants and the release owner here are simulated. Use this for independent holds only, with one scope and one record per ticket. Its file is no shared store for two machines.
+
+The [tests](due-check.test.mts) use separate processes and a given clock. They cover a killed process, a missed release, two passes at once and a newer decision.
+
 ## Apply a proposal in the queue
 
 A proposal can reach the queue late, also after a newer one. Comparing it with the last applied version is not enough, because an older version was perhaps never applied. In one step with the ticket record and the rank, the queue must check that:
