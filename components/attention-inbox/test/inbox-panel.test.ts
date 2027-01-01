@@ -646,6 +646,19 @@ test('the old card stays while Request cannot prove that it was replaced without
     client.close()
   }
 
+  // An older answered revision in the place of the current one proves no newer one.
+  const mixed = machine(), seen = panel(mixed)
+  mixed.open('A')
+  assert.ok(typeof mixed.respond('A') === 'object')
+  mixed.open('A', 2)
+  assert.deepEqual(objects(seen.refresh()), ['A@2'])
+  mixed.open('A', 3)
+  const saved = mixed.saved.questions.history.get('A')!
+  saved[2] = saved[0]
+  const doubtful = seen.refresh()
+  assert.deepEqual([objects(doubtful), doubtful?.gaps, doubtful?.decisions], [['A@2'], [gap('requests')], []])
+  seen.close()
+
   // The name of a request says nothing about its project. Only the cards of this one are compared.
   const other = machine(), far = { ...requestLink('A'), project: 'neighbor' }
   other.open('A')
