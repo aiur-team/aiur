@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { bytes, first, name, own, rankHosts, type Need, type Offer, type Weaker } from './BO-30/hosts.mts'
+
+export { rankHosts, type Offer, type Weaker } from './BO-30/hosts.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-30.md, integration/reviews/27-39.md,
 // integration/HOST-CAPACITY.md (ticket checks), integration/IMPACT.md (several slots open at once and the proposed tie preference).
-// No merged code exists for this owner yet.
+// The merged code is in components/group-scheduler. Its test/host-comparison.test.mts compares the real choice of a host with BO-30/hosts.mts inside its own bounds.
 // Domain of the choice: two tasks of two projects with five service values (one missing), four weights, two urgencies, three impacts, one earlier pass, both queue orders.
 // The main sweep starts both projects at measured zero. A second sweep varies four occupancy values (one missing) and three service ratios in both task orders.
 // Two hosts with three priorities, four slot counts, three handoff facts, freshness, one capability, a pin, and money for both, for one or for neither of them. Bursts of ten slots on two hosts.
+// Three usable hosts with three priorities, two slot counts and three handoff facts, in every input order. Four or more hosts are not enumerated.
 // Domain of the dispatch: tasks T (ranked first) and U, one slot, two callers, two queue revisions, two attempts for T, a pause, a question that opens and closes,
 // a withdrawn grant or an ended offer, a lost launch and every order of these. U has one attempt. A lost launch can still arrive late, or it ran and ended unseen.
 // Domain of the holds: every set of four holds, one key and three answers.
@@ -19,6 +23,7 @@ export const contract = {
     'Host Capacity reports current occupied slots per project, including measured zero. An omitted count is unknown.',
     'Release counts, when supplied, come from one trusted Build Order snapshot. The caller identifies the oldest fitting waiter already passed once.',
     'Admission reads all facts and saves claim, slot and dispatch key in one step. The launcher checks the same facts again when the launch arrives.',
+    'A handoff fact says only whether a host saves time, not how much. Two hosts that save different amounts are equal here.',
     'One gateway has one funded route per task. A caller keeps every key that it has sent.',
     'A withdrawn grant or an ended offer never returns. A new one has a new name and needs a new plan.',
     'A refusal or an exit comes from the launcher for this exact key. Silence proves nothing.',
@@ -27,7 +32,7 @@ export const contract = {
     'Only an eligible task on a fresh, fitting host with a known free slot is chosen, and only with money for this task on this host. Unknown is never free.',
     'Within the highest urgency the project with the least service for its weight goes first, compared exactly. Missing service gives no winner.',
     'Projects tied for least weighted service need known occupancy. Lower occupancy per weight wins before wait protection, comparable release counts, queue order and stable work key.',
-    'Among usable hosts the lowest stated priority wins, then more slots, then the fixed order of the identity. The order of the input never matters.',
+    'Among usable hosts the lowest stated priority wins, then more slots, then a host that saves time, then the fixed order of the identity. A saving counts only if every host still tied has a measurement. The order of the input never matters.',
     'A burst charges each choice for the preview only. Measured service and grants stay unchanged.',
     'The place goes to the task that is first at the admission, whoever asks first. A place that was given stays given.',
     'A plan for an older queue starts nothing. That, a stop, an open question, a withdrawn grant and an ended offer also stop a launch that is already on its way.',
@@ -50,28 +55,15 @@ export const contract = {
   },
 } as const
 
-export type Task = {
-  project: string, id: string, urgency: number, order: number, eligible?: boolean, needs: readonly string[], pin?: { gateway: string, instance: string }
-  // Per gateway. A missing entry means that nobody knows.
-  funded: Readonly<Record<string, boolean>>
+export type Task = Need & {
+  project: string, id: string, urgency: number, order: number, eligible?: boolean
   // How many tickets this step releases, and whether a smaller task already went before it once.
   releases?: number, passed?: boolean
 }
-export type Offer = { gateway: string, instance: string, fresh: boolean, priority?: number, slots?: number, has: readonly string[], near?: boolean, limit?: string }
 export type Facts = {
   tasks: readonly Task[], offers: readonly Offer[], weights: Readonly<Record<string, number>>, service: Readonly<Record<string, bigint | undefined>>
   occupied: Readonly<Record<string, number | undefined>>, limits: Readonly<Record<string, number>>
 }
-export type Weaker = 'round the ratio' | 'missing service is zero' | 'service before urgency' | 'compare raw service' | 'impact before service' | 'partial impact counts' | 'forget the pass' |
-  'first in the list wins' | 'unknown slots are free' | 'old offers count' | 'capability is a preference' | 'unset priority first' | 'slots before priority' | 'ignore the handoff' |
-  'move a pinned task' | 'unknown eligibility is ready' | 'unknown funding is enough' | 'no provisional charge' | 'inherited names count' |
-  'money for any host is enough' | 'round the occupancy' | 'occupancy after impact' | 'missing occupancy is zero'
-
-// A name from outside can be 'constructor'. Only a value that was really given counts.
-const own = <T,>(values: Readonly<Record<string, T>>, key: string, weaker?: Weaker): T | undefined => Object.hasOwn(values, key) || weaker === 'inherited names count' ? values[key] : undefined
-const bytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b))
-const name = (offer: { gateway: string, instance: string }) => JSON.stringify([offer.gateway, offer.instance])
-const first = (...differences: number[]) => differences.find(difference => difference !== 0) ?? 0
 
 /** Hold for missing service at the highest urgency or unknown occupancy among projects tied for the lead. */
 export function rankWork(tasks: readonly Task[], facts: Pick<Facts, 'weights' | 'service' | 'occupied'>, weaker?: Weaker): Task | 'incomplete-service' | undefined {
@@ -102,25 +94,6 @@ export function rankWork(tasks: readonly Task[], facts: Pick<Facts, 'weights' | 
   return tied.sort((a, b) => first(
     ...(weaker === 'occupancy after impact' ? [pass(a, b), impact(a, b), occupancy(a, b)] : [occupancy(a, b), pass(a, b), impact(a, b)]),
     ...(weaker === 'first in the list wins' ? [] : [a.order - b.order, bytes(a.project, b.project), bytes(a.id, b.id)])))[0]
-}
-
-/** Each host with the reason why it cannot take the task, or the best host first. */
-export function rankHosts(task: Task, facts: Pick<Facts, 'offers' | 'limits'>, weaker?: Weaker) {
-  const money = (offer: Offer) => weaker === 'money for any host is enough' ? Object.values(task.funded).includes(true) : own(task.funded, offer.gateway)
-  const reason = (offer: Offer) =>
-    task.pin && name(task.pin) !== name(offer) && weaker !== 'move a pinned task' ? 'pinned elsewhere' : !offer.fresh && weaker !== 'old offers count' ? 'stale' :
-    task.needs.some(need => !offer.has.includes(need)) && weaker !== 'capability is a preference' ? 'missing capability' :
-    money(offer) === undefined && weaker !== 'unknown funding is enough' ? 'funding unknown' : money(offer) === false ? 'not funded' :
-    offer.slots === undefined && weaker !== 'unknown slots are free' ? 'slots unknown' : offer.slots === 0 ? 'full' :
-    offer.limit !== undefined && !((own(facts.limits, offer.limit) ?? 0) >= 1) ? 'shared limit' : undefined
-  const usable = facts.offers.filter(offer => !reason(offer)), comparable = weaker !== 'ignore the handoff' && usable.every(offer => offer.near !== undefined)
-  const unset = weaker === 'unset priority first' ? -1 : Infinity, priority = (a: Offer, b: Offer) => a.priority === b.priority ? 0 : (a.priority ?? unset) - (b.priority ?? unset)
-  const slots = (a: Offer, b: Offer) => (b.slots ?? 0) - (a.slots ?? 0)
-  return {
-    usable: usable.sort((a, b) => first(...(weaker === 'slots before priority' ? [slots(a, b)] : []), priority(a, b), slots(a, b), comparable ? Number(b.near) - Number(a.near) : 0,
-      ...(weaker === 'first in the list wins' ? [] : [bytes(a.gateway, b.gateway), bytes(a.instance, b.instance)]))),
-    excluded: facts.offers.flatMap(offer => { const why = reason(offer); return why ? [name(offer) + ' ' + why] : [] }).sort(bytes),
-  }
 }
 
 export type Placement = { task: Task, offer: Offer, excluded: string[] } | { hold: 'none-eligible' | 'incomplete-service' | 'invalid', excluded: string[] }
@@ -319,6 +292,27 @@ function hosts(weaker?: Weaker) {
   return [count, chosen, wrong]
 }
 
+function orders<T>(items: readonly T[]): T[][] {
+  return items.length < 2 ? [[...items]] : items.flatMap((item, i) => orders(items.toSpliced(i, 1)).map(rest => [item, ...rest]))
+}
+
+/** Three usable hosts. The expected host comes from removing the losers of one rule after the other, not from sorting. */
+function trios(weaker?: Weaker) {
+  let count = 0, wrong = 0
+  const kinds = [undefined, 0, 1].flatMap(priority => [1, 2].flatMap(slots => [undefined, false, true].map(near => ({ priority, slots, near }))))
+  for (const x of kinds) for (const y of kinds) for (const z of kinds) {
+    // The identities are in the order of their bytes.
+    const offers = [host('A', x), host('B', y), host('a', z)], lists = orders(offers).map(given => rankHosts(job('p', '1'), { offers: given, limits: {} }, weaker).usable)
+    const stated = offers.flatMap(({ priority }) => priority ?? []), lowest = stated.length ? Math.min(...stated) : undefined
+    let left = offers.filter(({ priority }) => priority === lowest)
+    left = left.filter(({ slots }) => slots === Math.max(...left.map(offer => offer.slots!)))
+    if (left.every(({ near }) => near !== undefined) && left.some(({ near }) => near)) left = left.filter(({ near }) => near)
+    count++
+    if (lists.some(list => list[0] !== left[0] || list.length !== 3 || list.some((offer, i) => offer !== lists[0][i]))) wrong++
+  }
+  return [count, wrong]
+}
+
 function bursts(weaker?: Weaker) {
   let count = 0, wrong = 0
   for (const sa of [0, 99, 100, 250]) for (const sb of [0, 99, 100, 250]) for (const wa of [1, 3, 7]) for (const wb of [1, 3, 7]) for (const turned of [false, true]) {
@@ -353,8 +347,21 @@ test('BO-30 bounded: only a tie for least weighted service needs both occupancy 
   assert.deepEqual([count, holds], [1_536, 224])
 })
 
-test('BO-30 bounded: every choice of two tasks, of two hosts and of ten slots', () => {
-  assert.deepEqual([works(), hosts(), bursts()], [[57_600, 16_128, 0], [165_888, 15_228, 0], [288, 0]])
+test('BO-30 allowed: a saving decides among the tied hosts, and a smaller host without a measurement does not stop it', () => {
+  const a = host('A'), b = host('B', { slots: 2, near: false }), c = host('C', { slots: 2, near: true }), task = job('a', '1', { funded: { A: true, B: true, C: true } })
+  const ranked = (offers: Offer[], weaker?: Weaker) => orders(offers).map(given => rankHosts(task, { offers: given, limits: {} }, weaker).usable.map(({ gateway }) => gateway).join(''))
+  const always = (offers: Offer[], answer: string, weaker?: Weaker) => assert.deepEqual([...new Set(ranked(offers, weaker))], [answer])
+  always([a, b, c], 'CBA')
+  always([b, c], 'CB')
+  // With two slots A is in the tie. Nobody knows whether it saves time, so the identity decides.
+  always([{ ...a, slots: 2 }, b, c], 'ABC')
+  always([a, b, c], 'BCA', 'every usable host needs a measurement')
+  // The rule is the same in a group that does not win.
+  always([{ ...a, priority: 0 }, b, c], 'ACB')
+})
+
+test('BO-30 bounded: every choice of two tasks, of two or three hosts and of ten slots', () => {
+  assert.deepEqual([works(), hosts(), trios(), bursts()], [[57_600, 16_128, 0], [165_888, 15_228, 0], [5832, 0], [288, 0]])
   const even = burst(facts({ weights: { a: 1, b: 1 }, service: { a: 99n, b: 100n }, offers: [host('A', { slots: 4 }), host('B', { slots: 6 })],
     tasks: ['a', 'b'].flatMap(project => Array.from({ length: 10 }, (_, id) => job(project, String(id)))) }), 10n)
   assert.equal(even.chosen.filter(({ task }) => task.project === 'a').length, 5)
@@ -370,6 +377,8 @@ test('BO-30 negative control: each weaker ranking gives someone the wrong place'
     'first in the list wins', 'money for any host is enough', 'unknown funding is enough']
   for (const weaker of inWork) assert.ok(works(weaker)[2] > 0, weaker)
   for (const weaker of inHosts) assert.ok(hosts(weaker)[2] > 0, weaker)
+  // Two hosts cannot show this one. Without a tie the higher rules decide, and in a tie both hosts need a measurement anyway.
+  assert.deepEqual([hosts('every usable host needs a measurement')[2], trios('every usable host needs a measurement')[1]], [0, 45])
   assert.ok(bursts('no provisional charge')[1] > 0)
   for (const [weaker, more] of [['unknown eligibility is ready', { eligible: undefined }], ['unknown funding is enough', { funded: {} }]] as const) {
     const unsure = facts({ tasks: [job('a', '1', more)] })
