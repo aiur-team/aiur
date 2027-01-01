@@ -169,7 +169,8 @@ if (src.claimsDigest !== undefined) {
   const records = process.argv[3] ? JSON.parse(readFileSync(process.argv[3],'utf8')) : JSON.parse(local('queue.json')).claims
   publicPage.claims = checkProjection(publicPage,records,src.claimsDigest,pickupQueue)
 }
-const capacity=await observeCapacity(root,publicPage,[...inReview.keys()])
+const reviewPaths=pulls.filter(([,target])=>target==='v1').map(([number])=>({number,files:src.pullFiles[number].paths}))
+const capacity=await observeCapacity(root,publicPage,scopes,reviewPaths)
 const md=[
   '# Aiur V1 build order and queue',
   '',

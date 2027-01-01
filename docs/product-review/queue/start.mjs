@@ -18,14 +18,10 @@ export function projectPairs(pairs, open) {
   return {conflicts,waiting}
 }
 
-/** Fixed, equally capable offers exercise a single snapshot. Nothing is sent, reserved or started. */
-export async function observeCapacity(root, page, coveredPaths) {
-  const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
-  const { pickupQueue } = await import(new URL('donate/queue.ts',root))
-  assert.equal(page.mode,'planning')
-  const contributor = pickupQueue(page)
-  assert.deepEqual(contributor.issues,page.order.map(Number))
-  const open = contributor.issues.filter(n => !page.holds.includes(String(n)))
+/** One dry pass using the shipped project reader. Only the independently saved scopes supply the approved jobs. */
+export async function projectPass(root,page,scopes,pulls,claims=page.claims ?? []) {
+  const { projectHost } = await import(new URL('group-scheduler/examples/project-queue.mts',root))
+  const open = page.order.map(Number).filter(n => !page.holds.includes(String(n)))
   const ids = open.map(n => 'example-' + n)
   const offers = ids.map(optionId => ({
     gateway:'local', optionId, budget:optionId, sampleId:optionId + '-ready', slots:1,
@@ -35,14 +31,40 @@ export async function observeCapacity(root, page, coveredPaths) {
   const keys = open.map(number => ({number,id:'fixture-' + number,updated:page.taken}))
   const jobs = keys.map(key => ({
     ...key, workers:ids, original:null, operation:'code',
-    needs:Object.keys(page.donations[key.number].needs).map(Number), scopes:page.donations[key.number].files,
+    needs:Object.keys(scopes[key.number].needs).map(Number), scopes:scopes[key.number].files,
   }))
-  const checked = [...new Set(jobs.flatMap(job => job.needs))]
+  const receipts = {}
+  for (const {number} of jobs) {
+    for (const [n,pr] of Object.entries(scopes[number].needs)) {
+      if (Object.hasOwn(receipts,n)) assert.equal(receipts[n],pr)
+      receipts[n] = pr
+    }
+  }
   const batch = {
-    revision:page.base, queue:{...page,claims:[]}, claimed:coveredPaths, checked, offers, jobs,
+    revision:page.base, offers, jobs,
     observedMs:1, validUntilMs:2, newWork:offers.length,
     issues:keys.map(key => ({...key,open:true,clear:true,pull:null})),
   }
+  const outstanding = claims.map(row => ({workKey:String(row.issue),scopes:row.files}))
+  return projectHost([],{
+    now:() => 1,
+    approved:async () => ({batch,receipts,steps:new Map()}),
+    desk:{snapshot:() => ({outstanding})},
+    published:async () => ({page,pulls}),
+  }).batch()
+}
+
+/** Fixed, equally capable offers exercise a single snapshot. Nothing is sent, reserved or started. */
+export async function observeCapacity(root, page, scopes, pulls) {
+  const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
+  const { pickupQueue } = await import(new URL('donate/queue.ts',root))
+  assert.equal(page.mode,'planning')
+  const contributor = pickupQueue(page)
+  assert.deepEqual(contributor.issues,page.order.map(Number))
+  const { batch,off } = await projectPass(root,page,scopes,pulls)
+  assert.deepEqual([...off],[], 'check the project files and delivery receipts')
+  const { jobs,offers } = batch
+  const open = jobs.map(job => job.number)
   if (!jobs.length) return {count:0, readable:0, selected:[], maintainerOnly:[]}
   const plan = planTeam(batch,[],1)
   assert.equal(plan.problem,undefined)

@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.82",
-  "base": "9fe06fba8d9e4a47910aee84d830350922ecbbc4",
-  "taken": "2027-01-01 10:22:54 UTC",
+  "revision": "2027-01-01.83",
+  "base": "5fd5930bf5b87c45449663bbd9c744bb3aa9d54f",
+  "taken": "2027-01-01 10:36:20 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 94,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,7 +28,6 @@
     "10593",
     "10613",
     "10616",
-    "10624",
     "10625",
     "10626",
     "10633",
@@ -59,8 +58,6 @@
     "10153",
     "10544",
     "10559",
-    "10615",
-    "10618",
     "10634",
     "10635",
     "10641",
@@ -127,7 +124,6 @@
     "10593",
     "10613",
     "10616",
-    "10624",
     "10625",
     "10626",
     "10447",
@@ -157,10 +153,10 @@
     "10153",
     "10544",
     "10559",
-    "10615",
-    "10618",
     "10634",
     "10635",
+    "10641",
+    "10642",
     "10376",
     "10374",
     "10235",
@@ -180,6 +176,7 @@
     "10497",
     "10498",
     "10512",
+    "10460",
     "9179",
     "9202",
     "9419",
@@ -291,10 +288,7 @@
     "10601": 1,
     "10602": 1,
     "10613": 1,
-    "10615": 2,
     "10616": 1,
-    "10618": 2,
-    "10624": 1,
     "10625": 1,
     "10626": 1,
     "10633": 1,
@@ -343,10 +337,7 @@
       "10559",
       "10593",
       "10613",
-      "10615",
       "10616",
-      "10618",
-      "10624",
       "10625",
       "10626",
       "10633",
@@ -1589,10 +1580,9 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Generation 4 through 11:29 from e80891c3 with the preserved history. Keep notices separate and return local evidence.",
+      "outcome": "#10439 delivered the first correction. Reproduce repeated notices across moves and the ordinary lost reply separately. Keep the parent open.",
       "holds": [
-        "PR #10439",
-        "active · cloud-v1-claude"
+        "assessment · Intake owner"
       ],
       "files": [
         "components/group-intake/examples/OUTCOMES.md",
@@ -1798,8 +1788,10 @@
       "offered": true,
       "title": "Work Claims · Show how to hand over a ticket after a lost reply",
       "scope": "Handover example",
-      "outcome": "Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.",
-      "holds": [],
+      "outcome": "Through 12:25 UTC. Replay a lost transfer and a later renewal in one offline guide.",
+      "holds": [
+        "active · audit-unresolved"
+      ],
       "files": [
         "components/work-claims/examples/CONTENTION.md"
       ],
@@ -1910,8 +1902,9 @@
       "offered": true,
       "title": "Run Telemetry · Keep same-millisecond operations in recorded order across mirrors",
       "scope": "Operation sequence",
-      "outcome": "Through 12:07 UTC. Keep recorded order within one epoch for simultaneous operations.",
+      "outcome": "Independently compare same-epoch operations on #10650.",
       "holds": [
+        "PR #10650",
         "active · cloud-runner"
       ],
       "files": [
@@ -1928,8 +1921,9 @@
       "offered": true,
       "title": "Analytics · Keep a corrected metric when an older Telemetry revision arrives late",
       "scope": "Analytics correction",
-      "outcome": "Through 12:07 UTC. Compare two export paths against reversed revisions and disputed copies.",
+      "outcome": "Check #10651 on reversed revisions and disputed copies.",
       "holds": [
+        "PR #10651",
         "active · test-t2"
       ],
       "files": [
@@ -2000,7 +1994,7 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "Review #10594 at 85c65b9e against the two-place round with a refused repair, missing lookup and a rival.",
+      "outcome": "#10594 at 338bb1b6 passed the lead read. Check the refused repair and rival case independently before delivery.",
       "holds": [
         "PR #10594",
         "active · Cloud C"
@@ -2043,9 +2037,10 @@
       "offered": true,
       "title": "Scheduler · Decide once whether a confirmed worker can continue after V1 moves",
       "scope": "Shared continuation",
-      "outcome": "Use the existing Scheduler and Work Claims to decide continue, fresh or hold after a landing. Preserve the first base and files. Require explicit coverage of all inputs.",
+      "outcome": "#10648 at 5557fa3f holds these paths. Independent read in progress. After landing allow #10600 and #10601 in parallel.",
       "holds": [
-        "active · Cloud B"
+        "PR #10648",
+        "review · Cloud B"
       ],
       "files": [
         "components/group-scheduler/examples/continuation.mts",
@@ -2152,31 +2147,6 @@
         "10560": 10579
       }
     },
-    "10615": {
-      "question": "If one observation adds a review head, did delivery fail or did the two sources see the same edit at different levels of detail?",
-      "offered": true,
-      "title": "Repository Mirror · Confirm one observed edit when only the hook includes its review head",
-      "scope": "Hook confirmation",
-      "outcome": "Confirm equivalent sparse and complete delivery samples in either order while preserving contradictory evidence and the storage reread.",
-      "holds": [
-        "PR #10644",
-        "active · proof-p2"
-      ],
-      "files": [
-        "components/repository-mirror/recovery.ts",
-        "components/repository-mirror/test/recovery.test.ts"
-      ],
-      "needs": {
-        "9124": 9526,
-        "9125": 9543,
-        "9126": 9926,
-        "9129": 9647,
-        "10378": 10395,
-        "10379": 10397,
-        "10566": 10571,
-        "10596": 10606
-      }
-    },
     "10616": {
       "question": "Can a passing test justify continuing after a landing if a package manifest, dynamic read or directory listing is missing from its evidence?",
       "offered": true,
@@ -2195,47 +2165,6 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
-      }
-    },
-    "10618": {
-      "question": "Can a correct choice receipt and a steady served file hide the wrong jump when a player tries it?",
-      "offered": true,
-      "title": "Game delivery · Play the selected jump from a fresh read before crediting the build",
-      "scope": "Chosen game behavior",
-      "outcome": "Feed one approved design to a disposable game. Reopen the served file, play it twice and withhold credit when the builder silently substitutes the default.",
-      "holds": [
-        "active · proof-p3"
-      ],
-      "files": [
-        "components/group-workflow/examples/chosen-play.test.mts"
-      ],
-      "needs": {
-        "9094": 9897,
-        "9130": 9542,
-        "9131": 9550,
-        "10366": 10402,
-        "10540": 10549,
-        "10541": 10577
-      }
-    },
-    "10624": {
-      "question": "Can a reader tell a known admission with no confirmed start from an opening awaiting its reply or an incomplete history?",
-      "offered": true,
-      "title": "Runner · Show whether a known attempt is admitted, opening or still unconfirmed",
-      "scope": "Attempt status",
-      "outcome": "#10636 needs the unnamed history correction. Preserve 60e2978b. Reconfirm a current assignment for the exact two files before any work.",
-      "holds": [
-        "PR #10636",
-        "review · Cloud H"
-      ],
-      "files": [
-        "components/group-runner/examples/attempt-attention.mts",
-        "components/group-runner/examples/attempt-attention.test.mts"
-      ],
-      "needs": {
-        "9063": 9497,
-        "10434": 10442,
-        "10526": 10545
       }
     },
     "10625": {
@@ -2266,8 +2195,9 @@
       "offered": true,
       "title": "Build Queue · Withhold a planning refresh when its project inputs have already changed",
       "scope": "Planning refresh",
-      "outcome": "Through 12:07 UTC. Test same-base changes to PR scope and a moved planning branch before publication.",
+      "outcome": "Review #10645 again after handling duplicate filenames in an apparently complete PR listing.",
       "holds": [
+        "PR #10645",
         "active · Cloud F"
       ],
       "files": [
@@ -2301,8 +2231,9 @@
       "offered": true,
       "title": "Usage · Read an attempt at the current ledger position inside settlement",
       "scope": "Current Usage read",
-      "outcome": "Through 12:15 UTC. Read the current usage of a stopped attempt after a correction to a shared counter.",
+      "outcome": "Review the shared counter over two stopped attempts on #10649.",
       "holds": [
+        "PR #10649",
         "active · Cloud J"
       ],
       "files": [
@@ -2323,8 +2254,9 @@
       "offered": true,
       "title": "PR Evidence · Keep the verdict stable across three receipts for the same attempt",
       "scope": "Three receipt verdict",
-      "outcome": "Through 12:15 UTC. Match the reference on three rows across six orders. Preserve uncertainty on missing evidence.",
+      "outcome": "#10647 at aede8292 passed the lead read. Independently compare BO-10 at three receipts.",
       "holds": [
+        "PR #10647",
         "active · Cloud G"
       ],
       "files": [
@@ -2356,8 +2288,10 @@
       "offered": true,
       "title": "Ticket Details · Keep the first line on append before the reader pages back",
       "scope": "OGM history before paging",
-      "outcome": "Reproduce OGM's 60-line window through the installed consumer before any loadEarlier. Verify exact lines, fallback and withdrawal.",
-      "holds": [],
+      "outcome": "Through 12:25 UTC. Compare first append and withdrawal on installed Ticket Details before loading earlier history.",
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "scripts/packages/cases/ticket-history.handoff.test.mjs"
       ],
@@ -2372,8 +2306,10 @@
       "offered": true,
       "title": "Triggers · Revisit unwatched windows after the alert reader reaches the end",
       "scope": "Missed audit windows",
-      "outcome": "Revisit quiet windows independently of alert progress. Use the existing audit and alert owners to recover a missed notice once across restart.",
-      "holds": [],
+      "outcome": "Through 12:25 UTC. Independently read two pages of missed and quiet windows and preserve one alert.",
+      "holds": [
+        "active · proof-p1b"
+      ],
       "files": [
         "components/group-triggers/examples/audit-observer.mts",
         "components/group-triggers/examples/audit-observer.test.mts"
@@ -2433,53 +2369,6 @@
         "components/group-scheduler/examples/available.test.mts"
       ],
       "packetDigest": "b0b30440309d28cdcbb90021224a33e3e72bcba643be3a094cf1cf3fa4dd5dea"
-    },
-    {
-      "issue": 10593,
-      "op": "c860f71e6162f4cd7beeeb57b3c03e05574e5fbbfc0e819dc4b7502119181f16",
-      "generation": "1",
-      "expiresAtMs": 1798802020046,
-      "files": [
-        "components/group-scheduler/examples/continuation.mts",
-        "components/group-scheduler/examples/continuation.test.mts"
-      ],
-      "packetDigest": "b192715092f8b51d5578496d17cea4d3dd5812ed1257238f5e659732103119c7"
-    },
-    {
-      "issue": 10408,
-      "op": "32406b57b76081e42ac7a4cf94329eae8e76a6318a9df2fd409077a8a6e8a353",
-      "generation": "4",
-      "expiresAtMs": 1798802981138,
-      "files": [
-        "components/group-intake/examples/OUTCOMES.md",
-        "components/group-intake/src/outcomes.test.ts",
-        "components/group-intake/src/outcomes.ts",
-        "components/group-intake/src/submit.ts",
-        "scripts/packages/cases/correction-notices.handoff.test.mjs",
-        "scripts/packages/cases/correction.handoff.test.mjs"
-      ],
-      "packetDigest": "ea1a25d149c1778138e73b2098796fb52272c5c8fa352a94597100680a749f1b"
-    },
-    {
-      "issue": 10615,
-      "op": "065ba2d9187473d01fbafae5cda0555919726747e00c3b65652fe175729f0dda",
-      "generation": "1",
-      "expiresAtMs": 1798803763375,
-      "files": [
-        "components/repository-mirror/recovery.ts",
-        "components/repository-mirror/test/recovery.test.ts"
-      ],
-      "packetDigest": "85fa292eb96ded11aa506394d375b8c0648314c58dfb1580d739a90fc9489771"
-    },
-    {
-      "issue": 10618,
-      "op": "32af74b95dcf2f18ca893c4229799462b15d5fcf694ed4eaf2af1baeb3d8b317",
-      "generation": "1",
-      "expiresAtMs": 1798803763865,
-      "files": [
-        "components/group-workflow/examples/chosen-play.test.mts"
-      ],
-      "packetDigest": "fc39652ca5ab0978072aad5881c03dd315caed4ebbec992544df8573cc0f4de7"
     },
     {
       "issue": 10616,
@@ -2580,6 +2469,37 @@
         "components/github-access/src/admission.ts"
       ],
       "packetDigest": "15f54a36c84ba95be5af72045b02932bc7309ef68b08244721fa0497f380655e"
+    },
+    {
+      "issue": 10641,
+      "op": "c9414d3bd6585c572e71a0c00508595fabf31a544915cdae4f3eaa3993dc9b18",
+      "generation": "1",
+      "expiresAtMs": 1798806327301,
+      "files": [
+        "scripts/packages/cases/ticket-history.handoff.test.mjs"
+      ],
+      "packetDigest": "fca46095c7361ad38642b1d23497b043555b90e67702ed0f60d24d211b2e55ff"
+    },
+    {
+      "issue": 10642,
+      "op": "6d5c636634d7227e0ebf4547d90a2df8d010b2773b461c1095b965857e8410d9",
+      "generation": "1",
+      "expiresAtMs": 1798806327731,
+      "files": [
+        "components/group-triggers/examples/audit-observer.mts",
+        "components/group-triggers/examples/audit-observer.test.mts"
+      ],
+      "packetDigest": "81f5aa049ce629c2190cea67997db127325b5ff3e38a838a3b4a9532dc2f1235"
+    },
+    {
+      "issue": 10460,
+      "op": "29ea2afef56db4338cd3b9bfb128c04322e8803424639cc9e6420dd2e849a9c5",
+      "generation": "1",
+      "expiresAtMs": 1798806328037,
+      "files": [
+        "components/work-claims/examples/CONTENTION.md"
+      ],
+      "packetDigest": "305c4c00aaf68c812cd78428f827e31b44d50a32e91798faba106ba6429b1b7f"
     }
   ]
 }

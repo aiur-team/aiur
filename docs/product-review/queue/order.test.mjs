@@ -198,3 +198,44 @@ test('parallel markers stay on the original selected rows and respect file rules
     if (line.includes('Maintainer files')) assert(page.donations[n].ownerAction)
   }
 })
+
+test('the project reader rechecks the independently recorded files, deliveries and open PRs', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const root = pathToFileURL(process.cwd() + '/components/')
+  const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
+  const { projectPass } = await import('./start.mjs')
+  const scopes = JSON.parse(read('scopes.json'))
+  const pulls = input.pulls.filter(([,target]) => target === 'v1')
+    .map(([number]) => ({number,files:input.pullFiles[number].paths}))
+  const pass = async (current, others=pulls, desk=page.claims) => {
+    const { batch,off } = await projectPass(root,current,scopes,others,desk)
+    const result = planTeam(batch,[],1)
+    assert.equal(result.problem,undefined)
+    return {selected:result.choices.map(c => c.number),off}
+  }
+  const clean = await pass(page)
+  assert.equal(clean.off.size,0)
+  const marked = doc.split('\n').filter(row => row.startsWith('| **') && row.includes('**Parallel**'))
+    .map(row => Number(row.match(/\/issues\/(\d+)/)[1]))
+  assert.deepEqual(clean.selected,marked)
+  if (!marked.length) return
+  const [first] = marked
+  const one = structuredClone(page)
+  const files = one.donations[first].files
+  files.push('components/example/moved.ts')
+  const moved = await pass(one)
+  assert.equal(moved.off.get(first),'check published files')
+  assert(!moved.selected.includes(first))
+  const two = structuredClone(page)
+  two.donations[first].needs[9000123] = 9000124
+  const wrong = await pass(two)
+  assert.equal(wrong.off.get(first),'check prerequisite receipts')
+  assert(!wrong.selected.includes(first))
+  const occupied = [scopes[first].files[0]]
+  // A new unlinked PR, and a desk reservation unseen by the published page, each hold this path.
+  const extra = await pass(page,[...pulls,{number:9000125,files:occupied}])
+  assert(!extra.selected.includes(first))
+  const late = await pass(page,pulls,[...page.claims,{issue:first,files:scopes[first].files}])
+  assert(!late.selected.includes(first))
+  assert.deepEqual((await pass(page,pulls.toReversed())).selected,marked)
+})
