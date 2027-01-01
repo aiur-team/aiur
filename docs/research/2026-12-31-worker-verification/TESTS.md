@@ -17,6 +17,25 @@
 - **Blank evidence.** An empty text and a space are one value in the model.
 - **Representation.** The model cannot express a missing field against an explicit `undefined`, an extra field, or order 0 against -0.
 
+## Why each control fails
+
+The first batch on which each faulty copy differs. Every row is for the one required case. *Same ID* means an equal observation ID.
+
+| Faulty copy | First differing batch | Model | Faulty copy says |
+| --- | --- | --- | --- |
+| adjacent-only | A pass, another pass, then the first again | Passes, two in history | Unverified, the repeat is a third |
+| changed-copy-ignored | A pass, then a fail with the same ID | Refused | Passes, the fail is gone |
+| repeat-in-history | One pass, delivered twice | One in history | Two in history |
+| conflict-in-scope-only | A pass, then the same ID for another digest | Refused | Passes |
+| dispute-ignored | A pass and a fail of one attempt | Unverified | Fails, because the fail has the later order |
+| missing-order-ignored | A pass, then a fail without an order | Unverified | Passes |
+| failure-hidden | One fail | Fail is in history | History is empty |
+| last-arrival-wins | A later pass arrives before an earlier fail | Passes | Fails |
+
+For the weaker rules, Lean gets an explicit batch and proves the theorem false for it: one observation twice (repeat-counts), a pass with a changed copy (changed-copy-ignored), and a repeat after another observation (adjacent-only).
+
+## Limits of the comparison
+
 The earlier comparison missed a version that recognises only adjacent repeats. The direct test in `assess.test.ts` now covers that case. Malformed order values, an empty selection, several required cases and deliveries across separate calls are outside the model.
 
 **The driver reads `assess.ts` from this checkout, not an installed package.** The same comparison ran once by hand on a package built from this revision and installed offline in an empty project. It matched on all 191,042 batches. The driver does not repeat that step.
@@ -26,3 +45,5 @@ Use the pinned [Lean 4.37.1 and Node 24](../2026-12-25-component-proofs/CURRENT.
 ```bash
 bash docs/research/2026-12-31-worker-verification/tests-deliveries.sh "$LEAN" components "$(mktemp -d)"
 ```
+
+It stops unless each of the eight named theorems is accepted exactly once with standard axioms.

@@ -26,6 +26,8 @@ The two Runner cases in `attempt.test.ts` are ordinary tests. No Runner proof is
 
 SHA-256 at the subject revision. After a change to one of these files, run its driver again and update the row. A changed rule needs a new model first.
 
+**Checked again on 1 January 2027** at [`2eb81228`](https://github.com/aiur-team/aiur/tree/2eb81228d7edc3103e63363f571d8153a76bcc58). All seven files have the same SHA-256. The packed Work Claims archive has the same bytes as at `b6b1c27a`, and both Lean tables have the same bytes as before the drivers changed. The models, comparisons and faulty copies are unchanged. Only the two driver scripts and these pages differ.
+
 | Rule | Input | SHA-256 |
 | --- | --- | --- |
 | Tests | [assess.ts](../../../components/group-testing/src/assess.ts) | `5c755783f4f7bbfe43af6ef1b1d01019ca44f79cf40b2aeaf2b6835939d7c69c` |
@@ -38,20 +40,22 @@ SHA-256 at the subject revision. After a change to one of these files, run its d
 
 ## Negative controls
 
-A driver fails if one of these controls passes or is missing. It also fails on an empty or incomplete run, any difference, a crash or kill of Lean or Node even after full output, or another version of either. For each weaker rule, Lean proves the named theorem false.
+A driver fails if one of these controls passes or is missing. It also fails unless each named theorem is accepted exactly once, and on an empty or incomplete run, any difference, a crash or kill of Lean or Node even after full output, or another version of either. For each weaker rule, Lean proves the named theorem false.
 
 | Rule | Faulty copies of the TypeScript | Weaker rules in Lean |
 | --- | --- | --- |
 | Tests | adjacent-only, changed-copy-ignored, repeat-in-history, conflict-in-scope-only, dispute-ignored, missing-order-ignored, failure-hidden, last-arrival-wins | repeat-counts, changed-copy-ignored, adjacent-only |
 | Work Claims | rollback, anyGeneration, sameGeneration, lateRenewal, lastInstant, shorterRenewal | None. Lean examples show a permitted write and a refused one. |
 
-The weaker rules test two of the eight Tests theorems: `history_keeps_each_once` twice and `changed_copy_refuses` once. For the other six, and for all five Work Claims theorems, no control tests the statement. The Tests driver checks that eight theorems are accepted with standard axioms. The Work Claims driver checks that five are accepted without `sorry`. What each one says must be read.
+The weaker rules test two of the eight Tests theorems: `history_keeps_each_once` twice and `changed_copy_refuses` once. For the other six, and for all five Work Claims theorems, no control tests the statement. Both drivers check that each theorem named in the script is accepted once, with standard axioms and no `sorry`. A name does not say what the theorem states. That must be read.
+
+The companions show how each faulty copy goes wrong: [Tests](TESTS.md#why-each-control-fails) and [Work Claims](CLAIMS.md#why-each-control-fails).
 
 ## What it found
 
 - **Shipped code** · No defect shown.
 - **Existing checks** · Three gaps. The earlier comparison and the direct tests missed a version of `assess` that recognises only adjacent repeats. The Runner tests passed without its open transaction check. Without its attempt ID check, the only failure was a type error in one packaged example. Three new cases cover them.
-- **These drivers** · Five faults, all fixed before this version. They could hide an early failure, accept an empty replay, skip shards, count a crash as a caught fault, or run with a faulty copy missing.
+- **These drivers** · Eight faults, all fixed before this version. They could hide an early failure, accept an empty replay, skip shards, count a crash as a caught fault, or run with a faulty copy missing. Later readings found that both counted theorems without checking names, that one Work Claims shard run twice could replace another, and that the Work Claims driver failed on a relative output folder.
 
 ## What it cost
 

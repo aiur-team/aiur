@@ -9,11 +9,14 @@ assess=group-testing/src/assess.ts
 [[ $(node --version) == v24.* ]] || { echo 'use Node 24'; exit 1; }
 mkdir -p "$out"; out=$(realpath "$out")
 [ -z "$(ls -A "$out")" ] || { echo 'OUT must be empty'; exit 1; }
-# The log must report exactly this many results, all with standard axioms and none with a sorry.
-sound() { # log count
-  local a='(propext|Classical\.choice|Quot\.sound)'
-  [ "$(tr -s '\n ' ' ' < "$1" | grep -oE "' (does not depend on any axioms|depends on axioms: \[$a(, $a)*\])" | wc -l)" = "$2" ] &&
-    [ "$(grep -cE "' (does not depend|depends) on" "$1")" = "$2" ]
+# The log must report exactly these theorems, each once, all with standard axioms and none with a sorry.
+named() { tr -s '\n ' ' ' < "$1" | grep -oE "'[^']+' $2" | cut -d"'" -f2 | sort; } # log ending
+sound() { # log theorem...
+  local log=$1 a='(propext|Classical\.choice|Quot\.sound)' want
+  shift
+  want=$(printf '%s\n' "$@" | sort)
+  [ "$(named "$log" "(does not depend on any axioms|depends on axioms: \[$a(, $a)*\])")" = "$want" ] &&
+    [ "$(named "$log" '(does not depend|depends) on')" = "$want" ]
 }
 
 # Lean compiles a module only below its working directory.
@@ -22,7 +25,9 @@ cd "$out"
 export LEAN_PATH=$out
 "$lean" -DwarningAsError=true -o AssessRows.olean AssessRows.lean > AssessRows.log
 P4_TABLE=$out/table "$lean" -DwarningAsError=true TestsDeliveries.lean > "$out/proof.log" || { cat "$out/proof.log"; exit 1; }
-sound "$out/proof.log" 8 || { echo 'not all eight theorems'; exit 1; }
+theorems=(accepted_iff delivery_is_a_set redelivery_counts_once arrival_order_is_irrelevant
+  history_keeps_each_once changed_copy_refuses disputed_delivery_blocks pass_over_failure_is_a_later_run)
+sound "$out/proof.log" "${theorems[@]/#/AssessRows.}" || { echo 'not each of the eight theorems once'; exit 1; }
 echo "accepted 8 theorems"
 # Node also exits 0 for an empty script, so require the complete counts.
 node "$here/tests-deliveries.mts" "$components/$assess" "$out/table" | tee "$out/replay"
@@ -40,7 +45,7 @@ weaken() { # name theorem old new counterexample
     if (rules.length !== 2 || !red || !claim) throw Error("no statement for " + theorem)
     console.log([rules[0], red[0], `theorem refuted : ¬ (∀ ${claim[1]},\n    ${claim[2]}) :=\n  fun claim => ${proof}`, "#print axioms refuted", "end AssessRows"].join("\n"))
   ' "$out/$1.0" "$2" "$5" > "$out/$1.lean"
-  "$lean" -DwarningAsError=true -Dlinter.unusedVariables=false "$out/$1.lean" > "$out/$1.log" 2>&1 && sound "$out/$1.log" 1 ||
+  "$lean" -DwarningAsError=true -Dlinter.unusedVariables=false "$out/$1.lean" > "$out/$1.log" 2>&1 && sound "$out/$1.log" AssessRows.refuted ||
     { echo "$1: $2 was not proved false"; tail -5 "$out/$1.log"; exit 1; }
   echo "refuted $2 when $1" | tee -a "$out/refuted"
 }

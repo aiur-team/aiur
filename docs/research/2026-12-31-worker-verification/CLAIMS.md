@@ -18,7 +18,24 @@ The TypeScript is compared with a proved model on a small fixed domain. It is no
 - Child grants are not modeled. The replay omits `place`, a changed digest under a used key, the overflow limit and malformed input.
 - The replay uses an in-memory transaction. No database, GitHub destination or crash is tested.
 
-**Run** with Node 24 and Lean 4.37.1. Install the [CI tools](../../../TESTING.md#check-the-changed-components) first. Use absolute paths to new, empty folders for `PACK`, `CALLER` and `OUT`.
+## Why each control fails
+
+The replay judges harm from the grants and clock alone, without asking the model. Counts are for one of the four shards.
+
+| Faulty copy | Differences | Harm it found |
+| --- | --- | --- |
+| rollback: a clock that steps back is accepted | 650,310 | An ended lease revived, an ended write accepted, one file held twice |
+| anyGeneration: a write with another generation is accepted | 4,352 | A write without a grant, a superseded write |
+| sameGeneration: a transfer keeps the generation | 3,550 | Two holders of one generation |
+| lateRenewal: renewal after the end is accepted | 7,812 | An ended lease revived, one file held twice |
+| lastInstant: a write at the exact end is accepted | 3,106 | An ended write accepted |
+| shorterRenewal: a renewal can shorten the lease | 86 | None. A lease that ends early breaks the contract, not the fence |
+
+No Lean control weakens one of the five theorems.
+
+## Run
+
+Use Node 24 and Lean 4.37.1. Install the [CI tools](../../../TESTING.md#check-the-changed-components) first. `PACK`, `CALLER` and `OUT` are new, empty folders. Use absolute paths for `PACK` and `CALLER`, because the steps change folders.
 
 ```bash
 here=$PWD/docs/research/2026-12-31-worker-verification   # from the trusted V1 root
@@ -28,4 +45,4 @@ node scripts/packages/pack.mts "$PACK" work-claims
 bash "$here/claims-run.sh" "$LEAN_BIN" "$CALLER" "$OUT"
 ```
 
-It takes about a minute on four cores. It stops on a failed or missing theorem, an incomplete table, a missing comparison, a difference, a faulty copy that is missing or not caught, or another version of Lean or Node.
+It takes about a minute on four cores. It stops unless each of the five named theorems is accepted exactly once with standard axioms. It also stops on an incomplete table, a shard that is missing or run in place of another, a difference, a faulty copy that is missing or not caught, or another version of Lean or Node.
