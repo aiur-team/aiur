@@ -36,16 +36,6 @@
       "9281": 9681
     }
   },
-  "10404": {
-    "files": [
-      "components/group-workflow/examples/FACTORY.md"
-    ],
-    "needs": {
-      "10382": 10396,
-      "10400": 10401
-    },
-    "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
-  },
   "10405": {
     "files": [
       "components/verify/examples/COVERAGE.md"
@@ -298,18 +288,6 @@
       "10522": 10529
     },
     "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
-  },
-  "10526": {
-    "files": [
-      "components/group-runner/examples/recover-report.mts",
-      "components/group-runner/examples/recover-report.test.mts",
-      "scripts/ci/plan.test.mts"
-    ],
-    "needs": {
-      "9063": 9497,
-      "10504": 10516
-    },
-    "ownerAction": "One expected test name in the CI selector fixture, once #10153 returns its checkout."
   },
   "10528": {
     "files": [

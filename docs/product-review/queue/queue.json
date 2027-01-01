@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.41",
-  "base": "0ff75dc58cec07bfe5a7dc187148015ce86ff89d",
-  "taken": "2027-01-01 06:51:08 UTC",
+  "revision": "2027-01-01.42",
+  "base": "f2ca4282eeca3507697e9bbcc82c56cc95ecf0ff",
+  "taken": "2027-01-01 06:54:17 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 95,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -25,9 +25,7 @@
     "10412",
     "10413",
     "10437",
-    "10404",
     "10291",
-    "10526",
     "10543",
     "10540",
     "10447",
@@ -124,9 +122,7 @@
     "10412",
     "10413",
     "10437",
-    "10404",
     "10291",
-    "10526",
     "10543",
     "10540",
     "10447",
@@ -151,6 +147,8 @@
     "10405",
     "10415",
     "10153",
+    "10506",
+    "10507",
     "10544",
     "10376",
     "10374",
@@ -246,7 +244,6 @@
     "10374": 2,
     "10376": 2,
     "10380": 1,
-    "10404": 1,
     "10405": 2,
     "10406": 1,
     "10408": 1,
@@ -283,7 +280,6 @@
     "10512": 3,
     "10523": 2,
     "10524": 1,
-    "10526": 1,
     "10528": 2,
     "10531": 2,
     "10538": 1,
@@ -307,7 +303,6 @@
       "10332",
       "10371",
       "10372",
-      "10404",
       "10405",
       "10406",
       "10408",
@@ -338,7 +333,6 @@
       "10511",
       "10512",
       "10523",
-      "10526",
       "10528",
       "10531",
       "10540",
@@ -1255,9 +1249,8 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Independent cost estimate posted. Confirm equal coverage, runner minutes and worst shard before making any change. Keep #10526’s files clear.",
+      "outcome": "The shared file is free after #10545. Assess the costed parallel plan with exact-once coverage on the existing limit. No workflow change pending decision.",
       "holds": [
-        "PR #10545",
         "assessment · Cloud C"
       ],
       "files": [
@@ -1522,28 +1515,6 @@
       "files": [],
       "needs": {}
     },
-    "10404": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271850013",
-        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271986932",
-        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8273583543"
-      ],
-      "offered": true,
-      "title": "Factory · trace the 11 stages from the displayed actions to actual callers",
-      "scope": "Factory evidence",
-      "outcome": "Classify each of the 11 stages as observed, simulated or unverified. Carry the latest findings on #10464 into the host and two-ticket checks.",
-      "holds": [
-        "assessment · lead"
-      ],
-      "files": [
-        "components/group-workflow/examples/FACTORY.md"
-      ],
-      "needs": {
-        "10382": 10396,
-        "10400": 10401
-      },
-      "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
-    },
     "10405": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272574099",
@@ -1713,7 +1684,7 @@
       "offered": true,
       "title": "Runner · recheck the original admission before reporting a saved session result",
       "scope": "Runner recovery",
-      "outcome": "The reader and simulated guard landed in #10442 and #10516. Check the real delegate caller in #10526 and keep the operator integration open.",
+      "outcome": "#10442, #10516 and #10545 landed. Verify the installed recovery read and document the host requirement for stable stores and the actual display.",
       "holds": [
         "Awaiting exact return files",
         "assessment · host owner"
@@ -2019,7 +1990,9 @@
       "title": "Attention Inbox · Recover a changed answer behind the previous scan position",
       "scope": "Answer recovery",
       "outcome": "Replace an answer behind a cursor. Recover it after coordinator restart with equal totals, a fresh scan and one current handoff.",
-      "holds": [],
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/attention-inbox/test/changed-answer-restart.test.ts"
       ],
@@ -2040,7 +2013,9 @@
       "title": "Triggers · Distinguish missing promise evidence from a confirmed empty result",
       "scope": "Missed check window",
       "outcome": "Distinguish unavailable evidence from zero overdue work. Restore a lost run response and audit one missed window across restart.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/group-triggers/test/promise-audit.test.ts"
       ],
@@ -2192,30 +2167,6 @@
         "10522": 10529
       },
       "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
-    },
-    "10526": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10526#issuecomment-8274635267"
-      ],
-      "question": "Can a verified result be displayed for a retired session between the final read and the actual consumer?",
-      "offered": true,
-      "title": "Runner · Keep the recovered attempt current until its caller displays the report",
-      "scope": "Recovered report",
-      "outcome": "Review the two-file repair on #10545 against unwritable or missing stores. Keep the test-selection entry unchanged.",
-      "holds": [
-        "PR #10545",
-        "review · Cloud lead"
-      ],
-      "files": [
-        "components/group-runner/examples/recover-report.mts",
-        "components/group-runner/examples/recover-report.test.mts",
-        "scripts/ci/plan.test.mts"
-      ],
-      "needs": {
-        "9063": 9497,
-        "10504": 10516
-      },
-      "ownerAction": "One expected test name in the CI selector fixture, once #10153 returns its checkout."
     },
     "10528": {
       "question": "Does a whole project joining after the first read look empty, unavailable, or like another project’s workers?",
