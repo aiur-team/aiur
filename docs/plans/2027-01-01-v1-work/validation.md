@@ -56,6 +56,12 @@ Only `depends_on` changes the dependency level. The `native_open` and `additiona
 - The [operator review](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292326138) separated fake replay on #9095 and simulated rollback on #9278 from downstream field results. The [OGM baseline](ogm-baseline.md) records 51 matching file digests. It leaves deployed behavior open.
 - The final guide check pairs each of 104 IDs with one study, one issue guide, its shared specification, both navigation indexes, its captured labels, held file paths, conflicts and inputs. All 495 acceptance rows were accounted for. The guides describe expected outcomes. Only dated evidence can support completion.
 
+## Offline review check
+
+The [interactive handout](Aiur-V1.html) reuses the V1 [Build Order diagram](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/components/group-build-order/renderer/review-graph.ts) and the graph stored with the plan. The embedded source has its type annotations removed. The page supplies the dated rows and reading controls. It uses no services or credentials and has no claim action.
+
+In headless Chromium, the page rendered with networking off at widths of 320, 390, 820 and 1,280 pixels. Each view preserved all 104 positions. The map showed 93 prerequisites, 32 conflicts and the seven-ticket chain. The active view showed 18 entries and the five-ticket chain. Searching by exact issue number, switching waves, filtering the four first-wave code entries, following a graph node, clearing a search with no matches and reopening the full view all passed. These were viewport checks, with no physical phone or deployed app involved. The separate queue and delivery suite passed all 21 checks with the updated contributor guide.
+
 [capture]: https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/sources.json
 [live]: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/README.md
 [base]: https://github.com/aiur-team/aiur/tree/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b

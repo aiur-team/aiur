@@ -1,10 +1,12 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 22:13 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 22:34 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
 ## January 1, 2027 · Research and order .136
+
+[Interactive map](../plans/2027-01-01-v1-work/Aiur-V1.html) · [104 ticket guides](../plans/2027-01-01-v1-work/order.md) · [Review corrections](../plans/2027-01-01-v1-work/validation.md#corrections-after-review) · [OGM package baseline](../plans/2027-01-01-v1-work/ogm-baseline.md)
 
 [Delivery research](../plans/2027-01-01-v1-work/README.md) · [Open decisions](../plans/2027-01-01-v1-work/questions-or-commands.md) · [Contributing](queue/PICKUP.md) · [Voice guide](VOICE.md) · [Evening decisions](VOICE-UPDATE.md) · [All 17 operator checks](../plans/2027-01-01-v1-work/operator-checks.md)
 
@@ -13,7 +15,7 @@ Worker status updated January 1, 2027 at 22:13 UTC · Earlier engineering snapsh
 - [#10273](https://github.com/aiur-team/aiur/pull/10273) landed at [383e2f9f](https://github.com/aiur-team/aiur/commit/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b). Only the courtesy test changed since the earlier source reading. The issue remains open for the original author’s handback. Twenty-one issues have PR holds. The page adds six explicit file conflicts to the prior 26 active pairs. The [#10415 handback](https://github.com/aiur-team/aiur/issues/10415#issuecomment-8281394362) clears one historical hold. Review the remaining conditions before dispatch.
 - [Fourteen narrow returns](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8290922411) have local evidence including the [#10735 record](https://github.com/aiur-team/aiur/issues/10735#issuecomment-8290981439). [#10757](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8291155812) still needs the known-PR correction. The project still needs to demonstrate recovery across retries on [#10488](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8291389109).
 - Keep [#10613](https://github.com/aiur-team/aiur/issues/10613#issuecomment-8291303007) and [#10800](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8291304117) with the original authors. Preserve earlier drafts. Read the two corrected test expectations and the order-independent wording before any continuation. The research pass and fresh scope check come first.
-- [Claude and Codex](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291485629) are reading the remaining questions. [OGM corrected two earlier observations](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282). Individual ratings need a round and option version, and the adapter appears to lose the oldest surviving line on a busy task. Neither observation demonstrates delivery of a real Aiur Request.
+- [Claude and Codex](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291485629) completed the first planning review. The next decision for #10153 belongs to the lead. The six-file replacement is selected for planning, with the old files still held. Preserve #10779 before #10790. [OGM corrected two earlier observations](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282). Individual ratings need a round and option version, and the adapter appears to lose the oldest surviving line on a busy task. Neither observation demonstrates delivery of a real Aiur Request.
 
 Earlier entries below describe prior snapshots. Use [the latest queue](queue/README.md), PRs and claims to check current status.
 
