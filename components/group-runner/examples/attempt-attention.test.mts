@@ -129,6 +129,8 @@ test('an older copy of the records cannot pass for a stalled start', async t => 
   let questions = 0
   for (const name of ['h2', undefined]) assert.deepEqual(await job.look({ history: () => name, async refusal() { questions++; return undefined } }), shown(unresolved))
   assert.equal(questions, 0, 'no question about records that are not the known ones')
+  // A caller can have saved the answer of an owner that could not name its records.
+  for (const name of [undefined, '', ' ']) assert.deepEqual(await job.look({ history: () => name }, { history: name as string }), shown(unresolved))
   // Control: if the owner did not notice the restore, the old copy looks like an attempt that never opened.
   assert.deepEqual(await job.look(), shown(admittedOnly))
 
@@ -197,6 +199,22 @@ test('a viewer without access gets nothing, also when it ends during the read', 
   void job.start()
   assert.deepEqual(await job.look({ access(...call) { calls.push(call); return 'result' }, async lookup(_, after, access) { calls.push([after, access]); return job.receipt } }), shown('Started'))
   assert.deepEqual([...new Set(calls.map(call => JSON.stringify(call)))], [JSON.stringify(['P', job.attempt, '4']), '[0,"status"]'])
+})
+
+test('a host with private state works, with and without a saved session', async t => {
+  const job = setup(t), { host: plain, receipt, refusal } = job
+  class Owner implements Host {
+    reservations = plain.reservations; sessions = plain.sessions; #project = 'P'; #history = 'h1'; #refusal = refusal; #receipt = receipt
+    access(project: string) { return project === this.#project ? 'result' as const : undefined }
+    history() { return this.#history }
+    async refusal() { return this.#refusal }
+    async lookup() { return this.#receipt }
+  }
+  const screen: string[] = [], read = () => showAttempt(job.known, new Owner(), status => { screen.push(status) })
+  await read()
+  void job.start()
+  await read()
+  assert.deepEqual(screen, ['Did not start', 'Started'])
 })
 
 test('a display that fails is not shown again, and a caller that reuses its input changes nothing', async t => {

@@ -9,7 +9,10 @@ type Read = Parameters<typeof inspectAdmission>
 /** One attempt that the caller already knows. `history` names the unbroken records in which it was admitted. */
 export type Known = { project: string, history: string, intent: Read[0], binding: Read[2] }
 
-/** Reads of the current owner, and read-only connections to its two saved records. They may share one file. */
+/**
+ * Reads of the current owner, and read-only connections to its two saved records. They may share one file.
+ * From `lookup` and `refusal`, undefined means that the owner was asked and knows of nothing. An owner that could not be asked must throw.
+ */
 export type Host = Pick<Recovery, 'lookup'> & Pick<Required<Recovery>, 'refusal'> & {
   reservations: DatabaseSync, sessions: DatabaseSync
   /** What this viewer may see of this attempt in this project. */
@@ -47,7 +50,8 @@ export async function showAttempt(known: Known, host: Host, show: (status: Statu
     // Ask for the history last, so that it also covers the two reads before it.
     const read = () => {
       const admitted = inspectAdmission(intent, reservations, binding) === 'admitted', saved = sessions.transact(attempt, saved => ({ result: identity(saved) }))
-      return admitted && host.history(project) === history ? { saved } : undefined
+      // Without a name there is nothing to compare, even if the owner cannot name its records either.
+      return admitted && history?.trim() && host.history(project) === history ? { saved } : undefined
     }
     // Recovery answers 'uncertain' for an owner that knows nothing and for a wrong, failed or unasked one. Only the first is no contradiction.
     let silent = false
