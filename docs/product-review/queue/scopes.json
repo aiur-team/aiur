@@ -193,5 +193,67 @@
       "9172": 9701
     },
     "ownerAction": "Maintainer adapter. Implement withdrawals and selection now. Refresh for #10493."
+  },
+  "10495": {
+    "files": [
+      "components/fleet-view/client/read.ts",
+      "components/fleet-view/client/read.test.ts"
+    ],
+    "needs": {
+      "9208": 9748,
+      "9209": 9747
+    }
+  },
+  "10496": {
+    "files": [
+      "components/group-tickets/src/decide.ts",
+      "components/group-tickets/src/decide.test.ts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9093": 9897,
+      "9094": 9897
+    }
+  },
+  "10497": {
+    "files": [
+      "components/group-telemetry/examples/invocations.mts",
+      "components/group-telemetry/examples/invocations.test.mts"
+    ],
+    "needs": {
+      "9177": 9547,
+      "9178": 9549
+    }
+  },
+  "10498": {
+    "files": [
+      "components/group-telemetry/features.test.mts"
+    ],
+    "needs": {
+      "9177": 9547,
+      "9185": 9677,
+      "9186": 9677
+    }
+  },
+  "10500": {
+    "files": [
+      "components/ticket-details/src/controller.ts",
+      "components/ticket-details/src/controller.test.ts"
+    ],
+    "needs": {
+      "9283": 9664,
+      "9284": 9694
+    }
+  },
+  "10501": {
+    "files": [
+      "components/dashboard/src/build-ticket-request.ts",
+      "components/dashboard/build-ticket-request.test.ts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9118": 9532,
+      "9119": 9894
+    }
   }
 }

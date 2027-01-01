@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.22",
+  "revision": "2027-01-01.23",
   "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
-  "taken": "2027-01-01 05:21:24 UTC",
+  "taken": "2027-01-01 05:26:35 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 80,
+    "queued": 86,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -45,10 +45,13 @@
     "10431",
     "10409",
     "10238",
-    "10296",
     "10405",
     "10415",
     "10153",
+    "10495",
+    "10496",
+    "10500",
+    "10501",
     "10458",
     "10459",
     "10376",
@@ -57,6 +60,7 @@
     "10295",
     "10237",
     "10234",
+    "10296",
     "10470",
     "10236",
     "10239",
@@ -68,6 +72,8 @@
     "10262",
     "10332",
     "10452",
+    "10497",
+    "10498",
     "10460",
     "9179",
     "9202",
@@ -111,6 +117,7 @@
     "10404",
     "10291",
     "10447",
+    "10461",
     "10488",
     "10380",
     "10414",
@@ -124,7 +131,6 @@
     "10491",
     "10492",
     "10238",
-    "10296",
     "10405",
     "10415",
     "10376",
@@ -133,6 +139,7 @@
     "10295",
     "10237",
     "10234",
+    "10296",
     "10470",
     "10236",
     "10239",
@@ -250,7 +257,13 @@
     "10491": 2,
     "10492": 2,
     "10493": 1,
-    "10494": 1
+    "10494": 1,
+    "10495": 2,
+    "10496": 2,
+    "10497": 3,
+    "10498": 3,
+    "10500": 2,
+    "10501": 2
   },
   "waves": [
     [
@@ -261,7 +274,6 @@
       "10238",
       "10262",
       "10291",
-      "10296",
       "10332",
       "10371",
       "10372",
@@ -291,6 +303,12 @@
       "10492",
       "10493",
       "10494",
+      "10495",
+      "10496",
+      "10497",
+      "10498",
+      "10500",
+      "10501",
       "9318",
       "9321",
       "9349",
@@ -304,6 +322,7 @@
       "10235",
       "10237",
       "10295",
+      "10296",
       "10374",
       "10376",
       "10380",
@@ -596,7 +615,11 @@
       10238
     ],
     "10295": [
-      10409
+      10409,
+      10501
+    ],
+    "10296": [
+      10500
     ],
     "10374": [
       10417
@@ -1324,7 +1347,7 @@
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "Compare a real development ticket at 09:00 UTC or later. Evaluate the first changed decision, manual rescue and rollback. Track the separate creator trial and freeze in the acceptance table.",
+      "outcome": "The 61-step comparison agreed on 13 free and 27 waiting. At 09:00 UTC or later check the four waiting steps with a naming merged PR before repeating the comparison. Preserve rollback and hold the creator trial for a qualifying plan.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1340,7 +1363,7 @@
       "outcome": "Compare a real multi-option review across three views. Retain feedback, conflicts and missing verdicts after reload. Keep the old writer.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10409",
+        "Waiting for #10409, #10501",
         "waiting · NUC - GM"
       ],
       "files": [],
@@ -1350,10 +1373,11 @@
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
-      "outcome": "Compare #10301 with the real busy screen and OGM #5021. Measure the initial jump separately from paging, lost history, anchoring and rollback.",
+      "outcome": "The separate OGM loading indicator is fixed. Compare the 53 px jump before paging after #10500. Recheck history changes, withdrawal, an append burst and rollback.",
       "holds": [
         "Awaiting exact return files",
-        "field · NUC - GM"
+        "Waiting for #10500",
+        "waiting · NUC - GM"
       ],
       "files": [],
       "needs": {}
@@ -1774,7 +1798,9 @@
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
       "outcome": "Split the lost-repair case into its own installed test. Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/group-triggers/review.ts",
         "components/group-triggers/review.test.ts",
@@ -1867,7 +1893,7 @@
       "scope": "Request coverage",
       "outcome": "Keep intact review rows. Show incomplete coverage across pages when a blocking answer is lost. Test an unanswered question, a replaced answer and a known project gap.",
       "holds": [
-        "reserved · Cloud C"
+        "active · Cloud C"
       ],
       "files": [
         "components/request/request-service/open.ts",
@@ -1883,7 +1909,8 @@
       "scope": "Work Claims view",
       "outcome": "Read every unresolved assignment and last generation directly from the desk. Compare two readers across expiry, release and restart.",
       "holds": [
-        "reserved · Codex"
+        "PR #10499",
+        "review · Codex"
       ],
       "files": [
         "components/work-claims/examples/desk.mts",
@@ -1924,6 +1951,104 @@
         "9172": 9701
       },
       "ownerAction": "Maintainer adapter. Implement withdrawals and selection now. Refresh for #10493."
+    },
+    "10495": {
+      "question": "Does a second gateway joining during the read turn an empty result into an explicit gap until its work is read?",
+      "offered": true,
+      "title": "Fleet View · Keep a gateway that joins during a read out of the empty count",
+      "scope": "Fleet membership",
+      "outcome": "Keep an unread newly joined gateway from making a project look completely empty. Verify stable and recovered views.",
+      "holds": [],
+      "files": [
+        "components/fleet-view/client/read.ts",
+        "components/fleet-view/client/read.test.ts"
+      ],
+      "needs": {
+        "9208": 9748,
+        "9209": 9747
+      }
+    },
+    "10496": {
+      "question": "Do the planner and closure check agree for an open and a closed ticket when the evidence contradicts itself?",
+      "offered": true,
+      "title": "Tickets · Reconcile a no-change report that also lists a merged PR",
+      "scope": "Ticket completion",
+      "outcome": "Reconcile a no-change report with a linked merge before close or delivery. Compare the decision to the existing closure check.",
+      "holds": [],
+      "files": [
+        "components/group-tickets/src/decide.ts",
+        "components/group-tickets/src/decide.test.ts"
+      ],
+      "needs": {
+        "9092": 9453,
+        "9093": 9897,
+        "9094": 9897
+      }
+    },
+    "10497": {
+      "question": "Can a mirrored replay put release before return even when one recorder assigned a definite order?",
+      "offered": true,
+      "title": "Run Telemetry · Keep same-millisecond operations in recorded order across mirrors",
+      "scope": "Operation sequence",
+      "outcome": "Preserve same-epoch sequence when timestamps tie. Verify reversed and duplicate mirrors and one missing operation.",
+      "holds": [],
+      "files": [
+        "components/group-telemetry/examples/invocations.mts",
+        "components/group-telemetry/examples/invocations.test.mts"
+      ],
+      "needs": {
+        "9177": 9547,
+        "9178": 9549
+      }
+    },
+    "10498": {
+      "question": "Can two readers of the same accepted corrections obtain different cycle times solely because a mirror arrived later?",
+      "offered": true,
+      "title": "Analytics · Keep a corrected metric when an older Telemetry revision arrives late",
+      "scope": "Analytics correction",
+      "outcome": "Correct both fixture export paths. The same created and merged records must yield 60 ms even when an older revision arrives last.",
+      "holds": [],
+      "files": [
+        "components/group-telemetry/features.test.mts"
+      ],
+      "needs": {
+        "9177": 9547,
+        "9185": 9677,
+        "9186": 9677
+      }
+    },
+    "10500": {
+      "question": "Does an append keep the same permitted first row before paging while a withdrawn first row disappears immediately?",
+      "offered": true,
+      "title": "Ticket Details · Preserve the first visible line before loading older history",
+      "scope": "First page stability",
+      "outcome": "Offer the existing scoped history anchor before the first page-back. Preserve eligibility checks and retest with a burst of new lines.",
+      "holds": [],
+      "files": [
+        "components/ticket-details/src/controller.ts",
+        "components/ticket-details/src/controller.test.ts"
+      ],
+      "needs": {
+        "9283": 9664,
+        "9284": 9694
+      }
+    },
+    "10501": {
+      "question": "Can somebody reject every suggestion and reload the Build view without a recommended item turning into an approval?",
+      "offered": true,
+      "title": "Dashboard · Display a whole creator review without inferring approval from one choice",
+      "scope": "Creator verdict",
+      "outcome": "Show the complete review through Request’s existing projection. Keep a pending verdict and a deliberately empty selection distinct after reload.",
+      "holds": [],
+      "files": [
+        "components/dashboard/src/build-ticket-request.ts",
+        "components/dashboard/build-ticket-request.test.ts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9118": 9532,
+        "9119": 9894
+      }
     }
   }
 }
