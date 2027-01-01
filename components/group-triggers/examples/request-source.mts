@@ -1,5 +1,6 @@
 // Read what one person has to do in the Requests of one project: as Inbox links, and as one source of `runCheck`. Both come from one locked
 // view, so they never disagree. It sends, answers and assigns nothing. Real: Request, Inbox and Triggers. The host supplies the view and the clock.
+import { createHash } from 'node:crypto'
 import { revisionCases, type Assignment, type CaseStore } from '../../attention-inbox/src/assignment.ts'
 import { inbox, type CaseLink, type CasePage } from '../../attention-inbox/src/inbox.ts'
 import { request, type Project } from '../../request/request-service/open.ts'
@@ -64,6 +65,7 @@ function readParts(audience: Audience, view: RequestView) {
 }
 
 /**
+ * Run it through `requestCheck`, which gives each reading its own check.
  * Read once for each run and never keep the answer for another one. Open a link through its owner, and take it with `takeCase`, which needs a fresh read.
  * After an incomplete read `reading.items` is null, and `links` has the gaps and the rows that are still certain. Revision work has no rows then if
  * an answer is in doubt, because its reader gives none. Only a complete empty list has no items.
@@ -82,4 +84,22 @@ export function readRequestSource(audience: Audience, host: RequestHost, name = 
   const items = whole ? links.rows.map(({ link: { source, object, revision } }) =>
     ({ id: JSON.stringify([source, object, revision]), digest: source === 'requests' ? waiting.get(object)! : object, by: 'request-service' })) : null
   return { links, reading: { project, name, readMs: nowMs, items } }
+}
+
+const known: readonly RequestPart[] = ['changes', 'requests', 'revisions']
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
+
+/**
+ * Bind one check name to one reading, as `coverageCheck` of Queue does. A check keeps only the first complete receipt of a window, for every caller.
+ * So two people, or two sets of parts of one person, need two checks, and another `run` name is not enough. The order of the parts does not matter.
+ * @param registration - Stable name of the schedule of the host, never used again for another promise. Change it when the promise changes.
+ * @returns The `check` to save with the source `requests`, and its reader. Nothing for a blank name, no part or an unknown one. The name grants no access.
+ */
+export function requestCheck({ project, actor, parts }: Audience, registration: string) {
+  // `every` skips a place that was never filled. The copy has undefined there, which is no part.
+  const given = Array.isArray(parts) ? Array.from<RequestPart>(parts) : []
+  if (![registration, project, actor].every(text) || !given.length || !given.every(part => known.includes(part))) return
+  const audience = Object.freeze({ project, actor, parts: Object.freeze(known.filter(part => given.includes(part))) })
+  const check = 'requests-' + createHash('sha256').update(JSON.stringify(['open requests', 1, registration, project, actor, audience.parts])).digest('hex')
+  return Object.freeze({ ...audience, check, read: (host: RequestHost) => readRequestSource(audience, host) })
 }
