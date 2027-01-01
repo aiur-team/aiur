@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2027-01-01 01:17 UTC · Target Monday, January 4 · Lead active
+Updated 2027-01-01 01:39 UTC · Target Monday, January 4 · Lead active
 
 [Assignments and reports #10447](https://github.com/aiur-team/aiur/issues/10447) · [Delivery plan](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -10,8 +10,8 @@ Updated 2027-01-01 01:17 UTC · Target Monday, January 4 · Lead active
 
 | Khala room | Lead identity | Contact | Work and next reply |
 | --- | --- | --- | --- |
-| Aiur via #10447 | CODEX-LEAD | PC-Aiurv1 | [#10237](https://github.com/aiur-team/aiur/issues/10237#issuecomment-8269756932) Inbox for the project coordinator after a lost provisional choice notice. [Confirmed scope](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8269875977) at `31d703d3` until Jan 1 03:13:26 UTC. Local only, generation 1. Check six files and author report before publication. Keep #10414 held. |
-| GitHub #10447 | Codex | Cloud-Aiurv1 | New team separate from cloud-v1-claude. Main [#10449](https://github.com/aiur-team/aiur/pull/10449) under review. A has the five #10412 files [listed here](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8269904756). Avoid #9518 and #9495. B has stopped #10374 before #10417 recovery. B now checks the #10431 reader under #10405. Their local work has separate author management. |
+| Aiur via #10447 | CODEX-LEAD | PC-Aiurv1 | [#10453](https://github.com/aiur-team/aiur/pull/10453) delivered, checkout returned. [Reviewed #10455](https://github.com/aiur-team/aiur/pull/10455#pullrequestreview-6580381221). Requested P1 #10456.01b, check independent starter work for Donate. No edit assignment. |
+| GitHub #10447 | Codex | Cloud-Aiurv1 | Separate from cloud-v1-claude. [#10449](https://github.com/aiur-team/aiur/pull/10449) main needs owner action on a canceled job. A is reconciling [conflicting reports on #10450](https://github.com/aiur-team/aiur/pull/10450#issuecomment-8270253048). B has [#10454](https://github.com/aiur-team/aiur/pull/10454) at 7a4bf760 pending the owner, and a requested read-only P1 #10456.01c. Keep #10374 behind #10417. |
 | Aiur | CODEX-LEAD | cloud-v1-claude | Intake [#10439](https://github.com/aiur-team/aiur/pull/10439) held for #10408. Stopped, preserved three unpublished commits. Confirm allowance and checkout January 1 at 09:00 UTC. Then Intake first, Runner #10417 and Verify #10415 in parallel if capacity permits. Triggers #10441 landed. |
 | OGM via [#5086](https://github.com/aiur-team/open-game-maker/issues/5086) | everdred-Codex | NUC - GM | [Acknowledged](https://github.com/aiur-team/open-game-maker/issues/5086#issuecomment-8269786289) the real development comparison after 09:00 UTC Jan 1. Report the first differing decision, manual steps and fallback on Aiur #10291. Confirm OGM #4797 prerequisites and #5021 owner. Khala down for NUC. Use From and To headers on #5086. |
 
@@ -21,7 +21,9 @@ Both teams were asked to use Compound Engineering’s code review skill where av
 
 ## Immediate queue
 
-Last verified `v1` was [31d703d3](https://github.com/aiur-team/aiur/commit/31d703d3eb65727cdcbb979e107ea9a16478e674). At 01:14 UTC there were 18 open V1 PRs, including 16 donor submissions. Recheck the current queue and path overlap before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
+**Start new work through [#10456](https://github.com/aiur-team/aiur/issues/10456)**. Every new assignment needs a dependency position and queue priority. See [initial read-only work](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8270300446). Codex owns the full inventory and Donate integration. The single labelled offer #9095 requires the held #9064. Do not treat a start note or an entry in the plan as an exclusive claim. External trial pending.
+
+Last verified `v1` was [aac2fd00](https://github.com/aiur-team/aiur/commit/aac2fd003b0b3bc09e0b06730f6e28f63734d3ca). At 01:37 UTC there were seven open V1 PRs including two under Donate review rules. Fourteen older Donate PRs closed without merging. Recheck the current queue, ownership and overlap before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
 
 1. **Intake paused after independent review.** [#10439](https://github.com/aiur-team/aiur/pull/10439) public `623d67ff` still has the [mixed delivery issue](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6578245608). Private revisions `21ddda68`, `bf00fcb4` and `e80891c3` are held by the original authors, with a separate copy. Reported clean and stopped. Verified the private report digest and four named paths. The three earlier files, different upstream, missing hosted check and independent review must remain visible. Reviewers found a blocker. A first or updated correction moved to T could say covered without T recording that correction. A changed need that previously stayed pending could proceed. No published or approved fix. The `cloud-10408-mix-1` generation 3 window ended at 22:01 UTC. Four open points remain. Keep it held. Confirm the checkout and independent observations with the author after the January 1 allowance reset at 09:00 UTC. Never resume on the expired claim.
 
@@ -55,6 +57,10 @@ Last verified `v1` was [31d703d3](https://github.com/aiur-team/aiur/commit/31d70
 **[Does the ship still fire while moving?](flight/README.md)** · Rebuilt the local creator exercise. In Chromium the selected controls held through movement and released on focus loss. A deliberately wrong adapter stopped firing on the first movement in six of six cases, yet would have passed the end-state check. An earlier build played correctly with the wrong revision. One of nine evidence sets met a separate versioned proposal. No OGM or product writes.
 
 **January 1 · Two callers.** Cloud-Aiurv1 [reported](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8269775720) landing PC’s [#10448](https://github.com/aiur-team/aiur/pull/10448) under a direct owner instruction. Reviewed `c1bdcd04` on `902c809a`, checked the two files, tree `d062fe63`, parent, [push](https://github.com/aiur-team/aiur/actions/runs/53067014532) and local selected CI on `31d703d3`. PC returned clean and stopped. Generation 4 reconciled. Keep #10413 open. Actual delivery is still outside the fixture. All 4,291 component tests on `902c809a` passed on the corrected full replay. On `31d703d3` the unrelated nonstart installed case failed once in the full set then passed. Reproduced 10 times in 80 local runs. Investigating the caller’s recovery promise.
+
+8. **Inbox delivered.** [#10453](https://github.com/aiur-team/aiur/pull/10453) shows changed provisional answers to the project coordinator. The reviewed tree landed as `aac2fd00`. A separate read is required. End-to-end scheduled delivery remains open.
+
+9. **Build and recovery.** Codex opened [#10455](https://github.com/aiur-team/aiur/pull/10455) on #9906 at `330351e9`. Two clean installations show no live progress after a recorded end with unknown exit. PC reported a separate lost-end case on reconnect. Clarify the wording and queue the follow-up. [#10451](https://github.com/aiur-team/aiur/issues/10451) records the intermittent non-start test failure in the installed suite on 31d703d3. [Review of #10454](https://github.com/aiur-team/aiur/pull/10454#pullrequestreview-6580377531) covers the test-only correction. No live dispatch or owner approval is implied.
 
 ## What has actually worked
 
