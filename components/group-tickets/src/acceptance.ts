@@ -161,7 +161,8 @@ const placeOf = (facts?: Facts) => facts?.kind === 'live' ? facts.serving ?? fac
 /**
  * The targets, revisions and runs that these facts describe in two ways. One revision of a target has one build, one list of changes and one switch for each
  * audience. In one place, one receipt names one run, as `clash` in repair.ts says. Its start time is not known here.
- * `all` has every reading, because a second reading cannot take back the first one. Only the `present` ones, one for each step, must be from one revision.
+ * `all` has every reading, because a second reading cannot take back the first one. `present` has the ones that count for their step, at most one for each.
+ * They must be from one revision, and nobody may have read a later one.
  */
 function contradicted(all: readonly Facts[], present: readonly Facts[]) {
   const known = new Map<string, unknown>(), found = new Set<string>()
@@ -170,10 +171,12 @@ function contradicted(all: readonly Facts[], present: readonly Facts[]) {
     if (!known.has(name)) known.set(name, value)
     else if (!same(known.get(name), value)) found.add(about)
   }
-  for (const facts of present) { const place = placeOf(facts); if (place) say(placed(place.target), 'at', place.at) }
+  const places = present.flatMap(facts => placeOf(facts) ?? [])
   for (const facts of all) {
     const place = placeOf(facts)
     if (facts.kind !== 'live' || !place) continue
+    // A reading of a later revision shows that the target has moved on. An earlier one is history.
+    if (places.some(({ target, at }) => target === place.target && at < place.at)) found.add(placed(place.target))
     const { serving, exposure, use } = facts, revision = placed(place.target, String(place.at))
     if (serving ?? use) say(revision, 'build', (serving ?? use)!.build)
     if (serving) say(revision, 'changes', new Set(serving.changes))
