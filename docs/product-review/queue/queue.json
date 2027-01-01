@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.38",
-  "base": "bdb2cff3ef34416932e1690e056acdb07836710b",
-  "taken": "2027-01-01 06:37:36 UTC",
+  "revision": "2027-01-01.39",
+  "base": "e070e58acb2fd34e3029f58103ac04b303edbd96",
+  "taken": "2027-01-01 06:42:26 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 100,
+    "queued": 99,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -87,7 +87,6 @@
     "10497",
     "10498",
     "10512",
-    "10525",
     "10460",
     "9179",
     "9202",
@@ -171,7 +170,6 @@
     "10262",
     "10332",
     "10452",
-    "10525",
     "9179",
     "9202",
     "9419",
@@ -289,7 +287,6 @@
     "10521": 1,
     "10523": 2,
     "10524": 1,
-    "10525": 3,
     "10526": 1,
     "10528": 2,
     "10531": 2,
@@ -346,7 +343,6 @@
       "10512",
       "10521",
       "10523",
-      "10525",
       "10526",
       "10528",
       "10531",
@@ -1270,6 +1266,7 @@
       "scope": "V1 verification",
       "outcome": "Independent cost estimate posted. Confirm equal coverage, runner minutes and worst shard before making any change. Keep #10526’s files clear.",
       "holds": [
+        "PR #10545",
         "assessment · Cloud C"
       ],
       "files": [
@@ -1566,7 +1563,7 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "#10530, #10535 and #10529 landed. Close the gaps to actual callers under #10470 and #10524. Test the smaller quota window independently under #10525.",
+      "outcome": "#10530, #10535, #10529 and #10547 landed. Trace actual callers in #10470 and #10524. Keep the model and field checks separate.",
       "holds": [
         "assessment · lead"
       ],
@@ -2034,8 +2031,9 @@
       "offered": true,
       "title": "Dashboard · Display a whole creator review without inferring approval from one choice",
       "scope": "Creator verdict",
-      "outcome": "Show the complete review through Request’s existing projection. Keep a pending verdict and a deliberately empty selection distinct after reload.",
+      "outcome": "#10546 needs to distinguish a single chosen favorite from multiple selections with the same likes and primary. Show both after a reload.",
       "holds": [
+        "PR #10546",
         "active · Cloud E"
       ],
       "files": [
@@ -2254,26 +2252,6 @@
       },
       "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
     },
-    "10525": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10525#issuecomment-8274562500"
-      ],
-      "question": "Does ignoring the short window change a spending decision when only the weekly one is current?",
-      "offered": true,
-      "title": "Donate verification · Require fresh readings for both weekly and short windows",
-      "scope": "Donate model",
-      "outcome": "Model an unknown or stale short window alongside a fresh weekly window. Challenge it with a weaker rule which skips one pool.",
-      "holds": [
-        "active · Cloud D"
-      ],
-      "files": [
-        "docs/formal/Donate.mts"
-      ],
-      "needs": {
-        "9144": 9659
-      },
-      "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
-    },
     "10526": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10526#issuecomment-8274635267"
@@ -2282,9 +2260,10 @@
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
-      "outcome": "Generation 2 covers the saved implementation and one selected list entry after #10537 closed. Show both current stores stay guarded through synchronous display.",
+      "outcome": "PR #10545 covers both stores through display. Recheck the exact landing and synchronous display. Keep real process recovery in #10417.",
       "holds": [
-        "active · Cloud lead"
+        "PR #10545",
+        "review · Cloud lead"
       ],
       "files": [
         "components/group-runner/examples/recover-report.mts",
@@ -2356,6 +2335,9 @@
       "needs": {}
     },
     "10540": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10540#issuecomment-8275086357"
+      ],
       "question": "Do two identical approved displays prove the next writer read the same version of the chosen input?",
       "offered": true,
       "title": "Workflow · Prove the next writer consumed the specific design the creator chose",
@@ -2412,6 +2394,9 @@
       }
     },
     "10543": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10543#issuecomment-8275087210"
+      ],
       "question": "Does a confirmed message survive a crash before Intake has taken responsibility for it?",
       "offered": true,
       "title": "Factory · Recover one creator message into Intake after either reply is lost",

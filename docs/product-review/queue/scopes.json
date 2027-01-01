@@ -324,15 +324,6 @@
     },
     "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
   },
-  "10525": {
-    "files": [
-      "docs/formal/Donate.mts"
-    ],
-    "needs": {
-      "9144": 9659
-    },
-    "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
-  },
   "10526": {
     "files": [
       "components/group-runner/examples/recover-report.mts",
