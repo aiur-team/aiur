@@ -22,10 +22,14 @@ Use a trusted V1 checkout at the `base` revision in [sources.json](sources.json)
 node /path/to/handoff/docs/product-review/queue/replay.mjs
 ```
 
-The command checks the checkout revision, reconstructs the queue and compares both generated outputs byte for byte. Its inputs are local. It does not fetch fresh GitHub state. A new or closed issue, moved PR, hold or changed owner requires a new snapshot and a live check before work. A separate [six-step allocation](start.mjs) shows the initial parallel research split for [#10456](https://github.com/aiur-team/aiur/issues/10456).
+The command checks the checkout revision, reconstructs the queue and compares all generated outputs byte for byte. Its inputs are local. It does not fetch fresh GitHub state. A new or closed issue, moved PR, hold or changed owner requires a new snapshot and a live check before work. A separate [six-step allocation](start.mjs) shows the initial parallel research split for [#10456](https://github.com/aiur-team/aiur/issues/10456).
 
 ## Completed inputs
 
 In each [scope](scopes.json), `needs` maps completed issue numbers to their merged V1 pull requests. The replay checks the original landing records and the follow-up landings in [sources.json](sources.json). For example, #10376 needs #9244 and #9245, both delivered by PR #9671. A closed issue alone cannot establish that delivery. Current eligibility still requires a live check.
 
 For original work, the generator joins the saved prerequisites with the [landing records](../rank/README.md) on each refresh. It publishes every verified delivery even while another input remains open. The separate [replay test](deliveries.test.mjs) models the final prerequisite of #9095 becoming available and reopening. It never clears the live pilot. Run `node --test deliveries.test.mjs` here.
+
+## Independent reviews
+
+[The verification checklist](VERIFICATION.md) follows the shared order. Each replay drops closed tickets, withdrawn offers, changed owners and items with other holds. It never creates a file claim. The contributor keeps a private record of completed checks. Run `node --test reviews.test.mjs` to exercise reassignment and fallback.

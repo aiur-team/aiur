@@ -20,7 +20,7 @@
 10372|2|Build reconnect|field|dashboard owner||Local reconnect and expiry passed. Repeat on the intended host. Record the difference in RECOVERY.md.
 10376|2|Build navigation|check|contributor||Verify #10394 on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch.
 10374|2|Runner pause|reserved|Cloud B|10417|Reconcile the stopped local work after open recovery. Interrupt and resume a turn once. Keep session and capacity separate from a ticket hold or cancellation.
-10233|2|Ticket deferrals|reserved|PC-Aiurv1||A second process restored the original rank after a missed event and five real minutes. Add one host pass for due, later and missing times. Preserve newer decisions.
+10233|2|Ticket deferrals|review|PC-Aiurv1||Check the reader on a missed release and confirm the interval in the guide. The single-pass example still needs a real caller.
 10235|2|Queue editor|waiting|integration|10233|Use the actual queue with a prior decision. Restore one held item, identify a missing request, notify the prior setter of a demotion and detect 48 hours of real inactivity once.
 10431|2|Changed choice|check|contributor||Verify the reader from #10440 and coordinator view from #10453. Page through late answers after restart. Test a change behind the cursor and a full rescan.
 10409|2|Review request|check|contributor||Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation.

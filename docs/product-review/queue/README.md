@@ -2,13 +2,13 @@
 
 **File pickup paused · 0 claimable now.** Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership. Wait for [#10456](https://github.com/aiur-team/aiur/issues/10456) before editing. A named read-only review can proceed in chat.
 
-**93 open issues** · 10 open PRs · 8 dependency waves · 5 independent checks without an outstanding queue hold.
+**93 open issues** · 11 open PRs · 8 dependency waves · 5 independent checks without an outstanding queue hold.
 
-Snapshot at 2027-01-01 03:33:06 UTC · [V1 72712664](https://github.com/aiur-team/aiur/tree/72712664023a320eaef96ea7c4b850b75aa37c3b) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
+Snapshot at 2027-01-01 03:37:07 UTC · [V1 72712664](https://github.com/aiur-team/aiur/tree/72712664023a320eaef96ea7c4b850b75aa37c3b) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
 
 **[Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen) · 93 of 93 tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).
 
-**[Carmen’s 20 verification tickets](https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272163326)** are reserved for her agent. Start at the first unfinished row, skip blockers and return notes to Carmen. No file claim is needed for these comparisons. Other contributors should skip these rows.
+**[Carmen’s verification checklist](VERIFICATION.md)** shows the remaining reserved comparisons at this snapshot. Resume at the first unfinished row. Other contributors should skip these reservations.
 
 The [return files](scopes.json) describe the next deliverables. Only a confirmed claim allows editing.
 
@@ -61,7 +61,7 @@ Jump to [P1](#p1) · [P2](#p2) · [P3](#p3) · [P4](#p4) · [Open PRs](#open-prs
 | **20** · W1 | [#10371](https://github.com/aiur-team/aiur/issues/10371) Build links | assessment · dashboard owner | — | Independent browser check passed on phone and desktop. Confirm direct-link handling and project identity in the intended host. After PR [#10455](https://github.com/aiur-team/aiur/issues/10455), document no-store in the Build README. |
 | **21** · W1 | [#10372](https://github.com/aiur-team/aiur/issues/10372) Build reconnect | field · dashboard owner | — | Local reconnect and expiry passed. Repeat on the intended host. Record the difference in RECOVERY.md. |
 | **22** · W1 | [#10376](https://github.com/aiur-team/aiur/issues/10376) Build navigation | check · contributor | — | Verify [#10394](https://github.com/aiur-team/aiur/issues/10394) on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch. |
-| **23** · W1 | [#10233](https://github.com/aiur-team/aiur/issues/10233) Ticket deferrals | reserved · PC-Aiurv1 | — | A second process restored the original rank after a missed event and five real minutes. Add one host pass for due, later and missing times. Preserve newer decisions. |
+| **23** · W1 | [#10233](https://github.com/aiur-team/aiur/issues/10233) Ticket deferrals | review · PC-Aiurv1<br>[#10485](https://github.com/aiur-team/aiur/pull/10485) | — | Check the reader on a missed release and confirm the interval in the guide. The single-pass example still needs a real caller. |
 | **24** · W1 | [#10431](https://github.com/aiur-team/aiur/issues/10431) Changed choice | check · contributor | — | Verify the reader from [#10440](https://github.com/aiur-team/aiur/issues/10440) and coordinator view from [#10453](https://github.com/aiur-team/aiur/issues/10453). Page through late answers after restart. Test a change behind the cursor and a full rescan. |
 | **25** · W1 | [#10409](https://github.com/aiur-team/aiur/issues/10409) Review request | check · contributor | — | Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation. |
 | **26** · W1 | [#10238](https://github.com/aiur-team/aiur/issues/10238) Abandoned work | check · contributor | — | Stop a worker with an open promise. Reopen from the exact branch, progress and PR. Distinguish missing evidence from a safe handoff to another worker. |
@@ -159,6 +159,7 @@ Numbers identify observed revisions. A new head or a changed target needs a fres
 | [#10439](https://github.com/aiur-team/aiur/pull/10439) | v1 | `623d67ff21` | [#10408](https://github.com/aiur-team/aiur/issues/10408) |
 | [#10455](https://github.com/aiur-team/aiur/pull/10455) | v1 | `1cbc5132a0` | [#9906](https://github.com/aiur-team/aiur/issues/9906) |
 | [#10464](https://github.com/aiur-team/aiur/pull/10464) | v1 | `0c71fe05e7` | [#10456](https://github.com/aiur-team/aiur/issues/10456) |
+| [#10485](https://github.com/aiur-team/aiur/pull/10485) | v1 | `c5a62f1897` | [#10233](https://github.com/aiur-team/aiur/issues/10233) |
 
 ## Shared paths
 

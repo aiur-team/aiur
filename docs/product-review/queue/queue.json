@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.12",
+  "revision": "2027-01-01.13",
   "base": "72712664023a320eaef96ea7c4b850b75aa37c3b",
-  "taken": "2027-01-01 03:33:06 UTC",
+  "taken": "2027-01-01 03:37:07 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -1249,10 +1249,11 @@
       "offered": true,
       "title": "Tickets · resume deferred work on the exact release, date, merge or answer",
       "scope": "Ticket deferrals",
-      "outcome": "A second process restored the original rank after a missed event and five real minutes. Add one host pass for due, later and missing times. Preserve newer decisions.",
+      "outcome": "Check the reader on a missed release and confirm the interval in the guide. The single-pass example still needs a real caller.",
       "holds": [
         "Awaiting exact return files",
-        "reserved · PC-Aiurv1"
+        "PR #10485",
+        "review · PC-Aiurv1"
       ],
       "files": [],
       "needs": {}

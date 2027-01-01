@@ -1,3 +1,4 @@
+import { reviewGuide } from './reviews.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -32,7 +33,7 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 }
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const map = new Map([[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
 const scopes=JSON.parse(local('scopes.json'))
 const lines=local('work.txt').trim().split('\n').slice(1)
 const rows=lines.map((s,i)=>{
@@ -153,7 +154,7 @@ const md=[
   '',
   '**[Donate offers]('+query+') · '+offers.length+' of '+order.length+' tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).',
   '',
-  "**[Carmen’s 20 verification tickets](https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272163326)** are reserved for her agent. Start at the first unfinished row, skip blockers and return notes to Carmen. No file claim is needed for these comparisons. Other contributors should skip these rows.",
+  "**[Carmen’s verification checklist](VERIFICATION.md)** shows the remaining reserved comparisons at this snapshot. Resume at the first unfinished row. Other contributors should skip these reservations.",
   '',
   'The [return files](scopes.json) describe the next deliverables. Only a confirmed claim allows editing.',
   '',
@@ -189,6 +190,7 @@ files['queue.json']=JSON.stringify({queue,project,revision,base,taken,mode,avail
   priorities:Object.fromEntries(rows.map(r=>[r.n,r.priority])),waves:plan.waves,conflicts:plan.conflicts,
   dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
   donations},null,2)+'\n'
+files['VERIFICATION.md']=reviewGuide(JSON.parse(files['queue.json']), {"reader":"Carmen’s agent","tickets":[10465,10466,10467,10468,10469,10470,10471,10472,10473,10474,10475,10476,10477,10478,10479,10480,10481,10482,10483,10484],"assignment":"https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272163326"})
 const path=process.argv[2]
 for (const [name,contents] of Object.entries(files)) {
   if (path) { mkdirSync(path,{recursive:true});writeFileSync(join(path,name),contents) }
