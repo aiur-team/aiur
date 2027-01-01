@@ -61,7 +61,7 @@ test('a measurement beyond the ISO date range keeps the authorized operation his
   assert.ok(typeof measurement === 'object')
   const view = activity({ ...ticket, measurement }, permits)
   assert.ok(view)
-  assert.match(describe(view), /1970-01-01T00:00:00.000Z to time unavailable · 1 ticket/)
+  assert.match(describe(view), /1970-01-01T00:00:00.000Z to time unavailable · Evidence as of time unavailable · 1 ticket/)
   assert.equal(view.counts?.called, 2)
   assert.match(describe(view), /build-order\.analyzeOrder/)
 })
@@ -214,6 +214,42 @@ test('ticket detail shows the frozen denominator and a failed acceptance beside 
   assert.match(report, /1 ticket · 0\/1 verified · 1 unmatched/)
   assert.match(report, /Charges unknown/)
   assert.doesNotMatch(report, /subject|private|trusted-export/)
+})
+
+test('two saved reports of one window show their own evidence time, whenever they are opened', async t => {
+  const ticket = await example('subject', null, null, true)
+  const scope = ['factory', 'private', 'v1'] as const
+  const fact = (subject: string, kind: 'requested' | 'created' | 'merged' | 'verified', occurredMs: number, observedMs = occurredMs): Fact =>
+    ({ scope, subject, source: kind, kind, occurredMs, observedMs })
+  // The later export has a corrected verification. Another ticket has no creation time in either of them.
+  function saved(knownAtMs: number, verification: Fact): Ticket {
+    const measurement = freezeMeasurement({ scope, fromMs: 0, untilMs: 100, knownAtMs, evidenceDigest: 'export-' + knownAtMs, definitions: [],
+      facts: [fact('subject', 'requested', 2), fact('subject', 'created', 5), fact('subject', 'merged', 8), verification, fact('other', 'merged', 50)] }, permits)
+    assert.ok(typeof measurement === 'object')
+    return { ...ticket, batches: [...ticket.batches, ...ticket.batches], measurement }
+  }
+  const earlier = saved(110, fact('subject', 'verified', 11)), later = saved(140, fact('subject', 'verified', 14, 130))
+  const before = structuredClone([earlier, later])
+  const line = (time: string) => 'Factory cohort · 1970-01-01T00:00:00.000Z to 1970-01-01T00:00:00.100Z · Evidence as of ' + time +
+    ' · 2 tickets · 1/2 verified · 2 unmatched · incomplete measurement'
+  t.mock.timers.enable({ apis: ['Date'] })
+  for (let i = 1; i <= 20; i++) {
+    t.mock.timers.setTime(i * 1_000_000)
+    for (const [item, ms, time] of [[earlier, 9, '1970-01-01T00:00:00.110Z'], [later, 12, '1970-01-01T00:00:00.140Z']] as const) {
+      const view = activity(item, permits)!, { cohort, coverage, outcome } = readout(view)
+      assert.deepEqual([cohort, coverage, view.delivery?.verificationMs, view.counts?.called, view.counts?.retries], [line(time), 'partial', ms, 2, 1])
+      assert.ok(describe(view).includes(outcome + '\n' + cohort + '\n'), 'the terminal shows the same line')
+    }
+  }
+  assert.deepEqual([earlier, later], before, 'opening a report adds nothing to it')
+
+  // Only the evidence time is outside the dates that can be shown. The window stays.
+  const unknown = readout(activity(saved(Number.MAX_SAFE_INTEGER, fact('subject', 'verified', 11)), permits)!)
+  assert.equal(unknown.cohort, line('time unavailable'))
+  // Without a readable measurement there is no evidence time either.
+  const { receipt } = earlier.measurement!
+  for (const measurement of [undefined, { receipt, data: '{}' }, { ...earlier.measurement!, receipt: { ...receipt, knownAtMs: 111 } }])
+    assert.equal(readout(activity({ ...earlier, measurement }, permits)!).cohort, 'Cohort unknown')
 })
 
 test('the same authorized operation identifies its child and reported charge exactly once', async () => {
