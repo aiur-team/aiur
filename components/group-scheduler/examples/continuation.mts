@@ -178,6 +178,15 @@ function follow(affectedBy: Graph, ts: typeof Compiler, tree: Tree) {
   return { reached, lost, open }
 }
 
+const list = /\.(?:ya?ml|sh|bash|json|toml)$/
+const text = (tree: Tree, path: string) => { const row = tree.get(path); return !row ? '' : row.code || git('cat-file', 'blob', row.oid.slice(row.oid.indexOf(':') + 1)) }
+/** Whether a script opens files or starts programs and has a part that can lead to this file: the end of a path at one of its folders, its name or Git's list. */
+function searches(code: string, file: string) {
+  if (!/['"](?:node:)?(?:fs|fs\/promises|child_process|worker_threads|module)['"]|getBuiltinModule/.test(code)) return false
+  const folders = posix.dirname(file).split('/').filter(name => name !== '.')
+  return code.includes('ls-files') || code.includes(posix.basename(file)) || [...code.matchAll(/(?<=['"`/])([^'"`/\s]+)\/?(?=['"`]|\$\{)/g)].some(([, name]) => folders.includes(name))
+}
+
 /** A package's published part. Nobody imports its tests and examples by name. */
 const published = (path: string, folder: string) => path.startsWith(folder) && !/\/(?:tests?|examples|tools)\/|\.(?:test|spec)\./.test(path)
 /** Follow CI's graph of imports and declared reads through both commits. It says what feeds the work and what landed on it. */
@@ -203,13 +212,24 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
     if (typeof name === 'string') packages.set(name, (packages.get(name) ?? new Set()).add(posix.dirname(path) + '/'))
   }
   const names = new Map(all.filter(path => script.test(path)).map(path => [path, new Set(trees.flatMap(tree => imported(ts, tree.get(path)?.code ?? '')))]))
-  /** Everything that uses these files, also through the name of their package. */
+  // Landed workflows, shell files and lists can name a file too. CI loads no text for them.
+  const landed = compare(before, after), lists = new Map(landed.filter(path => list.test(path)).map(path => [path, trees.map(tree => text(tree, path)).join('\n')]))
+  /**
+   * Whether the text of a path names this file by its whole path. A relative path from a component to a file outside has it too.
+   * CI's graph knows what one component opens in another.
+   */
+  const opens = (path: string, file: string) => script.test(path) ? (outside(path) || !file.startsWith('components/')) && trees.some(tree => tree.get(path)?.code.includes(file)) :
+    !file.startsWith('components/') && !!lists.get(path)?.includes(file)
+  /** Everything that uses these files, also through the name of their package or the path of a file outside components. */
   function users(targets: readonly string[]) {
     let found = consumers(targets)
+    const asked = new Set<string>()
     for (let size = -1; size !== found.size;) {
       size = found.size
       const own = [...packages].filter(([, folders]) => [...folders].some(folder => [...found].some(file => published(file, folder)))).map(([name]) => name)
-      found = consumers([...found, ...all.filter(path => own.some(name => names.get(path)?.has(name)))])
+      const next = [...found].filter(file => !asked.has(file) && (outside(file) || targets.includes(file)))
+      for (const file of next) asked.add(file)
+      found = consumers([...found, ...all.filter(path => !found.has(path) && (own.some(name => names.get(path)?.has(name)) || next.some(file => opens(path, file))))])
     }
     return found
   }
@@ -239,11 +259,10 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
     return known.get(path)!
   }
   const feeds = (path: string) => used(path) || manifest(path, used)
-  const landed = compare(before, after)
-  // Code can also open an assigned file by its path. From a component to a file outside, each path has the whole path from the root in it.
-  // CI's graph knows what one component opens in another.
-  const opens = (path: string, file: string) => script.test(path) && (outside(path) || !file.startsWith('components/')) && trees.some(tree => tree.get(path)?.code.includes(file))
-  const callers = users([...files, ...all.filter(path => files.some(file => opens(path, file)))])
+  const callers = users(files)
+  // A landed script can also find an assigned file outside components by a folder, by its name or in a list of all files.
+  const finds = landed.flatMap(path => script.test(path) && !files.includes(path) ? files.filter(file => !file.startsWith('components/') &&
+    trees.some(tree => searches(tree.get(path)?.code ?? '', file))).map(file => path + ' can open ' + file) : [])
   return {
     feeds, inputs: () => all.filter(path => !files.includes(path) && feeds(path)).sort(),
     changed: landed.find(path => callers.has(path) || (own ? feeds(path) : firm(path))), reached: landed.find(feeds),
@@ -254,8 +273,8 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
     /** Code outside components that the procedure uses. No check records what it opens. */
     aids: all.filter(path => outside(path) && reaches(path, helpers)),
     /** Imports outside components that lead nowhere known. A landed file that uses a computed one can use this work. */
-    lost: followed.flatMap(({ lost, open }) => lost.filter(([path]) => (open.has(path) && reaches(path, landed)) ||
-      (files.includes(path) ? own : reaches(path, own ? [...sources, ...helpers] : helpers))).map(([, text]) => text)),
+    lost: finds.concat(followed.flatMap(({ lost, open }) => lost.filter(([path]) => (open.has(path) && reaches(path, landed)) ||
+      (files.includes(path) ? own : reaches(path, own ? [...sources, ...helpers] : helpers))).map(([, text]) => text))),
   }
 }
 

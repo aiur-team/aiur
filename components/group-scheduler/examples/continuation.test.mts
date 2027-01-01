@@ -252,6 +252,37 @@ test('a component that opens an assigned file outside components by its path is 
     [user, `const load = createRequire(import.meta.url)\nload('../../${model}')\n`], ['components/e/z.mjs', `/** @type {import('../../${model}').T} */\nlet x\n`]])
     for (const side of [local, 'elsewhere' as const]) assert.deepEqual(await w.ask(w.only({ [file]: code }), { local: side }), changed(file), code)
   assert.equal((await w.ask(w.only({ [user]: "readFileSync('docs/formal/X/other.mts')\n" }), { local })).decision, 'continue')
+  // The landing can also end that use. In components, CI's graph alone says who uses a component.
+  const old = setup(t, { files: [model], extra: { [model]: 'export {}\n', [user]: `readFileSync('${model}')\n` } }), ended = { local: old.own({ work: { [model]: 'export {}\n' } }) }
+  for (const side of [ended, { local: 'elsewhere' as const }]) assert.deepEqual(await old.ask(old.only({ [user]: 'export {}\n' }), side), changed(user))
+  const c = setup(t)
+  assert.equal((await c.ask(c.only({ [user]: `// ${target}\n` }))).decision, 'continue')
+})
+
+test('a file that opens the work through another file outside components is a caller, also a workflow or a list', async t => {
+  const model = 'docs/formal/X/s.mts', via = 'docs/o.mts', user = 'components/e/z.ts', own = { [model]: 'export {}\n' }
+  const w = setup(t, { files: [model], extra: { ...own, [via]: "import './formal/X/s.mts'\n", 'scripts/start.mts': `spawnSync('node', ['${via}'])\n`, 'docs/free.mts': 'export {}\n' } }), sides = [w.own({ work: own }), 'elsewhere' as const]
+  for (const [file, code] of [[user, `spawnSync('node', ['${via}'])\n`], [user, `import '../../${via}'\n`], [user, `const load = createRequire(import.meta.url)\nload('../../${via}')\n`], [user, "spawnSync('node', ['scripts/start.mts'])\n"],
+    ...[model, via].flatMap(name => [['.github/workflows/w.yml', `run: node ${name}\n`], ['scripts/w.sh', `node ${name}\n`], ['docs/list.json', `["${name}"]\n`]])])
+    for (const local of sides) assert.deepEqual(await w.ask(w.only({ [file]: code }), { local }), changed(file), code)
+  for (const change of [{ [user]: "spawnSync('node', ['docs/free.mts'])\n" }, { '.github/workflows/w.yml': 'run: node docs/free.mts\n' }, { 'docs/list.json': '["docs/free.mts"]\n' }] as Record<string, string>[])
+    for (const local of sides) assert.equal((await w.ask(w.only(change), { local })).decision, local === 'elsewhere' ? 'allowed' : 'continue')
+  // The landing can also end that use.
+  const old = setup(t, { files: [model], extra: { ...own, [via]: "import './formal/X/s.mts'\n", 'scripts/w.sh': `node ${via}\n` } })
+  for (const local of [old.own({ work: own }), 'elsewhere' as const]) assert.deepEqual(await old.ask(old.only({ 'scripts/w.sh': 'true\n' }), { local }), changed('scripts/w.sh'))
+})
+
+test('a landed script that can open an assigned file outside components by a part of its path holds', async t => {
+  const model = 'docs/formal/X/s.mts', user = 'components/e/z.ts', own = { [model]: 'export {}\n' }, fs = "import { readFileSync, readdirSync } from 'node:fs'\n"
+  const w = setup(t, { files: [model], extra: own }), sides = [w.own({ work: own }), 'elsewhere' as const]
+  for (const code of [fs + "readFileSync(join('docs', 'formal', name))\n", fs + "readFileSync('docs/formal/' + name)\n", fs + 'readFileSync(`docs/formal/${name}/x`)\n', fs + "readdirSync('docs')\n", fs + "readFileSync(folder + '/s.mts')\n",
+    "import { execFileSync } from 'node:child_process'\nexecFileSync('git', ['ls-files'])\n"]) for (const file of [user, 'scripts/z.mjs']) for (const local of sides)
+    assert.deepEqual(await w.ask(w.only({ [file]: code }), { local }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [`${file} can open ${model}`] }, code)
+  for (const code of [fs + "readFileSync('docs/other/x.json')\n", fs + "readdirSync('scripts')\n", "const folder = 'docs/formal/'\n"]) for (const local of sides)
+    assert.equal((await w.ask(w.only({ [user]: code }), { local })).decision, local === 'elsewhere' ? 'allowed' : 'continue', code)
+  // CI's graph says who uses a component.
+  const c = setup(t)
+  assert.equal((await c.ask(c.only({ [user]: fs + "readdirSync('components')\n" }))).decision, 'continue')
 })
 
 test('a landed file outside components with a computed import can use the work, so it holds', async t => {
