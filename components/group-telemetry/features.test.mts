@@ -8,10 +8,13 @@ import { measure, type Fact } from '../group-delivery/src/measure.ts'
 type History = NonNullable<ReturnType<Store['get']>>
 // The recorder keeps revisions in arrival order. By its rule the greatest one is the current value, also when an older one arrives late.
 const current = (history: History) => history.reduce((best, entry) => entry.revision > best.revision ? entry : best)
-const created = { 1: 5, 2: 10 } // Revision 2 corrects the time.
 
-for (const [first, other, ...arrivals] of [[70, 20, 1, 2], [20, 70, 1, 2], [70, 20, 2, 1], [20, 70, 2, 1]] as [number, number, 1 | 2, 1 | 2][]) {
-  test(`Telemetry to Analytics keeps the corrected time and withholds disputed ones when ${first} ms and revision ${arrivals[0]} arrive first`, () => {
+// Revision 1 has the replaced creation time and revision 2 corrects it to 10 ms, which can be later or earlier.
+for (const [first, other, replaced, ...arrivals] of [
+  [70, 20, 5, 1, 2], [20, 70, 5, 1, 2], [70, 20, 5, 2, 1], [20, 70, 5, 2, 1], [70, 20, 15, 2, 1],
+] as [number, number, number, 1 | 2, 1 | 2][]) {
+  const created = { 1: replaced, 2: 10 }
+  test(`Telemetry to Analytics corrects ${replaced} to 10 ms and withholds disputed times when ${first} ms and revision ${arrivals[0]} arrive first`, () => {
     const store: Store = new Map()
     const scope = ['factory', 'demo', 'v1'] as const
     const record = (seq: number, kind: 'created' | 'merged', at: number, ref: string, revision = 1) => observe({
@@ -70,10 +73,11 @@ test('Telemetry to Analytics never turns a merge before the ticket existed into 
     scope: { project: scope[1], run: 'delivery', attempt: ticket }, source: 'tracker', epoch: 'branch', seq, revision,
     kind, occurredMs: at, bytes: Buffer.from(JSON.stringify([ticket, kind, at])), dataRef: ticket + seq }, store), status)
   record('impossible', 1, 'merged', 0)
-  record('impossible', 2, 'created', 2)
+  record('impossible', 2, 'created', 0, 1)
+  record('impossible', 2, 'created', 2, 2, 'superseded')
   record('requested', 1, 'requested', 0)
   record('requested', 2, 'created', 2, 2)
-  record('requested', 2, 'created', 0, 1, 'superseded') // The replaced time arrives late.
+  record('requested', 2, 'created', 3, 1, 'superseded') // The replaced time arrives late.
   record('unrecorded', 1, 'requested', 0)
 
   const facts = [...store].map(([source, history]) => {
