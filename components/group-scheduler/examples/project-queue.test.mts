@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
+// @ts-expect-error Plain JavaScript without types.
+import { nextOffer, policy } from '../../donate/plan.mjs'
 import { pickupQueue, type OrderPage } from '../../donate/queue.ts'
 import { createDesk, openDesk, type Location } from '../../work-claims/examples/desk.mts'
 import { prepareAvailable } from './available.mts'
@@ -18,7 +20,7 @@ import { prepareTeam, type Host } from './team.mts'
 
 const base = 'a'.repeat(40), hash = 'b'.repeat(64)
 type Terms = { files: string[], needs: Record<string, number>, [more: string]: unknown }
-type World = { order: number[], more: Partial<OrderPage>, terms: Record<number, Terms>, pulls: { number: number, files: string[] }[], revision: string }
+type World = { order: number[], more: Partial<OrderPage>, terms: Record<number, Terms>, pulls: { number: number, files: string[], tickets?: number[] }[], revision: string }
 const file = (n: number) => 'components/demo/src/' + n + '.ts'
 const world = (...order: number[]): World => ({
   order, more: {}, pulls: [], revision: 'q1', terms: Object.fromEntries(order.map(n => [n, { files: [file(n), file(n + 100)], needs: { 9069: 9445 } }])),
@@ -189,7 +191,7 @@ test('the files of an open pull request hold other work, with or without a ticke
   const before = setup(t, { ...world(11, 12), pulls })
   assert.deepEqual(await before.run(), { ready: [12], why: { 11: 'overlapping work' } })
   const after = setup(t, world(11, 12))
-  after.on[2] = () => { after.state.pulls = pulls }
+  after.on[2] = () => { after.state.pulls = pulls.map(pr => ({ ...pr, tickets: [] })) }
   assert.deepEqual(await after.run(), { ready: [12], why: { 11: 'refresh snapshot' } })
   for (const wrong of [undefined, [{ number: 7 }], [{ number: 7, files: [] }], [{ number: 7, files: [file(12), null] }], [{ number: 7, files: [''] }]]) {
     const broken = setup(t, { ...world(11), pulls: wrong as World['pulls'] })
@@ -497,6 +499,151 @@ test('equal eligibility gives the same ticket as the contributor reader, and a p
   assert.deepEqual((await lead.run()).ready, [11])
 })
 
+/** What the contributor path offers next for the same page, desk and pull requests. GitHub's answers are simulated. */
+async function donorNext(lead: Lead) {
+  const { page, pulls } = published(lead.state), number = /^issues\/(\d+)$/
+  const claims = lead.desk.snapshot().outstanding.map((row, i) => ({ issue: Number(row.workKey), op: String(i + 1).repeat(64), generation: '1', expiresAtMs: 9e12, files: row.scopes, packetDigest: hash }))
+  const offer = await nextOffer({ id: 57 }, (path: string) => {
+    if (path.startsWith('pulls?')) return pulls.map(pr => ({ number: pr.number, title: 'X', body: pr.tickets?.map(n => 'Refs #' + n).join('\n'), head: { ref: 'other', sha: base } }))
+    if (path.startsWith('pulls/7/files')) return pulls[0].files.map(filename => ({ filename }))
+    if (path === 'pulls/7') return { head: { sha: base } }
+    if (path.endsWith('blocked_by?per_page=100')) return []
+    if (path === 'pulls/9445') return { merged: true, base: { ref: 'v1' } }
+    if (path === 'issues/9069') return { state: 'closed', state_reason: 'completed' }
+    return { number: Number(number.exec(path)![1]), title: 'T', state: 'open', locked: false, comments: 0, assignees: [], labels: [{ name: 'donate:open' }, { name: 'priority:1' }] }
+  }, policy, { ...page, claims })
+  return offer?.task.issue
+}
+type Pull = World['pulls'][number]
+/** Two pull requests that keep 902 from a second worker: one of its partner, and one of 902 itself that changes another file. */
+const links: [string, Partial<OrderPage>, Pull][] = [
+  ['the partner of 902', { conflicts: [['902', '905']] }, { number: 7, files: [file(905)], tickets: [905] }],
+  ['902 itself, with another file', {}, { number: 7, files: ['elsewhere/a.ts'], tickets: [902] }],
+]
+/** A and B can do every ticket. `link` is what the lead's next approval knows about pull request 7. */
+function pair(t: TestContext, more: Partial<OrderPage> = {}, link: () => number[] = () => []) {
+  const lead = setup(t, { ...world(901, 902, 903, 904, 905), more }, () => ['A', 'B'])
+  lead.edit = ({ batch }) => {
+    for (const row of batch.issues) if (link().includes(row.number)) row.pull = { number: 7, head: base, action: null, writer: 'other' }
+    // prepareProject leaves it to the lead to offer nobody who is at work.
+    const busy = lead.desk.snapshot().outstanding.map(row => lead.desk.lookup(row.op)!.assignment.holder)
+    batch.offers = batch.offers.filter(row => !busy.includes(row.optionId))
+  }
+  return lead
+}
+
+for (const [name, more, pull] of links) test('a pull request of ' + name + ' that opens after the first reservation leaves 903 to the second worker, as for a contributor', async t => {
+  // Without `tickets` in the list only the next approval knows the link.
+  for (const told of [true, false]) for (const [entry, run] of entries) for (const early of [true, false]) {
+    const listed = told ? pull : { number: pull.number, files: pull.files }, label = [entry, told, early].join()
+    const lead = pair(t, more, () => told || !lead.state.pulls.length ? [] : pull.tickets!)
+    const open = () => { lead.state.pulls = [listed] }
+    if (early) open()
+    // The third reading belongs to the second reservation. 901 is at the desk by then.
+    else lead.on[3] = () => { assert.deepEqual(lead.taken(), ['901']); open() }
+    if (entry === 'prepareProject' && !early) {
+      const { ready, why } = await lead.run()
+      assert.deepEqual([ready, why[902], assigned(lead)], [[901], 'refresh snapshot', ['901/A']], label)
+      lead.on = {}
+      // The same facts for a contributor, who sees the claim of A.
+      const facts = { ...lead, state: { ...lead.state, pulls: [pull] } } as Lead
+      assert.equal(await donorNext(facts), 903, label)
+    }
+    await run(lead)
+    assert.deepEqual(assigned(lead), ['901/A', '903/B'], label)
+  }
+})
+
+test('a pull request that is linked later, without a new commit, counts from that moment', async t => {
+  const lead = pair(t, links[0][1])
+  lead.state.pulls = [{ ...links[0][2], tickets: [] }]
+  lead.on[3] = () => { lead.state.pulls[0].tickets = [905] }
+  // The order changes too. 902 is first now, and it still waits.
+  lead.on[2] = () => { lead.state.order = [901, 902, 904, 903, 905] }
+  await entries[1][1](lead)
+  assert.deepEqual(assigned(lead), ['901/A', '904/B'])
+  // The list alone cannot take back what the lead approved.
+  const kept = pair(t, links[0][1], () => [905])
+  kept.state.pulls = [{ ...links[0][2], tickets: [] }]
+  await entries[1][1](kept)
+  assert.deepEqual(assigned(kept), ['901/A', '903/B'])
+})
+
+test('an unrelated pull request that opens, stays or lands costs at most one pass', async t => {
+  const other = { number: 8, files: ['elsewhere/b.ts'] }, both = ['901/A', '902/B']
+  for (const tickets of [[], [9069], [777], undefined]) for (const change of ['opens', 'stays', 'lands']) {
+    const label = tickets + ' ' + change, lead = pair(t), pulls = [{ ...other, ...tickets && { tickets } }]
+    lead.state.pulls = change === 'opens' ? [] : pulls
+    if (change !== 'stays') lead.on[3] = () => { lead.state.pulls = change === 'opens' ? pulls : [] }
+    const { ready, why } = await lead.run()
+    // Only a new one without a word about its tickets stops the second reservation, and only once.
+    const stopped = !tickets && change === 'opens'
+    assert.deepEqual([ready, why[902]], stopped ? [[901], 'refresh snapshot'] : [[901, 902], undefined], label)
+    lead.on = {}
+    if (stopped) assert.deepEqual((await lead.run()).ready, [902])
+    assert.deepEqual(assigned(lead), both, label)
+  }
+})
+
+test('a lost reservation reply and a new pull request keep the first claim and make no second one', async t => {
+  for (const [entry, run] of entries) {
+    const lead = pair(t, links[0][1]), { desk } = lead
+    let lost = false
+    lead.desk = { ...desk, reserve(task) { const claim = desk.reserve(task); if (lost) return claim; lost = true; throw Error('no answer') } }
+    lead.on[3] = () => { lead.state.pulls = [links[0][2]] }
+    await run(lead)
+    lead.on = {}
+    for (let n = 0; n < 2; n++) await run(lead)
+    assert.deepEqual([assigned(lead), lead.trace], [['901/A', '903/B'], ['workspace 903', 'publish 903']], entry)
+  }
+})
+
+test('a linked ticket without a record of the lead holds its partner, and a link that cannot be read stops the pass', async t => {
+  const lead = pair(t, links[0][1]), { edit } = lead
+  lead.state.pulls = [links[0][2]]
+  lead.edit = value => { edit(value); for (const key of ['jobs', 'issues'] as const) value.batch[key].splice(3) }
+  // It can name more than one of them.
+  lead.state.pulls[0].tickets = [904, 905]
+  assert.deepEqual(await lead.run(), { ready: [901, 903], why: { 902: 'must follow #905', 904: 'missing job' } })
+  for (const tickets of [null, 905, ['905'], [0], [1.5]]) {
+    const broken = pair(t)
+    broken.state.pulls = [{ ...links[0][2], tickets: tickets as number[] }]
+    assert.deepEqual(await broken.run(), { ready: [], why: {}, problem: 'refresh project facts: incomplete pull requests' })
+    broken.state.pulls[0].tickets = []
+    broken.on[2] = () => { broken.state.pulls[0].tickets = tickets as number[] }
+    assert.deepEqual((await broken.run()).why[901], 'refresh queue')
+  }
+})
+
+test('a review goes on when its pull request works on one more ticket, or another one works on the same ticket', async t => {
+  const lead = setup(t, { ...world(11, 12, 13), pulls: [{ number: 7, files: [file(11)], tickets: [11, 12] }] }), head = 'd'.repeat(40)
+  lead.edit = ({ batch }) => {
+    Object.assign(batch.jobs[0], { operation: 'review', pull: 7, head })
+    batch.issues[0].pull = { number: 7, head, action: 'review', writer: 'other' }
+  }
+  assert.deepEqual(await lead.run(), { ready: [11, 13], why: { 12: 'check existing PR' } })
+  const two = setup(t, structuredClone(lead.state))
+  two.edit = lead.edit
+  two.state.pulls.push({ number: 8, files: ['elsewhere/b.ts'], tickets: [11] })
+  assert.deepEqual((await two.run()).ready, [11, 13])
+  // A new pull request without a word about its tickets ends new work only.
+  const late = setup(t, structuredClone(lead.state))
+  late.edit = lead.edit
+  late.on[2] = () => { late.state.pulls.push({ number: 8, files: ['elsewhere/b.ts'] }) }
+  assert.deepEqual(await late.run(), { ready: [11], why: { 12: 'check existing PR', 13: 'refresh snapshot' } })
+})
+
+test('a repair goes on when its pull request also works on a ticket that the approval does not link', async t => {
+  for (const tickets of [undefined, [11], [11, 12]]) {
+    const lead = setup(t, { ...world(11, 12, 13), pulls: [{ number: 7, files: [file(11), file(12)], ...tickets && { tickets } }] }), head = 'd'.repeat(40)
+    lead.edit = ({ batch }) => {
+      Object.assign(batch.jobs[0], { operation: 'repair', pull: 7, head })
+      batch.issues[0].pull = { number: 7, head, action: 'repair', writer: 'w11' }
+    }
+    assert.deepEqual(await lead.run(), { ready: [11, 13], why: { 12: tickets?.[1] ? 'check existing PR' : 'overlapping work' } })
+  }
+})
+
 test('only a receipt that the lead verified counts as delivered', async t => {
   const lead = setup(t, world(11, 12))
   lead.state.terms[11].needs = { 9069: 9445, 9070: 9446 }
@@ -600,6 +747,16 @@ test('only the current approval, compared with the current page and made into a 
     w.lead.state.terms[11] = start
   }
   assert.deepEqual([row(w), trace, w.writes], [...before, []])
+})
+
+test('the tickets that a pull request names change nothing for a worker who goes on', async t => {
+  const w = await confirmed(t)
+  w.land('docs/a.md')
+  // Its own draft, a second one for the same ticket, and a list without this word.
+  for (const pulls of [[{ number: 7, files: [file(11)], tickets: [11] }], [{ number: 8, files: ['elsewhere/b.ts'], tickets: [11, 12] }], [{ number: 7, files: [file(11)] }]]) {
+    w.lead.state.pulls = pulls
+    assert.deepEqual(await w.ask(), ['continue', w.tip])
+  }
 })
 
 test('a newer approval of other terms is no agreement to them', async t => {
