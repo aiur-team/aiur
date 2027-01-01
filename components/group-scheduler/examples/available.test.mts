@@ -431,6 +431,54 @@ test('no round starts more tickets than there are places, whatever the next numb
   }
 })
 
+test('a start that ends before the next reading still takes its place', async t => {
+  // Two places. 12 starts, and a rival starts 90. One of them ends soon, and the number never includes any of them.
+  for (const [ends, shown] of [['rival', 1], ['rival', 2], ['own', 0], ['own, no answer', 0]] as const) {
+    const w = setup(t, { order: [12, 13, 14], offers: [...all, 'D'] })
+    const finish = (op: string) => {
+      const { assignment } = w.desk.lookup(op)!
+      assert.ok(w.desk.acknowledge(assignment) && w.desk.returnEvidence(assignment, digest) && w.desk.release(assignment, digest))
+    }
+    const lookup: typeof w.desk.lookup = op => {
+      const row = w.desk.lookup(op)
+      if (ends === 'own, no answer' && op === 'op-12' && row?.status === 'released') throw Error('no answer')
+      return row
+    }
+    let shows = 0
+    await w.run({ batch: async () => { const next = await w.host.batch(); return { ...next, batch: { ...next.batch, newWork: 2 }, counted: [] } },
+      queue: async () => { if (w.desk.lookup('op-12') && !w.desk.lookup('rival')) w.take('D', 'rival', { workKey: '90' }); return w.host.queue() },
+      desk: { ...w.desk, lookup, snapshot() {
+        const now = w.desk.snapshot()
+        if (ends === 'rival' && now.outstanding.some(row => row.op === 'rival') && ++shows === shown) finish('rival')
+        return now
+      }, reserve(input) {
+        const claim = w.desk.reserve(input)
+        if (ends.startsWith('own') && input.op === 'op-12') { finish('op-12'); w.facts.pulls.add(12) }
+        return claim
+      } } })
+    assert.deepEqual(['op-12', 'rival', 'op-13', 'op-14'].filter(op => w.desk.lookup(op)), ['op-12', 'rival'], [ends, shown].join(' '))
+  }
+})
+
+test('the repair of a ticket does not give back the place of its start', async t => {
+  const w = setup(t, { order: [12, 13] })
+  // Each round ends one review while it reads, so the next round follows. The saved step keeps its old operation.
+  const reviews = ['review-1', 'review-2'].map(workKey => w.take('D', workKey, { workKey, scopes: [workKey] }))
+  let round = 0
+  const { why } = await w.run({ async batch() {
+    const next = await w.host.batch(), claim = reviews[round++]
+    if (claim) assert.ok(w.desk.acknowledge(claim) && w.desk.returnEvidence(claim, digest) && w.desk.release(claim, digest))
+    return { ...next, batch: { ...next.batch, newWork: 1 }, counted: [] }
+  }, desk: { ...w.desk, reserve(input) {
+    const claim = w.desk.reserve(input)
+    assert.ok(typeof claim === 'object' && w.desk.acknowledge(claim) && w.desk.returnEvidence(claim, digest) && w.desk.release(claim, digest))
+    w.facts.pulls.add(12)
+    w.facts.repairs.push(12)
+    return claim
+  } } })
+  assert.deepEqual([w.desk.lookup('op-13'), why, round], [undefined, { 12: 'recover existing operation', 13: 'intake limit' }, 3])
+})
+
 test('a place that somebody takes after the batch is gone, but a review takes none', async t => {
   for (const [workKey, picked] of [['90', {}], ['chore', {}], ['review-90', { 12: 'A' }]] as const) for (const rounds of [1, 2]) {
     const w = setup(t, { order: [12], offers: ['A'] })

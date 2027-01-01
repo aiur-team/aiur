@@ -18,7 +18,8 @@ export type AvailableHost = Host & {
   /**
    * Read tickets, PRs, capacity, offers and saved steps anew. A step keeps its operation until the desk has settled it.
    * Keep every open PR with its files in the batch, also after its writer became free. Read the steps first and the PRs last.
-   * Work that is taken and released within one read is not seen here.
+   * Work that is taken and released between two readings of the desk is not seen here. A rival that ignores the shared lock can still
+   * take the last place between the check and the reservation.
    *
    * `batch.newWork` is how many tickets may still start. `counted` names every operation that this number already includes, also
    * one that needs no place or has ended. List an operation only with evidence, such as its row in the same desk reading or its PR
@@ -70,10 +71,19 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
   const seen = new Set<string>(), free = new Set<string>()
   let held: Result['held'] = [], jobs = new Map<number, { job: Job, op?: string }>(), problem: string | undefined
   const attempt = <T,>(get: () => T) => { try { return get() } catch { return } }
-  const read = () => occupied(host), named = (name: string) => attempt(() => host.worker(name))
+  /** Remember everything that the desk shows, also if it ends before the next round. */
+  function read() {
+    const rows = occupied(host)
+    for (const row of rows) {
+      seen.add(row.op)
+      if (row.workKey.startsWith('review-')) free.add(row.op)
+    }
+    // An own start may have ended before anybody read it. Without an answer it counts too.
+    for (const { op } of jobs.values()) if (op && reached(op)) seen.add(op)
+    return rows
+  }
+  const named = (name: string) => attempt(() => host.worker(name))
   const reached = (op: string) => { try { return host.desk.lookup(op) !== undefined } catch { return true } }
-  // A review starts no ticket, and no repair does.
-  const starts = (row: Held) => !row.workKey.startsWith('review-') && !free.has(row.op)
 
   for (let round = 0; round < rounds; round++) {
     let fresh: Awaited<ReturnType<AvailableHost['batch']>> | undefined
@@ -90,18 +100,12 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
       const has = (op?: string) => last.some(row => row.op === op)
       for (const [number, { op }] of kept) if (!has(op)) kept.delete(number)
       for (const [number, { op }] of jobs) {
-        // It may have ended already. Without an answer it counts too.
-        if (op && reached(op)) seen.add(op)
         if (!ready.has(number) && has(op)) kept.set(number, held.find(row => row.number === number && row.op === op)!)
       }
       // A handoff that the desk has settled is over. Its ticket can go out again under a new operation.
       for (const [number, { item }] of ready) if (!has(item.assignment.op)) ready.delete(number)
       const { steps } = fresh, busy = new Set(before.map(row => row.worker))
-      for (const row of before) {
-        seen.add(row.op)
-        if (!starts(row)) free.add(row.op)
-      }
-      const counted = new Set(fresh.counted), open = [...seen].filter(op => !free.has(op) && !counted.has(op))
+      const counted = new Set(fresh.counted), known = new Set(seen), open = [...seen].filter(op => !free.has(op) && !counted.has(op))
       const batch: Batch = { ...fresh.batch,
         newWork: Math.max(0, fresh.batch.newWork - open.length),
         claimed: [...new Set([...fresh.batch.claimed, ...before.flatMap(row => row.scopes)])],
@@ -118,16 +122,18 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
       jobs = plan
       function current(job: Job) {
         // The Scheduler asks for every job in the order of its plan before it reserves the first one.
-        const op = ops.get(job.number), now = attempt(read), worker = named(job.worker)
+        const op = ops.get(job.number)
+        // No repair starts a ticket. An operation that the desk showed before may be the start of this one.
+        if (job.operation !== 'code' && op && !seen.has(op)) free.add(op)
+        const now = attempt(read), worker = named(job.worker)
         plan.set(job.number, { job, op })
-        if (job.operation !== 'code' && op) free.add(op)
         const reserved = now?.some(row => row.op === op), order = [...plan.keys()]
         // Without the worker of an earlier job, that job may need the worker of this one.
         const earlier = new Set(order.slice(0, order.indexOf(job.number)).map(number => named(plan.get(number)!.job.worker)))
         if (!now || !worker || now.some(row => row.op !== op && (row.worker === worker ||
           !reserved && earlier.has(row.worker) && !own.has(row.op))) ||
           // Somebody may have taken a place since the batch.
-          !reserved && job.operation === 'code' && now.filter(row => starts(row) && !seen.has(row.op)).length >= batch.newWork) {
+          !reserved && job.operation === 'code' && [...seen].filter(op => !free.has(op) && !known.has(op)).length >= batch.newWork) {
           changed = true
           return false
         }
