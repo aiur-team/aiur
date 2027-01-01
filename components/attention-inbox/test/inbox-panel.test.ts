@@ -659,6 +659,20 @@ test('the old card stays while Request cannot prove that it was replaced without
   assert.deepEqual([objects(doubtful), doubtful?.gaps, doubtful?.decisions], [['A@2'], [gap('requests')], []])
   seen.close()
 
+  // An answered copy of the same revision in that place is no newer one either. Its receipt and its notice are gone.
+  const same = machine(), watching = panel(same)
+  same.open('A')
+  watching.refresh()
+  const { history, receipts, notifications } = same.saved.questions
+  const unanswered = structuredClone(history.get('A')![0])
+  assert.ok(typeof same.respond('A') === 'object')
+  history.set('A', [unanswered, history.get('A')![0]])
+  for (const store of [receipts, notifications]) for (const [id, row] of store)
+    if (row.receipt !== unanswered.receipt.receipt) store.delete(id)
+  const copied = watching.refresh()
+  assert.deepEqual([objects(copied), copied?.gaps, copied?.decisions], [['A@1'], [gap('requests')], []])
+  watching.close()
+
   // The name of a request says nothing about its project. Only the cards of this one are compared.
   const other = machine(), far = { ...requestLink('A'), project: 'neighbor' }
   other.open('A')
