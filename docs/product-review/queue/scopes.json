@@ -370,5 +370,31 @@
       "9288": 9939,
       "10560": 10579
     }
+  },
+  "10652": {
+    "files": [
+      "scripts/packages/cases/session-recovery.handoff.test.mjs"
+    ],
+    "needs": {
+      "9063": 9497,
+      "10617": 10638
+    },
+    "ownerAction": "A project worker changes this installed check. The two local traces are suitable for independent comparison."
+  },
+  "10653": {
+    "files": [
+      "components/group-queue/src/replica.ts",
+      "components/group-queue/src/replica.test.ts",
+      "components/group-queue/examples/reconnect-editor.mts",
+      "components/group-queue/test/allocation-editor.test.ts"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9169": 9720,
+      "9170": 9720,
+      "9171": 9924,
+      "10343": 10351,
+      "10588": 10637
+    }
   }
 }

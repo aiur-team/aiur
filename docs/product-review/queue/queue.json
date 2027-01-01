@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.83",
-  "base": "5fd5930bf5b87c45449663bbd9c744bb3aa9d54f",
-  "taken": "2027-01-01 10:36:20 UTC",
+  "revision": "2027-01-01.84",
+  "base": "b9f65bc9b05c5696153dcf5bbe07e30b3dd10e09",
+  "taken": "2027-01-01 10:40:49 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 94,
+    "queued": 96,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -17,7 +17,6 @@
     "10456",
     "10494",
     "10487",
-    "10417",
     "10433",
     "10408",
     "10412",
@@ -31,18 +30,20 @@
     "10625",
     "10626",
     "10633",
+    "10652",
     "10447",
     "10488",
+    "10417",
     "10406",
     "10437",
     "10600",
     "10601",
     "10643",
-    "10461",
-    "10380",
     "9064",
     "10602",
+    "10461",
     "10538",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -62,12 +63,13 @@
     "10635",
     "10641",
     "10642",
+    "10653",
     "10376",
-    "10374",
     "10235",
     "10237",
     "10234",
     "10470",
+    "10374",
     "10236",
     "10239",
     "9095",
@@ -113,7 +115,6 @@
     "10456",
     "10494",
     "10487",
-    "10417",
     "10433",
     "10408",
     "10412",
@@ -126,18 +127,20 @@
     "10616",
     "10625",
     "10626",
+    "10633",
     "10447",
     "10488",
+    "10417",
     "10406",
     "10437",
     "10600",
     "10601",
     "10643",
-    "10461",
-    "10380",
     "9064",
     "10602",
+    "10461",
     "10538",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -158,11 +161,11 @@
     "10641",
     "10642",
     "10376",
-    "10374",
     "10235",
     "10237",
     "10234",
     "10470",
+    "10374",
     "10236",
     "10239",
     "9095",
@@ -176,6 +179,7 @@
     "10497",
     "10498",
     "10512",
+    "10640",
     "10460",
     "9179",
     "9202",
@@ -297,7 +301,9 @@
     "10640": 3,
     "10641": 2,
     "10642": 2,
-    "10643": 1
+    "10643": 1,
+    "10652": 1,
+    "10653": 2
   },
   "waves": [
     [
@@ -319,7 +325,6 @@
       "10413",
       "10414",
       "10415",
-      "10417",
       "10431",
       "10433",
       "10447",
@@ -346,6 +351,8 @@
       "10640",
       "10641",
       "10642",
+      "10652",
+      "10653",
       "9318",
       "9321",
       "9349",
@@ -358,11 +365,10 @@
       "10234",
       "10235",
       "10237",
-      "10374",
       "10376",
       "10406",
+      "10417",
       "10437",
-      "10461",
       "10470",
       "10488",
       "10600",
@@ -374,11 +380,13 @@
     [
       "10236",
       "10239",
-      "10380",
+      "10374",
+      "10461",
       "10602",
       "9064"
     ],
     [
+      "10380",
       "10538",
       "9095",
       "9133",
@@ -657,6 +665,9 @@
     ],
     "10406": [
       10633
+    ],
+    "10417": [
+      10652
     ],
     "10437": [
       10625
@@ -1662,9 +1673,10 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "The late ID fix in #10622 and two-process case in #10638 passed. Show failed persistence and loss before open separately. Coordinate session edits after #10633.",
+      "outcome": "Use the separate consumer case in #10652 to verify the two sides of opening with no saved ID.",
       "holds": [
         "Awaiting exact return files",
+        "Waiting for #10652",
         "assessment · cloud-v1-claude"
       ],
       "files": [],
@@ -1898,13 +1910,15 @@
       "needs": {}
     },
     "10497": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10497#issuecomment-8274312326"
+      ],
       "question": "Can a mirrored replay put release before return even when one recorder assigned a definite order?",
       "offered": true,
       "title": "Run Telemetry · Keep same-millisecond operations in recorded order across mirrors",
       "scope": "Operation sequence",
-      "outcome": "Independently compare same-epoch operations on #10650.",
+      "outcome": "#10650 landed. Confirm the final checkout and return the claim.",
       "holds": [
-        "PR #10650",
         "active · cloud-runner"
       ],
       "files": [
@@ -1917,13 +1931,15 @@
       }
     },
     "10498": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10498#issuecomment-8274312560"
+      ],
       "question": "Can two readers of the same accepted corrections obtain different cycle times solely because a mirror arrived later?",
       "offered": true,
       "title": "Analytics · Keep a corrected metric when an older Telemetry revision arrives late",
       "scope": "Analytics correction",
-      "outcome": "Check #10651 on reversed revisions and disputed copies.",
+      "outcome": "#10651 landed. Confirm the final checkout and return the claim.",
       "holds": [
-        "PR #10651",
         "active · test-t2"
       ],
       "files": [
@@ -1994,10 +2010,10 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "#10594 at 338bb1b6 passed the lead read. Check the refused repair and rival case independently before delivery.",
+      "outcome": "Return generation 2. Repair #10594 against two coordinators sharing a refused repair name before treating a worker as available.",
       "holds": [
         "PR #10594",
-        "active · Cloud C"
+        "review · Cloud C"
       ],
       "files": [
         "components/group-scheduler/examples/available.mts",
@@ -2195,7 +2211,7 @@
       "offered": true,
       "title": "Build Queue · Withhold a planning refresh when its project inputs have already changed",
       "scope": "Planning refresh",
-      "outcome": "Review #10645 again after handling duplicate filenames in an apparently complete PR listing.",
+      "outcome": "The duplicate file finding on #10645 is resolved at dca00f6d. Await independent review and return.",
       "holds": [
         "PR #10645",
         "active · Cloud F"
@@ -2214,8 +2230,10 @@
       "offered": true,
       "title": "Runner · Keep the required guides with the counted turn when a session reopens",
       "scope": "Turn guide evidence",
-      "outcome": "Save the required guide digests with the counted turn. Restore the previous evidence on both pre-send reversals, and retain the new evidence after a lost reply.",
-      "holds": [],
+      "outcome": "Generation 1 through 12:36 UTC. Keep the required guide history with the counted Runner turn.",
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/group-runner/src/session.ts",
         "components/group-runner/src/store.ts",
@@ -2254,9 +2272,8 @@
       "offered": true,
       "title": "PR Evidence · Keep the verdict stable across three receipts for the same attempt",
       "scope": "Three receipt verdict",
-      "outcome": "#10647 at aede8292 passed the lead read. Independently compare BO-10 at three receipts.",
+      "outcome": "#10647 is landed at 3d3dc4eb. Check the final stopped head against the assigned paths before release.",
       "holds": [
-        "PR #10647",
         "active · Cloud G"
       ],
       "files": [
@@ -2273,8 +2290,10 @@
       "offered": true,
       "title": "BO-02 · Model the fallback wait when a refusal names a reset that already passed",
       "scope": "Clock boundary proof",
-      "outcome": "Compare the BO-02 clock rule with an independent table for past, present and future reset times. Keep the implementation in #10512 separate.",
-      "holds": [],
+      "outcome": "Generation 1 reserved through 12:36 UTC. Confirm the clean checkout before editing the clock example.",
+      "holds": [
+        "reserved · cloud-proof"
+      ],
       "files": [
         "docs/formal/BO-02.mts"
       ],
@@ -2345,6 +2364,44 @@
         "9288": 9939,
         "10560": 10579
       }
+    },
+    "10652": {
+      "question": "When the same saved attempt has no session ID, did the provider see zero opens or one?",
+      "offered": true,
+      "title": "Runner · Distinguish loss before opening from failure to save an accepted session in the installed consumer",
+      "scope": "Runner open boundaries",
+      "outcome": "Distinguish interruption before the simulated open from failure to save its returned ID. Count opens, attempts, results, recoveries and sends on restart.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/session-recovery.handoff.test.mjs"
+      ],
+      "needs": {
+        "9063": 9497,
+        "10617": 10638
+      },
+      "ownerAction": "A project worker changes this installed check. The two local traces are suitable for independent comparison."
+    },
+    "10653": {
+      "question": "If A’s setter changes while an offline editor moves B, can the editor request review before anyone changes the queue itself?",
+      "offered": true,
+      "title": "Build Queue · Review a changed priority decision without waiting for an unrelated queue edit",
+      "scope": "Reviewed priority conflict",
+      "outcome": "Allow explicit new priority review after a confirmed same-revision conflict. Preserve any uncertain draft and send one demotion to the current setter.",
+      "holds": [],
+      "files": [
+        "components/group-queue/src/replica.ts",
+        "components/group-queue/src/replica.test.ts",
+        "components/group-queue/examples/reconnect-editor.mts",
+        "components/group-queue/test/allocation-editor.test.ts"
+      ],
+      "needs": {
+        "9168": 9700,
+        "9169": 9720,
+        "9170": 9720,
+        "9171": 9924,
+        "10343": 10351,
+        "10588": 10637
+      }
     }
   },
   "claims": [
@@ -2358,17 +2415,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10553,
-      "op": "28fdf546a03a8c7fd03e004850b64474221825e7654428fef502b13a3135d71a",
-      "generation": "2",
-      "expiresAtMs": 1798800800723,
-      "files": [
-        "components/group-scheduler/examples/available.mts",
-        "components/group-scheduler/examples/available.test.mts"
-      ],
-      "packetDigest": "b0b30440309d28cdcbb90021224a33e3e72bcba643be3a094cf1cf3fa4dd5dea"
     },
     {
       "issue": 10616,
@@ -2500,6 +2546,28 @@
         "components/work-claims/examples/CONTENTION.md"
       ],
       "packetDigest": "305c4c00aaf68c812cd78428f827e31b44d50a32e91798faba106ba6429b1b7f"
+    },
+    {
+      "issue": 10633,
+      "op": "4ed98f11a6691f1ec2f7b067eadd5252a22969d4db9d576f23f917b864de4b5d",
+      "generation": "1",
+      "expiresAtMs": 1798807007645,
+      "files": [
+        "components/group-runner/src/session.ts",
+        "components/group-runner/src/store.test.ts",
+        "components/group-runner/src/store.ts"
+      ],
+      "packetDigest": "f214347e3ad63c01979f35ffd7472ece8db6c9c43b4e1f267fc646e6f8cc8d69"
+    },
+    {
+      "issue": 10640,
+      "op": "28c7d3fcda1f892baab1c8ca77ee02e175e030502a2526f379b0c2a5f5f41782",
+      "generation": "1",
+      "expiresAtMs": 1798807007917,
+      "files": [
+        "docs/formal/BO-02.mts"
+      ],
+      "packetDigest": "58f69e013bbadf039d644e6e3bf87f363c3e16e19930c8555de896ca4ff875e8"
     }
   ]
 }
