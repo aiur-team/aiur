@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -162,6 +162,11 @@ test('a replay keeps the chosen input, the first receipt and the first proof', a
   await world.look()
   const earned = world.now()
   assert.deepEqual(earned, [true, 'run 1', 'steady'])
+  // The proof is in the saved file and nowhere else.
+  const saved = join(world.root, 'seen.db'), away = saved + '.away'
+  renameSync(saved, away)
+  assert.deepEqual(world.now(), [null, 'no evidence', 'no check'])
+  renameSync(away, saved)
   // First the host still has the receipt. Then it lost its file, so the same order reaches the writer again.
   for (const lost of [false, true]) {
     if (lost) rmSync(join(world.root, 'host.db'))
@@ -203,4 +208,17 @@ test('a file that changes after it was served earns nothing, before and after th
       assert.deepEqual(world.now(), [null, 'no evidence', 'changed'], text)
     }
   }
+})
+
+test('a good file that is there only while somebody plays earns nothing for the served one', async t => {
+  const world = setup(choose(t), 'short default')
+  await world.build()
+  world.serve()
+  const served = readFileSync(world.file)
+  writeFileSync(world.file, game(2))
+  const { trail, run } = world.play()
+  writeFileSync(world.file, served)
+  await world.look(run)
+  // The play passed and the target never changed. Only the digest of the played bytes shows that it was another file.
+  assert.deepEqual([trail, world.now()], [expected, [null, 'evidence does not match', 'steady']])
 })
