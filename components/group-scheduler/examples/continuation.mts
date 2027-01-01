@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { posix } from 'node:path'
 import { isDeepStrictEqual as same } from 'node:util'
-import { ts } from '../../../scripts/api-docs/inspect.mts'
-import { affectedBy } from '../../../scripts/ci/consumers.mts'
 import { compare, snapshot, type Tree } from '../../../scripts/ci/revisions.mts'
 import type { Assignment, openDesk } from '../../work-claims/examples/desk.mts'
 import { type QueuePage, readQueue } from './queue.mts'
+import type * as Compiler from 'typescript'
 
 /** What the caller kept when the desk confirmed this worker. */
 export type Confirmed = {
@@ -62,20 +62,35 @@ export type Observed = {
 }
 
 /**
- * `continue` keeps the exact assignment until V1 moves again. `allowed` is the lead's part of that answer: the worker still has
- * to ask with its local evidence. `reached` then names a change that the landed text uses, so that the worker's own text decides.
- * `fresh` ends the assignment: return the work and select again. `hold` decides nothing. `unconfirmed` was never an assignment,
- * so select from the current page. Each answer leaves the desk, the checkout and the way to return as they are.
+ * `continue` keeps the exact assignment until V1 moves again. `allowed` is the lead's part of that answer and never permission by
+ * itself: the worker still has to ask with its local evidence. `reached` then names a change that the landed text uses, so that the
+ * worker's own text decides. `fresh` ends the assignment: return the work and select again. `hold` decides nothing. `unconfirmed`
+ * was never an assignment, so select from the current page. Each answer leaves the desk, the checkout and the way to return as they are.
+ * It counts for the named operation and V1 commit only.
  */
-export type Continuation =
-  | { decision: 'continue' | 'allowed', op: string, tip: string, inputs: string[], reached?: string }
-  | { decision: 'fresh' | 'hold' | 'unconfirmed', reason: string, uncovered?: string[] }
+export type Continuation = { op: string, tip?: string } & (
+  | { decision: 'continue' | 'allowed', inputs: string[], reached?: string }
+  | { decision: 'fresh' | 'hold' | 'unconfirmed', reason: string, uncovered?: string[] })
+type Answer = Continuation extends infer A ? A extends unknown ? Omit<A, 'op' | 'tip'> : never : never
 
-/** Join both answers. The worker's own one can only narrow what the lead said about the same operation and V1 commit. */
-export function narrow(lead: Continuation, local: Continuation): Continuation {
-  if (lead.decision !== 'allowed') return lead.decision === 'continue' ? { decision: 'hold', reason: 'the lead has no local evidence' } : lead
-  if (local.decision !== 'continue') return local.decision === 'allowed' ? { decision: 'hold', reason: 'cannot read local' } : local
-  return lead.tip === local.tip && lead.op === local.op ? local : { decision: 'hold', reason: 'both answers name another operation or V1 commit' }
+/**
+ * Join the project's answer with the worker's own for one operation at the newest V1 commit. Both sides use this.
+ * Either one can end or hold the work. Only `allowed` from the project and `continue` from the worker let it go on.
+ */
+export function join(op: string, tip: string, project: Continuation | undefined, local: Continuation | undefined): Continuation {
+  const hold = (reason: string): Continuation => ({ op, tip, decision: 'hold', reason })
+  const sides = [['project', project], ['local', local]] as const
+  const current = (answer?: Continuation) => answer?.op === op && answer.tip === tip
+  const ended = sides.find(([, answer]) => current(answer) && answer!.decision === 'fresh')
+  if (ended) return ended[1]!
+  for (const [side, answer] of sides) {
+    // The desk alone can hold before anybody has read V1.
+    if (answer?.op === op && answer.decision === 'hold' && !answer.tip) return { ...answer, tip }
+    if (!current(answer)) return hold('no current ' + side + ' answer')
+    if (answer!.decision === 'hold') return answer!
+  }
+  if (project!.decision !== 'allowed') return hold('the project answer is not the project part')
+  return local!.decision === 'continue' ? local! : hold('the local answer has no local evidence')
 }
 
 // Every contributor agreed to work by these.
@@ -93,8 +108,9 @@ function overlay(tree: Tree, work: Work): Tree {
   return result
 }
 
+type Graph = (tree: Tree) => (changed: string[]) => Set<string>
 /** Follow CI's graph of imports and declared reads through both commits. It says what feeds the work and what landed on it. */
-function trace(before: Tree, after: Tree, files: readonly string[], work: Work, procedure: readonly string[], own: boolean) {
+function trace(affectedBy: Graph, before: Tree, after: Tree, files: readonly string[], work: Work, procedure: readonly string[], own: boolean) {
   const trees = [overlay(before, work), overlay(after, work)], graphs = trees.map(affectedBy)
   const consumers = (paths: readonly string[]) => new Set(graphs.flatMap(graph => [...graph([...paths])]))
   const all = [...new Set(trees.flatMap(tree => [...tree.keys()]))], unwritten = files.filter(file => work[file] === null)
@@ -122,10 +138,10 @@ const pure = /^node:(?:assert(?:\/strict)?|crypto|path|test|url|util)$/, plainPr
  * Whether code can lead to a file that nobody sees: an unknown import, a module that opens files, or code made at run time.
  * @param followed - CI's graph follows the relative imports of this code.
  */
-function leads(text: string, followed: boolean) {
+function leads(ts: typeof Compiler, text: string, followed: boolean) {
   const source = ts.createSourceFile('code.mts', text, ts.ScriptTarget.Latest, true)
-  const known = (node?: import('typescript').Node) => !!node && ts.isStringLiteralLike(node) && (pure.test(node.text) || (followed && /^\.{1,2}\//.test(node.text)))
-  function visit(node: import('typescript').Node): boolean {
+  const known = (node?: Compiler.Node) => !!node && ts.isStringLiteralLike(node) && (pure.test(node.text) || (followed && /^\.{1,2}\//.test(node.text)))
+  function visit(node: Compiler.Node): boolean {
     if (ts.isImportDeclaration(node)) return !known(node.moduleSpecifier)
     if (ts.isExportDeclaration(node) && node.moduleSpecifier) return !known(node.moduleSpecifier)
     if (ts.isImportTypeNode(node) && !(ts.isLiteralTypeNode(node.argument) && known(node.argument.literal))) return true
@@ -150,7 +166,7 @@ const hold = (reason: string, uncovered?: string[]) => ({ decision: 'hold' as co
 const fresh = (reason: string) => ({ decision: 'fresh' as const, reason })
 
 /** Judge one look at the facts for a live, confirmed assignment. */
-function judge(op: string, { assignment, queue: source, checkout, procedure, command }: Confirmed, now: Observed): Continuation {
+async function judge({ assignment, queue: source, checkout, procedure, command }: Confirmed, now: Observed): Promise<Answer> {
   const { base, scopes, workKey } = assignment, issue = Number(workKey), { tip, page, packetDigest, landings, returned, local } = now
   for (const name of ['tip', 'page', 'packetDigest', 'landings', 'returned', 'local'] as const)
     if (now[name] === undefined || now[name] === null) return hold('cannot read ' + name)
@@ -178,13 +194,17 @@ function judge(op: string, { assignment, queue: source, checkout, procedure, com
   if (included === undefined) return hold('missing history')
   if (!included) return fresh('V1 does not contain the first base')
   // Nothing landed, so nothing can have reached the work.
-  if (base === tip) return { decision, op, tip, inputs: [] }
+  if (base === tip) return { decision, inputs: [] }
 
+  // Only a real landing needs the graph and its compiler. A helper that only joins two answers has none.
+  const { affectedBy } = await import('../../../scripts/ci/consumers.mts')
+  // The graph has just checked and loaded this same compiler.
+  const ts: typeof Compiler = createRequire(import.meta.url)(process.env.AIUR_TYPESCRIPT ?? 'typescript/lib/typescript.js')
   const before = snapshot(base), after = snapshot(tip), lost = procedure.filter(path => !before.has(path))
   if (lost.length) return hold('the first base has no such procedure', lost)
   // The lead does not see the work. It judges the landed text and leaves new imports to the worker's own question.
   const work = own?.work ?? Object.fromEntries(scopes.map(file => [file, before.get(file)?.code ?? null]))
-  const { changed, reached, feeds, blind, inputs } = trace(before, after, scopes, work, procedure, !!own), checks = own?.checks
+  const { changed, reached, feeds, blind, inputs } = trace(affectedBy, before, after, scopes, work, procedure, !!own), checks = own?.checks
   const reads = checks?.ran ? checks.reads : [], other = reads.filter(path => !scopes.includes(path))
   const landed = changed ?? other.find(path => before.get(path)?.oid !== after.get(path)?.oid)
   if (landed) return fresh('V1 changed ' + landed)
@@ -193,13 +213,13 @@ function judge(op: string, { assignment, queue: source, checkout, procedure, com
     if (!checks.ran && own.stage !== 'start') return hold('no check has run yet')
     if (checks.ran && (checks.checkout !== checkout || checks.command !== command || checks.work !== workDigest(work))) return hold('the checks ran on other work')
   }
-  const ends = (path: string) => before.has(path) && !scopes.includes(path) && !leads(git('show', base + ':' + path), false)
+  const ends = (path: string) => before.has(path) && !scopes.includes(path) && !leads(ts, git('show', base + ':' + path), false)
   const gaps = !checks ? [] : checks.ran ? checks.gaps : checks.unaccounted
   // Before the first check, only the text itself can say what it opens. Inputs that it imports keep the reads that CI declares for them.
-  const unseen = checks?.ran === false ? scopes.filter(path => script.test(path) && !!work[path] && leads(work[path], true)) : []
+  const unseen = checks?.ran === false ? scopes.filter(path => script.test(path) && !!work[path] && leads(ts, work[path], true)) : []
   const unopened = checks?.ran ? scopes.filter(path => script.test(path) && work[path] !== null && !reads.includes(path)).map(path => path + ' was not opened') : []
   const uncovered = [...new Set([...gaps, ...unseen, ...unopened, ...blind.filter(path => !ends(path)), ...other.filter(path => !plain(path) || !feeds(path))])].sort()
-  return uncovered.length ? hold('inputs that nobody declared or recorded', uncovered) : { decision, op, tip, inputs: inputs(), ...(!own && reached && { reached }) }
+  return uncovered.length ? hold('inputs that nobody declared or recorded', uncovered) : { decision, inputs: inputs(), ...(!own && reached && { reached }) }
 }
 
 /**
@@ -209,7 +229,8 @@ function judge(op: string, { assignment, queue: source, checkout, procedure, com
  */
 export async function continueWork(op: string, confirmed: Confirmed | undefined, desk: Pick<ReturnType<typeof openDesk>, 'lookup'>,
   observe: () => Promise<Observed>): Promise<Continuation> {
-  try {
+  let tip: string | undefined
+  async function ask(): Promise<Answer> {
     const row = desk.lookup(op)
     if (!row && !confirmed) return { decision: 'unconfirmed', reason: 'select from the current page' }
     if (row?.status === 'reserved') return hold('delivery is not confirmed')
@@ -217,8 +238,11 @@ export async function continueWork(op: string, confirmed: Confirmed | undefined,
     if (!same(row.assignment, confirmed.assignment)) return hold('another assignment')
     if (row.status !== 'acknowledged') return hold('already returned')
     if (!row.live) return hold('lease ended')
-    const now = structuredClone(await observe()), answer = judge(op, structuredClone(confirmed), now)
-    if (answer.decision === 'hold' || (same(await observe(), now) && same(desk.lookup(op), row))) return answer
-    return hold('something moved during the check')
-  } catch (error) { return hold('cannot read the evidence: ' + (error instanceof Error ? error.message.split('\n')[0] : 'unknown')) }
+    const now = structuredClone(await observe())
+    tip = now.tip
+    const answer = await judge(structuredClone(confirmed), now)
+    return answer.decision === 'hold' || (same(await observe(), now) && same(desk.lookup(op), row)) ? answer : hold('something moved during the check')
+  }
+  const answer = await ask().catch(error => hold('cannot read the evidence: ' + (error instanceof Error ? error.message.split('\n')[0] : 'unknown')))
+  return { op, ...tip && { tip }, ...answer }
 }

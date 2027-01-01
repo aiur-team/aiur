@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join as path } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk, type Assignment } from '../../work-claims/examples/desk.mts'
-import { type Checks, type Confirmed, continueWork, narrow, type Observed, workDigest } from './continuation.mts'
+import { type Checks, type Confirmed, type Continuation, continueWork, join, type Observed, workDigest } from './continuation.mts'
 import type { QueuePage } from './queue.mts'
 
 const home = process.cwd(), hour = 3_600_000, repoId = '1', evidence = 'e'.repeat(64), packetDigest = 'a'.repeat(64)
@@ -17,12 +17,12 @@ const text = "import '../../b/src/input.ts'\n"
 
 /** One Git history and one desk. The first ticket is confirmed for a project worker or a contributor. */
 function setup(t: TestContext, { holder = 'project-worker', files = [target], confirm = true, procedure = [] as string[], extra = {} as Record<string, string> } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'aiur-continue-')), repo = join(dir, 'repo')
+  const dir = mkdtempSync(path(tmpdir(), 'aiur-continue-')), repo = path(dir, 'repo')
   t.after(() => { process.chdir(home); rmSync(dir, { recursive: true, force: true }) })
   mkdirSync(repo)
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=F', '-c', 'user.email=f@example.org', ...args], { cwd: repo, encoding: 'utf8', stdio: 'pipe' }).trim()
   function land(change: Record<string, string>) {
-    for (const [name, code] of Object.entries(change)) { mkdirSync(dirname(join(repo, name)), { recursive: true }); writeFileSync(join(repo, name), code) }
+    for (const [name, code] of Object.entries(change)) { mkdirSync(dirname(path(repo, name)), { recursive: true }); writeFileSync(path(repo, name), code) }
     git('add', '.')
     git('commit', '-qm', 'landed', '--allow-empty')
     return git('rev-parse', 'HEAD')
@@ -31,7 +31,7 @@ function setup(t: TestContext, { holder = 'project-worker', files = [target], co
   const base = land({ [target]: text, [input]: "import './deep.ts'\n", [deep]: 'export {}\n', [caller]: "import '../a/src/target.ts'\n", [other]: 'export {}\n',
     [guide]: 'guide\n', 'components/donate/plan.mjs': 'export {}\n', 'components/donate/project.json': '{}\n', 'scripts/one.mts': "import './two.mts'\n", 'scripts/two.mts': "import { join } from 'node:path'\n", 'scripts/reads.mts': "import { readFileSync } from 'node:fs'\n", ...extra })
   process.chdir(repo)
-  const location = createDesk(join(dir, 'desk.sqlite'), repoId)
+  const location = createDesk(path(dir, 'desk.sqlite'), repoId)
   let now = 1000
   const desk = () => openDesk(location, () => now)
   const reserve = (issue: number, scopes: string[], op = 'op-' + issue) => desk().reserve({ action: 'acquire', repoId, workKey: String(issue), holder, op, scopes, base,
@@ -54,21 +54,28 @@ function setup(t: TestContext, { holder = 'project-worker', files = [target], co
     let looks = 0
     const answer = await continueWork('op-1', known, desk(), async () => facts(tip, looks++ ? again : change))
     assert.deepEqual([JSON.stringify(desk().snapshot().outstanding), git('status', '--porcelain')], [before, status])
-    return answer
+    const { op, tip: at, ...rest } = answer
+    assert.equal(op, 'op-1')
+    if (at) assert.equal(at, change.tip ?? tip)
+    return rest
   }
+  /** The complete answer, for the join. */
+  const full = async (tip: string, change: Partial<Observed> = {}) => ({ op: 'op-1', tip, ...await ask(tip, change) })
   /** Land one change directly on the first base. */
   const only = (change: Record<string, string>) => { git('checkout', '-q', base); return land(change) }
-  return { dir, repo, git, land, only, base, desk, reserve, assignment, confirmed, page, own, ask, wait: (ms: number) => { now += ms } }
+  return { dir, repo, git, land, only, base, desk, reserve, assignment, confirmed, page, own, ask, full, wait: (ms: number) => { now += ms } }
 }
 const changed = (file: string) => ({ decision: 'fresh', reason: 'V1 changed ' + file })
+/** The answer without the operation and commit that it names. */
+const bare = ({ op, tip, ...rest }: Continuation) => rest
 const held = (reason: string) => ({ decision: 'hold', reason })
 
 test('project workers and contributors get the same answer for the same landing', async t => {
   for (const [holder, procedure] of [['project-worker', []], ['github-57', [guide]]] as [string, string[]][]) {
     const w = setup(t, { holder, procedure }), docs = w.only({ 'components/d/README.md': 'text' })
-    assert.deepEqual(await w.ask(w.base), { decision: 'continue', op: 'op-1', tip: w.base, inputs: [] })
+    assert.deepEqual(await w.ask(w.base), { decision: 'continue', inputs: [] })
     const went = await w.ask(docs)
-    assert.deepEqual(went, { decision: 'continue', op: 'op-1', tip: docs, inputs: [...new Set([deep, input, ...w.confirmed.procedure])].sort() })
+    assert.deepEqual(went, { decision: 'continue', inputs: [...new Set([deep, input, ...w.confirmed.procedure])].sort() })
     // A higher rank for another ticket orders new work only.
     assert.deepEqual(await w.ask(docs, { page: w.page(docs, { order: ['2', '3', '1'], priorities: { 2: 1, 3: 1, 1: 3 } }) }), went)
     for (const file of [target, input, deep, caller, 'components/a/package.json', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'TESTING.md', '.agents/skills/x/SKILL.md'])
@@ -177,32 +184,51 @@ test('only a start may go on before the first check, and a record counts for one
   assert.equal((await w.ask(w.base, { local: w.own({ checks: undefined }) })).decision, 'continue')
 })
 
-test('the local answer can only narrow what the lead said about the same commit', async t => {
-  const w = setup(t), docs = w.only({ 'docs/new.md': 'x' }), lead = await w.ask(docs, { local: 'elsewhere' }), local = await w.ask(docs)
-  assert.deepEqual([lead.decision, local.decision], ['allowed', 'continue'])
-  assert.deepEqual(narrow(lead, local), local)
-  const gap = await w.ask(docs, { local: w.own({ gaps: ['program git'] }) })
-  assert.deepEqual(narrow(lead, gap), gap)
-  // Neither answer stands alone, and no local answer lifts the lead's.
-  assert.deepEqual(narrow(local, local), held('the lead has no local evidence'))
-  assert.deepEqual(narrow(lead, lead), held('cannot read local'))
-  const stopped = await w.ask(w.only({ [target]: '// changed\n' }), { local: 'elsewhere' }), stale = await w.ask(docs, { local: 'elsewhere', page: w.page(w.base) })
-  assert.deepEqual([narrow(stopped, local), narrow(stale, local)], [changed(target), held('refresh queue')])
-  // V1 moved between the two questions.
-  assert.deepEqual(narrow(lead, await w.ask(w.only({ 'docs/next.md': 'x' }))), held('both answers name another operation or V1 commit'))
-  assert.deepEqual(narrow({ ...lead, op: 'op-2' } as typeof lead, local), held('both answers name another operation or V1 commit'))
+test('only the project and the worker together let the work go on', async t => {
+  const w = setup(t), docs = w.only({ 'docs/new.md': 'x' }), project = await w.full(docs, { local: 'elsewhere' }), local = await w.full(docs)
+  const both = (a?: Continuation, b?: Continuation, tip = docs) => { const answer = join('op-1', tip, a, b); assert.deepEqual([answer.op, answer.tip], ['op-1', tip]); return bare(answer) }
+  assert.deepEqual([project.decision, local.decision], ['allowed', 'continue'])
+  assert.deepEqual(join('op-1', docs, project, local), local)
+  // No single answer is enough, whoever sends it.
+  assert.deepEqual(both(project, project), held('the local answer has no local evidence'))
+  assert.deepEqual(both(local, local), held('the project answer is not the project part'))
+  assert.deepEqual([both(undefined, local), both(project, undefined)], [held('no current project answer'), held('no current local answer')])
+  // Yes here and no there, in both directions. An end comes before a hold.
+  const ends = await w.full(docs, { landings: 'none' }), waits = await w.full(docs, { local: w.own({ gaps: ['program git'] }) }), unread = await w.full(docs, { local: undefined })
+  const over = bare(ends), wait = bare(waits)
+  assert.deepEqual([both(project, ends), both(ends, local), both(project, waits)], [over, over, wait])
+  assert.deepEqual([both(ends, waits), both(waits, ends), both(unread, ends)], [over, over, over])
+  assert.deepEqual(both(unread, local), held('cannot read local'))
+  assert.deepEqual(both({ op: 'op-1', decision: 'hold', reason: 'lease ended' }, local), held('lease ended'))
+  // Another commit or another request of the same worker needs its own answers, also if the old one ended the work.
+  const next = w.only({ 'docs/next.md': 'x' }), later = await w.full(next)
+  assert.deepEqual([both(project, later, next), both(ends, later, next), both(project, later)], [held('no current project answer'), held('no current project answer'), held('no current local answer')])
+  assert.deepEqual(both({ ...project, op: 'op-2' }, local), held('no current project answer'))
+  assert.deepEqual(both({ ...ends, tip: undefined }, local), held('no current project answer'))
+
   // The landed text uses this input. Whether the work still does is for the worker to say.
-  const used = w.only({ [input]: '// changed\n' }), asked = await w.ask(used, { local: 'elsewhere' })
+  const used = w.only({ [input]: '// changed\n' }), asked = await w.full(used, { local: 'elsewhere' })
   assert.deepEqual([asked.decision, 'reached' in asked && asked.reached], ['allowed', input])
-  assert.deepEqual(narrow(asked, await w.ask(used)), changed(input))
-  assert.equal(narrow(asked, await w.ask(used, { local: w.own({ work: { [target]: 'export {}\n' } }) })).decision, 'continue')
-  // The landed text imports a script that nobody follows. The work no longer does.
-  const v = setup(t, { extra: { [target]: "import '../../../scripts/one.mts'\n" } }), notes = v.only({ 'docs/new.md': 'x' })
-  assert.equal(narrow(await v.ask(notes, { local: 'elsewhere' }), await v.ask(notes)).decision, 'continue')
-  process.chdir(w.repo)
+  assert.deepEqual(both(asked, await w.full(used), used), changed(input))
+  assert.equal(both(asked, await w.full(used, { local: w.own({ work: { [target]: 'export {}\n' } }) }), used).decision, 'continue')
   // Only the worker sees the import that it just added.
   const landed = w.only({ [other]: '// changed\n' })
-  assert.deepEqual(narrow(await w.ask(landed, { local: 'elsewhere' }), await w.ask(landed, { local: w.own({ work: { [target]: "import '../../d/x.ts'\n" } }) })), changed(other))
+  assert.deepEqual(both(await w.full(landed, { local: 'elsewhere' }), await w.full(landed, { local: w.own({ work: { [target]: "import '../../d/x.ts'\n" } }) }), landed), changed(other))
+  // The landed text imports a script that nobody follows. The work no longer does.
+  const v = setup(t, { extra: { [target]: "import '../../../scripts/one.mts'\n" } }), notes = v.only({ 'docs/new.md': 'x' })
+  assert.equal(both(await v.full(notes, { local: 'elsewhere' }), await v.full(notes), notes).decision, 'continue')
+})
+
+test('a helper without the compiler can join answers, and a landing then holds', async t => {
+  const w = setup(t), docs = w.only({ 'docs/new.md': 'x' }), module = JSON.stringify(import.meta.resolve('./continuation.mts'))
+  const facts = { tip: docs, page: w.page(docs), packetDigest, landings: 'unrelated', returned: false, local: 'elsewhere' }
+  const code = `const { continueWork, join } = await import(${module}), facts = ${JSON.stringify(facts)}, confirmed = ${JSON.stringify(w.confirmed)}
+    const ask = tip => continueWork('op-1', confirmed, { lookup: () => ({ assignment: confirmed.assignment, status: 'acknowledged', live: true }) }, async () => ({ ...facts, tip, page: { ...facts.page, base: tip } }))
+    console.log(JSON.stringify([join('op-1', facts.tip), await ask(confirmed.assignment.base), await ask(facts.tip)]))`
+  const [joined, still, landed] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, AIUR_TYPESCRIPT: '/missing.js' } }))
+  assert.equal(joined.reason, 'no current project answer')
+  assert.equal(still.decision, 'allowed')
+  assert.match(landed.reason, /^cannot read the evidence: /)
 })
 
 test('a changed task, agreement, prerequisite or partner needs a fresh decision', async t => {
@@ -239,11 +265,11 @@ test('missing or contradicting facts hold', async t => {
 
   // From a folder of the clone, Git would not list the changed file.
   const reached = w.only({ [target]: '// changed\n' })
-  process.chdir(join(w.repo, 'components/b'))
+  process.chdir(path(w.repo, 'components/b'))
   assert.deepEqual(await w.ask(reached), held('cannot read the evidence: run from the root of the clone'))
 
   // A shallow clone cannot tell whether V1 contains the first base.
-  const clone = join(w.dir, 'shallow')
+  const clone = path(w.dir, 'shallow')
   w.git('clone', '-q', '--depth', '1', 'file://' + w.repo, clone)
   w.git('-C', clone, 'fetch', '-q', '--depth', '1', 'origin', w.base, docs)
   process.chdir(clone)
@@ -261,11 +287,11 @@ test('a page, a commit or a return that arrives during the check holds', async t
   assert.deepEqual(await w.ask(w.only({ [input]: '// changed\n' }), {}, { tip: docs, page: w.page(docs) }), moved)
   let looks = 0
   const facts: Observed = { tip: docs, page: w.page(docs), packetDigest, landings: 'unrelated', returned: false, local: w.own() }
-  assert.deepEqual(await continueWork('op-1', w.confirmed, w.desk(), async () => { if (looks++) w.desk().returnEvidence(w.assignment, evidence); return facts }), moved)
+  assert.deepEqual(bare(await continueWork('op-1', w.confirmed, w.desk(), async () => { if (looks++) w.desk().returnEvidence(w.assignment, evidence); return facts })), moved)
   assert.deepEqual(await w.ask(docs), held('already returned'))
   const v = setup(t), still: Observed = { ...facts, tip: v.base, page: v.page(v.base) }
   let seen = 0
-  assert.deepEqual(await continueWork('op-1', v.confirmed, v.desk(), async () => { if (seen++) v.desk().returnEvidence(v.assignment, evidence); return still }), moved)
+  assert.deepEqual(bare(await continueWork('op-1', v.confirmed, v.desk(), async () => { if (seen++) v.desk().returnEvidence(v.assignment, evidence); return still })), moved)
 })
 
 test('a claim that is not confirmed or has expired gives no permission, and every answer leaves the return open', async t => {
@@ -273,8 +299,8 @@ test('a claim that is not confirmed or has expired gives no permission, and ever
   assert.deepEqual(await open.ask(open.base), held('delivery is not confirmed'))
   const none = { decision: 'unconfirmed', reason: 'select from the current page' }
   const observe = async () => ({})
-  assert.deepEqual(await continueWork('asked', undefined, open.desk(), observe), none)
-  assert.deepEqual(await continueWork('asked', open.confirmed, open.desk(), observe), held('the desk and the caller disagree about this operation'))
+  assert.deepEqual(bare(await continueWork('asked', undefined, open.desk(), observe)), none)
+  assert.deepEqual(bare(await continueWork('asked', open.confirmed, open.desk(), observe)), held('the desk and the caller disagree about this operation'))
 
   const w = setup(t)
   assert.deepEqual(await w.ask(w.only({ [input]: '// changed\n' }), { page: w.page(w.base) }), held('refresh queue'))
