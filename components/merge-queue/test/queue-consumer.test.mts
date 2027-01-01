@@ -576,6 +576,28 @@ test('a part that the host saw fail twice starts no test and takes no place in t
   }
 })
 
+test('the word of the host about another head or another order skips no test and takes no place in the limit', async t => {
+  const root = group(1, 2, 3, 4), left = group(1, 2), one = group(1), before = (part: typeof root) => part.map((m, i) => i ? m : { ...m, head: 'old' })
+  // The batch stays the same. Only the list of the host differs. 1 alone is the cause.
+  const cases: [typeof root[], number, string[], string, string][] = [
+    // The right head: the half is settled, and the only test goes to the other half.
+    [[left], 1, ['3+4'], '1+2 host', '1: not finished, 2: not finished'],
+    // An old head: the half needs its own two tests first.
+    [[before(left)], 1, ['1+2'], '', '1+2: not finished, 3+4: not finished'],
+    [[before(left)], 2, ['1+2', '1+2 again'], '1+2 tests', '3+4: not finished, 1: not finished, 2: not finished'],
+    [[group(2, 1)], 1, ['1+2'], '', '1+2: not finished, 3+4: not finished'],
+    // The same for a single change, with the right half beside it.
+    [[left, one], 2, ['3+4', '2'], '1+2 host, 1 host', ''],
+    [[left, before(one)], 2, ['3+4', '1'], '1+2 host', '1: not finished, 2: not finished'],
+    [[left, before(one)], 4, ['3+4', '1', '1 again', '2'], '1+2 host, 1 tests', ''],
+  ]
+  for (const [listed, budget, started, by, open] of cases) {
+    const { sim, runner } = lab(prs => !prs.includes(1)), report = await resumeProbes(shared(t)(), runner, red, calm, [root, ...listed], budget)
+    assert.deepEqual([sim.started, sure(report), told(report)[2], report.kind], [started, by, open, open ? 'spent' : 'done'])
+    assert.deepEqual(report.batch, root)
+  }
+})
+
 test('saved tests of a part that the host confirmed are kept, and one that speaks against the host leaves it open', async t => {
   const root = group(1, 2, 3, 4), left = group(1, 2), { repo, branch, policyRev } = target
   type Row = { result?: 'passed' | 'failed', failure?: string }
