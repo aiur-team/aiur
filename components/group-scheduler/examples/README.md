@@ -17,7 +17,7 @@ The lead authenticates participants, resolves aliases before comparing identitie
 
 ## Prepare before handoff
 
-For a trusted lead with existing workers, [team.mts](team.mts) joins Build Order, Scheduler, Work Claims and the [worker packet](../../../CONTRIBUTORS.md#hand-over-a-follow-up). Supply one durable operation key per attempt. Keep the input and the original key private before calling.
+For a trusted lead with existing workers, [team.mts](team.mts) joins Build Order, Scheduler, Work Claims and the [worker packet](../../../CONTRIBUTING.md#hand-over-a-follow-up). Supply one durable operation key per attempt. Keep the input and the original key private before calling.
 
 ```ts
 const host = { desk, repoId, now, current, verify, ...localWriters(project) }
@@ -48,7 +48,7 @@ Use `prepareStandalone(batch, step, source, host)` for one separately authorized
 | Independent `host.approval(op)` | Read the current approved `{ repoId, base, job, source, step }` from the lead’s records. Never reflect the candidate as its own approval. Recheck current permissions and capacity through `host.current`. |
 | Trusted checkout | Defaults to the lead checkout. Only the operator may select another clean `trustedRoot`. Never run a packet generator from the worker’s branch. |
 
-For a text preview, add `"standalone": { "source": "docs/spec/volunteer-agents.md", "needs": [9400] }` to the [assignment file](../../../CONTRIBUTORS.md#hand-over-a-follow-up). Include the original in the prerequisites. The parent model checks donation policy. Run the actual notice test separately. A packet grants no permission.
+For a text preview, add `"standalone": { "source": "docs/spec/volunteer-agents.md", "needs": [9400] }` to the [assignment file](../../../CONTRIBUTING.md#hand-over-a-follow-up). Include the original in the prerequisites. The parent model checks donation policy. Run the actual notice test separately. A packet grants no permission.
 
 Keep two private records by operation. Save the request before `desk.reserve` and the checked assignment input in `host.verify`. On a lost reply, reopen the desk and look up that operation. Recheck approval and use `prepareExpected` with the saved request and current reservation. If either record is missing, hold for reconciliation. The [peer](pickup.mts) regenerates the packet from the saved input before writing a receipt. The lead checks the receipt, return and worker stop before releasing the claim.
 
