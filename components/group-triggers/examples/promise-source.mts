@@ -77,20 +77,17 @@ function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
 }
 
 /**
- * The key of the review or repair that Tickets names now, if it concerns this promise. It is only compared, never acted on. Tickets names one
- * for the whole ticket, so a second finding stays hidden while the first is open, and a change elsewhere shows here if it changes the decision.
- * A review concerns every promise of the ticket. So does a repair whose finding names no step, or one that is not listed, because nobody
- * knows whose it is. The repair of another listed step concerns only the promises of that step.
+ * The key of the review or repair that Tickets names for this promise. It is only compared, never acted on. A finding that names another listed
+ * step is left out first, so it can neither hide a repair of this step nor show here. A finding that names no step, or one that is not listed,
+ * counts for every promise of the ticket, because nobody knows whose it is. Tickets still names one action, so a second finding of this step
+ * stays hidden while the first is open. A review can be named here while Tickets itself waits for the finding of another step.
  */
 function decision(ticket: Ticket, atMs: number, { workKey }: Promised) {
-  const { evidence } = ticket, order = (row: unknown) => JSON.stringify(row)
-  // Two pulls can have one ID. Then the order of the list must not pick the answer.
-  const prs = evidence.prs.toSorted((a, b) => order(a) < order(b) ? -1 : 1), { action, key } = decide({ ...ticket, atMs, evidence: { ...evidence, prs } })
-  if (key === undefined || action !== 'repair') return action === 'requestReview' ? key : undefined
-  const others = new Set(evidence.steps.map(({ id }) => id).filter(id => id !== workKey))
-  // The key ends with the pull and the revision of the finding. Without a match the repair counts for everybody.
-  const chosen = evidence.prs.filter(({ id, base, head, finding }) => finding && key.endsWith(',' + JSON.stringify([id, base, head, finding.revision]).slice(1)))
-  return chosen.length && chosen.every(({ finding }) => finding?.step !== undefined && others.has(finding.step)) ? undefined : key
+  const { evidence } = ticket, others = new Set(evidence.steps.map(({ id }) => id).filter(id => id !== workKey)), order = (row: unknown) => JSON.stringify(row)
+  const prs = evidence.prs.map(({ finding, ...pull }) => finding?.step !== undefined && others.has(finding.step) ? pull : { ...pull, finding })
+    .sort((a, b) => order(a) < order(b) ? -1 : 1)
+  const { action, key } = decide({ ...ticket, atMs, evidence: { ...evidence, prs } })
+  return action === 'requestReview' || action === 'repair' ? key : undefined
 }
 
 /**

@@ -226,11 +226,13 @@ test('a new review or repair on the same head shows once on Wednesday after a mi
     ['a finding without a step', waiting([checks]), waiting([found({ step: undefined })])],
     ['a second revision without a step', waiting([found({ step: undefined })]), waiting([found({ step: undefined, revision: 'r2' })])],
     ['a finding with a step that is not listed', waiting([checks]), waiting([found({ step: 'pain' })])],
+    ['a first finding behind the finding of another step', waiting([found({ step: 'sound' }), second]), waiting([found({ step: 'sound' }), { ...second, finding: finding() }])],
+    ['a second revision behind the finding of another step', waiting([found({ step: 'sound' }), { ...second, finding: finding() }]), waiting([found({ step: 'sound' }), { ...second, finding: finding({ revision: 'r2' }) }])],
     ['a second finding after the first is handled', waiting([found(), { ...second, finding: finding() }]), waiting([found({ handled: true }), { ...second, finding: finding() }])],
+    // The price of leaving out the finding of another step: Tickets itself would still wait for that repair.
+    ['a ready pull with an open finding of another step', waiting([found({ step: 'sound' })]), waiting([{ ...found({ step: 'sound' }), state: 'readyForReview' }])],
     // Tickets then holds this repair back, so its decision for this promise did change.
     ['a pause of another step beside a finding without a step', waiting([found({ step: undefined })]), waiting([found({ step: undefined })], sound({ paused: 'wait' }))],
-    // Tickets names one action. Here the repair of the other step takes the place of the review.
-    ['a finding of another step instead of a review', waiting([ready]), waiting([{ ...found({ step: 'sound' }), state: 'readyForReview' }])],
   ]
   for (const [name, before, after] of changes) {
     const tickets = new Tickets(before), control = new Tickets(before)
@@ -248,8 +250,12 @@ test('a new review or repair on the same head shows once on Wednesday after a mi
     ['a new ticket revision', row, { ...row, revision: 'r9', report: { ...row.report!, revision: 'r9' } }],
     ['pulls in another order', waiting([found(), { ...second, finding: finding() }]), waiting([{ ...second, finding: finding() }, found()])],
     ['a finding of another step', waiting([checks]), waiting([found({ step: 'sound' })])],
+    ['a finding of another step on a ready pull', waiting([ready]), waiting([{ ...found({ step: 'sound' }), state: 'readyForReview' }])],
     ['a second revision for another step', waiting([found({ step: 'sound' })]), waiting([found({ step: 'sound', revision: 'r2' })])],
     ['a pause of another step', row, waiting([found(), second], sound({ paused: 'wait' }))],
+    ['a finding of another step before the same repair', waiting([checks, { ...second, finding: finding() }]), waiting([found({ step: 'sound' }), { ...second, finding: finding() }])],
+    ['a handled finding of another step before the same repair', waiting([found({ step: 'sound' }), { ...second, finding: finding() }]), waiting([found({ step: 'sound', handled: true }), { ...second, finding: finding() }])],
+    ['a pause of another step with both findings open', waiting([found({ step: 'sound' }), { ...second, finding: finding() }]), waiting([found({ step: 'sound' }), { ...second, finding: finding() }], sound({ paused: 'wait' }))],
     ['a pause of another step that would resume first', waiting([], { steps: both.toReversed() }), waiting([], { steps: [{ ...both[1], paused: 'wait' }, both[0]] })],
     ['unread prerequisites of another step', row, waiting([found(), second], sound({ prerequisiteCoverage: 'unavailable' }))],
   ]
