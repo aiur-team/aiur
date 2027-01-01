@@ -11,6 +11,8 @@ export type Continuation = { op: string, tip?: string } & (
   | { decision: 'continue' | 'allowed', inputs: string[], reached?: string }
   | { decision: 'fresh' | 'hold' | 'unconfirmed', reason: string, uncovered?: string[] })
 
+const named = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+
 /**
  * Join the project's answer with the worker's own for one operation at the newest V1 commit. Both sides use this.
  * Either one can end or hold the work. Only `allowed` from the project and `continue` from the worker let it go on.
@@ -19,9 +21,11 @@ export function join(op: string, tip: string, project: Continuation | undefined,
   const hold = (reason: string): Continuation => ({ op, tip, decision: 'hold', reason })
   const sides = [['project', project], ['local', local]] as const
   const current = (answer?: Continuation) => answer?.op === op && answer.tip === tip
-  const ended = tip && sides.find(([, answer]) => current(answer) && answer!.decision === 'fresh')
+  // Incomplete records can agree on nothing at all.
+  if (!named(op)) return hold('no operation')
+  if (!named(tip)) return hold('no V1 commit')
+  const ended = sides.find(([, answer]) => current(answer) && answer!.decision === 'fresh')
   if (ended) return ended[1]!
-  if (!tip) return hold('no V1 commit')
   for (const [side, answer] of sides) {
     // The desk alone can hold before anybody has read V1.
     if (answer?.op === op && answer.decision === 'hold' && !answer.tip) return { ...answer, tip }

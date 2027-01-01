@@ -98,7 +98,6 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
   const all = [...new Set(trees.flatMap(tree => [...tree.keys()]))], unwritten = files.filter(file => work[file] === null)
   // A file without text has no imports yet. Its whole component stands for it, with everything that the component uses.
   const near = all.filter(path => unwritten.some(file => path.startsWith(component(file))))
-  const callers = consumers(files)
   const reaches = (path: string, targets: readonly string[]) => { const reached = consumers([path]); return targets.some(file => reached.has(file)) }
   const beside = (path: string, found: (file: string) => boolean) => all.concat(files).some(file => (!path.includes('/') || file.startsWith(posix.dirname(path) + '/')) && found(file))
   // Node reads the nearest manifest above each file, so a new one in between counts too.
@@ -114,6 +113,17 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
     try { name = (JSON.parse(code) as { name?: unknown } | null)?.name } catch { continue }
     if (typeof name === 'string') packages.set(name, (packages.get(name) ?? new Set()).add(posix.dirname(path) + '/'))
   }
+  const names = new Map(all.filter(path => script.test(path)).map(path => [path, new Set(trees.flatMap(tree => imported(ts, tree.get(path)?.code ?? '')))]))
+  /** Everything that uses these files, also through the name of their package. */
+  function users(targets: readonly string[]) {
+    let found = consumers(targets)
+    for (let size = -1; size !== found.size;) {
+      size = found.size
+      const own = [...packages].filter(([, folders]) => [...folders].some(folder => [...found].some(file => published(file, folder)))).map(([name]) => name)
+      found = consumers([...found, ...all.filter(path => own.some(name => names.get(path)?.has(name)))])
+    }
+    return found
+  }
   const unknown = new Set<string>()
   function withPackages(targets: readonly string[], report: boolean) {
     const found = new Set(targets), done = new Set<string>()
@@ -122,7 +132,7 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
       for (const path of all) {
         if (done.has(path) || !script.test(path) || !reaches(path, [...found])) continue
         done.add(path)
-        for (const name of trees.flatMap(tree => imported(ts, tree.get(path)?.code ?? ''))) {
+        for (const name of names.get(path)!) {
           const folders = packages.get(name)
           if (!folders && report) unknown.add(path + ' imports ' + name)
           for (const folder of folders ?? []) for (const file of all) if (published(file, folder)) found.add(file)
@@ -140,7 +150,7 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
     return known.get(path)!
   }
   const feeds = (path: string) => used(path) || manifest(path, used)
-  const landed = compare(before, after)
+  const landed = compare(before, after), callers = users(files)
   return {
     feeds, inputs: () => all.filter(path => !files.includes(path) && feeds(path)).sort(),
     changed: landed.find(path => callers.has(path) || (own ? feeds(path) : firm(path))), reached: landed.find(feeds),
@@ -241,6 +251,8 @@ async function judge({ assignment, queue: source, checkout, procedure, command }
   if (!included) return fresh('V1 does not contain the first base')
   // Nothing landed, so nothing can have reached the work.
   if (base === tip) return { decision, inputs: [] }
+  const record = own?.checks
+  if (record?.ran && !(Array.isArray(record.reads) && Array.isArray(record.gaps) && Array.isArray(record.selection) && record.revision?.base)) return hold('incomplete record of the checks')
 
   // Only a real landing needs the graph and its compiler. A helper that only joins two answers has none.
   const { affectedBy } = await import('../../../scripts/ci/consumers.mts')

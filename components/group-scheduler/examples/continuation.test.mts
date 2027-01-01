@@ -143,6 +143,10 @@ test('an import by package name stands for that package, also if no run opens it
     // The package itself, and a package that it names in turn.
     for (const file of [source, far]) assert.deepEqual(await w.ask(w.only({ [file]: '// changed\n' }), { local }), changed(file))
   }
+  // Three packages in a row, each in a folder before the one that names it.
+  const chain = (name: string) => `import '@aiur/${name}'\n`, l = setup(t, { extra: { 'components/h/package.json': manifest('@aiur/h'), 'components/h/h.ts': chain('g'), 'components/g/package.json': manifest('@aiur/g'),
+    'components/g/g.ts': chain('f'), 'components/f/package.json': manifest('@aiur/f'), 'components/f/f.ts': 'export {}\n' } })
+  assert.deepEqual(await l.ask(l.only({ 'components/f/f.ts': '// changed\n' }), { local: l.own({ work: { [target]: chain('h') } }) }), changed('components/f/f.ts'))
   // The same through a file that the work imports, and in the procedure.
   const v = setup(t, { extra: { [deep]: works[0], 'components/b/package.json': manifest('@aiur/b'), 'components/e/package.json': manifest('@aiur/named-b'), 'components/e/y.ts': 'export {}\n' } })
   assert.deepEqual(await v.ask(v.only({ 'components/e/y.ts': '// changed\n' })), changed('components/e/y.ts'))
@@ -160,6 +164,21 @@ test('an import by package name stands for that package, also if no run opens it
   assert.deepEqual(await m.ask(m.only({ 'docs/new.md': 'x' }), { local: 'elsewhere' }), unknown('components/d/tool.ts'))
   const o = setup(t, { extra: { [target]: works[0] } })
   assert.equal((await o.ask(o.only({ 'docs/new.md': 'x' }), { local: 'elsewhere' })).decision, 'allowed', 'the work may no longer import it')
+})
+
+test('a file that uses the work by its package name is a caller for both sides, and so is what uses that file', async t => {
+  const manifest = (name: string) => JSON.stringify({ name }) + '\n', near = 'components/e/near.ts', next = 'components/e/next.ts', far = 'components/h/far.mjs'
+  const w = setup(t, { extra: { 'components/a/package.json': manifest('@aiur/work'), 'components/e/package.json': manifest('@aiur/e'), [near]: "import { x } from '@aiur/work/target'\n", [next]: "import './near.ts'\n",
+    [far]: "import '@aiur/e/next'\n", 'components/h/other.ts': "import '@aiur/workshop'\n" } })
+  for (const local of ['elsewhere' as const, w.own()]) {
+    for (const file of [near, next, far]) assert.deepEqual(await w.ask(w.only({ [file]: '// changed\n' }), { local }), changed(file))
+    // A caller that only this landing brings, and a file that names another package.
+    assert.deepEqual(await w.ask(w.only({ 'components/h/new.ts': "type T = import('@aiur/work').T\n" }), { local }), changed('components/h/new.ts'))
+    assert.notEqual((await w.ask(w.only({ 'components/h/other.ts': '// changed\n' }), { local })).decision, 'fresh')
+  }
+  // Nobody imports a test by the name of its package.
+  const check = 'components/a/test/own.test.ts', v = setup(t, { files: [check], extra: { 'components/a/package.json': manifest('@aiur/work'), [check]: 'export {}\n', [near]: "import '@aiur/work/target'\n" } })
+  assert.equal((await v.ask(v.only({ [near]: '// changed\n' }), { local: 'elsewhere' })).decision, 'allowed')
 })
 
 test('a gap in the record of the checks holds and is named', async t => {
@@ -218,6 +237,8 @@ test('a test that is not assigned counts with what it uses, and its run belongs 
   assert.deepEqual(await w.ask(docs, { local: w.own({ reads: [target, 'components/a/test/none.test.ts', helper], selection: ['components/a/test/none.test.ts'] }) }),
     { decision: 'hold', reason, uncovered: ['components/a/test/none.test.ts is not on the first base', helper] })
   for (const file of [check, helper]) assert.deepEqual(await w.ask(w.only({ [file]: '// changed\n' }), { local: w.own({ selection: [check], reads: [check, target] }) }), changed(file))
+  const run = w.own().checks as Extract<Checks, { ran: true }>
+  for (const name of ['reads', 'gaps', 'selection', 'revision']) assert.deepEqual(await w.ask(docs, { local: w.own({ checks: { ...run, [name]: undefined } }) }), held('incomplete record of the checks'))
   // The checkout moved to a newer V1 before its checks ran.
   assert.deepEqual(await w.ask(docs, { local: w.own({ from: docs }) }), held('the checks ran on another base'))
 })
@@ -306,8 +327,11 @@ test('only the project and the worker together let the work go on', async t => {
   assert.deepEqual([both(project, later, next), both(ends, later, next), both(project, later)], [held('no current project answer'), held('no current project answer'), held('no current local answer')])
   assert.deepEqual(both({ ...project, op: 'op-2' }, local), held('no current project answer'))
   assert.deepEqual(both({ ...ends, tip: undefined }, local), held('no current project answer'))
-  // Without a commit nothing can be current.
-  for (const none of ['', undefined as unknown as string]) assert.equal(join('op-1', none, { ...project, tip: none }, { ...local, tip: none }).decision, 'hold')
+  // Two answers that name no operation or no commit agree on nothing, also if one of them ends the work.
+  for (const none of ['', ' ', '\n', undefined, null] as string[]) for (const first of [project, ends]) {
+    const a = { ...first, tip: none }, b = { ...local, tip: none }, c = { ...first, op: none }, d = { ...local, op: none }
+    assert.deepEqual([bare(join('op-1', none, a, b)), bare(join(none, docs, c, d))], [held('no V1 commit'), held('no operation')])
+  }
 
   // The landed text uses this input. Whether the work still does is for the worker to say.
   const used = w.only({ [input]: '// changed\n' }), asked = await w.full(used, { local: 'elsewhere' })
