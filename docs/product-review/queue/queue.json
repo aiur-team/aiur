@@ -1,21 +1,20 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.100",
+  "revision": "2027-01-01.101",
   "base": "70afcef818cfd1d207dc578fbcc6f5ba57d387c3",
-  "taken": "2027-01-01 12:22:41 UTC",
+  "taken": "2027-01-01 12:27:07 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 86,
+    "queued": 88,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
     "10456",
-    "10488",
     "10487",
     "10406",
     "10433",
@@ -32,8 +31,10 @@
     "10689",
     "10698",
     "10697",
+    "10700",
     "10447",
     "10461",
+    "10488",
     "10494",
     "10408",
     "10437",
@@ -60,6 +61,7 @@
     "10559",
     "10634",
     "10696",
+    "10701",
     "10376",
     "10235",
     "10237",
@@ -104,7 +106,6 @@
   "holds": [
     "10456",
     "10487",
-    "10406",
     "10433",
     "10412",
     "10413",
@@ -121,6 +122,7 @@
     "10697",
     "10447",
     "10461",
+    "10488",
     "10494",
     "10408",
     "10437",
@@ -274,7 +276,9 @@
     "10689": 1,
     "10696": 2,
     "10697": 1,
-    "10698": 1
+    "10698": 1,
+    "10700": 1,
+    "10701": 2
   },
   "waves": [
     [
@@ -303,7 +307,6 @@
       "10457",
       "10461",
       "10487",
-      "10488",
       "10544",
       "10559",
       "10600",
@@ -318,6 +321,8 @@
       "10696",
       "10697",
       "10698",
+      "10700",
+      "10701",
       "9318",
       "9321",
       "9349",
@@ -334,6 +339,7 @@
       "10408",
       "10414",
       "10437",
+      "10488",
       "10494",
       "10602",
       "10643",
@@ -619,6 +625,10 @@
     ],
     "10437": [
       10697
+    ],
+    "10488": [
+      10700,
+      10659
     ],
     "10494": [
       10673,
@@ -1526,21 +1536,16 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "The counted guide check landed in #10681. Verify which remaining fields the installed receiver proves. Keep unsupported native delivery explicit.",
-      "holds": [
-        "assessment · Runner owner"
-      ],
+      "outcome": "One installed receiver case after #10681. Compare the effective call limit of the counted turn after restart with a different setup. Keep native support unverified.",
+      "holds": [],
       "files": [
-        "components/group-runner/src/recovery.ts",
-        "components/group-runner/src/recovery.test.ts",
-        "components/group-runner/examples/README.md",
         "scripts/packages/cases/worker-receiver.handoff.test.mjs"
       ],
       "needs": {
         "9063": 9497,
         "10633": 10662
       },
-      "ownerAction": "Receiver evidence for the counted turn and one installed case. The #10414 reference is frozen. No native pilot."
+      "ownerAction": "A project maintainer runs the existing installed example. This observes the original effective limit in a local receiver only. The native pilot stays held."
     },
     "10408": {
       "reports": [
@@ -1817,22 +1822,14 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Use Scheduler consume for initial selection and the reservation recheck. Match all existing choices and reads. Preserve unknown limits. Compare contributor results later after #10659.",
-      "holds": [],
-      "files": [
-        "components/group-scheduler/examples/maintainers.mts",
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
+      "outcome": "Keep the host comparison paired with #10456. #10700 isolates the project plan debit. After #10659 compare the two real discovery callers.",
+      "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10700, #10659",
+        "assessment · integration"
       ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701,
-        "10553": 10594,
-        "10603": 10628,
-        "10671": 10676
-      },
-      "ownerAction": "The project worker isolates the Scheduler calculation. Leave #10488 open for joint comparison with #10659. No change to contributor terms or trial."
+      "files": [],
+      "needs": {}
     },
     "10494": {
       "question": "Does a withdrawal that arrives just before or just after confirmation result in at most one live writer?",
@@ -2082,6 +2079,7 @@
       "scope": "Intake prior notices",
       "outcome": "The first draft prevented 48 repeats across 42 histories. Await a final read on failed holder lookup, earlier keys and pending work. Through 13:26 UTC.",
       "holds": [
+        "PR #10699",
         "active · cloud-intake"
       ],
       "files": [
@@ -2183,7 +2181,7 @@
       "offered": true,
       "title": "Tickets · Show the distinct findings recorded for the current repair wait",
       "scope": "Repair notice visibility",
-      "outcome": "Generation 1 reserved through 14:19 UTC. Project distinct repair revisions for the current wait. No inference of delivery or resolution.",
+      "outcome": "Generation 1 through 14:19 UTC. Check the recorded current-wait findings for the right writer. No inference of resolution or delivery.",
       "holds": [
         "active · cloud-request"
       ],
@@ -2213,6 +2211,44 @@
       "needs": {
         "9063": 9497,
         "10633": 10662
+      }
+    },
+    "10700": {
+      "question": "Can a worker with a shared budget also named as a limit be charged twice, or unknown capacity turn into zero without changing the selected workers?",
+      "offered": true,
+      "title": "Scheduler · Reuse the shared budget calculation during the reservation recheck",
+      "scope": "One Scheduler debit",
+      "outcome": "Use the existing Scheduler calculation for both plan and reservation recheck. Preserve unknown limits, work choices and reads. Leave all host work with #10456 and #10488.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/maintainers.mts",
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701,
+        "10553": 10594,
+        "10603": 10628,
+        "10671": 10676
+      }
+    },
+    "10701": {
+      "question": "On reconnect, can a missing receipt on one child trigger another admission or erase a verified outcome on the other?",
+      "offered": true,
+      "title": "Executor · Recover two existing Workflow children from separate Runner receipts",
+      "scope": "Two-child recovery",
+      "outcome": "Reopen two saved Workflow child keys with independent Runner receipts in a local test. Keep a missing outcome unknown and prove a second read starts nothing.",
+      "holds": [],
+      "files": [
+        "components/executor-fallback/examples/absent-executor.test.mts"
+      ],
+      "needs": {
+        "9061": 9443,
+        "9063": 9497,
+        "9131": 9550,
+        "9345": 9690
       }
     }
   },

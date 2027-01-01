@@ -45,16 +45,13 @@
   },
   "10406": {
     "files": [
-      "components/group-runner/src/recovery.ts",
-      "components/group-runner/src/recovery.test.ts",
-      "components/group-runner/examples/README.md",
       "scripts/packages/cases/worker-receiver.handoff.test.mjs"
     ],
     "needs": {
       "9063": 9497,
       "10633": 10662
     },
-    "ownerAction": "Receiver evidence for the counted turn and one installed case. The #10414 reference is frozen. No native pilot."
+    "ownerAction": "A project maintainer runs the existing installed example. This observes the original effective limit in a local receiver only. The native pilot stays held."
   },
   "10412": {
     "files": [
@@ -119,22 +116,6 @@
       "10417": 10622
     },
     "ownerAction": "Installed fixture and two explanatory notes. Keep one dispatch and a single atomic endpoint operation. No live retry."
-  },
-  "10488": {
-    "files": [
-      "components/group-scheduler/examples/maintainers.mts",
-      "components/group-scheduler/examples/project-queue.mts",
-      "components/group-scheduler/examples/project-queue.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701,
-      "10553": 10594,
-      "10603": 10628,
-      "10671": 10676
-    },
-    "ownerAction": "The project worker isolates the Scheduler calculation. Leave #10488 open for joint comparison with #10659. No change to contributor terms or trial."
   },
   "10544": {
     "files": [
@@ -346,6 +327,32 @@
     "needs": {
       "9063": 9497,
       "10633": 10662
+    }
+  },
+  "10700": {
+    "files": [
+      "components/group-scheduler/examples/maintainers.mts",
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10553": 10594,
+      "10603": 10628,
+      "10671": 10676
+    }
+  },
+  "10701": {
+    "files": [
+      "components/executor-fallback/examples/absent-executor.test.mts"
+    ],
+    "needs": {
+      "9061": 9443,
+      "9063": 9497,
+      "9131": 9550,
+      "9345": 9690
     }
   }
 }
