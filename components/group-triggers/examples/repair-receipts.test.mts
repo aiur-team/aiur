@@ -1,12 +1,12 @@
 // The writer reads the message about F1 after its deadline, and the endpoint shows this read only once. F2 waits behind F1 in the same repair.
 // Real: the inbox and its SQLite file, reconcileFindings with Tickets and Triggers, deliver and readReceipt.
-// Simulated: the ticket facts, the booking, the writer, its endpoint with everything that it reports, and the clock. A stop is an exception, then the file is opened again.
+// Simulated: the ticket facts, the booking, the writer and whether it is active, its endpoint with everything that it reports, and the clock. A stop is an exception, then the file is opened again.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { deliver, readReceipt, type Direction, type Observation } from '../../message-delivery/receipts.ts'
+import { deliver, readReceipt, type DeliveryState, type Direction, type Observation } from '../../message-delivery/receipts.ts'
 import type { ReviewSnapshot } from '../review.ts'
 import { openInbox, reconcileFindings, unresolved } from './feedback-inbox.mts'
 import { keep, saveReceipts, savedDelivery, settleFindings, type ReceiptHost, type Receipts } from './repair-receipts.mts'
@@ -14,11 +14,11 @@ import { keep, saveReceipts, savedDelivery, settleFindings, type ReceiptHost, ty
 const project = { repoId: '7', scope: 'game', ref: '42', generation: 'one' }
 const writer = { ...project, actor: 'writer', claimGeneration: '5', actions: ['repair'] as const, expiresAtMs: 90 }
 const SENT = 10, DUE = 30, CLOSED = 60
-type State = Receipts & { ticket: ReviewSnapshot['ticket'], booked: { key: string, attempt: string }[], sent: string[] }
+type State = Receipts & { ticket: ReviewSnapshot['ticket'], booked: { key: string, attempt: string }[], sent: string[], actions: string[] }
 
 function initial(): State {
   return {
-    findings: new Map(), ledger: { observations: new Map(), receipts: new Map() }, messages: new Map(), booked: [], sent: [],
+    findings: new Map(), ledger: { observations: new Map(), receipts: new Map() }, messages: new Map(), booked: [], sent: [], actions: [],
     ticket: {
       ...project, revision: '1', atMs: SENT, attempt: 'W1', publishedHead: 'H1',
       wait: { id: 'park-1', attempt: 'W1', claimGeneration: '5' }, holds: {}, receipts: new Map(), notifications: new Map(),
@@ -34,7 +34,8 @@ function initial(): State {
 
 type Answer = readonly Observation[] | null
 /** One process. `world` is outside it: the clock, and what the endpoint answers about F1 and about a later finding. Every message is due at 30, so one that is sent later is missed from the start. */
-type World = { ms: number, answer: (key: Direction) => Answer, second?: (key: Direction) => Answer, broken?: string, save?: typeof keep, settings?: number, hold?: boolean, refuse: number }
+type World = { ms: number, answer: (key: Direction) => Answer, second?: (key: Direction) => Answer, broken?: string, save?: typeof keep, settings?: number, hold?: boolean, ping?: boolean, refuse: number,
+  /** What the endpoint reports now about the writer, and the session that is the destination now. */ target: () => DeliveryState['target'], session?: string }
 function open(root: string, world: World) {
   const inbox = openInbox(join(root, 'host.sqlite'), initial())
   const host: ReceiptHost<State> = {
@@ -51,17 +52,20 @@ function open(root: string, world: World) {
     lookup: async key => inbox.read().booked.find(row => row.key === key) ?? null,
     now({ messages }, id) {
       if (world.broken === id) throw Error('no facts')
-      const origin = messages.get(id)?.key ?? address(id)
-      return { origin, current: origin, nowMs: world.ms, readByMs: DUE, readUntilMs: CLOSED, sendUntilMs: CLOSED, hold: !!world.hold, target: 'idle', event: { attention: 'immediate', revision: 2 },
-        settings: { channel: 'review', listener: 'writer', revision: 2, mode: 'sync', locked: true }, adapter: { verified: true, ping: true, queue: true, wake: true, steer: false } }
+      const origin = messages.get(id)?.key ?? address(id, world.session)
+      return { origin, current: origin, nowMs: world.ms, readByMs: DUE, readUntilMs: CLOSED, sendUntilMs: CLOSED, hold: !!world.hold, target: world.target(), event: world.ping ? null : { attention: 'immediate', revision: 2 },
+        settings: { channel: 'review', listener: 'writer', revision: 2, mode: world.ping ? 'async' : 'sync', locked: true }, adapter: { verified: true, ping: true, queue: true, wake: true, steer: false } }
     },
     enqueue(state, id, _receipt, allowed) {
-      const key = address(id), now = host.now(state, id)
+      const now = host.now(state, id), key = now.origin
       const result = deliver({ ...key, operation: 'dispatch', settingsRevision: world.settings ?? 2 }, { transact(_, __, decide) {
         const saved = state.messages.get(id)
         const step = decide({ ...now, lookup: saved ? 'existing' : 'first', saved, observations: [], sendUntilMs: allowed ? now.sendUntilMs : undefined })
         ;(world.save ?? keep)(state, id, step.save)
-        if (step.dispatch) state.sent.push(id)
+        if (step.dispatch) {
+          state.sent.push(id)
+          state.actions.push(id + ' ' + step.dispatch)
+        }
         return step.result
       } })
       return typeof result === 'string' ? result : result.receipt
@@ -75,16 +79,16 @@ function open(root: string, world: World) {
     sent: () => inbox.read().sent,
   }
 }
-const address = (id: string): Direction => ({ source: 'repo-7', channel: 'review', messageId: id, digest: 'text ' + id, recipient: 'writer',
-  account: 'local', session: 's1', targetAttempt: 'W1', route: 'fixture', addressed: true, fromAgent: true })
+const address = (id: string, session = 's1'): Direction => ({ source: 'repo-7', channel: 'review', messageId: id, digest: 'text ' + id, recipient: 'writer',
+  account: 'local', session, targetAttempt: 'W1', route: 'fixture', addressed: true, fromAgent: true })
 const read = (key: Direction, atMs: number, turn = 'turn 1'): Observation => ({ key, kind: 'consumed', turn, atMs })
 const look = (look: string, receipt: string, missed: boolean) => ({ id: 'F1', look, receipt: { receipt, missed } })
 
 const receive = ({ inbox }: ReturnType<typeof open>, id: string) => assert.equal(inbox.receive(id, { repoId: '7', scope: 'game', visibility: 'private', kind: 'comment', objectId: id, version: '2026-06-24T12:01:00Z', normalizedHash: id, head: 'H1', source: 'sweep' }), true)
 
-/** F1 is sent at 10 and due at 30. F2 is saved and waits for the read of F1. */
+/** F1 is sent at 10 and due at 30. F2 is saved and waits for the read of F1. The writer was idle, and it stays idle until a test says more. */
 async function start(t: TestContext, more: Partial<World> = {}, f1 = 'unknown', f2 = 'held') {
-  const root = mkdtempSync(join(tmpdir(), 'receipts-')), world: World = { ms: SENT, answer: () => [], refuse: 0, ...more }, first = open(root, world)
+  const root = mkdtempSync(join(tmpdir(), 'receipts-')), world: World = { ms: SENT, answer: () => [], refuse: 0, target: () => 'idle', ...more }, first = open(root, world)
   const opened = [first.inbox]
   t.after(() => { for (const inbox of opened) inbox.close(); rmSync(root, { recursive: true, force: true }) })
   for (const id of ['F1', 'F2']) receive(first, id)
@@ -92,8 +96,15 @@ async function start(t: TestContext, more: Partial<World> = {}, f1 = 'unknown', 
   return { world, first, /** A new process over the same file. */ restart() { const next = open(root, world); opened.push(next.inbox); return next } }
 }
 
+/** The same start, and then the endpoint reports a running turn in the writer's session. That is a fact of its own. Neither the message nor its read proves it. */
+async function working(...args: Parameters<typeof start>) {
+  const run = await start(...args)
+  run.world.target = () => 'active'
+  return run
+}
+
 test('a late read stays consumed and missed after a restart, an empty answer and two replays, and F2 goes out once', async t => {
-  const { world, first, restart } = await start(t)
+  const { world, first, restart } = await working(t)
   world.ms = 33
   world.answer = key => [read(key, 32)]
   const pass = await first.settle(), saved = first.f1()
@@ -109,7 +120,7 @@ test('a late read stays consumed and missed after a restart, an empty answer and
 })
 
 test('each read lets only the next finding go, once, also with two passes at the same time', async t => {
-  const { world, first, restart } = await start(t), other = restart(), both = () => Promise.all([first.settle(), other.settle()])
+  const { world, first, restart } = await working(t), other = restart(), both = () => Promise.all([first.settle(), other.settle()])
   receive(first, 'F3')
   world.ms = 33
   world.answer = key => [read(key, 32)]
@@ -128,7 +139,7 @@ test('each read lets only the next finding go, once, also with two passes at the
 })
 
 test('control: a view that is not saved opens F1 again after an empty answer and holds F2', async t => {
-  const { world, first, restart } = await start(t)
+  const { world, first, restart } = await working(t)
   const shown = ({ inbox, host }: typeof first) => {
     const delivery = (state: State, id: string) => {
       const saved = state.messages.get(id), now = host.now(state, id)
@@ -148,7 +159,7 @@ test('control: a view that is not saved opens F1 again after an empty answer and
 })
 
 test('a read in time that is reported late is not missed, because looks without an answer were not saved', async t => {
-  const { world, first } = await start(t), before = first.f1()
+  const { world, first } = await working(t), before = first.f1()
   world.ms = 33
   assert.deepEqual((await first.settle()).looks, [look('nothing new', 'unknown', true)])
   world.answer = () => null
@@ -161,7 +172,7 @@ test('a read in time that is reported late is not missed, because looks without 
 })
 
 test('control: a host that saves every repeated send records a miss for a read in time', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.save = ({ messages }, id, save) => !!save && !!messages.set(id, save)
   world.ms = 33
   await first.settle()
@@ -170,7 +181,7 @@ test('control: a host that saves every repeated send records a miss for a read i
 })
 
 test('a miss that is already recorded stays, also after the proof of a read in time', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.ms = 33
   // Another host saves its empty look. Message Delivery keeps this miss on purpose.
   first.inbox.change(state => deliver({ ...address('F1'), settingsRevision: 2, operation: 'reconcile' }, { transact(_, __, decide) {
@@ -183,7 +194,7 @@ test('a miss that is already recorded stays, also after the proof of a read in t
 })
 
 test('a delivery without a read is saved and keeps F1 open and F2 held', async t => {
-  const { world, first, restart } = await start(t)
+  const { world, first, restart } = await working(t)
   world.ms = 20
   world.answer = key => [{ key, kind: 'delivered', atMs: 15 }]
   assert.deepEqual((await first.settle()).looks, [look('saved', 'delivered', false)])
@@ -193,7 +204,7 @@ test('a delivery without a read is saved and keeps F1 open and F2 held', async t
   assert.deepEqual(next.sent(), ['F1'])
   // First seen after the deadline, each of these facts also records the miss.
   for (const fact of [{ kind: 'delivered', atMs: 15 }, { kind: 'queued' }] as const) {
-    const late = await start(t)
+    const late = await working(t)
     late.world.ms = 33
     late.world.answer = key => [{ key, ...fact }]
     await late.first.settle()
@@ -210,7 +221,7 @@ const wrong: [string, (key: Direction) => Observation][] = [
 ]
 test('evidence that does not prove this read changes nothing, before and after a real one', async t => {
   for (const [name, fact] of wrong) {
-    const { world, first } = await start(t), before = first.f1()
+    const { world, first } = await working(t), before = first.f1()
     world.ms = 33
     world.answer = key => [fact(key)]
     const { looks, open } = await first.settle()
@@ -226,7 +237,7 @@ test('evidence that does not prove this read changes nothing, before and after a
 
 test('a lookup that fails proves no read, clears none, and does not stop the next message', async t => {
   for (const answer of [() => null, () => { throw Error('offline') }]) {
-    const { world, first } = await start(t)
+    const { world, first } = await working(t)
     world.ms = 33
     world.answer = answer
     const before = await first.settle()
@@ -242,7 +253,7 @@ test('a lookup that fails proves no read, clears none, and does not stop the nex
 })
 
 test('a fault with one message is shown, and the evidence of the next one is still saved', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.ms = 20
   world.answer = key => [read(key, 15)]
   await first.settle()
@@ -257,7 +268,7 @@ test('a fault with one message is shown, and the evidence of the next one is sti
 })
 
 test('a finding whose state cannot be read holds the next one', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.broken = 'F1'
   const { looks, tried, open } = await first.settle()
   assert.deepEqual([looks, tried, open, first.sent()], [[{ id: 'F1', look: 'failed', receipt: 'unavailable' }],
@@ -265,14 +276,14 @@ test('a finding whose state cannot be read holds the next one', async t => {
 })
 
 test('an unreadable fact beside a good one saves nothing and does not look like an empty answer', async t => {
-  const { world, first } = await start(t), before = first.f1()
+  const { world, first } = await working(t), before = first.f1()
   world.ms = 20
   world.answer = key => [read(key, 15), null as never]
   assert.deepEqual([(await first.settle()).looks, first.f1()], [[look('failed', 'unknown', false)], before])
 })
 
 test('a host that fails at once, wrong settings or a damaged record is not taken for an empty answer', async t => {
-  const { world, first: { inbox, host } } = await start(t)
+  const { world, first: { inbox, host } } = await working(t)
   world.ms = 20
   world.answer = key => [read(key, 15)]
   assert.deepEqual(await saveReceipts(inbox, { ...host, observe() { throw Error('offline') } }), [look('unanswered', 'unknown', false)])
@@ -284,7 +295,7 @@ test('a host that fails at once, wrong settings or a damaged record is not taken
 })
 
 test('a second turn for the same message is a conflict that stays and stops every later finding', async t => {
-  const { world, first, restart } = await start(t)
+  const { world, first, restart } = await working(t)
   world.ms = 33
   world.answer = key => [read(key, 32)]
   // Only the save, so F2 is still waiting.
@@ -299,7 +310,7 @@ test('a second turn for the same message is a conflict that stays and stops ever
 })
 
 test('a task that the same turn accepts later is saved with the read', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.ms = 33
   world.answer = key => [read(key, 32)]
   await first.settle()
@@ -308,7 +319,7 @@ test('a task that the same turn accepts later is saved with the read', async t =
   const { status, consumedAtMs } = first.f1()
   assert.deepEqual([status.acceptedTask, status.turn, consumedAtMs], ['fix F1', 'turn 1', 32])
   // Two tasks at once prove none, and that stays too.
-  const other = await start(t)
+  const other = await working(t)
   other.world.ms = 33
   other.world.answer = key => [read(key, 32)]
   await other.first.settle()
@@ -319,7 +330,7 @@ test('a task that the same turn accepts later is saved with the read', async t =
 
 test('a look sends nothing for a message that was never issued, and a trace of an older send stops it', async t => {
   // Old settings refuse both messages. So nothing of F1 is out, and F2 does not wait for it.
-  const { world, first } = await start(t, { settings: 1 }, 'stale', 'stale')
+  const { world, first } = await working(t, { settings: 1 }, 'stale', 'stale')
   delete world.settings
   assert.deepEqual(await saveReceipts(first.inbox, first.host), ['F1', 'F2'].map(id => ({ ...look('nothing new', 'unavailable', false), id, receipt: 'unavailable' })))
   assert.deepEqual([first.sent(), savedDelivery(first.inbox.read(), 'F1', first.host)], [[], undefined])
@@ -327,20 +338,20 @@ test('a look sends nothing for a message that was never issued, and a trace of a
   const { looks, tried } = await first.settle()
   assert.deepEqual([looks[0].receipt, tried, first.sent()], ['conflict', [{ id: 'F1', status: 'conflict' }, { id: 'F2', status: 'locked' }], []])
   // Without such a trace the message goes out with the new settings, and only once.
-  const clean = await start(t, { settings: 1 }, 'stale', 'stale')
+  const clean = await working(t, { settings: 1 }, 'stale', 'stale')
   delete clean.world.settings
   for (let i = 0; i < 2; i++) await clean.first.settle()
   assert.deepEqual(clean.first.sent(), ['F1'])
 })
 
 test('a finding whose booking was refused has no message, so a later one does not wait for it', async t => {
-  const { first } = await start(t, { refuse: 1 }, 'held', 'unknown')
+  const { first } = await working(t, { refuse: 1 }, 'held', 'unknown')
   assert.deepEqual([first.sent(), savedDelivery(first.inbox.read(), 'F1', first.host)], [['F2'], undefined])
 })
 
 test('a stop around the save keeps nothing or the exact record, and a retry changes nothing more', async t => {
   for (const point of ['before', 'after'] as const) {
-    const { world, first, restart } = await start(t), empty = first.f1()
+    const { world, first, restart } = await working(t), empty = first.f1()
     world.ms = 33
     world.answer = key => [read(key, 32)]
     const stop = (): never => { throw Error('stopped') }
@@ -357,7 +368,7 @@ test('a stop around the save keeps nothing or the exact record, and a retry chan
 })
 
 test('without a present right to read, nothing is shown as read and F2 waits', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.ms = CLOSED
   world.answer = key => [read(key, 32)]
   const { looks, open } = await first.settle()
@@ -393,7 +404,7 @@ test('the same facts in every order and cut at every point leave the record of o
     let whole: ReturnType<ReturnType<typeof open>['f1']> | undefined
     // The list of five has 1,920 ways. Its own order and the reverse are enough here.
     for (const order of all.length < 5 ? orders(all) : [all, all.toReversed()]) for (const parts of cuts(order)) {
-      const { world, restart } = await start(t), label = parts.map(part => part.map(fact => fact.kind).join('+')).join(' | ')
+      const { world, restart } = await working(t), label = parts.map(part => part.map(fact => fact.kind).join('+')).join(' | ')
       world.ms = 20
       let run = restart()
       for (const part of parts) for (const [i, answer] of [part, part, [], part].entries()) {
@@ -413,7 +424,7 @@ test('the same facts in every order and cut at every point leave the record of o
 })
 
 test('an early acceptance is saved once, proves nothing by itself and survives the deadline without a miss', async t => {
-  const { world, first, restart } = await start(t), before = first.f1()
+  const { world, first, restart } = await working(t), before = first.f1()
   const waiting = { tried: [{ id: 'F1', status: 'unknown' }, { id: 'F2', status: 'held' }], open: ['F1', 'F2'] }
   world.ms = 20
   // Only a complete acceptance with its four known fields is kept. The read to come does not count, also with a task.
@@ -437,7 +448,7 @@ test('an early acceptance is saved once, proves nothing by itself and survives t
 
 test('control: without the held acceptance the task is lost, and the last of two tasks looks like the only one', async t => {
   for (const [later, task] of [[[], undefined], [['B'], 'B']] as const) {
-    const { world, first } = await start(t)
+    const { world, first } = await working(t)
     world.ms = 20
     world.answer = key => [accepted(key, 'A')]
     await first.settle()
@@ -449,7 +460,7 @@ test('control: without the held acceptance the task is lost, and the last of two
 })
 
 test('a late read keeps the early task and its miss', async t => {
-  const { world, first, restart } = await start(t)
+  const { world, first, restart } = await working(t)
   world.ms = 20
   world.answer = key => [accepted(key, 'fix F1')]
   await first.settle()
@@ -461,7 +472,7 @@ test('a late read keeps the early task and its miss', async t => {
 })
 
 test('each message keeps its own early acceptance', async t => {
-  const { world, first, restart } = await start(t)
+  const { world, first, restart } = await working(t)
   world.ms = 20
   world.answer = key => [read(key, 15)]
   await first.settle()
@@ -475,7 +486,7 @@ test('each message keeps its own early acceptance', async t => {
 })
 
 test('two messages on hold each keep the early task until the writer reads them at their origin', async t => {
-  const { world, first, restart } = await start(t, { hold: true }, 'held', 'held')
+  const { world, first, restart } = await working(t, { hold: true }, 'held', 'held')
   world.ms = 20
   world.answer = world.second = key => [accepted(key, 'fix ' + key.messageId)]
   assert.deepEqual((await first.settle()).looks, ['F1', 'F2'].map(id => ({ ...look('saved', 'held', false), id })))
@@ -488,7 +499,7 @@ test('two messages on hold each keep the early task until the writer reads them 
 })
 
 test('an earlier delivery that is first seen after the deadline changes only its time, and the clock alone changes nothing', async t => {
-  const { world, first } = await start(t)
+  const { world, first } = await working(t)
   world.ms = 20
   world.answer = key => [delivered(key, 17)]
   await first.settle()
@@ -508,7 +519,7 @@ test('an earlier delivery that is first seen after the deadline changes only its
 
 test('a stop around a save keeps the early acceptance and the read together, or neither', async t => {
   for (const point of ['before', 'after'] as const) for (const reads of [false, true]) {
-    const { world, first, restart } = await start(t)
+    const { world, first, restart } = await working(t)
     world.ms = 20
     world.answer = key => [accepted(key, 'fix F1')]
     if (reads) await saveReceipts(first.inbox, first.host)
@@ -524,5 +535,173 @@ test('a stop around a save keeps the early acceptance and the read together, or 
     world.answer = key => [read(key, 18)]
     await next.settle()
     assert.deepEqual(facts(next), { receipt: 'consumed', task: 'fix F1', missed: false, deliveredAtMs: undefined, early: 0, sent: 'F1,F2' })
+  }
+})
+
+type Run = ReturnType<typeof open>
+/** One booking for each repair, then every dispatch of Message Delivery in order. Message IDs alone would hide a second wake. */
+const effects = ({ inbox }: Run) => { const { booked, actions } = inbox.read(); return [booked.length, ...actions] }
+const settleWith = ({ inbox, host }: Run, change: Partial<ReceiptHost<State>>) => settleFindings(inbox, { ...host, ...change })
+/** The writer parks again, so the next finding belongs to another repair. */
+const park = ({ inbox }: Run) => inbox.change(({ ticket }) => { ticket.wait = { ...ticket.wait!, id: 'park-2' } })
+/** F1 was the one wake. The process ends, and now the endpoint proves its read, at 18 unless a test says more. */
+async function reopened(t: TestContext, atMs = 18, ms = 20) {
+  const { world, restart } = await start(t), run = restart()
+  world.ms = ms
+  world.answer = key => [read(key, atMs)]
+  return { world, run, restart }
+}
+
+test('a writer that stays idle gets one wake for a repair, whatever is replayed, and the rest once it is active', async t => {
+  for (const [atMs, ms] of [[18, 20], [32, 33]]) {
+    const { world, run, restart } = await reopened(t, atMs, ms), replay = world.answer
+    for (const answer of [replay, replay, () => [], () => null, replay]) {
+      world.answer = answer
+      const { tried, open } = await run.settle()
+      assert.deepEqual([tried, open, effects(run)], [[{ id: 'F2', status: 'withheld' }], ['F2'], [1, 'F1 wake']])
+    }
+    world.target = () => 'active'
+    const next = restart()
+    for (let i = 0; i < 2; i++) {
+      await next.settle()
+      assert.deepEqual(effects(next), [1, 'F1 wake', 'F2 nextTurn'])
+    }
+    // A next turn is no licence for another wake either.
+    receive(next, 'F3')
+    world.second = key => [read(key, ms, 'turn 2')]
+    world.target = () => 'idle'
+    await next.settle()
+    assert.deepEqual(effects(next), [1, 'F1 wake', 'F2 nextTurn'])
+    world.target = () => 'active'
+    await next.settle()
+    assert.deepEqual(effects(next), [1, 'F1 wake', 'F2 nextTurn', 'F3 nextTurn'])
+  }
+})
+
+test('only an active reading of the destination that was woken lets F2 go', async t => {
+  for (const [name, target, session] of [['unknown', 'pull', 's1'], ['stopped', 'stopped', 's1'], ['another session is active', 'active', 's2']] as const) {
+    const { world, run } = await reopened(t)
+    Object.assign(world, { target: () => target, session })
+    for (let i = 0; i < 2; i++) await run.settle()
+    assert.deepEqual([effects(run), run.inbox.read().messages.has('F2')], [[1, 'F1 wake'], false], name)
+    Object.assign(world, { target: () => 'active', session: 's1' })
+    await run.settle()
+    assert.deepEqual(effects(run), [1, 'F1 wake', 'F2 nextTurn'], name)
+  }
+})
+
+test('a change after F2 was let through is seen where its message is saved', async t => {
+  for (const [name, change] of [['idle again', { target: () => 'idle' }], ['another session', { session: 's2' }]] as const) for (const point of ['before', 'inside'] as const) {
+    const { world, run } = await reopened(t), { host } = run
+    world.target = () => 'active'
+    // Before: the booking is found, and then the activity changes. Inside: it changes between the two readings of one transaction.
+    const late: Partial<ReceiptHost<State>> = point === 'before' ? { facts: (state, id) => { if (state.ledger.observations.size > 1) Object.assign(world, change); return host.facts(state, id) } }
+      : { enqueue: (...args) => { Object.assign(world, change); return host.enqueue(...args) } }
+    const { tried } = await settleWith(run, late)
+    assert.deepEqual([tried[0].status, effects(run), run.inbox.read().messages.has('F2')],
+      // The notice is saved by now, so F2 stays with this wait.
+      [point === 'before' ? 'locked' : 'Error: this repair already woke its writer', [1, 'F1 wake'], false], name + ' ' + point)
+    Object.assign(world, { target: () => 'active', session: 's1' })
+    for (let i = 0; i < 2; i++) await run.settle()
+    assert.deepEqual(effects(run), [1, 'F1 wake', 'F2 nextTurn'], name + ' ' + point)
+  }
+})
+
+test('a new wait is a new repair with its own wake, also for a finding that was held before', async t => {
+  for (const heldBefore of [false, true]) {
+    const { run } = await reopened(t)
+    if (heldBefore) await run.settle()
+    else await saveReceipts(run.inbox, run.host)
+    park(run)
+    for (let i = 0; i < 2; i++) await run.settle()
+    assert.deepEqual(effects(run), [2, 'F1 wake', 'F2 wake'])
+  }
+  // Limit: the writer went idle only after the notice for F2 was saved. The notice keeps the old wait, so F2 stays open for a person.
+  const { world, run } = await reopened(t)
+  world.target = () => 'active'
+  await settleWith(run, { enqueue: (...args) => { world.target = () => 'idle'; return run.host.enqueue(...args) } })
+  park(run)
+  assert.deepEqual([(await run.settle()).open, effects(run)], [['F2'], [1, 'F1 wake']])
+})
+
+test('a wake for other work holds nothing', async t => {
+  for (const other of [{ repoId: '8' }, { ref: '43' }, { generation: 'two' }]) {
+    const { world, run } = await reopened(t)
+    await run.settle()
+    // The saved wake of F1 now belongs to the other work, so this repair has woken nobody.
+    run.inbox.change(({ findings }) => { Object.assign(findings.get('F1')!.signal!, other) })
+    world.answer = () => []
+    await run.settle()
+    assert.deepEqual(effects(run).slice(1), ['F1 wake', 'F2 wake'], JSON.stringify(other))
+  }
+})
+
+test('a lost reply of the booking or of a save repeats neither the booking nor a dispatch', async t => {
+  // The booking is refused at first, so nothing exists yet.
+  const { world, first } = await start(t, { refuse: 2 }, 'held', 'held'), { inbox, host } = first
+  /** The reply of each save is lost from this dispatch on, until the next pass. */
+  const lost = async (dispatches: number) => {
+    await settleFindings({ ...inbox, change(edit) {
+      const answer = inbox.change(edit)
+      if (inbox.read().actions.length === dispatches) throw Error('lost')
+      return answer
+    } }, host)
+  }
+  // F1 loses the reply about its booking. F2 finds that booking, so it has the one wake, and F1 is the later finding now.
+  await settleWith(first, { admit: async (...args) => { await host.admit(...args); throw Error('lost') } })
+  await lost(1)
+  for (let i = 0; i < 2; i++) await first.settle()
+  assert.deepEqual(effects(first), [1, 'F2 wake'])
+  world.ms = 20
+  world.second = key => [read(key, 18)]
+  await first.settle()
+  assert.deepEqual(effects(first), [1, 'F2 wake'])
+  world.target = () => 'active'
+  await lost(2)
+  world.target = () => 'idle'
+  for (let i = 0; i < 2; i++) await first.settle()
+  assert.deepEqual(effects(first), [1, 'F2 wake', 'F1 nextTurn'])
+})
+
+test('a ping wakes the writer too, so the repair gets no second one', async t => {
+  const { world, first } = await start(t, { ping: true }, 'held', 'held')
+  world.ms = 20
+  world.answer = key => [{ key, kind: 'pulled', turn: 'turn 1', atMs: 15, received: key.digest }]
+  for (let i = 0; i < 2; i++) assert.deepEqual([(await first.settle()).open, effects(first)], [['F2'], [1, 'F1 ping']])
+  park(first)
+  await first.settle()
+  assert.deepEqual(effects(first), [2, 'F1 ping', 'F2 ping'])
+})
+
+/** The pass as it was before, with the same saved receipts and without the check. */
+const plain = ({ inbox, host }: Run) => reconcileFindings(inbox, { ...host, delivery: (state, id) => savedDelivery(state, id, host) })
+
+test('a file that already holds two wakes of one repair keeps both records and sends nothing more', async t => {
+  const { run } = await reopened(t)
+  await saveReceipts(run.inbox, run.host)
+  await plain(run)
+  const { messages } = run.inbox.read()
+  for (let i = 0; i < 2; i++) assert.deepEqual((await run.settle()).tried, [{ id: 'F2', status: 'unknown' }])
+  assert.deepEqual([effects(run), run.inbox.read().messages], [[1, 'F1 wake', 'F2 wake'], messages])
+})
+
+test('controls: without the check the idle writer is woken twice, and a hold for everything stops what may go', async t => {
+  const blanket = (run: Run) => settleWith(run, { enqueue: (state, id, receipt, allowed) => run.host.enqueue(state, id, receipt, allowed && !state.sent.length) })
+  const traces: [string, (world: World, run: Run) => void, object][] = [
+    ['idle', () => {}, { settled: [1, 'F1 wake'], plain: [1, 'F1 wake', 'F2 wake'], blanket: [1, 'F1 wake'] }],
+    ['another session', world => { world.target = () => 'active'; world.session = 's2' }, { settled: [1, 'F1 wake'], plain: [1, 'F1 wake', 'F2 nextTurn'], blanket: [1, 'F1 wake'] }],
+    ['active', world => { world.target = () => 'active' }, { settled: [1, 'F1 wake', 'F2 nextTurn'], plain: [1, 'F1 wake', 'F2 nextTurn'], blanket: [1, 'F1 wake'] }],
+    ['a new wait', (_, run) => park(run), { settled: [2, 'F1 wake', 'F2 wake'], plain: [2, 'F1 wake', 'F2 wake'], blanket: [2, 'F1 wake'] }],
+  ]
+  for (const [name, change, expected] of traces) {
+    const seen: { [way: string]: unknown } = {}
+    for (const [way, pass] of Object.entries({ settled: (run: Run) => run.settle(), plain, blanket })) {
+      const { world, run } = await reopened(t)
+      await saveReceipts(run.inbox, run.host)
+      change(world, run)
+      await pass(run)
+      seen[way] = effects(run)
+    }
+    assert.deepEqual(seen, expected, name)
   }
 })
