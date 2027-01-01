@@ -139,7 +139,9 @@ host.view = 'Timeline'
 
 All tabs use the same authorized planning projection and ticket controller. For run progress, provide one scoped reader as `host.runs` for Kanban. Pass that same reader to List and Timeline, or as `runs` to Gantt and Build order. Kanban needs only the shared stylesheet. See `host.ts` for the binding and `owner.mts` for the Run Snapshots source. Pin the assignment independently of the observed run. Provide only the authorized fields shown. Cap the host stamp to the earliest owner and progress expiry, and advance generation whenever that evidence changes. Missing or mismatched readings leave progress unknown.
 
-Pass `terminalRecorded` from Run Snapshots alongside `exit` at the same position. An attempt can end without an exit code. Its last phase and percentage still describe the history. Build hides live worker details and progress once the end is recorded. A reader that omits this field also leaves live status unknown. Only the ticket owner can mark a ticket done.
+Pass `terminalRecorded` from Run Snapshots alongside `exit` at the same position. An attempt can end without an exit code. Its last phase and percentage still describe the history. The List hides live run details and progress when this reading includes an end. The **Live agents** panel reads Fleet View independently and can still say running until that source updates or expires. Only the ticket owner can mark a ticket done.
+
+Update Build and its host together. An older Build can still show an ended attempt without an exit code as live. The new reader leaves live status unknown if the host omits the field. A value of `false` means the source supplied no end through this position. If the source loses a saved end on reconnect, a fresh reading can show progress again. Keep that record available on replay.
 
 ## Show complexity, points and estimates
 

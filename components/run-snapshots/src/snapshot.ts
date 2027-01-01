@@ -25,6 +25,8 @@ type Freshness = 'fresh' | 'stale' | 'unknown'
 export type Snapshot = {
   position: number, phase: 'running' | 'waiting' | null, waitReasons: string[]
   progress: { percent: number | null, step: string, source: string, observedMs: number | null, ageMs: number | null, freshness: Freshness } | null
+  // True when this source has an end through this position, even without an exit code.
+  // False means no such record was supplied. It cannot prove the worker is still active.
   // An exit code never says that the output was checked. #9181 owns that.
   terminalRecorded: boolean, exit: number | null, verified: null
   coverage: 'complete' | 'partial' | 'unavailable', freshness: Freshness, ageMs: number | null, reasons: string[]
