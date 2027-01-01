@@ -305,6 +305,22 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
   host.close()
 })
 
+test('a page that is newer than the clock hides behind no older one, in either order', async () => {
+  const now = MONDAY + HOUR
+  /** A check that starts and ends at the same time. Each page names its own time. */
+  async function checked(times: number[]) {
+    const tickets = new Tickets(...times.map((_, i) => interrupted('T' + i))), page = tickets.page.bind(tickets)
+    tickets.page = async (...args) => ({ ...(await page(...args))!, readMs: times[Number(args[2] ?? 0)] })
+    const fresh: AuditState = { checks: new Map([[check, { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['promises'], runs: [], looks: new Map(), clockMs: 0 }]]) }
+    const answer = await runCheck({ project, check, windowUtcMs: MONDAY, run: 'r' },
+      { transact: (_, decide) => decide(fresh, { ms: now, access: 'write', caller: 'timer', grant: '1', independent: false }) }, async () => [await read(tickets)])
+    assert.ok('receipt' in answer)
+    return answer.receipt.result
+  }
+  for (const times of [[now + 1], [now, now + 1], [now + 1, now], [now - 1, now], [now, now - 1]]) assert.equal(await checked(times), 'incomplete', times.map(ms => ms - now).join())
+  assert.equal(await checked([now, now]), 'changed')
+})
+
 const state: AuditState = { checks: new Map([[check, { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['promises'], runs: [], looks: new Map(), clockMs: 0 }]]) }
 
 test('the time of the source is its oldest page, and a host that changes its own objects cannot change the answer', async () => {

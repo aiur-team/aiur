@@ -36,7 +36,7 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 /** All tickets of one version of the list, or null if any part is missing, torn or from elsewhere. */
 async function readList(project: string, actor: string, host: PromiseHost) {
   const tickets: Ticket[] = [], refs = new Set<string>()
-  let cursor: string | null = null, revision: string | undefined, readMs = Infinity, pages = 0
+  let cursor: string | null = null, revision: string | undefined, readMs = Infinity, latestMs = -Infinity, pages = 0
   do {
     if (++pages > maxPages) return null
     // Copy it, because the host may change its own objects while the next page is read.
@@ -44,6 +44,7 @@ async function readList(project: string, actor: string, host: PromiseHost) {
     if (!page || page.project !== project || page.complete !== true || !text(page.revision) || !Number.isSafeInteger(page.readMs) || !Array.isArray(page.tickets)) return null
     if (page.revision !== (revision ??= page.revision)) return null
     readMs = Math.min(readMs, page.readMs)
+    latestMs = Math.max(latestMs, page.readMs)
     for (const ticket of page.tickets) {
       if (ticket.scope !== project || !text(ticket.ref) || refs.has(ticket.ref)) return null
       refs.add(ticket.ref)
@@ -51,7 +52,7 @@ async function readList(project: string, actor: string, host: PromiseHost) {
     }
     cursor = page.next
   } while (cursor !== null)
-  return { tickets, revision, readMs }
+  return { tickets, revision, readMs, latestMs }
 }
 
 /** Nothing is left to do and the end is proven, also just before the ticket is closed or while that is held. Its link stays until its owner settles it. */
@@ -96,6 +97,8 @@ export async function readPromiseSource({ project, actor, name = 'promises' }: {
     if (await host.revision(project, actor) !== list.revision) return incomplete()
     // From here on nothing waits. So every answer is about one version of the list and one time.
     const atMs = host.nowMs(), items: NonNullable<Reading['items']>[number][] = []
+    // `runCheck` gets only the oldest time. So a page from the future must stop here.
+    if (list.latestMs > atMs) return incomplete()
     if (list.tickets.some(({ evidence }) => evidence.granted !== true)) return incomplete()
     for (const { ticket, promise, asked, grant } of open) {
       const answer = recoverPromise(asked, { ...ticket, atMs }, grant && { ...grant, notify: false })
