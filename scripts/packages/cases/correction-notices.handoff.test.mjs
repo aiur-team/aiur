@@ -43,6 +43,7 @@ function world() {
     assert.equal(recordOutcomes({ project, source: 'chat', revision: w.version, by: 'tim', atMs: 1, text: quote, pieces: [{ part: 'one', kind: 'outcome', quote, summary: 'Levels', check, steps }] }, store).kind, 'saved')
     assert.equal(releaseOutcome({ project, ref: 'O1', version: w.version, by: 'sam', summary: 'Levels', check, steps }, store).kind, 'released')
   }
+  w.withdraw = () => assert.equal(recordOutcomes({ project, source: 'chat', revision: 100, by: 'tim', atMs: 1, text: 'Tim', pieces: [{ part: 'one', kind: 'withdrawal', quote: 'Tim' }] }, store).kind, 'saved')
   w.unsettled = () => readOutcomes(project, store).outcomes[0].unsettled.length
   w.sees = ref => readTicketNeeds(project, { ref, ...w.state().tickets.get(ref) }, store)
   w.ask = (kind, login) => coverOutcome({ project, ref: 'O1', version: w.version, actor: login ?? 'ann' }, store, w.desk(kind, login))
@@ -377,6 +378,60 @@ async function later() {
   }
 }
 
+/** The notice under the key of the survivor is sent only while its change is current and this worker has none. */
+async function owed() {
+  // Ada heard on the correction, the survivor is with Eve, and nobody has covered since.
+  const start = async () => { const x = await changing('wes', 'ada'); await x.w.cover(); const to = await x.w.move(x.fix, 'eve'); return { ...x, to, sent: () => [...x.w.state().notices].filter(([key]) => key.startsWith('["' + to + '",')).map(([key, { to: who }]) => who + ' v' + JSON.parse(JSON.parse(JSON.parse(key)[1])[0])[4]) } }
+  const { w, ticket, to, sent } = await start()
+  await w.cover()
+  assert.deepEqual(sent(), ['eve v3'])
+  // Settled. Another login, a handover of either ticket and the end of the survivor add nothing.
+  for (const act of [() => {}, () => w.hand(ticket, 'dee'), () => w.hand(to, 'kim'), () => w.merge(to)]) { act(); for (const login of ['ann', 'ben']) await w.cover('paired', login) }
+  assert.deepEqual(sent(), ['eve v3'])
+  // Replaced before the next cover. The survivor had the new change first, so Eve hears of that one only, and the old version is refused.
+  const x = await start()
+  x.w.say('Reopen a level on a watch')
+  await x.w.cover()
+  x.w.version--
+  assert.equal((await x.w.ask()).kind, 'stale')
+  assert.deepEqual([x.sent(), [...x.w.state().notices].filter(([, { to }]) => to === 'eve').map(([key]) => JSON.parse(JSON.parse(JSON.parse(key)[1])[0])[4])], [[], ['4']])
+  // Withdrawn, or the step is no longer asked for.
+  for (const end of [w => w.withdraw(), w => w.say('Something else', [{ workKey: 'else', needs: ['colours'] }])]) {
+    const y = await start()
+    end(y.w)
+    for (const login of ['ann', 'ben']) await y.w.ask('paired', login)
+    assert.deepEqual(y.sent(), [])
+  }
+}
+
+/** Random orders of changes, covers, closes, merges and handovers, with lost writes and notices. The open corrections are counted in the storage of the tracker. */
+async function generated() {
+  let most = 0, made = 0, closes = 0, ends = 0
+  for (let seed = 1; seed <= 300; seed++) {
+    let state = seed, gone
+    const random = () => (state = Math.imul(state, 48271) % 2147483647 >>> 0) / 4294967296, pick = list => list[Math.floor(random() * list.length)]
+    const w = world(), desk = w.desk, people = ['dee', 'ada', 'wes', 'eve', undefined], count = () => [...w.state().tickets].filter(([, ticket]) => ticket.open && ticket.corrects)
+    // One write is lost before or after it is saved, and then this host has no grant.
+    w.desk = (...asked) => { const { tracker, ...rest } = desk(...asked); let ended
+      const call = kind => async (...args) => { const fault = gone; gone = undefined; if (fault === 'before') { ended = true; lost() } const answer = await tracker[kind](...args); if (fault === 'after') { ended = true; lost() } return answer }
+      return { ...rest, grant: () => ended ? undefined : 1, tracker: { ...tracker, create: call('create'), extend: call('extend') } } }
+    w.say('A')
+    w.merge((await w.cover()).ticket)
+    for (let i = 0; i < 16; i++) {
+      const act = random(), [[ref] = []] = count()
+      if (act < 0.3) w.say(pick(['A', 'B', 'C']))
+      else if (act < 0.6) { gone = pick([undefined, undefined, 'before', 'after']); w.lose = pick([undefined, undefined, 'first', 'second']); await w.ask('paired', pick(['ann', 'ben'])); gone = w.lose = undefined }
+      else if (act < 0.75 && ref) { const to = await w.other('other ' + i); closes++; await w.move(ref, pick(people), to) }
+      else if (act < 0.9 && ref) { ends++; w.hand(ref); w.merge(ref) }
+      else for (const name of w.state().tickets.keys()) w.hand(name, pick(people))
+      most = Math.max(most, count().length)
+      made += count().length
+    }
+  }
+  assert.equal(most, 1)
+  assert.ok(made > 1000 && closes > 200 && ends > 200, [made, closes, ends].join(' '))
+}
+
 /** What cannot be read stays open, and nothing is written for it. */
 async function unknown() {
   const start = async () => { const w = world(); w.say('Reopen a level'); const { ticket } = await w.cover(); w.merge(ticket); w.say('Reopen a level offline'); const { ticket: fix } = await w.cover(), to = await w.move(fix, 'eve'); return { w, ticket, fix, to } }
@@ -463,7 +518,7 @@ test('one person hears of a changed correction or a moved change once, whichever
     const left = [...x.w.state().tickets.values()].filter(ticket => ticket.open && ticket.corrects).length
     if (x.w.lose || JSON.stringify([x.told(), left]) !== JSON.stringify([told, corrections])) failed.push(name + ' | ' + x.told().join(', ') + ' | corrections ' + left)
   }
-  for (const run of [exact, survivors, holders, written, later, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
+  for (const run of [exact, survivors, holders, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
   assert.deepEqual([rows.length, moves.length], [37, 25])
   assert.deepEqual(failed, [])
 })
