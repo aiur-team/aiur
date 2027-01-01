@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.93",
-  "base": "542746c17be9793cc67c12dc82fda62cc302423d",
-  "taken": "2027-01-01 11:34:16 UTC",
+  "revision": "2027-01-01.94",
+  "base": "c4e12c09007e0d13f20588c15285af9a734b9fc0",
+  "taken": "2027-01-01 11:43:20 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 87,
+    "queued": 88,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -62,6 +62,7 @@
     "10634",
     "10679",
     "10680",
+    "10682",
     "10376",
     "10235",
     "10237",
@@ -119,6 +120,7 @@
     "10673",
     "10674",
     "10447",
+    "10461",
     "10488",
     "10494",
     "10408",
@@ -148,6 +150,8 @@
     "10544",
     "10559",
     "10634",
+    "10679",
+    "10680",
     "10376",
     "10235",
     "10237",
@@ -275,7 +279,8 @@
     "10673": 1,
     "10674": 1,
     "10679": 2,
-    "10680": 2
+    "10680": 2,
+    "10682": 2
   },
   "waves": [
     [
@@ -318,6 +323,7 @@
       "10674",
       "10679",
       "10680",
+      "10682",
       "9318",
       "9321",
       "9349",
@@ -521,7 +527,8 @@
     ],
     "9210": [
       9183,
-      9206
+      9206,
+      10682
     ],
     "9254": [
       9064
@@ -706,6 +713,7 @@
       }
     },
     "9179": {
+      "question": "If the producer records four events but capture flushes only three, which independently saved end prevents a false complete history after a restart?",
       "offered": true,
       "title": "Run Telemetry — Recover an interrupted run history",
       "scope": "Run Telemetry",
@@ -742,6 +750,7 @@
       }
     },
     "9187": {
+      "question": "Can two saved readings show 9 and then 12 at their own cutoffs with one mirrored retry and no new collection on the next 20 reads?",
       "offered": true,
       "title": "Analytics — Serve one reproducible digest",
       "scope": "Analytics",
@@ -800,13 +809,14 @@
       }
     },
     "9210": {
+      "question": "Can one project regain contact while a different project remains partial, using one snapshot for both consumers?",
       "offered": true,
       "title": "Fleet View — Verify one view in two consumers",
       "scope": "Fleet View",
-      "outcome": "Compare both consumers on a single revision after peer loss. Distinguish stale membership and a stopped attempt from an empty fleet.",
+      "outcome": "Compare both consumers at one cutoff after a peer disappears. Keep a second partial report visible through #10682. A real host reconnect is still required.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #9183, #9206",
+        "Waiting for #9183, #9206, #10682",
         "needs-triage",
         "human:todo",
         "owner · operator"
@@ -1100,6 +1110,7 @@
       }
     },
     "9349": {
+      "question": "Does the current workflow reader show the same review reference and verdict before and after replaying a pending decision?",
       "offered": true,
       "title": "Workflow gates expose their review card and verdict",
       "scope": "Workflow display",
@@ -1112,6 +1123,7 @@
       "needs": {}
     },
     "9351": {
+      "question": "Which current OGM screen asks a plain question without asking for an issue, and which explicit action should create a ticket?",
       "offered": true,
       "title": "Add a private budget-fenced chat turn without a backing issue",
       "scope": "OGM questions",
@@ -1380,6 +1392,7 @@
       "needs": {}
     },
     "10295": {
+      "question": "After a creator returns one option for changes and approves another, which of the three views first loses the decision on reload?",
       "offered": true,
       "title": "Requests · keep one complete review when a creator rates several options",
       "scope": "OGM choices",
@@ -1392,6 +1405,7 @@
       "needs": {}
     },
     "10296": {
+      "question": "Does the ticket drawer drop a withdrawn line on the next quiet update, only on a new line, or only when reopened?",
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
@@ -1442,6 +1456,7 @@
       "needs": {}
     },
     "10374": {
+      "question": "Which persisted event distinguishes a requested pause from the actual suspension of this attempt after restart?",
       "offered": true,
       "title": "Runner · distinguish an acknowledged turn pause from a ticket hold or cancellation",
       "scope": "Runner pause",
@@ -1493,6 +1508,7 @@
         "https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272610574",
         "https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272636797"
       ],
+      "question": "Which assertions use the actual component and which rely on a model of one origin pool with one unit of demand?",
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
@@ -1510,13 +1526,13 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10406#issuecomment-8272739323"
       ],
+      "question": "Which exact receipt proves each profile field for the counted turn after the host restarts with a newer setup?",
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Generation 2 through 13:27 UTC. Keep only the counted turn and distinguish absent, incorrect and complete guide evidence.",
+      "outcome": "The counted guide check landed in #10681. Verify which remaining fields the installed receiver proves. Keep unsupported native delivery explicit.",
       "holds": [
-        "PR #10681",
-        "active · Cloud E"
+        "assessment · Runner owner"
       ],
       "files": [
         "components/group-runner/src/recovery.ts",
@@ -1563,6 +1579,7 @@
       "needs": {}
     },
     "10413": {
+      "question": "After reopening a sent notice and losing the reply, which saved operation distinguishes a delivered wake from a pending one?",
       "offered": true,
       "title": "Tickets · recover an abandoned repair notice without waking a second writer",
       "scope": "Repair notice",
@@ -1591,6 +1608,7 @@
       "needs": {}
     },
     "10415": {
+      "question": "Do the proof and ordinary test cases both distinguish the same ordered list of checks from the same names in a different order?",
       "offered": true,
       "title": "Verify · retain the Tests and Work Claims proofs and guard against missed regressions",
       "scope": "Proof replay",
@@ -1624,6 +1642,7 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10431#issuecomment-8272808756"
       ],
+      "question": "If one pending answer replaces another without changing the count, what evidence does the restarted coordinator see on its first read?",
       "offered": true,
       "title": "Request · let an authorized host rediscover an answer that changes a provisional choice",
       "scope": "Changed choice",
@@ -1639,6 +1658,7 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10433#issuecomment-8273530141"
       ],
+      "question": "Can a replay of the same ticket before and after a changed requirement lead to two admissions for a single attempt?",
       "offered": true,
       "title": "Tickets · test current start permission and repair identity at Runner admission",
       "scope": "Tickets admission",
@@ -1655,6 +1675,7 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10437#issuecomment-8273557448"
       ],
+      "question": "With no new event, what part of the installed reader finds a held second repair on the next writer turn?",
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
@@ -1743,8 +1764,10 @@
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "Part 1 landed in #10515. Recover the saved message before its wake in an installed fixture with single acceptance per operation. Keep uncertainty without proof.",
-      "holds": [],
+      "outcome": "Generation 3 through 13:34 UTC. #10515 covered the first case. Exercise one saved message and lost wake in the installed fixture. Only the simulated endpoint promises one receipt.",
+      "holds": [
+        "active · Cloud G"
+      ],
       "files": [
         "scripts/packages/cases/lost-wake.handoff.test.mjs",
         "components/message-delivery/receipts.ts",
@@ -1759,6 +1782,7 @@
       "ownerAction": "Installed fixture and two explanatory notes. Keep one dispatch and a single atomic endpoint operation. No live retry."
     },
     "10487": {
+      "question": "Can a worker resuming after its last example see the next eligible action in the full order without reclaiming files or resetting its limits?",
       "offered": true,
       "title": "Donate · Continue authorized work after each checkpoint and resume after interruptions",
       "scope": "Contributor instructions",
@@ -1973,7 +1997,7 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "One writer through 13:08 UTC. Retain pictures added before and after settlement. Keep #10643 for independent replay.",
+      "outcome": "Stopped report 466a7abd under independent review. Check the older picture after reload. Keep #10643 for the browser replay. Through 13:08 UTC.",
       "holds": [
         "active · cloud-ci"
       ],
@@ -1996,7 +2020,7 @@
       "offered": true,
       "title": "Project checks · Record which project inputs a supported local check actually used",
       "scope": "Local check evidence",
-      "outcome": "#10664 at 57ab702f. Recheck together with #10593 after that landing. Unsupported local checks keep a hold.",
+      "outcome": "Recheck #10664 after the inconclusive recording correction. Unsupported inputs keep a hold. Verify the join after #10593.",
       "holds": [
         "Waiting for #10593",
         "PR #10664",
@@ -2109,7 +2133,7 @@
       "offered": true,
       "title": "Triggers · Recover an admitted second finding after restart without a fresh event",
       "scope": "Saved repair on restart",
-      "outcome": "Through 13:17 UTC. Reopen the ledger with one F1 wake, then deliver F2 on reactivation without a fresh event.",
+      "outcome": "Stopped report 757ed133 under independent review. Verify one booking and one later writer turn after restart. The demonstration uses a local host. Through 13:17 UTC.",
       "holds": [
         "active · cloud-request"
       ],
@@ -2128,7 +2152,7 @@
       "offered": true,
       "title": "Donate · Keep a checkout return and a new session from succeeding at the same time",
       "scope": "Checkout handback",
-      "outcome": "Review #10678 at 744e2ae5. A stopped local command can require manual confirmation before reuse. No trial.",
+      "outcome": "Recheck #10678 after the contributor handback clarification. A stopped command can require manual confirmation before reuse. No trial.",
       "holds": [
         "PR #10678",
         "review · Cloud H"
@@ -2173,8 +2197,10 @@
       "offered": true,
       "title": "Tickets · Preserve the first observation of an identical passing run across restart",
       "scope": "First delivery observation",
-      "outcome": "Preserve the earliest established time for a repeated observation in one assessment. Keep the repair identity and complete batch verdict stable.",
-      "holds": [],
+      "outcome": "Generation 1 through 13:34 UTC. Keep the earliest time for one passing run and one assessment across a reopen. Verify repair identity and batch verdict.",
+      "holds": [
+        "active · Cloud I"
+      ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
         "components/group-tickets/examples/served-evidence.test.mts"
@@ -2190,8 +2216,10 @@
       "offered": true,
       "title": "Triggers · Keep separate changed findings visible when a missed day splits two checks",
       "scope": "Distinct audit findings",
-      "outcome": "Use the changed evidence digest to distinguish nonempty finding sets. Keep missed and incomplete incidents separate and unchanged or empty observations quiet.",
-      "holds": [],
+      "outcome": "Generation 1 through 13:34 UTC. Show both changes around a missed and an incomplete day. Do not repeat quiet windows.",
+      "holds": [
+        "active · Cloud J"
+      ],
       "files": [
         "components/group-triggers/examples/audit-observer.mts",
         "components/group-triggers/examples/audit-observer.test.mts"
@@ -2201,6 +2229,25 @@
         "10583": 10614,
         "10642": 10660,
         "10663": 10670
+      }
+    },
+    "10682": {
+      "question": "When A is missing and B has a separate partial report, does B show the same coverage alone and in the combined read?",
+      "offered": true,
+      "title": "Fleet View · Keep a second project’s partial report visible during a gateway outage",
+      "scope": "Independent fleet coverage",
+      "outcome": "Show a separate gap in B while A is missing. Keep a complete B clear. Use the existing Fleet policy and one set of saved reports.",
+      "holds": [],
+      "files": [
+        "components/fleet-view/client/read.ts",
+        "components/fleet-view/client/read.test.ts",
+        "components/dashboard/build-fleet.test.ts"
+      ],
+      "needs": {
+        "9207": 9733,
+        "9208": 9748,
+        "9209": 9747,
+        "10495": 10518
       }
     }
   },
@@ -2325,17 +2372,38 @@
       "packetDigest": "b0c8a28c7b4d0b310042f4978c30684bd5afdde9a519c9e708a43cf464609c01"
     },
     {
-      "issue": 10406,
-      "op": "f4b94d9adb46950d98fc2abf9e3eb3b37f77129337e8d914a73a66d6427c45e3",
-      "generation": "2",
-      "expiresAtMs": 1798810026914,
+      "issue": 10461,
+      "op": "afec2a4330731cf0b2ef1e641c5c236fea96217122385973931c7a22febe915d",
+      "generation": "3",
+      "expiresAtMs": 1798810478038,
       "files": [
-        "components/group-runner/examples/README.md",
-        "components/group-runner/src/recovery.test.ts",
-        "components/group-runner/src/recovery.ts",
-        "scripts/packages/cases/worker-receiver.handoff.test.mjs"
+        "components/group-triggers/examples/REVIEW.md",
+        "components/message-delivery/receipts.ts",
+        "scripts/packages/cases/lost-wake.handoff.test.mjs"
       ],
-      "packetDigest": "9bf2dd65b6993cd1d3d6c490552fb34c61b54ae882c8b9fd118fbbf0485fc6f9"
+      "packetDigest": "6dad9e6d44912bee46f215d088bfc77546c7d10c829604b6d342314c7b40ba92"
+    },
+    {
+      "issue": 10679,
+      "op": "12b67a303786785e9146851c6b2ca4f26cdf192c31ca8677532307280c1884d7",
+      "generation": "1",
+      "expiresAtMs": 1798810478384,
+      "files": [
+        "components/group-tickets/examples/served-evidence.mts",
+        "components/group-tickets/examples/served-evidence.test.mts"
+      ],
+      "packetDigest": "90291bbfd7d25b22f8956342ab711c26a06df74a9193e5e71638c66e74305f28"
+    },
+    {
+      "issue": 10680,
+      "op": "60173e294a9e0f39fe783a533a1db67c166f281cd8c1637057ea4ee21309369b",
+      "generation": "1",
+      "expiresAtMs": 1798810478756,
+      "files": [
+        "components/group-triggers/examples/audit-observer.mts",
+        "components/group-triggers/examples/audit-observer.test.mts"
+      ],
+      "packetDigest": "9d7698ca00c51d0718b8db68cba0a6a11555be49283ca87a1993f38c739bf9a5"
     }
   ]
 }

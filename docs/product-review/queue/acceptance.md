@@ -1,8 +1,8 @@
-# What has to work by January 4
+# Sunday walkthrough and Monday readiness report
 
 [Delivery plan](https://github.com/aiur-team/aiur/issues/10291) · [Full factory](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-30-readiness/FACTORY.md) · [Coordination](https://github.com/aiur-team/aiur/issues/10447) · [Build queue](README.md)
 
-The target is a supervised engineering candidate by **08:00 UTC on January 4, 2027**. The candidate is at risk while [#9064](https://github.com/aiur-team/aiur/issues/9064) remains held. The 16 downstream active original checks depend on that pilot. Six phone and watch checks plus full fleet acceptance remain separate. The ticket rank cannot grant a pilot, publishing, production or paid usage.
+Aim for a supervised walkthrough on **Sunday, January 3, 2027**. Record the evidence by 18:00 UTC and use the remaining hours for fixes and an independent replay. The Monday report is due at 08:00 UTC on January 4. The candidate is at risk while [#9064](https://github.com/aiur-team/aiur/issues/9064) remains held. The 16 downstream active original checks depend on that pilot. Six phone and watch checks plus full fleet acceptance remain separate. The ticket rank cannot grant a pilot, publishing, production or paid usage.
 
 ## Consumer checks waiting on the Runner pilot
 
