@@ -59,8 +59,21 @@ export function runtimeReview(id:string, text:string){
   return text
 }
 
+// #10800 tells an answer to one revision from its replacement. Only the active views change.
+// The filing and the receipts keep the earlier sentence.
+const replacement=[
+  'R leaves the open list only after its owner confirms the matching Command.',
+  'A revision of R leaves the open list only after its owner confirms the matching Command or a newer current revision of R. A replacement creates no decision. An answered revision keeps its Command, which never removes a newer one. A missing row, partial or conflicting history or a silent owner proves no replacement and leaves a gap.'
+]
+function replacementReview(id:string, text:string){
+  if(id!=='V1-36-D')return text
+  const [filed,review]=replacement
+  assert.equal(text.split(filed).length,2,id+' replacement wording drift')
+  return text.replace(filed,()=>review)
+}
+
 export function current(id:string, text:string, includeFreshness=true){
-  return runtimeReview(id,senderReview(id,throughFreshness(id,text,includeFreshness)))
+  return replacementReview(id,runtimeReview(id,senderReview(id,throughFreshness(id,text,includeFreshness))))
 }
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'
