@@ -148,6 +148,7 @@ function cohort(read: ReturnType<typeof frozen>, matched: boolean) {
   const verified = eligible.filter(t => t.verificationMs !== null && !read.outdated(t.subject))
   return [
     'Factory cohort', instant(read.fromMs) + ' to ' + instant(read.untilMs),
+    'Evidence as of ' + instant(read.knownAtMs),
     tickets.length + (tickets.length === 1 ? ' ticket' : ' tickets'),
     eligible.length ? verified.length + '/' + eligible.length + ' verified' : 'verification coverage unknown',
     (tickets.length - (matched ? 2 : 0)) + ' unmatched',
