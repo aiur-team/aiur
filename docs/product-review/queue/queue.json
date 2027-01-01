@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.32",
+  "revision": "2027-01-01.33",
   "base": "aee51b3f1ac4e7832de77f58977c405857923637",
-  "taken": "2027-01-01 06:13:18 UTC",
+  "taken": "2027-01-01 06:15:24 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 98,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -59,6 +59,7 @@
     "10511",
     "10523",
     "10528",
+    "10531",
     "10458",
     "10459",
     "10376",
@@ -127,6 +128,8 @@
     "10404",
     "10291",
     "10521",
+    "10526",
+    "10527",
     "10447",
     "10488",
     "10493",
@@ -165,6 +168,7 @@
     "10332",
     "10452",
     "10513",
+    "10514",
     "9179",
     "9202",
     "9419",
@@ -288,7 +292,8 @@
     "10525": 3,
     "10526": 1,
     "10527": 1,
-    "10528": 2
+    "10528": 2,
+    "10531": 2
   },
   "waves": [
     [
@@ -342,6 +347,7 @@
       "10526",
       "10527",
       "10528",
+      "10531",
       "9318",
       "9321",
       "9349",
@@ -1301,6 +1307,9 @@
       "needs": {}
     },
     "10235": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10235#issuecomment-8274340609"
+      ],
       "question": "Which observation starts the 48-hour interval if a ticket was held, restored and then moved lower by a second person?",
       "offered": true,
       "title": "Build Queue · explain priority changes and flag missing or idle requests",
@@ -1315,6 +1324,9 @@
       "needs": {}
     },
     "10236": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10236#issuecomment-8274340849"
+      ],
       "question": "Which repeated fault across two logins should become one repair, and which distinct occurrence must remain separate?",
       "offered": true,
       "title": "Intake · reopen a repeated fault and check what the last test missed",
@@ -1363,6 +1375,9 @@
       }
     },
     "10239": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10239#issuecomment-8274341080"
+      ],
       "question": "After a missed window, how can a second reader distinguish an unperformed check from a completed one with a lost report?",
       "offered": true,
       "title": "Triggers · check outstanding requests independently and report a missed check",
@@ -1728,6 +1743,9 @@
       "needs": {}
     },
     "10447": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8273103573"
+      ],
       "offered": true,
       "title": "Aiur V1 · Agent coordination and handoffs",
       "scope": "Handoffs",
@@ -1858,6 +1876,9 @@
       "ownerAction": "The installed test needs a maintainer. The second case stays held under #10417."
     },
     "10470": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10470#issuecomment-8274340342"
+      ],
       "question": "Does the current consumer see the replacement value when the work key stays unchanged? Keep any edits with the original writer.",
       "offered": true,
       "title": "[V1 verification] Request Intake — Can a changed need still count as covered?",
@@ -1941,7 +1962,7 @@
       "scope": "Contributor adapter",
       "outcome": "Bring the two tested parts into a draft. Join the existing desk and live Scheduler. Exercise a return during the decision, internal reservations, conflicts and a lost reply.",
       "holds": [
-        "reserved · Cloud B"
+        "active · Cloud B"
       ],
       "files": [
         "components/donate/plan.mjs",
@@ -2016,6 +2037,9 @@
       }
     },
     "10501": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10501#issuecomment-8274268005"
+      ],
       "question": "Can somebody reject every suggestion and reload the Build view without a recommended item turning into an approval?",
       "offered": true,
       "title": "Dashboard · Display a whole creator review without inferring approval from one choice",
@@ -2090,6 +2114,9 @@
       }
     },
     "10509": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10509#issuecomment-8274267780"
+      ],
       "question": "Does a restored choice A reject an older A receipt while keeping the first delivered build intact?",
       "offered": true,
       "title": "Tickets · Tie a corrected provisional choice to its own delivery evidence",
@@ -2192,7 +2219,9 @@
       "title": "Build Order verification · Reject delayed completions from the preceding plan revision",
       "scope": "Build Order model",
       "outcome": "Model two plan revisions and delayed completions. Reject stale verification before projecting a view. Keep the model independent of the planner.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud D"
+      ],
       "files": [
         "docs/formal/BO-40.mts"
       ],
@@ -2203,6 +2232,9 @@
       "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
     },
     "10521": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10521#issuecomment-8274561704"
+      ],
       "question": "Does an old held finding block unrelated eligible feedback even after the newest head is known?",
       "offered": true,
       "title": "Triggers · Let a later finding reach the host when an older one stays held",
@@ -2266,6 +2298,9 @@
       "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
     },
     "10525": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10525#issuecomment-8274562500"
+      ],
       "question": "Does ignoring the short window change a spending decision when only the weekly one is current?",
       "offered": true,
       "title": "Donate verification · Require fresh readings for both weekly and short windows",
@@ -2281,12 +2316,17 @@
       "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
     },
     "10526": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10526#issuecomment-8274635267"
+      ],
       "question": "Can a verified result be displayed for a retired session between the final read and the actual consumer?",
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
       "outcome": "Use the real recover-only delegate and guard both stores through display. Try retirement during observation and release on exceptions.",
-      "holds": [],
+      "holds": [
+        "active · Cloud lead"
+      ],
       "files": [
         "components/group-runner/examples/recover-report.mts",
         "components/group-runner/examples/recover-report.test.mts"
@@ -2297,12 +2337,17 @@
       }
     },
     "10527": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10527#issuecomment-8274635541"
+      ],
       "question": "Can a terminal writer or an earlier receipt hide an unconfirmed later wake on the same attempt?",
       "offered": true,
       "title": "Message Delivery · Keep a missed repair visible beside a recovered writer",
       "scope": "Repair readback",
-      "outcome": "Show a consumed first finding and an unconfirmed second repair beside recovered writer status. Keep missed, absent and conflicting evidence distinct.",
-      "holds": [],
+      "outcome": "Use the host’s complete lookup to separate absence from a failed read. Preserve a late receipt and show missed beside consumed.",
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/message-delivery/examples/repair-readback.mts",
         "components/message-delivery/examples/repair-readback.test.mts"
@@ -2331,6 +2376,23 @@
         "9280": 9681,
         "9281": 9681,
         "10495": 10518
+      }
+    },
+    "10531": {
+      "question": "When a saved answer no longer belongs to its own options, can an intact list still report complete or create revision work?",
+      "offered": true,
+      "title": "Request · Withhold a revision when a saved answer no longer matches the offered choices",
+      "scope": "Blocking answer coverage",
+      "outcome": "Reject unmatched saved choices in revision work. Preserve intact answers and mark every page partial until the latest evidence is usable.",
+      "holds": [],
+      "files": [
+        "components/request/request-service/open.ts",
+        "components/request/request-service/review.test.ts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "10492": 10503
       }
     }
   }

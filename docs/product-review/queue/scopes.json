@@ -397,5 +397,16 @@
       "9281": 9681,
       "10495": 10518
     }
+  },
+  "10531": {
+    "files": [
+      "components/request/request-service/open.ts",
+      "components/request/request-service/review.test.ts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "10492": 10503
+    }
   }
 }
