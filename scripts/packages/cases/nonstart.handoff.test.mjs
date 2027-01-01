@@ -43,10 +43,10 @@ function refused(db, attempt) {
   return row && JSON.parse(row.outcome)
 }
 
-async function recover(db, binding) {
+async function recover(db, binding, replied = () => {}) {
   const result = await recoverAttempt(intent.key, 0, {
     reservations: db, sessions: { transact: (_, decide) => decide(undefined).result },
-    access: () => 'result', refusal: async attempt => refused(db, attempt),
+    access: () => 'result', refusal: async attempt => { const proof = refused(db, attempt); replied(); return proof },
     lookup: assert.fail, cancel: assert.fail,
   })
   if (result === 'uncertain') return result
@@ -62,6 +62,27 @@ async function recover(db, binding) {
     },
   })
 }
+
+// Another writer takes the file as soon as the owner has replied, so Runner cannot confirm what it read.
+async function recoverLocked(path, binding) {
+  const reader = new DatabaseSync(path), writer = new DatabaseSync(path)
+  let replies = 0
+  try {
+    const result = await recover(reader, binding, () => { replies++; writer.exec('BEGIN EXCLUSIVE') })
+    return { result, replies }
+  } finally {
+    writer.close()
+    reader.close()
+  }
+}
+
+// An unknown result says nothing about the receipt. Look once more, for the same attempt, on a new connection.
+async function reopen(path, binding) {
+  const db = new DatabaseSync(path)
+  try { return await recover(db, binding) } finally { db.close() }
+}
+
+const recheck = (results, look) => Promise.all(results.map(result => result === 'uncertain' ? look() : result))
 
 async function race(t, path, actions) {
   const flag = new Int32Array(new SharedArrayBuffer(4))
@@ -108,7 +129,23 @@ test('two callers recover a lost admission across a reset and free capacity for 
   assert.equal(reserve(next[0].request, db), 'exhausted')
   db.prepare('INSERT INTO billing VALUES (?, 0)').run(attempt)
   const expected = { requestRef: proof.requestRef, released: '5' }
-  assert.deepEqual(await race(t, path, [{ binding }, { binding }]), [expected, expected])
+  // Everything is proven now, but a reader that cannot confirm it releases nothing. Each look asks once and ends.
+  for (let look = 0; look < 2; look++) assert.deepEqual(await recoverLocked(path, binding), { result: 'uncertain', replies: 1 })
+  assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name='spend_non_starts'").get(), undefined)
+  assert.equal(reserve(next[0].request, db), 'exhausted')
+
+  const both = await race(t, path, [{ binding }, { binding }])
+  assert.ok(both.some(result => result !== 'uncertain'), 'one caller must settle it')
+  assert.deepEqual(await recheck(both, () => reopen(path, binding)), [expected, expected])
+
+  // The same race with its rare order fixed: one caller succeeds, then the other cannot confirm.
+  const late = await recoverLocked(path, binding)
+  assert.deepEqual(late, { result: 'uncertain', replies: 1 })
+  const split = [await reopen(path, binding), late.result]
+  assert.deepEqual(await recheck(split, () => reopen(path, binding)), [expected, expected])
+  // Without the second look, or while the file stays locked, the unknown stays visible.
+  assert.deepEqual(await recheck(split, () => 'uncertain'), [expected, 'uncertain'])
+  assert.deepEqual(await recheck(split, async () => (await recoverLocked(path, binding)).result), [expected, 'uncertain'])
   assert.equal(db.prepare('SELECT count(*) AS n FROM spend_non_starts').get().n, 1)
   assert.deepEqual(reserveAttempt(intent, db, binding), { attempt, admitted: false })
   const replies = await race(t, path, next)
