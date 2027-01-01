@@ -26,7 +26,7 @@ The two Runner cases in `attempt.test.ts` are ordinary tests. No Runner proof is
 
 SHA-256 at the subject revision. After a change to one of these files, run its driver again and update the row. A changed rule needs a new model first.
 
-**Checked again on 1 January 2027** at [`2eb81228`](https://github.com/aiur-team/aiur/tree/2eb81228d7edc3103e63363f571d8153a76bcc58). All seven files have the same SHA-256. The packed Work Claims archive has the same bytes as at `b6b1c27a`, and both Lean tables have the same bytes as before the drivers changed. The models, comparisons and faulty copies are unchanged. Only the two driver scripts, the exit codes of the two replays, two comments in `claims-fence.lean` and these pages differ.
+**Checked again on 1 January 2027** at [`2eb81228`](https://github.com/aiur-team/aiur/tree/2eb81228d7edc3103e63363f571d8153a76bcc58). All seven files have the same SHA-256. The packed Work Claims archive has the same bytes as at `b6b1c27a`, and both Lean tables have the same bytes as before the drivers changed. The models, comparisons and faulty copies are unchanged. Only the two driver scripts, the exit codes of the two replays, comments in both Lean models and these pages differ.
 
 | Rule | Input | SHA-256 |
 | --- | --- | --- |

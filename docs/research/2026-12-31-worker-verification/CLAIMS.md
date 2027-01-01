@@ -1,6 +1,8 @@
 # Can a former holder still write?
 
-**No, within the assumptions below.** Once a claim generation is `Over` in the model, no later request changes the list of its writes. `Over` means that a newer generation exists or that the store has saved a time at or after the end. No theorem shows which step produces `Over`. That a transfer, a release or a seen end does so is read from the definitions and checked by the replay. This holds for any clock samples and any retries. An exact retry can still return the old receipt, but only for a write that landed before the end.
+**No, within the assumptions below.** Once a claim generation is `Over` in the model, no later request changes the list of its writes. `Over` means that a newer generation exists or that the store has saved a time at or after the end. No theorem shows which step produces `Over`. That a transfer, a release or a seen end does so is read from the definitions and checked by the replay. This holds for any clock samples and any retries. An exact retry can still return the old write receipt, but only for a write that landed before the end. A repeated acquire can also return its old grant. That gives no authority.
+
+Two more theorems support this. `reachable_inv`: claims that are live at the last saved time never share a file, and each operation is written at most once. `generation_has_one_holder`: a generation keeps one holder, and generations never go back.
 
 | Evidence | Result at `fe1a9760` |
 | --- | --- |
@@ -18,6 +20,7 @@ The TypeScript is compared with a proved model on a small fixed domain. It is no
 - No theorem catches a release that changes nothing. The replay and the component tests do.
 - `nothing_before_first_sample` covers leases and receipts. It says nothing about saved effects.
 - The replay never has two live claims at once, because both works want the same file. A package that refuses every second live claim gives 0 differences. The component test `cross-ticket publication scope is all or nothing` catches it.
+- The replay never uses a wrong holder with the right generation, or a file list other than the claim's own. The model has these checks. Without the holder or file check in `commitEffect`, the holder or complete-list check in `changeHolder`, or the holder check in a release, it still shows 0 differences. Component tests catch all five. Without the complete-list check in a release, it also shows 0 differences, and none of the 37 component tests fails.
 - Child grants are not modeled. The replay omits `place`, a changed digest under a used key, the overflow limit and malformed input.
 - The replay uses an in-memory transaction. No database, GitHub destination or crash is tested.
 

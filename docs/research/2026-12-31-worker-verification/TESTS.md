@@ -38,7 +38,7 @@ For the weaker rules, Lean gets an explicit batch and proves the theorem false f
 
 ## Limits of the comparison
 
-The earlier comparison missed a version that recognises only adjacent repeats. The direct test in `assess.test.ts` now covers that case. Malformed order values, an empty selection, several required cases and deliveries across separate calls are outside the model.
+The earlier comparison missed a version that recognises only adjacent repeats. The direct test in `assess.test.ts` now covers that case. Malformed order values, an empty selection, several required cases and deliveries across separate calls are outside the model. So is a formal case without an approved `checkRef`: the source says unverified, where the model can say passed.
 
 **Order is compared across producers.** A later pass from one producer can override an earlier failure from another. The code and the model both do this, and the study does not judge whether it is right.
 

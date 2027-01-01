@@ -227,7 +227,7 @@ theorem changed_copy_refuses (need : Scope) (rows : List Row) (r s : Row) (hr : 
   | none => rfl
   | some kept => exact absurd (((accepted_iff rows).1 ⟨kept, h⟩).2 r hr s hs e) d
 
--- Two IDs for one producer and attempt never yield passed or failed.
+-- Within the required case, two IDs for one producer and attempt never yield passed or failed.
 theorem disputed_delivery_blocks (need : Scope) (rows : List Row) (r s : Row) (hr : r ∈ rows) (hs : s ∈ rows)
     (a : r.scope = need) (b : s.scope = need) (p : s.producer = r.producer) (t : s.attempt = r.attempt)
     (d : s.id ≠ r.id) : deliver need rows = none ∨ deliver need rows = some .unverified := by
@@ -287,7 +287,7 @@ theorem pass_over_failure_is_a_later_run (need : Scope) (rows : List Row) (s : R
       have := disputed_attempt_blocks need kept r s mr ms sr b e.1.symm e.2.symm d
       rw [this] at h; cases h
 
--- The hypotheses are reachable and the rule is not a constant.
+-- The hypotheses are reachable and the rule is not a constant. Two IDs for one attempt are in AssessRows.lean and the deck below.
 private def red : Row := { ok with id := 4, result := .fail, attempt := 3, evidence := 7, order := some 0 }
 example : deliver ok.scope [red, ok, red] = some .passed := by decide
 example : deliver ok.scope [ok, red, ok] = some .passed := by decide
