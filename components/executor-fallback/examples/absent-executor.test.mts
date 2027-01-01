@@ -89,7 +89,12 @@ async function look(dir: string, access: 'result' | 'status' = 'result', weaker?
   const { steps, run } = load<Plan>(dir, 'workflow.json'), db = new DatabaseSync(join(dir, 'runner.db'), { readOnly: weaker !== 'unknown starts a replacement' })
   const receipt = (attempt: string) => { try { return load<Receipt>(dir, 'receipts', attempt) } catch { return undefined } }
   const source: Recovery = { reservations: db, sessions: sessionStore(db, 'observe'), access: () => access,
-    lookup: async ({ attempt }) => receipt(attempt), cancel: async () => assert.fail('a read never cancels') }
+    async lookup({ attempt }, _after, asked) {
+      // The owner of the worker must hear how much this caller may see.
+      assert.equal(asked, access)
+      return receipt(attempt)
+    },
+    cancel: async () => assert.fail('a read never cancels') }
   async function recover(key: string): ReturnType<typeof recoverAttempt> {
     const found = await recoverAttempt(key, 0, source)
     if (found !== 'uncertain' || !weaker) return found
@@ -140,6 +145,12 @@ test('a caller without memory finds both children by their own keys, and an end 
   proven.children.build.workflow = 'verified'
   assert.deepEqual(await look(dir), { ...proven, writes: 1 })
   assert.deepEqual(await look(dir), proven)
+  // The second child ends and gets its own proof. Now the join may start.
+  save({ ...load<Receipt>(dir, 'receipts', attempts.docs), disposition: 'Terminal', exit: 0 }, dir, 'receipts', attempts.docs)
+  save({ key: keys.docs }, dir, 'proofs', attempts.docs)
+  const free = structuredClone(proven)
+  Object.assign(free.children.docs, { workflow: 'verified', runner: { attempt: attempts.docs, disposition: 'Terminal', events: [], exit: 0 } })
+  assert.deepEqual(await look(dir), { ...free, join: ['start', []], writes: 2 })
   assert.deepEqual(admissions(dir), before)
 })
 
@@ -149,6 +160,7 @@ const faults: Record<string, (own: Receipt, sibling: string) => unknown> = {
   'other input': own => ({ ...own, inputHash: 'other' }),
   'other session': own => ({ ...own, session: 'other' }),
   'other generation': own => ({ ...own, generation: '2' }),
+  'other turn': own => ({ ...own, turn: own.turn + 1 }),
   'attempt of the sibling': (own, sibling) => ({ ...own, binding: { ...own.binding, attempt: sibling } }),
 }
 
@@ -173,18 +185,21 @@ test('a status-only caller learns the state of both children and no result', asy
 })
 
 test('if the saved run lost a child, Workflow offers its old key again and Runner admits nobody', async t => {
-  const { dir, attempts, keys } = await abandoned(t), before = admissions(dir), plan = load<Plan>(dir, 'workflow.json'), { docs, ...rest } = plan.run.attempts
-  save({ ...plan, run: { ...plan.run, attempts: rest } }, dir, 'workflow.json')
-  const again = await resumeStep({ steps, available, step: 'docs', nowMs: 100, deadlineMs: 500 }, ports(dir, async () => assert.fail('no saved attempt')))
-  assert.deepEqual(again, { status: 'start', key: keys.docs, deadlineMs: docs[0].deadlineMs })
-  const db = new DatabaseSync(join(dir, 'runner.db'))
-  try {
-    const coordinated = { work: 'ticket', generation: '1', child: 'docs' }, intent = { key: keys.docs, intentDigest: plan.run.definition, coordinated }
-    const payload = { inputHash: 'brief', revision: 'r1', deadlineMs: 500, limitRef: 'local' }
-    const grant = { ...coordinated, attempt: attempts.docs, owned: true, holdsClear: true, host: true, spend: true }
-    assert.deepEqual(reserveAttempt(intent, db, { attempt: attempts.docs, payload, grant }), { attempt: attempts.docs, admitted: false })
-  } finally { db.close() }
-  assert.deepEqual(admissions(dir), before)
+  for (const child of children) {
+    const { dir, attempts, keys } = await abandoned(t), before = admissions(dir), plan = load<Plan>(dir, 'workflow.json'), { [child]: lost, ...rest } = plan.run.attempts
+    save({ ...plan, run: { ...plan.run, attempts: rest } }, dir, 'workflow.json')
+    // A later time than the first offer. The key must not depend on it.
+    const again = await resumeStep({ steps, available, step: child, nowMs: 200, deadlineMs: 500 }, ports(dir, async () => assert.fail('no saved attempt')))
+    assert.deepEqual(again, { status: 'start', key: keys[child], deadlineMs: lost[0].deadlineMs })
+    const db = new DatabaseSync(join(dir, 'runner.db')), attempt = attempts[child]
+    try {
+      const coordinated = { work: 'ticket', generation: '1', child }, intent = { key: keys[child], intentDigest: plan.run.definition, coordinated }
+      const payload = { inputHash: 'brief', revision: 'r1', deadlineMs: 500, limitRef: 'local' }
+      const grant = { ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true }
+      assert.deepEqual(reserveAttempt(intent, db, { attempt, payload, grant }), { attempt, admitted: false })
+    } finally { db.close() }
+    assert.deepEqual(admissions(dir), before)
+  }
 })
 
 test('negative control: each weaker caller gives another picture', async t => {
