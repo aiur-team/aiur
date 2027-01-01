@@ -179,13 +179,12 @@ async function readGranted<T extends Header, R>(request: Query, caller: string, 
   const before = permitted()
   if (!before.size) return 'denied'
   if (view.ready && !view.ready()) return 'unavailable'
-  const reports = await Promise.all([...before.values()].map(async source => ({
-    source, report: await saved(source, host, signal, view.copy),
-  })))
+  const reports = new Map(await Promise.all([...before].map(async ([key, source]) => [key, await saved(source, host, signal, view.copy)] as const)))
   try {
     const asOfMs = time(host.now())
     // Keep the grant check and the projection in the same turn.
-    const after = permitted(), seen = reports.filter(({ source }) => after.has(id(source)))
+    // A gateway that joined meanwhile was never read, so it is missing and its project cannot count as empty.
+    const seen = [...permitted()].map(([key, source]) => ({ source, report: reports.get(key) ?? null }))
     if (!seen.length) return 'denied'
     const refused = projects.filter(project => !seen.some(row => row.source.project === project))
     const contacts = seen.map(row => contact(row, asOfMs, staleMs))
