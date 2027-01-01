@@ -55,7 +55,7 @@ function openEndpoint(root, timeout) {
   db.exec('CREATE TABLE IF NOT EXISTS inbox (id TEXT PRIMARY KEY, direction BLOB, kind TEXT, atMs INTEGER, turn TEXT); CREATE TABLE IF NOT EXISTS wakes (id TEXT, turn TEXT)')
   const find = id => db.prepare('SELECT * FROM inbox WHERE id = ?').get(id)
   return {
-    db, get, write: (id, value) => locked(() => save(id, value)),
+    db, get, save, write: (id, value) => locked(() => save(id, value)),
     /** Ask for one exact message. An accepted one gets its first answer again, whatever happened since. */
     accept: (direction, nowMs, at = () => {}) => locked(() => {
       const kept = find(direction.messageId), seat = get('seat')
@@ -94,7 +94,7 @@ function open(root, timeout = 5000) {
     save(id, value)
     return result
   })
-  return { get, save, locked, change, runner, endpoint, [Symbol.dispose]() { db.close(); runner.close(); endpoint.db.close() } }
+  return { db, get, save, locked, change, runner, endpoint, [Symbol.dispose]() { db.close(); runner.close(); endpoint.db.close() } }
 }
 
 // A parked writer has one posted finding, and Tickets has saved its notice.
@@ -275,7 +275,8 @@ async function killed(t) {
   assert.deepEqual(counts(host), { ...one, wakes: 2, reads: 2 })
 }
 
-// Without proof the message stays unknown, its owner is named and nobody is woken. Only a fact that comes back changes that.
+// Without proof the message stays unknown, nobody is woken, and an answer about the message names its owner. Only a fact that
+// comes back changes that.
 async function refused(t) {
   const seat = (host, change) => host.endpoint.write('seat', { ...host.endpoint.get('seat'), ...change })
   for (const [name, change, undo, options] of [
@@ -378,6 +379,27 @@ async function guarded(t) {
   }
 }
 
+// The caller waits for a lock while a pause or another seat is saved under it. So it has to check after the wait, not before.
+// A slow machine can only hide an early check here. It cannot fail a right one.
+async function queued(t) {
+  for (const where of ['host', 'endpoint']) {
+    const { root, signal } = await dead(t, 'reserved')
+    using host = open(root)
+    const next = caller({ root, signal: sweep(signal), stop: 'reserved' }), { db, save } = where === 'host' ? host : host.endpoint
+    await next.ready
+    db.exec('BEGIN IMMEDIATE')
+    next.go()
+    await new Promise(done => setTimeout(done, 500))
+    if (where === 'host') {
+      const view = host.get('view')
+      view.ticket.holds = { pause }
+      save('view', view)
+    } else save('seat', { ...destination, session: 'session-W2', openUntilMs: 40 })
+    db.exec('COMMIT')
+    assert.deepEqual([await next.ended, counts(host)], [unknown, none], where)
+  }
+}
+
 test('a wake that was lost after its message was saved goes out once, only at an endpoint that keeps it once', async t => {
-  await Promise.all([killed, refused, replaced, late, racing, guarded].map(part => part(t)))
+  await Promise.all([killed, refused, replaced, late, racing, guarded, queued].map(part => part(t)))
 })
