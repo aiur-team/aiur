@@ -1,4 +1,5 @@
 import { renderRequest, type Preview, type RequestClient } from '../../request/request-widget/card.ts'
+import { reviewCard } from '../../request/request-widget/review.ts'
 import type { TicketSlot } from './build-ticket.ts'
 
 type Selection = Pick<TicketSlot,'key'|'viewer'|'revision'|'attempt'>
@@ -9,15 +10,17 @@ type Link = {
   request_id: string, revision: number, evidenceHash: string, step?: string, answerAs?: string
 }
 type Target = Readonly<Selection & {link:Readonly<Link>}>
-type Read = 'forbidden' | 'unavailable' | Preview & {
+type Choice = 'forbidden' | 'unavailable' | Preview & {
   submission?: 'matched'|'unknown', command?: Preview['command'] & {receipt?:string}
 }
+type Review = NonNullable<Parameters<typeof reviewCard>[0]> & Pick<Preview,'responder'|'requiredEffect'>
+type Read = Choice | Review
 
 /** Resolve a local link for this ticket incarnation, active viewer and optional attempt. */
 export type TicketRequestHost = {
   /** Omit answerAs for a read-only preview. Omit step for a nonblocking decision. */
   link(selection:Selection): Link | null
-  /** Read the current preview. For a lost response, check the original choice and submission key at its exact revision. */
+  /** Read the current preview, or a whole review to show without an answer form. For a lost response, check the original choice and submission key at its exact revision. */
   read(target:Target, signal:AbortSignal, check?:Check): Read | Promise<Read>
   /** Recheck the complete link, access and current responder in the same transaction as the Command. */
   submit?(target:Target, answer:Readonly<Answer>, signal:AbortSignal): Reply | Promise<Reply>
@@ -37,10 +40,39 @@ function bound(link:Link, read:Read): read is Exclude<Read,string> {
     (!link.answerAs || [read.responder.user,read.responder.executor].includes(link.answerAs))
 }
 
+/** A review never enters the choice route, even with options beside it or in a damaged form. */
+function isReview(read:Exclude<Read,string>): read is Review {
+  return ('review' in read && read.review!==undefined) || ('reviewCommand' in read && read.reviewCommand!==undefined)
+}
+
+/** Show what the reviewer saved. Only an explicit verdict is a decision. A like or a favorite is not. */
+function reviewView(doc:Document, row:Review) {
+  const card = reviewCard(row), {user,executor} = row.responder
+  if (!card || (card.answer && ![user,executor].includes(card.answer.responder))) return
+  const el = (tag:string, text='') => Object.assign(doc.createElement(tag),{textContent:text})
+  const {answer} = card, saved = answer?.review
+  const verdict = saved?.verdict==='approve' ? 'Approved' : saved?.verdict==='revise' ? 'Changes requested' : 'No decision yet'
+  const result = saved && verdict+(saved.reviewAgain ? ' · Another review requested' : '')
+  const status = el('div',result ?? 'Waiting for a review · Read only')
+  status.setAttribute('role','status')
+  const list = el('ul')
+  for (const {label,primary,rating} of card.cards) {
+    const item = el('li'), words = rating?.like ? rating.note : rating?.reason
+    item.append(el('strong',label))
+    if (saved) item.append(el('div',!rating ? 'Not rated' : !rating.like ? 'Disliked' : primary ? 'Liked · Favorite' : 'Liked'))
+    if (words) item.append(el('div',(rating?.like ? 'Note: ' : 'Reason: ')+words))
+    list.append(item)
+  }
+  const owner = answer ? 'Reviewed by '+answer.responder : 'Review by '+[user,executor].filter(Boolean).join(' or ')
+  const notes = saved?.notes ? [el('div','General note: '+saved.notes)] : []
+  return {result, nodes:[el('small','Revision '+card.revision+' · '+owner), el('strong',card.question), list, ...notes, status]}
+}
+
 /**
  * Show one authorized Request in the Build ticket. Closing the ticket retires pending callbacks.
  * Supply an invalidation signal when the viewer, ticket, attempt or Request link changes.
  * After a lost response, read the original receipt once. Never submit automatically on retry.
+ * A whole review is read only.
  */
 export function ticketRequest(host:TicketRequestHost, label='Request') {
   return ({root, key, viewer, attempt, revision, signal, current}:TicketSlot) => {
@@ -72,14 +104,18 @@ export function ticketRequest(host:TicketRequestHost, label='Request') {
       return false
     }
     signal.addEventListener('abort',retire,{once:true})
+    let review:ReturnType<typeof reviewView>
 
-    async function read(check?:Check):Promise<Read> {
+    async function read(check?:Check):Promise<Choice> {
       if (!active()) return 'forbidden'
       try {
         const result = await host.read(target,signal,check)
         if (!active()) return 'forbidden'
         if (result==='forbidden') { retire(); return result }
-        if (bound(link,result)) return result
+        if (bound(link,result)) {
+          if (!isReview(result)) return result
+          review = reviewView(doc,result)
+        }
       } catch { /* A missing read cannot establish a choice. */ }
       return active() ? 'unavailable' : 'forbidden'
     }
@@ -109,7 +145,7 @@ export function ticketRequest(host:TicketRequestHost, label='Request') {
       return reply
     }
 
-    return renderRequest(area,link.request_id,{
+    const view = renderRequest(area,link.request_id,{
       async read() {
         const result = await read()
         if (!active()) return 'forbidden'
@@ -122,5 +158,13 @@ export function ticketRequest(host:TicketRequestHost, label='Request') {
       },
       submit: link.answerAs && host.submit ? submit : undefined,
     })
+    // The choice card says "unavailable" for a review. Replace that text, unless the card is gone.
+    const ready = view.ready.then(() => {
+      const panel = area.children[0]
+      if (!review || !panel) return
+      panel.replaceChildren(...review.nodes)
+      if (review.result) summary.textContent = label+' · '+review.result
+    })
+    return {...view,ready}
   }
 }
