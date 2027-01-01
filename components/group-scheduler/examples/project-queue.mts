@@ -20,8 +20,18 @@ export type Approved = {
 /** The published Build Queue page with its ticket terms, and every open V1 pull request. */
 export type Published = {
   page: QueuePage & { donations: Readonly<Record<string, unknown>> }
-  /** All changed paths of each one, also the old name of a renamed file. Fail if the list or a PR is incomplete. */
-  pulls: readonly { number: number, files: readonly string[] }[]
+  pulls: readonly Pull[]
+}
+type Pull = {
+  number: number
+  /** All changed paths, also the old name of a renamed file. Fail if the list or a PR is incomplete. */
+  files: readonly string[]
+  /**
+   * The tickets that it works on, read anew with the list and by the same rule as for contributors. An empty list means none. Leave it
+   * out if that is unknown. Then only `approved()` can link it, and a PR that opens after the first list of a pass ends the new work of that
+   * pass. One that opens between `approved()` and that first list stays unlinked here until the next pass, so its ticket can still start.
+   */
+  tickets?: readonly number[]
 }
 
 /** The Scheduler's host. This module supplies `queue` from the published page and the desk. */
@@ -42,8 +52,24 @@ function differs({ scopes, needs }: Job, entry: unknown, receipts: Approved['rec
 
 /** Each listed PR names all its paths, and every PR that the lead knows is listed. Otherwise some changed files are unknown. */
 const complete = (pulls: unknown, issues: Batch['issues']) => Array.isArray(pulls) &&
-  pulls.every(pr => pr?.number > 0 && Array.isArray(pr.files) && pr.files.length && pr.files.every((path: unknown) => typeof path === 'string' && path)) &&
+  pulls.every(pr => pr?.number > 0 && Array.isArray(pr.files) && pr.files.length && pr.files.every((path: unknown) => typeof path === 'string' && path) &&
+    (pr.tickets === undefined || Array.isArray(pr.tickets) && pr.tickets.every((n: unknown) => Number.isSafeInteger(n) && Number(n) > 0))) &&
   issues.every(({ pull }) => !pull || pulls.some(pr => pr.number === pull.number))
+
+/**
+ * Add each pull request that works on a queued ticket and that the approval does not know there. Such a ticket and its partner are in
+ * progress. A link of the approval stays, because only the lead can take it back.
+ */
+function link(issues: Batch['issues'], pulls: readonly Pull[], order: readonly string[]) {
+  const rows = new Map(issues.map(row => [row.number, row]))
+  for (const { number, tickets = [] } of pulls) for (const n of tickets) {
+    if (rows.get(n)?.pull || !order.includes(String(n))) continue
+    // Its head and writer are unknown here. Only the approval can name them for a review or a repair.
+    const pull = issues.find(row => row.pull?.number === number)?.pull ?? { number, head: '', action: null, writer: '' }
+    rows.set(n, { ...rows.get(n) ?? { number: n, id: 'pull-' + number + '-' + n, updated: 'unknown', open: true, clear: null }, pull })
+  }
+  return [...rows.values()]
+}
 
 /** Join the approval with one reading of the desk, the page and the pull requests. */
 async function join({ batch, receipts }: Approved, host: Pick<ProjectHost, 'desk' | 'published'>) {
@@ -55,21 +81,21 @@ async function join({ batch, receipts }: Approved, host: Pick<ProjectHost, 'desk
     const reason = page.order.includes(String(job.number)) && differs(job, page.donations[job.number], receipts)
     if (reason) off.set(job.number, reason)
   }
-  const approved = new Set(batch.jobs.flatMap(job => job.scopes))
+  const approved = new Set(batch.jobs.flatMap(job => job.scopes)), issues = link(batch.issues, pulls, page.order)
   const taken = pulls.flatMap(({ number, files }) => {
     // The Scheduler itself keeps the approved files of a linked PR, so that its own repair can go on.
-    const linked = batch.issues.filter(row => row.pull?.number === number).map(row => row.number)
+    const linked = issues.filter(row => row.pull?.number === number).map(row => row.number)
     const own = batch.jobs.filter(job => linked.includes(job.number)).flatMap(job => job.scopes)
     return files.filter(file => approved.has(file) && !own.includes(file))
   })
   const joined: Batch = {
     ...batch, checked: Object.keys(receipts).map(Number),
-    issues: batch.issues.map(row => off.has(row.number) ? { ...row, clear: null } : row),
+    issues: issues.map(row => off.has(row.number) ? { ...row, clear: null } : row),
     claimed: [...new Set([...taken, ...outstanding.filter(row => !ticket(row.workKey)).flatMap(row => row.scopes)])],
     // The desk alone decides about claims. The published ones are an older copy of it.
     queue: { ...page, claims: outstanding.filter(row => ticket(row.workKey)).map(row => ({ issue: Number(row.workKey), files: row.scopes })) },
   }
-  return { batch: joined, off }
+  return { batch: joined, off, pulls }
 }
 
 /**
@@ -77,8 +103,8 @@ async function join({ batch, receipts }: Approved, host: Pick<ProjectHost, 'desk
  * published is read again, and the job must still be the next one for its worker on unchanged terms. Nothing is checked after the reservation.
  */
 export function projectHost(catalog: Catalog, host: ProjectHost) {
-  const decision = new AsyncLocalStorage<{ fresh?: Batch }>()
-  let pass: { approved: Approved, planned: Batch } | undefined
+  const decision = new AsyncLocalStorage<{ fresh?: Batch, unclear?: boolean }>()
+  let pass: { approved: Approved, planned: Batch, known: ReadonlySet<number> } | undefined
   /** The choices of the caller's plan by worker. The Scheduler asks `current` about each of them before the first reservation. */
   const chosen = new Map<string, Choice>()
 
@@ -119,20 +145,21 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
     publish: (...args) => host.publish(...args),
     verify: (...args) => host.verify(...args),
     async queue() {
-      const { batch } = await join(pass!.approved, host), store = decision.getStore()
-      if (store) store.fresh = batch
+      const { approved, known } = pass!, { batch, pulls } = await join(approved, host), store = decision.getStore()
+      // The approval is older than such a pull request. The next pass asks for a new one, and then the same pull request is known.
+      if (store) Object.assign(store, { fresh: batch, unclear: pulls.some(pr => !pr.tickets && !known.has(pr.number)) })
       return batch.queue!
     },
     current(job) {
       for (const [worker, { number }] of chosen) if (number === job.number) chosen.delete(worker)
       chosen.set(job.worker, job)
-      const fresh = decision.getStore()?.fresh
-      return (!fresh || unchanged(job, fresh)) && host.current(job)
+      const { fresh, unclear } = decision.getStore() ?? {}
+      return !(unclear && job.operation === 'code') && (!fresh || unchanged(job, fresh)) && host.current(job)
     },
     /** Read the approval and the published state for a new pass. `off` names each ticket whose terms differ. */
     async batch() {
-      const approved = structuredClone(await host.approved()), { batch, off } = await join(approved, host)
-      pass = { approved, planned: batch }
+      const approved = structuredClone(await host.approved()), { batch, off, pulls } = await join(approved, host)
+      pass = { approved, planned: batch, known: new Set(pulls.map(pr => pr.number)) }
       chosen.clear()
       return { batch, steps: approved.steps, off }
     },
