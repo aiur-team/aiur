@@ -62,7 +62,8 @@ function world() {
     const desk = { tracker: { ...tracker, create: cut('create'), extend: cut('extend') }, tell: tracker.tell, tellOnce: tracker.tellOnce, grant: () => w.ended === login ? undefined : 1, approve: async () => true,
       covers: (wanted, ticket) => wanted.filter(need => ticket.needs.includes(need)) }
     const kinds = []
-    for (const { ref, version, summary } of outcomes()) if (!parts || parts.includes(summary)) kinds.push((await coverOutcome({ project, ref, version, actor: login }, ledger, desk)).kind)
+    // A withdrawn outcome can still have an open request.
+    for (const { ref, version, summary } of w.all()) if (!parts || parts.includes(summary)) kinds.push((await coverOutcome({ project, ref, version, actor: login }, ledger, desk)).kind)
     return kinds
   }
   w.merge = ref => transact(({ tickets }) => { Object.assign(tickets.get(ref), { open: false, revision: 'merged' }) })
@@ -104,6 +105,10 @@ function world() {
     w.admissions.push(actor + ' ' + ticket)
     return { wants, claim: grant.generation }
   })
+  /** Every outcome, also a withdrawn one. */
+  w.all = () => readOutcomes(project, ledger, 'chat').outcomes
+  /** What Runner has saved of the sessions. */
+  w.saved = () => db.prepare('SELECT attempt, state FROM sessions').all().map(({ attempt, state }) => [attempt, state])
   w.stop = () => { w.ms += 2000 }
 
   /** One worker with one Runner session. `heard` has everything that its receiver was given, in order. */
@@ -128,6 +133,8 @@ function world() {
       /** Read the step again and send only what it asks for. `words` is a host that writes its own prompt. */
       async build(words = each) {
         offer = w.offer(ticket)
+        // Nothing is left on his ticket. Other work needs its own session.
+        if (offer.ticket !== ticket) return 'no work here'
         wants = w.read(offer, actor)
         job = w.take(offer, actor)
         const turn = typeof job === 'string' ? { reason: job } : await session.turn(words(job.wants, told.filter(old => !job.wants.some(({ ref }) => ref === old.ref))))
@@ -322,10 +329,67 @@ async function leaves(how, need, first) {
   w.close()
 }
 
+/** Everything leaves the ticket of Wes. He gets no other work in this session. */
+async function empty(how, count) {
+  const w = world(), parts = [['day', red, check], ['late', red + ' inside', check]].slice(0, count)
+  w.say(red, parts)
+  await w.cover('ann')
+  const wes = await w.worker('wes')
+  assert.equal(await wes.build(), 'done')
+  const before = structuredClone([w.heard, w.admissions, w.saved()])
+  w.say(red, parts.map(([part, need, see]) => how === 'withdrawn' ? [part, need] : [part, need, see, 'wall']))
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await wes.build(), 'no work here')
+    await w.cover('ben')
+  }
+  // No claim, no admission, no prompt and no turn. Runner's own record of his session is the same too.
+  assert.deepEqual([[w.heard, w.admissions, w.saved()], w.state.claims.leases.has(w.ticket('wall'))], [before, false])
+  w.close()
+}
+
+/** The new check reaches the ticket, its answer is lost, and then the outcome is withdrawn. Intake settles that request once. */
+async function unanswered(need, first) {
+  const w = world(), say = (late, see = check) => { const doors = [['day', red, see], ['late', need, ...late]]; w.say(red, first ? doors.reverse() : doors) }
+  say(['See the door at night'])
+  await w.cover('ann')
+  const wes = await w.worker('wes')
+  assert.equal(await wes.build(), 'done')
+  const [, both] = w.heard.map(([, text]) => text), { ticket } = wes
+  say(['See the door at dusk'])
+  w.lose = 'extend'
+  await w.cover('ann')
+  assert.equal(w.lose, undefined)
+  const row = structuredClone(w.row(ticket)), sent = structuredClone(w.state.effects), session = w.saved()
+  say([])
+  assert.equal(await wes.build(), 'unsettled')
+  // Only a cover of the withdrawn outcome can settle its request.
+  await w.cover('ben', ['day', 'wall'])
+  assert.equal(await wes.build(), 'unsettled')
+  await w.cover('ben')
+  const once = w.all(), { ref } = once.find(({ summary }) => summary === 'day')
+  assert.deepEqual([once.flatMap(({ unsettled }) => unsettled), w.read(w.offer(ticket), 'wes')], [[], [{ ref, version: 1, check, needs: [red] }]])
+  // A second look changes nothing in Intake, Tracker or Runner. The request is still in Tracker once.
+  await w.cover('ben')
+  assert.deepEqual([w.all(), w.row(ticket), w.state.effects, w.saved()], [once, row, sent, session])
+  // A need that nobody in Intake asked for still makes him wait.
+  w.row(ticket).needs.push('door has a bell')
+  assert.equal(await wes.build(), 'unsettled')
+  w.row(ticket).needs.pop()
+  // This prompt is refused, so the next one still says what is gone.
+  w.during = async () => { w.during = undefined; say([], 'See the door at noon'); await w.cover('ben') }
+  assert.equal(await wes.build(), 'permissions')
+  assert.equal(await wes.build(), 'done')
+  const gone = [...need === red ? [] : [need], 'See the door at night'].join(', ')
+  assert.deepEqual([w.heard.map(([, text]) => text), w.admissions], [[brief.body, both, prompt([red], 'See the door at noon') + '\nNo longer wanted here: ' + gone], ['wes ' + ticket]])
+  w.close()
+}
+
 test('the prompt of a corrected worker has only the need that is wanted now', async () => {
   for (const run of [busy, stopped, delivered, late, history]) await run()
+  for (const how of ['withdrawn', 'moved']) for (const count of [1, 2]) await empty(how, count)
   for (const need of [red, red + ' inside']) for (const first of [false, true]) {
     await shared(need, first)
+    await unanswered(need, first)
     for (const how of ['withdrawn', 'moved']) await leaves(how, need, first)
   }
 })
