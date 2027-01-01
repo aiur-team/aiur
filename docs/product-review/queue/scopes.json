@@ -306,18 +306,6 @@
     },
     "ownerAction": "Project writer for contributor instructions. Owner decides on landing before shared file pickup."
   },
-  "10736": {
-    "files": [
-      "components/group-tickets/examples/served-evidence.mts",
-      "components/group-tickets/examples/served-evidence.test.mts",
-      "components/group-tickets/examples/ACCEPTANCE.md"
-    ],
-    "needs": {
-      "9094": 9897,
-      "10541": 10577,
-      "10679": 10685
-    }
-  },
   "10738": {
     "files": [
       "components/group-scheduler/examples/project-queue.mts",
@@ -358,22 +346,6 @@
     },
     "ownerAction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
   },
-  "10743": {
-    "files": [
-      "components/group-triggers/examples/request-source.mts",
-      "components/group-triggers/examples/request-source.test.mts",
-      "components/group-triggers/examples/AUDIT.md"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9127": 9539,
-      "9128": 9548,
-      "10506": 10552,
-      "10583": 10614,
-      "10663": 10670
-    }
-  },
   "10751": {
     "files": [
       "scripts/packages/cases/held-repair.handoff.test.mjs"
@@ -397,18 +369,6 @@
       "9063": 9497,
       "10633": 10662,
       "10698": 10711
-    }
-  },
-  "10754": {
-    "files": [
-      "components/group-workflow/examples/chosen-play.test.mts"
-    ],
-    "needs": {
-      "9130": 9542,
-      "9131": 9550,
-      "10540": 10549,
-      "10599": 10631,
-      "10732": 10747
     }
   },
   "10755": {
@@ -451,6 +411,57 @@
       "10671": 10676,
       "10700": 10706,
       "10724": 10742
+    }
+  },
+  "10762": {
+    "files": [
+      "components/merge-queue/src/resume.ts",
+      "components/merge-queue/test/shared-landing.test.mts"
+    ],
+    "needs": {
+      "9100": 9460,
+      "9101": 9885,
+      "9102": 9885,
+      "9103": 9900,
+      "10607": 10611,
+      "10725": 10739
+    }
+  },
+  "10763": {
+    "files": [
+      "components/group-tickets/src/acceptance.ts",
+      "components/group-tickets/src/acceptance.test.ts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9094": 9897,
+      "10584": 10612,
+      "10679": 10685,
+      "10718": 10733
+    }
+  },
+  "10764": {
+    "files": [
+      "components/group-scheduler/examples/queue.mts",
+      "components/group-scheduler/examples/queue.test.mts"
+    ],
+    "needs": {
+      "9167": 9742,
+      "9172": 9701,
+      "9174": 9712,
+      "10724": 10742
+    }
+  },
+  "10765": {
+    "files": [
+      "components/group-delivery/examples/activity.mts",
+      "components/group-delivery/examples/activity.test.mts"
+    ],
+    "needs": {
+      "9184": 9502,
+      "9185": 9677,
+      "9186": 9677,
+      "10726": 10737
     }
   }
 }
