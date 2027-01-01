@@ -6,9 +6,11 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
+import { observe } from '@aiur/repository-mirror/observe'
 import { checkpointSweep } from '@aiur/repository-mirror/sweep'
 import { deliver, readReceipt } from '@aiur/message-delivery/receipts'
 import { mayDispatchRepair, mayDispatchReview, reviewPass } from '@aiur/group-triggers/review'
+import { receiveReady, reconcileReady } from '@aiur/group-triggers/ready-inbox'
 import { reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
 import { resumeStep } from '@aiur/group-workflow/instance'
@@ -45,15 +47,11 @@ function desk(root, mode) {
   function change(id, initial, decide) {
     db.exec('BEGIN IMMEDIATE')
     try {
-      const state = get(id, initial)
-      const reply = decide(state)
+      const state = get(id, initial), reply = decide(state)
       save(id, state)
       db.exec('COMMIT')
       return reply
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
+    } finally { if (db.isTransaction) db.exec('ROLLBACK') }
   }
   return { get, save, change, sessions: sessionStore(db, mode), [Symbol.dispose]: () => db.close() }
 }
@@ -82,9 +80,7 @@ function notification(state, pr, finding) {
     ...writer, ref: state.ticket.ref, claimGeneration: state.writer.claimGeneration,
     kind: 'wake', pull: pr, attempt: state.ticket.attempt,
     ...(finding && { finding: finding.revision, wait: state.ticket.wait.id }) }
-  const result = reconcileTicket(event, {
-    transact: (_, apply) => apply(state.ticket, state.writer, state.ticket.revision + '+'),
-  })
+  const result = reconcileTicket(event, { transact: (_, apply) => apply(state.ticket, state.writer, state.ticket.revision + '+') })
   assert.notEqual(result.status, 'uncertain')
   return result.notification ?? null
 }
@@ -101,9 +97,8 @@ function prepareReview(state, head, history = []) {
     complete: state.complete, previous: history,
   }
   const result = reviewRound(state.review)
-  state.reviewer = result.status === 'ready'
-    ? { handoff: result.handoff, actor: 'reader', role: 'review', readOnly: true, expiresAtMs: 80 }
-    : null
+  state.reviewer = result.status !== 'ready' ? null
+    : { handoff: result.handoff, actor: 'reader', role: 'review', readOnly: true, expiresAtMs: 80 }
   if (notice) assert.equal(state.ticket.notifications.get(notice).repoId, scope.repoId)
   return notice
 }
@@ -126,23 +121,20 @@ function finding(state, row) {
 
 function changeHead(state, head, stop, handoff) {
   state.ticket.publishedHead = head
-  state.ticket.evidence.attempt = 'stopped'
-  state.ticket.evidence.prs = [{ ...pull(head), state: 'readyForReview', contribution: 'work-' + head }]
-  if (head === 'H2') {
-    state.ticket.evidence.prs[0].finding = { ...pull('H1'), step: 'make', revision: F2.revision, actionable: true, handled: false }
-  }
+  Object.assign(state.ticket.evidence, { attempt: 'stopped', prs: [{ ...pull(head), state: 'readyForReview', contribution: 'work-' + head }] })
+  if (head === 'H2') state.ticket.evidence.prs[0].finding =
+    { ...pull('H1'), step: 'make', revision: F2.revision, actionable: true, handled: false }
   const { attempt } = stop, answers = (head === 'H2' ? [F1] : [F1, F2]).map(f => ({
     ...f, head, outcome: 'fixed', commit: 'fix-' + f.id, test: 'green-' + f.id + head,
   }))
   return prepareReview(state, head, [{
     attempt, handoff, change: 'patch-H1', stop,
-    report: { attempt, complete: true, findings: [F1, F2] },
+    report: { attempt, complete: true, findings: [F1, F2] }, answers,
     observed: [F1, F2].map(f => ({ ...f, publication: 'posted', comment: 'comment-' + f.id, thread: 'thread-' + f.id })),
-    answers,
   }])
 }
 
-async function offer(d, order, recheck, view) {
+async function offer(d, order, allowed) {
   const review = order.work.kind === 'review', step = review ? 'check' : 'make'
   const id = review ? order.work.handoff.key : order.work.notification, key = 'workflow/' + id
   const attempts = review ? { make: [{ key: 'verified/' + id, verified: true, deadlineMs: 8 }] } : {}
@@ -150,11 +142,11 @@ async function offer(d, order, recheck, view) {
   const result = await resumeStep({ steps, available, step, nowMs: 10, deadlineMs: 50 }, {
     async load() { return d.get(key, run) },
     async commit(next, expected) {
-      if (next.id !== id || d.get(key, run).version !== expected) return false
-      d.save(key, next)
-      return true
+      const free = next.id === id && d.get(key, run).version === expected
+      if (free) d.save(key, next)
+      return free
     },
-    async mayStart(s) { return s === step && recheck(d.get(view)) },
+    async mayStart(s) { return s === step && allowed() },
     async lookup() { assert.fail('a restart must inspect the original admission') },
   })
   assert.equal(result.status, 'start', JSON.stringify(result))
@@ -163,8 +155,7 @@ async function offer(d, order, recheck, view) {
 
 function intentFor(d, key) {
   const entry = d.get('intent/' + key), digest = hash(key)
-  if (entry?.intent?.intentDigest !== digest || entry.binding?.payload?.inputHash !== digest) return null
-  return entry
+  return entry?.intent?.intentDigest === digest && entry.binding?.payload?.inputHash === digest ? entry : null
 }
 
 // Reserve and admit one attempt in the real local store.
@@ -179,42 +170,42 @@ function book(d, runner, id, coordinated, limits, signal, holdsClear = () => tru
   return binding
 }
 
-// The host serializes these local calls. It never invents a receipt when the destination is unreachable.
-async function pass(root, signal, options = {}) {
+const noLedger = () => ({ observations: new Map(), receipts: new Map() })
+
+// Every call opens all stores again. The host serializes these local calls. It never invents a receipt when the destination is unreachable.
+async function restart(root, options, run) {
   using d = desk(root)
   using runner = new DatabaseSync(join(root, 'runner.sqlite'))
-  const view = 'view/' + signal.ref, empty = { observations: new Map(), receipts: new Map() }
   let failure
-  const host = {
-    transact(_, apply) {
-      return d.change('ledger', empty, ledger => apply(ledger, d.get(view)))
-    },
-    async admit(order, recheck) {
+  const result = await run(d, {
+    async admit(order, signal, allowed) {
       try {
-        if (options.change) d.change(view, null, options.change)
-        if (!recheck(d.get(view))) return 'refused'
+        if (options.change) d.change('view/' + signal.ref, null, options.change)
+        if (!allowed()) return 'refused'
         if (signal.kind === 'repair' && mustWait(d, signal, await stopsOf(root, d))) return 'refused'
-        const start = await offer(d, order, recheck, view)
+        const start = await offer(d, order, allowed)
         const { claimGeneration: generation } = order.work.kind === 'review' ? order.work.handoff : order.work
         const coordinated = { work: signal.ref, generation, child: start.key }
-        const { attempt } = book(d, runner, order.key, coordinated, { revision: signal.pull.head, deadlineMs: start.deadlineMs },
-          signal, () => recheck(d.get(view)))
+        const { attempt } = book(d, runner, order.key, coordinated, { revision: signal.pull.head, deadlineMs: start.deadlineMs }, signal, allowed)
         d.change('admissions', [], events => events.push({ key: order.key, attempt, kind: signal.kind, head: signal.pull.head, ref: signal.ref }))
         if (!options.drop) return { key: order.key, attempt }
       } catch (error) { failure = error }
       throw Error('lost admission reply')
     },
     async lookup(key) {
-      if (options.unavailable) return null
-      const entry = intentFor(d, key)
+      const entry = options.unavailable ? null : intentFor(d, key)
       if (!entry || inspectAdmission(entry.intent, runner, entry.binding) !== 'admitted') return null
       return { key, attempt: entry.binding.attempt }
     },
-  }
-  const result = await reviewPass(signal, host)
+  })
   if (failure) throw failure
   return result
 }
+
+const pass = (root, signal, options = {}) => restart(root, options, (d, { admit, lookup }) => reviewPass(signal, {
+  transact: (_, apply) => d.change('ledger', noLedger(), ledger => apply(ledger, d.get('view/' + signal.ref))),
+  admit: (order, recheck) => admit(order, signal, () => recheck(d.get('view/' + signal.ref))), lookup,
+}))
 
 async function reviewerStop(root, receipt, proof) {
   using d = desk(root)
@@ -223,9 +214,7 @@ async function reviewerStop(root, receipt, proof) {
   if (binding?.attempt !== receipt.attempt || inspectAdmission(intent, reservations, binding) !== 'admitted') return null
   const recovered = await recoverAttempt(intent.key, 0, {
     reservations, sessions: d.sessions,
-    access(id, generation) {
-      if (id === receipt.attempt && generation === intent.coordinated.generation) return 'status'
-    },
+    access: (id, generation) => id === receipt.attempt && generation === intent.coordinated.generation ? 'status' : undefined,
     async lookup({ attempt }) { return proof ?? d.get('provider/' + attempt) },
     async cancel() { throw Error('reading the stop must never cancel a worker') },
   })
@@ -246,9 +235,7 @@ async function profile(d, receipt, revoke) {
   const { key, attempt } = receipt
   const { binding, intent, signal } = intentFor(d, key)
   const { work, generation } = intent.coordinated, { pull: { id, head }, ref, scope: project } = signal, refused = signal.kind !== 'review'
-  assert.equal(ref, work)
-  assert.equal(binding.payload.revision, head)
-  assert.equal(binding.attempt, attempt)
+  assert.deepEqual([ref, binding.payload.revision, binding.attempt], [work, head, attempt])
   const brief = 'Independent review. Read the assigned revision only.'
   const guide = 'Compare approved behavior with this exact commit and report findings.'
   const path = '.agents/skills/review/SKILL.md'
@@ -269,8 +256,7 @@ async function profile(d, receipt, revoke) {
   }
   const receipts = []
   const owns = (id, epoch) => {
-    const state = d.get('view/' + work)
-    const saved = intentFor(d, key)
+    const state = d.get('view/' + work), saved = intentFor(d, key)
     return id === attempt && epoch === generation && state?.writer?.claimGeneration === epoch &&
       saved?.binding.attempt === id && saved.intent.coordinated?.work === work &&
       saved.intent.coordinated.generation === epoch && mayDispatchReview(signal, receipt, state, d.get('ledger'))
@@ -291,18 +277,15 @@ async function profile(d, receipt, revoke) {
     async turn(session, { prompt }) {
       assert.equal(prompt, input.ticket)
       assert.deepEqual(receipts.map(r => r.digest), [hash(brief), hash(guide)])
-      d.save('provider/' + attempt, {
-        ...binding.payload, binding: input.run.binding, generation, session, turn: 1, disposition: 'Started', events: [],
-      })
+      d.save('provider/' + attempt,
+        { ...binding.payload, binding: input.run.binding, generation, session, turn: 1, disposition: 'Started', events: [] })
       d.change('turns', [], turns => turns.push({ work, prompt }))
       return { output: 'reviewed' }
     },
   }
   const result = await runProfiledTurn(input, provider, { ...d.sessions, owns }, () => 10)
   if (revoke || refused) {
-    assert.equal(receipts.length, refused ? 0 : 2)
-    assert.equal(result.kind, 'unsupported', JSON.stringify(result))
-    assert.deepEqual(result.unmet, ['permissions'])
+    assert.deepEqual([receipts.length, result.kind, result.unmet], [refused ? 0 : 2, 'unsupported', ['permissions']])
     return
   }
   assert.equal(result.kind, 'done', JSON.stringify(result))
@@ -346,26 +329,36 @@ async function stopsOf(root, d) {
   return stops
 }
 
-async function catchUp(root, head, round) {
-  const at = '2026-06-24T12:0' + round + ':00Z'
+// The saved events and the ledger of the hooks change in one transaction.
+const readyStore = d => ({
+  read: () => ({ ready: d.get('ready', new Map()), ledger: d.get('ledger', noLedger()) }),
+  change: edit => d.change('ready', new Map(), ready => {
+    const ledger = d.get('ledger', noLedger()), reply = edit({ ready, ledger })
+    d.save('ledger', ledger)
+    return reply
+  }),
+})
+
+// PR 8 is at this head and PR 9 stays at H1.
+async function sweepReady(root, head, round, acknowledge = () => true) {
+  const at = minute => '2026-06-24T12:0' + minute + ':00Z'
+  const item = (objectId, head, minute) => ({ ...scope, kind: 'pullRequest', objectId, source: 'sweep', version: at(minute),
+    head, normalizedHash: hash(head), draft: false, open: true })
+  const repeats = (input, known) => observe(input, () => known).action === 'duplicate'
   using mirror = new DatabaseSync(join(root, 'mirror.sqlite'))
-  let seen
-  await checkpointSweep(scope, mirror, {
-    async read() {
-      return { next: null, until: at, items: [{
-        ...scope, kind: 'pullRequest', objectId: '8', source: 'sweep', version: at,
-        head, normalizedHash: hash(head), draft: false, open: true,
-      }] }
-    },
+  using d = desk(root)
+  return (await checkpointSweep(scope, mirror, {
+    async read() { return { next: null, until: at(round), items: [item('8', head, round), item('9', 'H1', 1)] } },
     async reread() { assert.fail('no disputed revisions') },
-    async deliver(eventId, change) {
-      assert.equal(change.head, head)
-      seen = await pass(root, { ...ready(change.head, eventId, round), origin: 'sweep' }, { drop: true })
-      return seen.status === 'recovered'
-    },
-  }, 1)
-  return seen
+    deliver: async (id, change) => receiveReady(readyStore(d), id, change, repeats) && acknowledge(id),
+  }, 1)).undelivered
 }
+
+const reconcile = (root, options = {}) => restart(root, options, (d, { admit, lookup }, store = readyStore(d)) => reconcileReady(store, {
+  facts: (_, { objectId }) => d.get('view/' + { 8: '42', 9: '43' }[objectId]), lookup,
+  admit: (order, recheck, signal) => admit(order, signal, () => recheck(store.read())),
+}))
+const statuses = lines => lines.map(({ pull, status }) => pull + ' ' + status)
 
 async function rejectDuplicateSource(root, d, admitted, stop) {
   const state = d.get('view/42')
@@ -409,8 +402,7 @@ async function checkWithdrawals(t) {
     const root = create(t), admission = await pass(root, ready('H1', 'ready'))
     using d = desk(root)
     await profile(d, admission.receipt, revoke)
-    assert.deepEqual(d.get('turns', []), [])
-    assert.equal(await reviewerStop(root, admission.receipt), null)
+    assert.deepEqual([d.get('turns', []), await reviewerStop(root, admission.receipt)], [[], null])
   }
 }
 
@@ -418,14 +410,12 @@ async function checkFreshGeneration(t) {
   const root = create(t)
   using d = desk(root)
   d.change('view/42', null, state => {
-    state.writer.claimGeneration = '9'
-    state.ticket.wait.claimGeneration = '9'
+    state.writer.claimGeneration = state.ticket.wait.claimGeneration = '9'
     state.ticket.notifications.clear()
     assert.ok(prepareReview(state, 'H1'))
   })
   const outcome = await pass(root, ready('H1', 'later'))
-  assert.equal(outcome.status, 'accepted')
-  assert.equal(d.get('intent/' + outcome.receipt.key).intent.coordinated.generation, '9')
+  assert.deepEqual([outcome.status, d.get('intent/' + outcome.receipt.key).intent.coordinated.generation], ['accepted', '9'])
   await profile(d, outcome.receipt)
 }
 
@@ -439,8 +429,7 @@ async function rejectSwappedIntent(root, d, hook, alongside) {
 function finish(d, attempt) {
   d.change('provider/' + attempt, null, receipt => {
     assert.equal(receipt.disposition, 'Started')
-    receipt.disposition = 'Terminal'
-    receipt.exit = 0
+    Object.assign(receipt, { disposition: 'Terminal', exit: 0 })
   })
 }
 
@@ -449,29 +438,45 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   await checkFreshGeneration(t)
   const root = create(t), hook = ready('H1', 'lost')
   using d = desk(root)
-  assert.deepEqual(await catchUp(root, 'H1', 1), { status: 'pending' })
-  assert.deepEqual(await pass(root, hook, { unavailable: true }), { status: 'pending' })
   const other = initial()
   other.writer.ref = other.ticket.ref = '43'
   other.ticket.evidence.prs[0].id = '9'
   assert.ok(prepareReview(other, 'H1'))
   d.save('view/43', other)
-  const sibling = { ...hook, ref: '43', signalId: 'other', pull: { ...pull('H1'), id: '9' } }
-  const alongside = await pass(root, sibling)
-  assert.equal(alongside.status, 'accepted')
-  await rejectSwappedIntent(root, d, hook, alongside.receipt)
-  await profile(d, alongside.receipt)
-  assert.deepEqual(d.get('turns'), [{ work: '43', prompt: 'Review PR 9 at H1 for ticket 43' }])
-  finish(d, alongside.receipt.attempt)
-  assert.deepEqual(await reviewerStop(root, alongside.receipt), { attempt: alongside.receipt.attempt, confirmed: true })
-  const first = await catchUp(root, 'H1', 1)
-  assert.equal(first.status, 'recovered')
-  assert.deepEqual(await pass(root, hook), first)
-  assert.deepEqual(await pass(root, hook), first)
   const offerReview = open => d.change('view/42', null, state => {
     state.review.ready = open
     state.ticket.evidence.prs[0].state = open ? 'readyForReview' : 'checks'
   })
+  offerReview(false)
+  // The control acknowledges only a recovered review, so PR 9 stays behind the withdrawn PR 8.
+  for (let i = 0; i < 2; i++) assert.equal(await sweepReady(root, 'H1', 1, async id =>
+    (await reconcile(root)).find(line => line.id === id).status === 'recovered'), 2)
+  assert.equal(await sweepReady(root, 'H1', 1), 0)
+  assert.deepEqual([[...d.get('ready').values()].map(({ objectId }) => objectId), d.get('admissions', [])], [['8', '9'], []])
+  assert.deepEqual(statuses(await reconcile(root, { drop: true })), ['8 held', '9 pending'])
+  // The saved events and the ledger stay whole if one of them cannot be saved.
+  const saved = readyStore(d).read()
+  for (const damage of [s => { s.ledger.receipts.clear(); s.ready.set('bad', () => {}) }, s => { s.ready.clear(); s.ledger.receipts.set('bad', () => {}) }])
+    assert.throws(() => readyStore(d).change(damage))
+  assert.deepEqual(readyStore(d).read(), saved)
+  assert.equal(receiveReady(readyStore(d), ...[...saved.ready][0], () => false), false)
+  const lines = await reconcile(root), [, { signal, receipt: alongside }] = lines
+  assert.deepEqual(statuses(lines), ['8 held', '9 recovered'])
+  assert.deepEqual(await reconcile(root), lines)
+  assert.deepEqual(d.get('admissions').map(({ key, attempt, ref }) => [{ key, attempt }, ref]), [[alongside, '43']])
+  assert.deepEqual(intentFor(d, alongside.key).signal, signal)
+  assert.deepEqual(['43', '42'].map(ref => mayDispatchReview(signal, alongside, d.get('view/' + ref), d.get('ledger'))), [true, false])
+  await profile(d, alongside)
+  assert.deepEqual(d.get('turns'), [{ work: '43', prompt: 'Review PR 9 at H1 for ticket 43' }])
+  offerReview(true)
+  assert.deepEqual(statuses(await reconcile(root, { drop: true })), ['8 pending', '9 recovered'])
+  assert.deepEqual(await pass(root, hook, { unavailable: true }), { status: 'pending' })
+  await rejectSwappedIntent(root, d, hook, alongside)
+  finish(d, alongside.attempt)
+  assert.deepEqual(await reviewerStop(root, alongside), { attempt: alongside.attempt, confirmed: true })
+  const [{ status, receipt }] = await reconcile(root), first = await pass(root, hook)
+  assert.deepEqual([first.status, first], ['recovered', { status, receipt }])
+  assert.deepEqual(await pass(root, hook), first)
   offerReview(false)
   assert.deepEqual(await pass(root, { ...hook, signalId: 'withdrawn' }), { status: 'held' })
   offerReview(true)
@@ -493,13 +498,11 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   finish(d, first.receipt.attempt)
   const stopped = await reviewerStop(root, first.receipt)
   assert.deepEqual(stopped, { attempt: first.receipt.attempt, confirmed: true })
-  assert.equal(await reviewerStop(root, { ...first.receipt, attempt: alongside.receipt.attempt }), null)
-  const wrong = d.get('provider/' + first.receipt.attempt)
-  wrong.binding.attempt = alongside.receipt.attempt
-  assert.equal(await reviewerStop(root, first.receipt, wrong), null)
+  assert.equal(await reviewerStop(root, { ...first.receipt, attempt: alongside.attempt }), null)
+  const proof = d.get('provider/' + first.receipt.attempt), binding = { ...proof.binding, attempt: alongside.attempt }
+  assert.equal(await reviewerStop(root, first.receipt, { ...proof, binding }), null)
   const two = d.get('view/42')
-  assert.equal(changeHead(two, 'H2', stopped, handoff), null)
-  assert.equal(two.reviewer, null)
+  assert.deepEqual([changeHead(two, 'H2', stopped, handoff), two.reviewer], [null, null])
   d.save('view/42', two)
   assert.deepEqual(await pass(root, ready('H2', 'partial', 2)), { status: 'held' })
   assert.deepEqual(await pass(root, f1), { status: 'held' })
@@ -514,15 +517,14 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   d.change('view/42', null, s => { s.writer.expiresAtMs = s.ticket.atMs })
   assert.deepEqual(await pass(root, ready('H2', 'expired', 2)), { status: 'held' })
   const three = structuredClone(two)
-  assert.ok(changeHead(three, 'H3', stopped, handoff))
-  assert.ok(three.reviewer)
+  assert.ok(changeHead(three, 'H3', stopped, handoff) && three.reviewer)
   const now = ready('H3', 'latest', 2), original = d.get('ledger')
   d.save('view/42', three)
   d.change('ledger', null, log => { log.receipts.get(first.receipt.key).receipt = null })
   assert.deepEqual(await pass(root, now), { status: 'held' })
   d.save('ledger', original)
   const substituted = structuredClone(two)
-  assert.ok(changeHead(substituted, 'H3', { ...stopped, attempt: alongside.receipt.attempt }, handoff))
+  assert.ok(changeHead(substituted, 'H3', { ...stopped, attempt: alongside.attempt }, handoff))
   d.save('view/42', substituted)
   assert.deepEqual(await pass(root, now), { status: 'held' })
   for (const invalidate of [
@@ -541,19 +543,17 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   d.save('view/42', three)
   assert.deepEqual(await pass(root, now, { change(s) { s.reviewer = null } }), { status: 'held' })
   d.save('view/42', three)
-  assert.deepEqual(await catchUp(root, 'H3', 2), { status: 'pending' })
-  const last = await catchUp(root, 'H3', 2)
-  assert.equal(last.status, 'recovered')
+  assert.deepEqual(statuses(await reconcile(root)), ['8 another head', '9 recovered'])
+  assert.equal(await sweepReady(root, 'H3', 2), 0)
+  assert.deepEqual(statuses(await reconcile(root, { drop: true })), ['8 superseded', '9 recovered', '8 pending'])
+  const renewed = (await reconcile(root))[2], last = await pass(root, now)
+  assert.deepEqual([last, intentFor(d, last.receipt.key).signal], [{ status: 'recovered', receipt: renewed.receipt }, renewed.signal])
   assert.notEqual(first.receipt.attempt, last.receipt.attempt)
   await profile(d, last.receipt)
-  const liveHead = d.get('view/42').ticket.publishedHead
-  assert.equal(approval(liveHead, 'H1').approvedBy, undefined)
-  assert.equal(approval(liveHead, 'H3').approvedBy, 'owner')
-  assert.deepEqual(await pass(root, now), last)
-  assert.deepEqual(await pass(root, hook), { status: 'held' })
-  assert.deepEqual(d.get('admissions').filter(row => row.ref === project.ref).map(row => [row.kind, row.head]), [
-    ['review', 'H1'], ['repair', 'H1'], ['review', 'H3'],
-  ])
+  assert.deepEqual(['H1', 'H3'].map(head => approval(d.get('view/42').ticket.publishedHead, head).approvedBy), [undefined, 'owner'])
+  assert.deepEqual([await pass(root, now), await pass(root, hook)], [last, { status: 'held' }])
+  assert.deepEqual(d.get('admissions').filter(row => row.ref === project.ref).map(row => [row.kind, row.head]),
+    [['review', 'H1'], ['repair', 'H1'], ['review', 'H3']])
   assert.deepEqual(d.get('turns'), [
     { work: '43', prompt: 'Review PR 9 at H1 for ticket 43' },
     { work: '42', prompt: 'Review PR 8 at H1 for ticket 42' },
