@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.105",
-  "base": "de45140c6f0649b4c852dd8473bc58115e357a91",
-  "taken": "2027-01-01 12:40:47 UTC",
+  "revision": "2027-01-01.106",
+  "base": "93d4111695f1377b88c85979799b53cd243b5bfc",
+  "taken": "2027-01-01 12:49:01 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 87,
+    "queued": 91,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -31,6 +31,7 @@
     "10698",
     "10697",
     "10700",
+    "10708",
     "10447",
     "10461",
     "10488",
@@ -61,6 +62,9 @@
     "10634",
     "10696",
     "10701",
+    "10707",
+    "10709",
+    "10710",
     "10376",
     "10235",
     "10237",
@@ -116,6 +120,7 @@
     "10673",
     "10674",
     "10686",
+    "10689",
     "10698",
     "10697",
     "10700",
@@ -277,7 +282,11 @@
     "10697": 1,
     "10698": 1,
     "10700": 1,
-    "10701": 2
+    "10701": 2,
+    "10707": 2,
+    "10708": 1,
+    "10709": 2,
+    "10710": 2
   },
   "waves": [
     [
@@ -321,6 +330,10 @@
       "10698",
       "10700",
       "10701",
+      "10707",
+      "10708",
+      "10709",
+      "10710",
       "9318",
       "9321",
       "9349",
@@ -611,7 +624,8 @@
       10461
     ],
     "10405": [
-      10696
+      10696,
+      10710
     ],
     "10408": [
       10674
@@ -621,7 +635,8 @@
       10698
     ],
     "10437": [
-      10697
+      10697,
+      10708
     ],
     "10488": [
       10700,
@@ -1419,7 +1434,7 @@
       "offered": true,
       "title": "Requests · keep one complete review when a creator rates several options",
       "scope": "OGM choices",
-      "outcome": "OGM has no installed Request package. Compare three populated views in an isolated host first. Do not infer a current OGM integration.",
+      "outcome": "Compare the populated views in an isolated host. After #10707, #10613 and #10643, use the same saved selection in game chat. No installed OGM Request observed.",
       "holds": [
         "Awaiting exact return files",
         "field · NUC - GM"
@@ -1538,9 +1553,9 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "#10693 covers the held two-file return. #10696 checks installed report history. Distinguish model, replay and installed verification.",
+      "outcome": "Compare installed report history in #10696 and host placement in #10710. Separate actual behavior from the bounded model.",
       "holds": [
-        "Waiting for #10696",
+        "Waiting for #10696, #10710",
         "assessment · lead"
       ],
       "files": [
@@ -1557,10 +1572,10 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Generation 3 through 14:29 UTC. One installed case only. Check the effective call ceiling for the counted turn.",
+      "outcome": "PR #10704 at 49624e19 is stopped. The installed receiver and remembered ceiling are simulated. Native confirmation is still missing.",
       "holds": [
         "PR #10704",
-        "active · Cloud F"
+        "review · project owner"
       ],
       "files": [
         "scripts/packages/cases/worker-receiver.handoff.test.mjs"
@@ -1651,10 +1666,9 @@
       "offered": true,
       "title": "Verify · retain the Tests and Work Claims proofs and guard against missed regressions",
       "scope": "Proof replay",
-      "outcome": "Check the new late-exit controls against both readers. Both drivers must reject errors even after complete output. Through 13:08 UTC.",
+      "outcome": "Landed in 93d41116. Reconcile the stopped checkout and rerun verification on trusted V1 before any handback.",
       "holds": [
-        "PR #10690",
-        "active · cloud-proof"
+        "assessment · lead"
       ],
       "files": [
         "components/group-testing/src/assess.test.ts",
@@ -1719,10 +1733,10 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "#10683 verifies two distinct repairs. #10697 covers the recorded wait. Keep F2 visible after F3 and establish who can confirm it is current.",
+      "outcome": "Check the recorded wait in #10697 and the third finding after restart in #10708. Join the two once both land.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10697",
+        "Waiting for #10697, #10708",
         "assessment · integration"
       ],
       "files": [],
@@ -1883,7 +1897,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10686, #10494, #10456, #10600, #10602",
-        "PR #10702",
+        "PR #10702, #10713",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -1935,10 +1949,10 @@
       "offered": true,
       "title": "Donate · Report the Scheduler decision for a confirmed pickup after an unrelated landing",
       "scope": "Confirmed claim read",
-      "outcome": "Through 13:54 UTC. Read one existing assignment and a changed revision. Compare against the project caller in #10691 without a second claim.",
+      "outcome": "PR #10702 at 82a06bdd is stopped. The decision comes from Scheduler. The running host still lacks agreed continuation publication.",
       "holds": [
         "PR #10702",
-        "active · Cloud E"
+        "review · project owner"
       ],
       "files": [
         "components/donate/desk.mts",
@@ -2131,6 +2145,7 @@
       "scope": "Continuation input coverage",
       "outcome": "Through 13:56 UTC. A changed outside caller received an incorrect continue. Check actual revision text, static callers and unknown inputs.",
       "holds": [
+        "PR #10713",
         "active · Cloud B"
       ],
       "files": [
@@ -2149,8 +2164,10 @@
       "offered": true,
       "title": "Merge Queue · List admissions missing a receipt without running reconciliation",
       "scope": "Uncertain queue admissions",
-      "outcome": "Reconcile the stopped 3e0d1db7 and later reference in a fresh claim. Verify count and a final empty read after full or short pages. No provider calls.",
-      "holds": [],
+      "outcome": "Recheck admission counts through a final bounded empty read on full and short pages. Record the open gap on unavailable evidence. Through 14:41 UTC.",
+      "holds": [
+        "active · proof-p1b"
+      ],
       "files": [
         "components/merge-queue/src/admission-holds.ts",
         "components/merge-queue/src/admission-holds.test.ts",
@@ -2189,6 +2206,7 @@
       "scope": "Repair notice visibility",
       "outcome": "Generation 1 through 14:19 UTC. Check the recorded current-wait findings for the right writer. No inference of resolution or delivery.",
       "holds": [
+        "PR #10712",
         "active · cloud-request"
       ],
       "files": [
@@ -2208,6 +2226,7 @@
       "scope": "Runner attention pages",
       "outcome": "Generation 1 acknowledged through 14:20 UTC. Retain unresolved starts and earlier gaps through the last page.",
       "holds": [
+        "PR #10711",
         "active · Cloud A"
       ],
       "files": [
@@ -2224,10 +2243,10 @@
       "offered": true,
       "title": "Scheduler · Reuse the shared budget calculation during the reservation recheck",
       "scope": "One Scheduler debit",
-      "outcome": "C acknowledged generation 1 through 14:29 UTC. Compare remaining limits and job choices directly. Keep unknown and zero distinct.",
+      "outcome": "PR #10706 at 64edfe2d is stopped. No parent grant in this comparison. Verify remaining capacities after landing.",
       "holds": [
         "PR #10706",
-        "active · Cloud C"
+        "review · project owner"
       ],
       "files": [
         "components/group-scheduler/examples/maintainers.mts",
@@ -2261,6 +2280,82 @@
         "9131": 9550,
         "9345": 9690
       }
+    },
+    "10707": {
+      "question": "When both designs are liked and only Lagoon is the favorite, which options did the reviewer actually approve in each mode after a retry?",
+      "offered": true,
+      "title": "Request · Show the same approved options in a saved review and a Build ticket",
+      "scope": "Approved review choices",
+      "outcome": "Expose the approved choices once through the Request widget. Let Dashboard read them and preserve its existing labels. Keep feedback separate from approval.",
+      "holds": [],
+      "files": [
+        "components/request/request-widget/review.ts",
+        "components/request/request-service/review.test.ts",
+        "components/dashboard/src/build-ticket-request.ts",
+        "components/dashboard/build-ticket-request.test.ts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9118": 9532,
+        "9119": 9894,
+        "10501": 10546
+      }
+    },
+    "10708": {
+      "question": "Can a third finding on one repair pass a reserved or delivered but unread second finding after restart?",
+      "offered": true,
+      "title": "Triggers · Hold a third repair finding until the same writer reads the second",
+      "scope": "Third repair finding",
+      "outcome": "Reopen after the second reservation. Keep the third finding held until the second is read, then let it reach the same active writer once.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+      ],
+      "needs": {
+        "9128": 9548,
+        "9129": 9647,
+        "9251": 9444,
+        "9253": 9902,
+        "10625": 10655,
+        "10672": 10683
+      },
+      "ownerAction": "The project writer handles the installed script. A second reader can check the event order independently."
+    },
+    "10709": {
+      "question": "On a saved ticket, does an unchanged manual refresh keep Timeline open and message 10 visible when 50 newer messages exist?",
+      "offered": true,
+      "title": "Dashboard · Keep the open tab and reading position when refreshing a saved ticket",
+      "scope": "Saved ticket position",
+      "outcome": "Retain the tab and reading mark across a manual refresh of the same saved ticket. Keep the existing reset on a lost live subscription or changed opening.",
+      "holds": [],
+      "files": [
+        "components/dashboard/src/build-ticket.ts",
+        "components/dashboard/build-ticket-saved-reading.test.ts"
+      ],
+      "needs": {
+        "9284": 9694,
+        "9285": 9934,
+        "10500": 10539
+      }
+    },
+    "10710": {
+      "question": "Can a less competitive host with no handoff measurement decide a tie between two better hosts?",
+      "offered": true,
+      "title": "Scheduler · Compare the reference model with real host selection in a three-host tie",
+      "scope": "Scheduler tied hosts",
+      "outcome": "Compare three-host ties in the model against actual placement and keep the two-host checks. Change only the reference and comparison tests.",
+      "holds": [],
+      "files": [
+        "docs/formal/BO-30.mts",
+        "docs/formal/BO-30/hosts.mts",
+        "components/group-scheduler/test/host-comparison.test.mts"
+      ],
+      "needs": {
+        "9172": 9701,
+        "9174": 9712
+      },
+      "ownerAction": "The project writer updates the formal model. Independent readers can check the concrete tie and bounds without writing."
     }
   },
   "claims": [
@@ -2327,19 +2422,6 @@
       "packetDigest": "b0c8a28c7b4d0b310042f4978c30684bd5afdde9a519c9e708a43cf464609c01"
     },
     {
-      "issue": 10600,
-      "op": "0b68b06da744ff6d85fa4f023d3e2f9fd779a5dd9bddf4d4e3bb5e0d2f7e3dd5",
-      "generation": "1",
-      "expiresAtMs": 1798811698486,
-      "files": [
-        "components/donate/desk.mts",
-        "components/donate/pickup.test.mjs",
-        "components/donate/pickup.ts",
-        "components/donate/test-services.mjs"
-      ],
-      "packetDigest": "d1942e90d17a2f9f5e6d9c485bc18c92fcd4a3aeed2a2d16c7461e7e1afc3000"
-    },
-    {
       "issue": 10686,
       "op": "dd08468084d9005cda573f256321702efa9574a3b6780faf545b1cd8f2ae0833",
       "generation": "1",
@@ -2386,28 +2468,6 @@
       "packetDigest": "4c62520d3d332a2ee9acdd7f0039581fdb40de8b86abb702cb9e2b1689bdf67c"
     },
     {
-      "issue": 10406,
-      "op": "193080ce4a258ebe02e0a46f21c577a68f0a25f1e3a63561d7042efae1481695",
-      "generation": "3",
-      "expiresAtMs": 1798813741737,
-      "files": [
-        "scripts/packages/cases/worker-receiver.handoff.test.mjs"
-      ],
-      "packetDigest": "3d1d7de5262895085ce0c8fa128d8dbe4f21befdb7e4dd951b2e87b7c1fbd4bb"
-    },
-    {
-      "issue": 10700,
-      "op": "fbf50dc760c989fe014e83796cb5381a4310bff9cebb7672f5e2cebc7e720070",
-      "generation": "1",
-      "expiresAtMs": 1798813783579,
-      "files": [
-        "components/group-scheduler/examples/maintainers.mts",
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "packetDigest": "8b771ce587b415e469c478bfe1570c68dc611284b5192c96842fa395bdf82a8d"
-    },
-    {
       "issue": 10701,
       "op": "099e8a875147d2cee898c10ffcef6bc9fb87c15b038a4d8a98ba869c36a41240",
       "generation": "1",
@@ -2416,6 +2476,18 @@
         "components/executor-fallback/examples/absent-executor.test.mts"
       ],
       "packetDigest": "ec4c43f743f7bb5d1ff7962b39420cbb8a50cfe3a8b2b1bb021fc2fadea12fda"
+    },
+    {
+      "issue": 10689,
+      "op": "58f802edeadbd70113e6d8235a11f824ef6dbe9c21d80de855015e1ead66e374",
+      "generation": "2",
+      "expiresAtMs": 1798814499008,
+      "files": [
+        "components/merge-queue/package.json",
+        "components/merge-queue/src/admission-holds.test.ts",
+        "components/merge-queue/src/admission-holds.ts"
+      ],
+      "packetDigest": "aee84e1b3d4639b98038f208a5dae5ae49513f3ffbcee5c2f02d7c854ab799c1"
     }
   ]
 }

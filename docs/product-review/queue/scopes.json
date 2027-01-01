@@ -342,5 +342,57 @@
       "9131": 9550,
       "9345": 9690
     }
+  },
+  "10707": {
+    "files": [
+      "components/request/request-widget/review.ts",
+      "components/request/request-service/review.test.ts",
+      "components/dashboard/src/build-ticket-request.ts",
+      "components/dashboard/build-ticket-request.test.ts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9118": 9532,
+      "9119": 9894,
+      "10501": 10546
+    }
+  },
+  "10708": {
+    "files": [
+      "scripts/packages/cases/review-cycle.handoff.test.mjs"
+    ],
+    "needs": {
+      "9128": 9548,
+      "9129": 9647,
+      "9251": 9444,
+      "9253": 9902,
+      "10625": 10655,
+      "10672": 10683
+    },
+    "ownerAction": "The project writer handles the installed script. A second reader can check the event order independently."
+  },
+  "10709": {
+    "files": [
+      "components/dashboard/src/build-ticket.ts",
+      "components/dashboard/build-ticket-saved-reading.test.ts"
+    ],
+    "needs": {
+      "9284": 9694,
+      "9285": 9934,
+      "10500": 10539
+    }
+  },
+  "10710": {
+    "files": [
+      "docs/formal/BO-30.mts",
+      "docs/formal/BO-30/hosts.mts",
+      "components/group-scheduler/test/host-comparison.test.mts"
+    ],
+    "needs": {
+      "9172": 9701,
+      "9174": 9712
+    },
+    "ownerAction": "The project writer updates the formal model. Independent readers can check the concrete tie and bounds without writing."
   }
 }
