@@ -1,8 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eligible, nextOffer, offers, policy, units } from './plan.mjs'
-import { entry } from './test-services.mjs'
+import { eligible, nextOffer, offers, policy, units, worksOn } from './plan.mjs'
+import { openLead } from './desk.mts'
+import { formatReturn, operationFor, readRequest } from './pickup.ts'
+import { begin, entry, first, given, hour, second, setup, tasks, third } from './test-services.mjs'
 import { planTeam } from '../group-scheduler/examples/maintainers.mts'
+import { reserveSelected } from '../group-scheduler/examples/team.mts'
+import { openDesk } from '../work-claims/examples/desk.mts'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const [a,b,c] = offers().filter(t => !t.needs.length)
 const user = {id:57}
@@ -57,6 +64,31 @@ test('the only existing pull changes a listed file without mentioning the issue'
     await eligible(b,user,get,policy,20)
   }
   await assert.rejects(choose({},host(pulls,Array(100).fill({filename:'unrelated'}))))
+})
+
+test('only a pull request that works on a ticket holds it, not one that mentions it', async () => {
+  const first = b.issue, url = 'https://github.com/aiur-team/aiur/issues/'+first
+  const pick = async patch => (await choose({},host([{number:20,title:'Other work',body:null,...patch,head:{ref:'aiur/900-other',sha:base,...patch.head}}],
+    [{filename:'an/independent/file'}]))).task.issue
+  for (const patch of [{body:'Advances #900. Related: #'+first+', see '+url},{body:'#'+first+' stays open'},{body:'Refs #900.\n#'+first+' stays open'},{body:'Advances #'+first+'0'},{body:'Advances #900, a follow-up to #'+first+' under #'+first},
+    {head:{ref:'aiur/'+first+'0-more'}},{}])
+    assert.equal(await pick(patch),first,JSON.stringify(patch))
+  for (const patch of [{title:'Part one (#'+first+')'},{head:{ref:'aiur/'+first+'-part'}},{head:{ref:'donate/'+first}},{body:'Text.\n\nRefs #'+first},
+    {body:'Advances [#'+first+']('+url+')'},{body:'Closes: '+url},{body:'Part 1 of #'+first},{body:'Work for **#'+first+'**'},
+    {body:'Refs #900 and #'+first},{body:'Refs #900, #901, and #'+first+'.'},{body:'Parts A and B of #'+first},{body:'Closes:\n\n- #900\n- #'+first},
+    {body:'Refs [the ticket]('+url+')'},{body:'Refs <'+url+'>'},{body:'Addresses #'+first},{head:{ref:'aiur/'+first}},
+    {body:'Closes:\r\n\r\n- #900 One\r\n- [ ] #'+first+' Two'},{body:'Closes:\n1. #900 One\n2. #'+first+' Two'},{body:'* Refs #900; #'+first},
+    {body:'[Closes #'+first+']('+url+')'},{body:'Refs issue #'+first},{body:'Refs #900 (first part), #'+first},
+    {body:'This change closes\n#'+first},{body:'## Refs\n\n#'+first},{body:'Refs #900,\n#'+first+' too'}])
+    assert.equal(await pick(patch),a.issue,JSON.stringify(patch))
+})
+
+test('hostile pull request text is read quickly', () => {
+  const at = performance.now()
+  for (const part of ['\n','\u2028',' ','\t','*\n',' ,','[','(',' and','()','refs ','parts a ','#1 ','Refs #1, ','- ','\n- #1','*','closes:\n','[](','https://github.com/aiur-team/aiur/issues/'])
+    for (const start of ['','refs #1','Closes:\n- #1'])
+      worksOn({head:{ref:'x'},title:part.repeat(100),body:start+part.repeat(65_000/part.length)+' #2'})
+  assert(performance.now()-at < 4000)
 })
 
 test('each missing or unreadable field holds its own ticket and leaves the next one free', async () => {
@@ -120,10 +152,11 @@ test('an original ticket keeps its reviewed files, and the live Runner pilot sta
 test('the internal planner and a donor name the same next ticket from one queue', async () => {
   const comment = {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}
   /** Ask both for one free worker with the same queue page. Nothing else tells the planner about order, holds or claims. */
-  async function both(patch = {}, { noted, reversed = false } = {}) {
+  async function both(patch = {}, { noted, reversed = false, pull } = {}) {
     const queue = {...menu,...patch}, rows = reversed ? page.toReversed() : page
     const get = path => noted && path.startsWith('issues/'+noted+'/comments?') ? [comment]
-      : path==='issues/'+noted ? {...page.find(row=>row.number===noted),comments:1} : host()(path)
+      : path==='issues/'+noted ? {...page.find(row=>row.number===noted),comments:1}
+      : host(pull ? [{number:20,title:'Draft',head:{ref:'donate/'+pull,sha:base}}] : [],[{filename:'an/independent/file'}])(path)
     const donor = (await nextOffer(user,get,policy,queue))?.task.issue
     const files = issue => queue.donations[issue].files
     const batch = {
@@ -131,7 +164,8 @@ test('the internal planner and a donor name the same next ticket from one queue'
       offers:[{gateway:'existing',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:1,validUntilMs:9,capabilities:['code'],
         binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:base}}],
       jobs:rows.map(({number})=>({number,original:null,id:String(number),updated:'v1',operation:'code',workers:['A'],scopes:files(number),needs:[]})),
-      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:true,pull:null})),
+      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:true,
+        pull:number===pull ? {number:20,head:base,action:null,writer:'B'} : null})),
     }
     const plan = planTeam(batch,[],2)
     assert.equal(plan.problem,undefined)
@@ -147,4 +181,421 @@ test('the internal planner and a donor name the same next ticket from one queue'
   assert.deepEqual(await both({dependencies:{[key(b)]:[c.issue]}}),[a.issue,a.issue])
   assert.deepEqual(await both({holds:[key(b)]}),[a.issue,a.issue])
   assert.deepEqual(await both({holds:menu.order}),[undefined,undefined])
+  // An open pull request is work in progress, also for the ticket that may not run beside it.
+  assert.deepEqual(await both({},{pull:b.issue}),[a.issue,a.issue])
+  assert.deepEqual(await both({conflicts:[[key(b),key(c)]]},{pull:c.issue}),[a.issue,a.issue])
+  // A failed read names nobody.
+  await assert.rejects(choose({},path => { if (path==='issues/'+b.issue) throw Error('offline'); return host()(path) }),/offline/)
+})
+
+const claimed = w => w.desk('claims').value.map(row=>row.issue)
+/** Post a saved line under another number or account, as GitHub would show it. */
+const say = (w,id,account,body,issue=first.issue) => w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...w.comments()[0],id,
+  user:{id:account,type:'User'},issue_url:'https://api.github.com/repos/aiur-team/aiur/issues/'+issue,body}))
+
+test('a request returned before the decision reserves nothing, and its donor can ask anew', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  // A new process, hours later, still shows one open request. Nothing is posted twice and no other ticket is offered.
+  a.env.SHIFT = String(hour)
+  for (let i=0; i<2; i++) assert.match(a.run('next').text,/has no answer yet/)
+  assert.match(a.run('request',second.issue,'--post').text,/already has a pickup/)
+  delete a.env.SHIFT
+  assert.equal(w.comments().length,1)
+  const [id] = w.requests(first.issue)
+  // The reply to the return is lost. The same command finds it.
+  a.env.LOST = 'yes'
+  assert.match(a.run('return',first.issue,'--post').text,/unconfirmed/)
+  delete a.env.LOST
+  assert.match(a.run('return',first.issue,'--post').text,/Comment is on the ticket[^]*checkout is finished/)
+  assert.equal(w.comments().length,2)
+  for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'withdrawn')
+  assert.deepEqual(claimed(w),[])
+  assert(!a.run(...begin(first.issue)).ok)
+  assert(a.run('request',first.issue,'--post').ok)
+  const fresh = w.requests(first.issue).find(row=>row!==id)
+  assert.deepEqual([w.desk('take',fresh).value.result,w.desk('take',id).value.result],['confirmed','withdrawn'])
+  w.publish()
+  assert(a.run(...begin(first.issue)).ok)
+})
+
+test('a confirmation that came first keeps its files after the return, until the lead checks it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), decision = w.desk('take',id).value
+  assert.equal(decision.result,'confirmed')
+  // The donor has not seen it. Later a new order and the return both leave the first answer as it is.
+  w.front(second)
+  assert(a.run('return',first.issue,'--post').ok)
+  assert.deepEqual(w.desk('take',id).value,decision)
+  w.publish()
+  assert(!a.run(...begin(first.issue)).ok)
+  assert.deepEqual(claimed(w),[first.issue])
+  a.env.ISSUE = String(second.issue)
+  assert(a.run('request',second.issue,'--post').ok)
+  const [other] = w.requests(second.issue)
+  assert.match(w.desk('take',other).text,/has not returned #10238/)
+  assert(w.desk('handback',given(w)).ok)
+  assert.equal(w.desk('take',other).value.result,'confirmed')
+  assert.deepEqual(claimed(w).sort(),[second.issue,first.issue])
+  assert.equal(w.desk('release',decision.op,'--stopped','--checked').value.released,true)
+  assert.deepEqual(claimed(w),[second.issue])
+})
+
+test('a request that waited behind other work can win after its release, whoever had it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58)
+  for (const donor of [a,b]) { w.branch(donor,first.issue); assert(donor.run('request',first.issue,'--post').ok) }
+  const theirs = w.comments().find(row=>row.user.id===58).id, [mine] = w.requests(first.issue).filter(id=>id!==theirs)
+  const {op} = w.desk('take',mine).value
+  assert.equal(w.desk('take',theirs).value.result,'blocked')
+  // The same donor returns and asks again before the lead has released the files.
+  assert(a.run('return',first.issue,'--post').ok && w.desk('handback',given(w)).ok)
+  assert(a.run('request',first.issue,'--post').ok)
+  const again = w.requests(first.issue).find(id=>id!==mine && id!==theirs)
+  for (const id of [theirs,again]) assert.equal(w.desk('take',id,12).value.result,'blocked')
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+  assert.equal(w.desk('take',again).value.result,'confirmed')
+  w.publish()
+  assert(a.run(...begin(first.issue)).ok)
+  assert(!b.run(...begin(first.issue)).ok)
+})
+
+test('only the account that asked can withdraw, and an incomplete comment list decides nothing', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body)), line = formatReturn({issue:first.issue,op})
+  assert.match(w.deskAt({CROWDED:'yes'},'take',id).text,/Cannot read all comments/)
+  say(w,90001,58,line)
+  say(w,90002,57,'> '+line)
+  say(w,90003,57,formatReturn({issue:first.issue,op:'a'.repeat(64)}))
+  assert.equal(w.desk('take',id).value.result,'confirmed')
+})
+
+test('the lead confirms only the ticket that comes first at that moment', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  assert.match(b.run('check',second.issue).text,/#10238 comes before #10153 now\. Nothing posted\.\nNext: .* next$/m)
+  // An old page decides nothing.
+  w.set({base:'e'.repeat(40)})
+  assert.match(w.desk('take',id).text,/Incomplete or changed Build Queue/)
+  w.set({base:w.common.BASE})
+  w.front(second)
+  for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'refresh queue')
+  assert.deepEqual(claimed(w),[])
+  const told = a.run('next').text
+  w.set({holds:w.page.order.filter(key=>key!==String(first.issue))})
+  a.env.LABELS = '["donate:open","priority:1","agent:blocked"]'
+  const stuck = a.run('next').text
+  assert.match(stuck,/no ticket can start now\. It stays open/)
+  delete a.env.LABELS
+  w.set({holds:[]})
+  assert.match(told,/Your request for #10238 has no answer, and #10153 comes first now\. Do not edit\.[^]*\nNext: .* return 10238 --post$/m)
+  // A live hold on the other ticket makes room again. Nothing was decided, so the open request can still win.
+  w.page.donations[second.issue].holds = ['waiting · review']
+  w.set()
+  assert.equal(w.desk('take',id).value.result,'confirmed')
+  w.publish()
+  // A later change of order takes nothing away from the confirmed writer.
+  w.page.donations[second.issue].holds = []
+  w.front(second)
+  w.branch(a,first.issue)
+  assert(a.run(...begin(first.issue)).ok)
+  // A ticket without files has no donor and does not stop the next one.
+  w.page.donations[second.issue].files = []
+  w.front(second)
+  b.env.ISSUE = String(third.issue)
+  assert(b.run('request',third.issue,'--post').ok)
+  assert.equal(w.desk('take',w.requests(third.issue)[0]).value.result,'confirmed')
+})
+
+test('a ticket waits while its partner has an open PR, and the PR’s author can still revise it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), c = w.checkout('c',second.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  // Released for a revision, so the desk holds nothing. Only GitHub still shows the partner's work.
+  const pulls = JSON.stringify([{number:701,issue:second.issue,head:w.page.base,files:second.files}])
+  w.common.PULLS = a.env.PULLS = c.env.PULLS = pulls
+  w.set({conflicts:[[String(first.issue),String(second.issue)]]})
+  const fresh = w.checkout('fresh',third.issue,58)
+  assert.match(fresh.run('next').text,/Candidate #10376/)
+  assert.equal(w.desk('take',id).value.result,'refresh queue')
+  w.page.donations[third.issue].holds = ['waiting · review']
+  w.set()
+  assert.match(fresh.run('next').text,/On GitHub, #10238 must follow #10153, which has an open pull request\./)
+  assert.match(fresh.run('check',first.issue).text,/No ticket can start now\. Nothing posted/)
+  // The revision does not wait behind new work.
+  w.page.donations[third.issue].holds = []
+  w.front(third)
+  assert(c.run('request',second.issue,701,'--post').ok)
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+})
+
+test('a return during the decision: the lead’s last look at the ticket says which came first', t => {
+  for (const [late,result] of [['before','withdrawn'],['after','confirmed']]) {
+    const w = setup(t), a = w.checkout('a',first.issue)
+    assert(a.run('request',first.issue,'--post').ok)
+    const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body))
+    const row = {...w.comments()[0],id:90001,body:formatReturn({issue:first.issue,op})}
+    w.write(join(w.home,'remote/late.json'),JSON.stringify(row))
+    assert.equal(w.deskAt({LATE:late},'take',id).value.result,result)
+    assert.deepEqual(claimed(w),late==='before' ? [] : [first.issue])
+    // Either way the next person gets the ticket. A confirmed pickup first needs the recorded return and its release.
+    if (late==='after') {
+      assert(w.desk('handback',90001).ok)
+      assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+    }
+    const b = w.checkout('b',first.issue,58)
+    assert(b.run('request',first.issue,'--post').ok)
+    const next = w.desk('take',w.comments().find(row=>row.user.id===58).id).value
+    assert.deepEqual([next.result,next.generation],['confirmed',late==='before' ? '1' : '2'])
+  }
+})
+
+const assignment = (w,workKey,op,scopes,expectedGeneration='0') => ({action:'acquire',repoId:w.location.repoId,workKey,holder:'maintainer',op,scopes,
+  base:w.common.BASE,packetDigest:'d'.repeat(64),expectedGeneration,ttlMs:hour})
+const end = (desk,row) => {
+  desk.acknowledge(row)
+  assert(desk.returnEvidence(row,'e'.repeat(64)) && desk.release(row,'e'.repeat(64)))
+}
+/** One free internal worker plans and reserves with the Scheduler, from the same desk, page and lock as the donor. */
+function internal(w, { clock = Date.now, pull } = {}) {
+  const desk = openDesk(w.location,clock)
+  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.common.BASE,clock})
+  const choose = page => {
+    const now = clock(), revision = w.common.BASE
+    const offer = {gateway:'x',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:now,validUntilMs:now+9999,capabilities:['code'],
+      binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:revision}}
+    return planTeam({revision,observedMs:now,validUntilMs:now+9999,newWork:1,checked:[],claimed:lead.unlisted(),queue:page,offers:[offer],
+      jobs:tasks.map(({issue,files})=>({number:issue,original:null,id:String(issue),updated:'1',operation:'code',workers:['A'],scopes:files,needs:[]})),
+      issues:tasks.map(({issue})=>({number:issue,id:String(issue),updated:'1',open:true,clear:true,
+        pull:issue===pull ? {number:701,head:revision,action:null,writer:'B'} : null}))},[],now).choices[0]?.number
+  }
+  const queue = async () => ({...w.page,claims:lead.claims()})
+  return {desk,lead,plan:async () => choose(await queue()),
+    reserve:(op,{issue,files}) => reserveSelected(assignment(w,String(issue),op,files,desk.snapshot().generation(String(issue))),
+      {desk,queue,exclusive:lead.exclusive},page => choose(page)===issue ? undefined : 'refresh queue')}
+}
+
+test('internal work that nobody announced steers donors and the internal planner alike', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58), {desk,lead,plan,reserve} = internal(w)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  // A review holds no file. Other work without a ticket can, and the page cannot show it. The lead is told.
+  desk.reserve(assignment(w,'review-42','r1',['review-42']))
+  const loose = desk.reserve(assignment(w,'cleanup','r2',first.files))
+  assert.equal(w.desk('take',id).value.result,'blocked')
+  assert.deepEqual(lead.claims(),[])
+  assert.match(w.deskText('claims'),/^Work without a ticket holds these files\. .*: components\/group-tickets\/examples\/abandoned\.test\.mts$/m)
+  assert.equal(await plan(),second.issue)
+  end(desk,loose)
+  // Neither an old page nor a later order lets the internal worker take a ticket out of turn.
+  w.set({base:'e'.repeat(40)})
+  assert.equal(await reserve('i0',first),'refresh queue')
+  w.set({base:w.common.BASE})
+  w.front(third)
+  assert.equal(await reserve('i0',first),'refresh queue')
+  w.front(second)
+  w.front(first)
+  // Both name the first ticket. The internal one is faster.
+  assert.equal(await plan(),first.issue)
+  const won = await reserve('i1',first)
+  assert.equal(won.generation,'1')
+  assert.equal(w.desk('take',id).value.result,'blocked')
+  w.publish()
+  assert.match(b.run('next').text,/Candidate #10153/)
+  assert.equal(await plan(),second.issue)
+  // The donor wins the next one, and the same internal choice reserves nothing.
+  b.env.ISSUE = String(second.issue)
+  assert(b.run('request',second.issue,'--post').ok)
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+  assert.equal(await reserve('i2',second),'refresh queue')
+  // After the internal release, the waiting request continues from the desk's own last generation.
+  end(desk,won)
+  const after = w.desk('take',id).value
+  assert.deepEqual([after.result,after.generation],['confirmed','2'])
+})
+
+test('work without a ticket that holds the first ticket does not stop the second', t => {
+  const w = setup(t), a = w.checkout('a',second.issue)
+  w.front(second)
+  assert(a.run('request',second.issue,'--post').ok)
+  w.front(first)
+  const desk = openDesk(w.location), op = '9'.repeat(64)
+  desk.reserve(assignment(w,'cleanup','r1',first.files))
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+  // An internal operation never appears under its own name, whatever it looks like.
+  assert(desk.acknowledge(desk.reserve(assignment(w,String(third.issue),op,third.files))))
+  const text = w.deskText('claims')
+  assert(text.includes('"issue":'+third.issue) && !text.includes(op))
+})
+
+test('an expired internal writer and a partner’s open PR stop both kinds of worker on one desk', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue), late = Date.now()+2*hour
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), gone = openDesk(w.location).reserve(assignment(w,String(first.issue),'gone',first.files))
+  const shift = {SHIFT:String(2*hour)}, {desk,plan,reserve} = internal(w,{clock:() => late})
+  assert.equal(await plan(),second.issue)
+  assert.equal(await reserve('i1',first),'refresh queue')
+  assert.equal(w.deskAt(shift,'take',id).value.result,'blocked')
+  assert(openDesk(w.location,() => late+60_000).reconcile(gone,{workerStopped:true,checkoutChecked:true,digest:'e'.repeat(64)}))
+  // The first and second may not run side by side, and the second has an open PR.
+  w.set({conflicts:[[String(first.issue),String(second.issue)]]})
+  const paired = internal(w,{clock:() => late+90_000,pull:second.issue})
+  assert.equal(await paired.plan(),third.issue)
+  assert.equal(await paired.reserve('i2',first),'refresh queue')
+  const pulls = JSON.stringify([{number:701,issue:second.issue,head:w.common.BASE,files:second.files}]), soon = {SHIFT:String(2*hour+120_000)}
+  assert.equal(w.deskAt({...soon,PULLS:pulls},'take',id).value.result,'refresh queue')
+  const {result,generation} = w.deskAt({SHIFT:String(2*hour+180_000)},'take',id).value
+  assert.deepEqual([result,generation],['confirmed','2'])
+})
+
+test('internal work that skips the lock changes the answer, but never uses up the donor’s request', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), {location} = w
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), desk = openDesk(location)
+  const during = (op,task,release) => w.deskAt({LATE:'rival',RIVAL:JSON.stringify({location,release,
+    task:assignment(w,String(task.issue),op,task.files)})},'take',id).value
+  assert.equal(during('r1',second).result,'refresh queue')
+  end(desk,desk.lookup('r1').assignment)
+  assert.equal(during('r2',first).result,'blocked')
+  end(desk,desk.lookup('r2').assignment)
+  // The rival came and went. Only the desk's newest generation can win now.
+  const won = w.deskAt({LATE:'rival',RIVAL:JSON.stringify({location,release:'e'.repeat(64),
+    task:assignment(w,String(first.issue),'r3',first.files,'1')})},'take',id).value
+  assert.deepEqual([won.result,won.generation],['confirmed','3'])
+})
+
+test('a page that changes during the decision reserves nothing, and the request stays usable', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), {order} = w.page
+  const later = patch => w.write(join(w.home,'remote/later.json'),JSON.stringify({...w.page,...patch}))
+  for (const patch of [{order:[order[1],order[0],order[2]]},{holds:[order[0]]},{mode:'planning'},
+    {donations:{...w.page.donations,[order[0]]:{...w.page.donations[order[0]],outcome:'Something else'}}}]) {
+    later(patch)
+    assert.equal(w.deskAt({SWAP:'later.json'},'take',id).value?.result,'refresh queue',JSON.stringify(patch))
+  }
+  later({base:'e'.repeat(40)})
+  assert.match(w.deskAt({SWAP:'later.json'},'take',id).text,/Incomplete or changed Build Queue/)
+  // V1 can also move before anybody updates the page.
+  assert.match(w.deskAt({LANDED:'e'.repeat(40)},'take',id).text,/V1 moved/)
+  assert.deepEqual(claimed(w),[])
+  // Published claims are only a copy of the desk.
+  later({claims:[{issue:10999,op:'1'.repeat(64),generation:'1',expiresAtMs:9e12,files:['components/x/y.md'],packetDigest:'2'.repeat(64)}]})
+  assert.equal(w.deskAt({SWAP:'later.json'},'take',id).value.result,'confirmed')
+})
+
+test('a crash while a return is recorded is completed before the same account gets another ticket', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), desk = openDesk(w.location)
+  assert(a.run('request',first.issue,'--post').ok)
+  const {op} = w.desk('take',w.requests(first.issue)[0]).value
+  w.publish()
+  assert(a.run('return',first.issue,'--post').ok)
+  a.env.ISSUE = String(second.issue)
+  assert(a.run('request',second.issue,'--post').ok)
+  const [next] = w.requests(second.issue), file = op+'.return.json'
+  assert(!w.deskAt({DIE:file},'handback',given(w)).ok)
+  assert.equal(desk.lookup(op).status,'acknowledged')
+  // A receipt that the desk does not accept is no return.
+  const saved = readFileSync(join(w.lead,file),'utf8')
+  w.write(join(w.lead,file),JSON.stringify({...JSON.parse(saved),evidence:'broken'}))
+  assert.match(w.desk('take',next).text,/has not returned #10238/)
+  w.write(join(w.lead,file),saved)
+  assert.equal(w.desk('take',next).value.result,'confirmed')
+  assert.equal(desk.lookup(op).status,'returned')
+  assert.deepEqual(claimed(w).sort(),[second.issue,first.issue])
+  assert.deepEqual(w.desk('handback',given(w)).value,{op,recorded:true})
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+})
+
+test('a return is recorded even if the desk’s acknowledgement was lost', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), desk = openDesk(w.location)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body))
+  // As after a crash between the reservation and its acknowledgement.
+  const task = {...assignment(w,String(first.issue),op,first.files),holder:'github-57',packetDigest:readRequest(body).packet}
+  assert.equal(typeof desk.reserve(task),'object')
+  w.write(join(w.lead,op+'.pickup.json'),JSON.stringify({op,account:57,task}))
+  say(w,90001,57,formatReturn({issue:first.issue,op}))
+  assert.deepEqual(w.desk('handback',90001).value,{op,recorded:true})
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+  assert.equal(w.desk('take',id).value.result,'ended')
+})
+
+test('a draft that changes while it is checked gives no return', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), head = '1'.repeat(40)
+  assert(a.run('request',first.issue,'--post').ok)
+  const {op} = w.desk('take',w.requests(first.issue)[0]).value
+  say(w,90001,57,formatReturn({issue:first.issue,op,work:{pr:701,head}}))
+  const pr = {ISSUE:String(first.issue),PUBLISHED:head,FILES:JSON.stringify(first.files)}
+  const moved = w.deskAt({...pr,MOVED:'2'.repeat(40)},'handback',90001)
+  assert(!moved.ok,moved.text)
+  assert.match(moved.text,/changed during the check/)
+  assert(!existsSync(join(w.lead,op+'.return.json')))
+  assert.equal(openDesk(w.location).lookup(op).status,'acknowledged')
+  assert.deepEqual(claimed(w),[first.issue])
+  // The lead can also release directly after a crash in this step.
+  assert(!w.deskAt({...pr,DIE:op+'.return.json'},'handback',90001).ok)
+  assert.equal(w.deskAt({...pr,PR_STATE:'closed'},'release',op,'--stopped','--checked').value.released,true)
+})
+
+test('internal work and a donor take turns on one lock', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.page.base})
+  let waiting
+  const inside = await lead.exclusive(async () => {
+    waiting = w.deskRace({},'take',w.requests(first.issue)[0])
+    await delay(1500)
+    assert.deepEqual(lead.claims(),[])
+    w.front(second)
+    return 'internal'
+  })
+  assert.equal(inside,'internal')
+  // The donor's decision began only afterwards, so it used the new order.
+  assert.equal((await waiting).value.result,'refresh queue')
+})
+
+test('a request that never reached its ticket closes here, without a public line or a claim', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  for (const flags of [[],['--post']]) {
+    assert(a.run('request',first.issue).ok)
+    w.front(second)
+    assert.match(a.run('next').text,/only saved in this checkout, and #10153 comes first now\. Close it here[^]*\nNext: .* return 10238$/m)
+    assert.match(a.run('check',first.issue).text,/comes before #10238 now/)
+    w.front(first)
+    const closed = a.run('return',first.issue,...flags)
+    assert(closed.ok)
+    assert.match(closed.text,/^Your request for #10238 was never posted, so it holds no file\./)
+    assert.match(a.follow(closed.text).text,/Candidate #10238/)
+  }
+  assert.equal(w.comments().length,0)
+})
+
+test('a retry finds its own confirmed pickup, and a new V1 commit that the page lacks stops before any start', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  a.env.LOST = 'yes'
+  assert.match(a.run('request',first.issue,'--post').text,/unconfirmed/)
+  delete a.env.LOST
+  const {op} = w.desk('take',w.requests(first.issue)[0]).value
+  w.publish()
+  const again = a.run('request',first.issue,'--post')
+  assert(again.ok)
+  assert.match(again.text,/Your pickup of #10238 is confirmed for this checkout/)
+  assert.doesNotMatch(again.text,/Return your request/)
+  assert.equal(w.comments().length,1)
+  assert(a.follow(again.text).ok && a.run('stop').ok)
+  // Only V1 moves. Checkout and page still agree with each other.
+  a.env.BASE = 'f'.repeat(40)
+  const old = a.run('next').text
+  assert.match(old,/V1 has a new commit[^]*Do not start or edit\.[^]*\nNext: .* return 10238 --post$/m)
+  assert.doesNotMatch(old,/is confirmed|Candidate/)
+  assert.equal(w.comments().length,1)
+  const back = a.follow(old)
+  assert(back.ok,back.text)
+  assert.deepEqual(w.desk('handback',given(w)).value,{op,recorded:true})
 })
