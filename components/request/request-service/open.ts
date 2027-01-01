@@ -70,6 +70,12 @@ function hashOptions(options: Question['options']) {
   return createHash('sha256').update(JSON.stringify(options)).digest('hex')
 }
 
+/** Whether the saved options still match their saved hash, and the choice is one of them. */
+function offered({ input: { options }, optionsHash }: Entry, choice: string) {
+  // Opening takes text only. Anything else could also fail while it is hashed.
+  return Array.isArray(options) && [...options].every(text) && options.includes(choice) && hashOptions(options) === optionsHash
+}
+
 function open(authority: Authority, raw: Question) {
   const input = snapshot(bound(raw))
   if (!input || ['mode', 'cards', 'labels'].some(field => Object.hasOwn(raw ?? {}, field))) return 'invalid'
@@ -128,8 +134,7 @@ function matches(project: Project, entry: Entry, signer: Responder, query: Submi
   const { input, command } = entry
   if (!command || !text(command.receipt) || !text(command.command_id)) return false
   if (command.responder !== signer.id || command.choice !== choice || !text(choice) || !text(key)) return false
-  if (!text(input.evidenceHash) || !Array.isArray(input.options) || !input.options.includes(choice)) return false
-  if (entry.optionsHash !== hashOptions(input.options)) return false
+  if (!text(input.evidenceHash) || !offered(entry, choice)) return false
   const index = submissionKey(input.responder, signer, key)
   if (!index) return false
   const saved = project.receipts.get(index)
@@ -214,7 +219,7 @@ function revisions(authority: Authority & { readonly project: string }, query: P
     const saved = intact(project, entry) ? reviewCommand : undefined
     const command = input.review !== undefined || reviewCommand !== undefined
       ? (saved?.review.verdict === 'revise' || saved?.review.reviewAgain) && saved
-      : entry.command?.choice === 'revise' && entry.command
+      : entry.command?.choice === 'revise' && offered(entry, 'revise') && entry.command
     if (!input.blocking || !command || !input.requiredEffect) return
     const { request_id, revision, evidenceHash, requiredEffect: { step } } = input
     const work = { request_id, revision, author: actor, command_id: command.command_id, evidenceHash, step }
@@ -225,7 +230,9 @@ function revisions(authority: Authority & { readonly project: string }, query: P
     return [...state.history.values()].some(rows => {
       const entry = rows.at(-1)
       if (!entry) return false
-      const { input, reviewCommand } = entry
+      const { input, command, reviewCommand } = entry
+      // A saved choice that its question never offered may hide work, or ask for work that nobody decided.
+      if (input.blocking && command && !offered(entry, command.choice)) return true
       return ((input.review !== undefined || reviewCommand !== undefined) && !intact(project, entry)) ||
         (input.blocking && missingAnswer(state, entry, missing))
     })
@@ -304,7 +311,8 @@ function changes(authority: Authority & { readonly project: string }, { limit, c
 /**
  * Open a request revision, read a decision or list unresolved requests.
  * revisions lists pending author work using the authenticated authority's project. A replacement returns to list.
- * Its coverage is incomplete while the newest answer to any blocking question is lost or damaged. Intact work stays listed.
+ * Its coverage is incomplete while the newest answer to any blocking question is lost, is a damaged review, or is a
+ * choice that does not match the saved options and their hash. Intact work stays listed.
  * changes lists current answers that differ from their provisional option, so a missed notice cannot hide one.
  * To check a lost reply, pass the revision and original { choice, key } or { review, optionsHash, key } to read. Only a matched submission
  * confirms this caller's answer. Reading a past answer never approves the current revision.
