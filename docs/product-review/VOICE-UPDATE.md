@@ -19,6 +19,8 @@ At the [21:45 UTC capture][capture] there were **104 issues and 20 PRs**. The sa
 | Why do we still have so much work? | Fourteen of [15 narrow returns][narrow] have local evidence. [#10757][lost] still fails one case. Four other landed changes require operational proof. Record each accepted local result once, keep its end-to-end outcome on its parent and count new issues separately. |
 | What would speed us up? | Pair a reviewer with the returning author and someone who can actually witness the outcome. Use additional agents on independent observations. Track time to first review, correction by the same author, next confirmed start and successful recovery. New PR volume alone tells us very little. |
 
+**Two pieces of work could run in parallel.** I [checked both proposed assignments](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292640861) at the same V1 revision. The two-file Scheduler repair and the six-file CI plan share no file. They do share a person who would write one change and review the other. Reserve time for that review. Before either edit, follow the same claim path as an outside worker. The CI plan also needs its older role, scope and prerequisite reconciled. No new coding assignment has started. [Open the offline map](../plans/2027-01-01-v1-work/Aiur-V1.html) from the GitHub download button.
+
 ## Why Carmen's agent ran out of work
 
 [The historical record](VOICE.md#why-carmen-stalled) distinguishes 20 short evidence comparisons from implementation. A project worker could ask a lead for an immediate answer. The outside worker needed a published confirmation that never arrived. The last 14 December drafts were replaced. Eight lack a recorded review. We still cannot explain all replacements. Honor the request to stop.

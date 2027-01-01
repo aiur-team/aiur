@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 22:34 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 22:37 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
@@ -9,6 +9,8 @@ Worker status updated January 1, 2027 at 22:34 UTC · Earlier engineering snapsh
 [Interactive map](../plans/2027-01-01-v1-work/Aiur-V1.html) · [104 ticket guides](../plans/2027-01-01-v1-work/order.md) · [Review corrections](../plans/2027-01-01-v1-work/validation.md#corrections-after-review) · [OGM package baseline](../plans/2027-01-01-v1-work/ogm-baseline.md)
 
 [Delivery research](../plans/2027-01-01-v1-work/README.md) · [Open decisions](../plans/2027-01-01-v1-work/questions-or-commands.md) · [Contributing](queue/PICKUP.md) · [Voice guide](VOICE.md) · [Evening decisions](VOICE-UPDATE.md) · [All 17 operator checks](../plans/2027-01-01-v1-work/operator-checks.md)
+
+**Next checkpoint** · Both [proposed packets](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292640861) reproduced on 383e2f9f. Preserve the original authors, distinct readers and earlier drafts. Neither text is an assignment. Before #10153 can pass from lead planning to a writer, reconcile the earlier role, four-file entry and native dependency. #10757 stays limited to the current pass. [The reader test](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292388237) found the pause on the first page. No writer, live trial or operator exercise started in this research review.
 
 **104 open issues, 20 open PRs, 0 new file pickups.** At the planning capture all 104 tickets had a verified priority, feature, lane, complexity and worker role. Their shared position and seven waves stayed unchanged. The two sides use one desk. Keep the reservation on [#10559](https://github.com/aiur-team/aiur/issues/10559) until PC returns it. No restart or outside trial. A label supplies no permission.
 
