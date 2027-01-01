@@ -1,0 +1,9 @@
+case | queue first free | planTeam | nextOffer
+P1 then P2 | 9061 | 9061 | 9061
+P1 has a courtesy note | 9061 | 9061 | 9176
+P1 has a real hold | 9176 | 9176 | 9176
+equal priority, live order reversed | 9176 | 9176 | 9061
+age ms | quota | Donate preview
+299999 | fresh | positive
+300000 | stale | positive
+300001 | stale | refused
