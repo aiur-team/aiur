@@ -38,8 +38,9 @@ function delivery(check: HookCheck, graceMs: number): Delivery {
     const swept = { ...edit, head: edit.head ?? hook.head }
     const actual = observe(hook, () => hook.objectId === edit.objectId ? swept : null)
     if (typeof actual === 'string') return 'unknown'
-    return actual.eventId === expected.eventId && actual.action === 'duplicate' && edit.normalizedHash === hook.normalizedHash
-      ? 'confirmed' : 'unknown'
+    // Storage accepts any repeated deletion. A delivery must also agree on its facts. A deleted branch is compared already.
+    const facts = edit.kind === 'branch' ? actual : observe({ ...hook, deleted: false }, () => ({ ...swept, deleted: false }))
+    return actual.eventId === expected.eventId && typeof facts === 'object' && facts.action === 'duplicate' ? 'confirmed' : 'unknown'
   }
   // Time passing after the check does not extend the observed absence.
   return checkedAtMs - firstSeenMs >= graceMs ? 'stale' : 'pending'

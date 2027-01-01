@@ -66,9 +66,30 @@ test('either source can lack the review head of one edit, and a conflict is neve
     }
     // Storage can count an older deletion as a repeat. It is still another edit.
     assert.equal(delivery({ ...swept, deleted: true }, { ...hooked, deleted: true, version: older }), 'unknown')
+    assert.equal(delivery({ ...swept, deleted: true, version: older }, { ...hooked, deleted: true }), 'unknown')
   }
-  assert.equal(delivery(first, { head: 'H2' }), 'unknown')
-  assert.equal(delivery({ head: 'H2' }, first), 'unknown')
+  // Storage accepts any repeated deletion. A delivery also needs both reports to agree.
+  for (const state of [{}, { deleted: true }]) {
+    const full = { ...first, ...state }
+    for (const same of [{}, { head: undefined }, { draft: undefined }, { open: undefined }, { review: 'approved' },
+      { head: undefined, draft: undefined, open: undefined }]) {
+      assert.equal(delivery(full, { ...full, ...same }), 'confirmed', JSON.stringify([state, same, 'hook']))
+      assert.equal(delivery({ ...full, ...same }, full), 'confirmed', JSON.stringify([state, same, 'sweep']))
+    }
+    assert.equal(delivery({ ...full, draft: undefined, open: undefined }, { ...full, head: undefined }), 'confirmed')
+    assert.equal(delivery({ ...full, head: undefined }, { ...full, draft: undefined, open: undefined }), 'confirmed')
+    for (const conflict of [{ head: 'H2' }, { draft: true }, { open: false }, { review: 'DISMISSED' }, { review: undefined },
+      { review: null }, { normalizedHash: 'other' }]) {
+      assert.equal(delivery(full, { ...full, ...conflict }), 'unknown', JSON.stringify([state, conflict, 'hook']))
+      assert.equal(delivery({ ...full, ...conflict }, full), 'unknown', JSON.stringify([state, conflict, 'sweep']))
+    }
+  }
+  // A deleted branch has no head to report.
+  const ref = { ...target, kind: 'branch' } as const, gone = { ...edit, ...ref, objectId: 'refs/heads/a', deleted: true }
+  for (const [change, expected] of [[{}, 'confirmed'], [{ before: 'B2' }, 'unknown'], [{ normalizedHash: 'other' }, 'unknown']] as const) {
+    const activity = { edit: { ...gone, before: 'B1' }, firstSeenMs: 10, hook: { ...gone, before: 'B1', ...change, source: 'hook' as const } }
+    assert.equal(assessHook(ref, { ...sample, ...ref, activity }, policy).delivery, expected)
+  }
   // Confirmed delivery does not fill in the saved edit. Storage still asks for the head.
   const stored = observe({ ...facts, ...first, source: 'hook' }, () => facts)
   assert.equal(typeof stored === 'object' && stored.action, 'refresh')
