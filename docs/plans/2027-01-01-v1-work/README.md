@@ -1,6 +1,6 @@
 # V1 delivery research
 
-**January 1, 2027 · First checkpoint · Research in progress**
+**January 1, 2027 · 25 of 104 research notes · Research in progress**
 
 [Requirements](requirements.md) · [Decisions](decisions.md) · [Owner questions](questions-or-commands.md) · [Shared order](../../product-review/queue/README.md) · [Contributor guide](../../product-review/queue/PICKUP.md)
 
@@ -15,19 +15,32 @@ Use the [shared page](../../product-review/queue/README.md) to choose work. Thes
 
 ## Research by existing issue
 
-| Issue | Research | Next role | Size |
-|---|---|---|---:|
-| [#10456](https://github.com/aiur-team/aiur/issues/10456) | [Bounded pickup host](../../research/2027-01-01-v1-work/10456.md) | lead | 4 |
-| [#10406](https://github.com/aiur-team/aiur/issues/10406) | [Runner receiver](../../research/2027-01-01-v1-work/10406.md) | review | 3 |
-| [#10433](https://github.com/aiur-team/aiur/issues/10433) | [Tickets admission](../../research/2027-01-01-v1-work/10433.md) | review | 2 |
-| [#10413](https://github.com/aiur-team/aiur/issues/10413) | [Repair notice](../../research/2027-01-01-v1-work/10413.md) | research | 3 |
-| [#10674](https://github.com/aiur-team/aiur/issues/10674) | [Intake prior notices](../../research/2027-01-01-v1-work/10674.md) | review | 3 |
-| [#10689](https://github.com/aiur-team/aiur/issues/10689) | [Uncertain queue admissions](../../research/2027-01-01-v1-work/10689.md) | review | 2 |
-| [#10757](https://github.com/aiur-team/aiur/issues/10757) | [New PR between selections](../../research/2027-01-01-v1-work/10757.md) | code | 2 |
-| [#10764](https://github.com/aiur-team/aiur/issues/10764) | [Shared ticket descriptions](../../research/2027-01-01-v1-work/10764.md) | review | 2 |
-| [#10773](https://github.com/aiur-team/aiur/issues/10773) | [Local check evidence](../../research/2027-01-01-v1-work/10773.md) | review | 3 |
-| [#10795](https://github.com/aiur-team/aiur/issues/10795) | [Unresolved publications](../../research/2027-01-01-v1-work/10795.md) | review | 2 |
-| [#10487](https://github.com/aiur-team/aiur/issues/10487) | [Contributor instructions](../../research/2027-01-01-v1-work/10487.md) | research | 2 |
-| [#10602](https://github.com/aiur-team/aiur/issues/10602) | [Command continuation](../../research/2027-01-01-v1-work/10602.md) | code | 4 |
+| Rank | Issue | Research | Worker role | Size |
+|---:|---|---|---|---:|
+| 1 | [#10456](https://github.com/aiur-team/aiur/issues/10456) | [Bounded pickup host](../../research/2027-01-01-v1-work/10456.md) | lead | 4 |
+| 2 | [#10406](https://github.com/aiur-team/aiur/issues/10406) | [Runner receiver](../../research/2027-01-01-v1-work/10406.md) | review | 3 |
+| 3 | [#10433](https://github.com/aiur-team/aiur/issues/10433) | [Tickets admission](../../research/2027-01-01-v1-work/10433.md) | review | 2 |
+| 4 | [#10413](https://github.com/aiur-team/aiur/issues/10413) | [Repair notice](../../research/2027-01-01-v1-work/10413.md) | research | 3 |
+| 11 | [#10674](https://github.com/aiur-team/aiur/issues/10674) | [Intake prior notices](../../research/2027-01-01-v1-work/10674.md) | review | 3 |
+| 12 | [#10689](https://github.com/aiur-team/aiur/issues/10689) | [Uncertain queue admissions](../../research/2027-01-01-v1-work/10689.md) | review | 2 |
+| 19 | [#10757](https://github.com/aiur-team/aiur/issues/10757) | [New PR between selections](../../research/2027-01-01-v1-work/10757.md) | code | 2 |
+| 20 | [#10764](https://github.com/aiur-team/aiur/issues/10764) | [Shared ticket descriptions](../../research/2027-01-01-v1-work/10764.md) | review | 2 |
+| 21 | [#10773](https://github.com/aiur-team/aiur/issues/10773) | [Local check evidence](../../research/2027-01-01-v1-work/10773.md) | review | 3 |
+| 24 | [#10795](https://github.com/aiur-team/aiur/issues/10795) | [Unresolved publications](../../research/2027-01-01-v1-work/10795.md) | review | 2 |
+| 26 | [#10461](https://github.com/aiur-team/aiur/issues/10461) | [Repair delivery](../../research/2027-01-01-v1-work/10461.md) | research | 3 |
+| 28 | [#10487](https://github.com/aiur-team/aiur/issues/10487) | [Contributor instructions](../../research/2027-01-01-v1-work/10487.md) | research | 2 |
+| 29 | [#10408](https://github.com/aiur-team/aiur/issues/10408) | [Intake correction](../../research/2027-01-01-v1-work/10408.md) | review | 3 |
+| 31 | [#10414](https://github.com/aiur-team/aiur/issues/10414) | [Attention Inbox](../../research/2027-01-01-v1-work/10414.md) | research | 4 |
+| 33 | [#10602](https://github.com/aiur-team/aiur/issues/10602) | [Command continuation](../../research/2027-01-01-v1-work/10602.md) | code | 4 |
+| 34 | [#10643](https://github.com/aiur-team/aiur/issues/10643) | [Shared draft pictures](../../research/2027-01-01-v1-work/10643.md) | review | 2 |
+| 35 | [#10717](https://github.com/aiur-team/aiur/issues/10717) | [Publish confirmed decisions](../../research/2027-01-01-v1-work/10717.md) | code | 3 |
+| 36 | [#10770](https://github.com/aiur-team/aiur/issues/10770) | [One structural queue reader](../../research/2027-01-01-v1-work/10770.md) | code | 2 |
+| 37 | [#10790](https://github.com/aiur-team/aiur/issues/10790) | [From review to Tracker](../../research/2027-01-01-v1-work/10790.md) | code | 2 |
+| 38 | [#10797](https://github.com/aiur-team/aiur/issues/10797) | [Changed facts after confirmation](../../research/2027-01-01-v1-work/10797.md) | research | 3 |
+| 41 | [#10380](https://github.com/aiur-team/aiur/issues/10380) | [Review events](../../research/2027-01-01-v1-work/10380.md) | research | 4 |
+| 42 | [#10538](https://github.com/aiur-team/aiur/issues/10538) | [Continuation after landing](../../research/2027-01-01-v1-work/10538.md) | lead | 4 |
+| 43 | [#10457](https://github.com/aiur-team/aiur/issues/10457) | [Snapshot checkpoint](../../research/2027-01-01-v1-work/10457.md) | code | 2 |
+| 44 | [#9906](https://github.com/aiur-team/aiur/issues/9906) | [Dashboard Build](../../research/2027-01-01-v1-work/9906.md) | review | 3 |
+| 45 | [#10371](https://github.com/aiur-team/aiur/issues/10371) | [Build links](../../research/2027-01-01-v1-work/10371.md) | review | 2 |
 
-These roles and sizes are the lead's assessment. Estimate size from one localized edit (1) through a multi-system acceptance result (5). Every role still needs the relevant permissions, equipment and confirmed scope.
+Worker roles and sizes are planning estimates. One is a localized change and five is an outcome across systems. A role identifies the kind of help needed. The actual evidence owner, permission and equipment are separate. See the holds on the shared page before taking any action.

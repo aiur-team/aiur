@@ -28,3 +28,10 @@ A failure of a stated example stays on the existing ticket. A missing consumer o
 ## Evidence boundary
 
 This is a reconciliation of existing tickets and software. No new outside platform or protocol guarantee is needed to identify current owners, queue facts or missing evidence. Provider behavior, real disconnects, delivery to a game and device behavior stay pending until directly observed under the appropriate agreement. The [stage evidence](../../product-review/2027-01-01-factory-evidence.md) distinguishes a fixture from a field result. The January 4 target is a supervised outcome. Broad unattended operation, a new outside trial, paid work, automatic merge and rollout remain separate decisions.
+
+## Follow-up readings on January 1
+
+- [Open PRs](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8291389109) · Reuse one interpretation of ticket links and paths. Loading Donate's planning module also loads contribution policy. Keep that policy out of project scheduling. An ordinary branch with no branch number contributes no ID. An incomplete inventory and a verified empty result must stay distinguishable on every retry. #10757 tests one pass. #10488 tests the consumer.
+- [Repair delivery](https://github.com/aiur-team/aiur/issues/10437#issuecomment-8291300584) · Treat manual review text as an observation until an authorized reader confirms the current finding and Tickets supplies its precise destination. A publisher receipt establishes a different fact from a worker receipt.
+- [Composer](https://github.com/aiur-team/aiur/issues/10613#issuecomment-8291303007) · Retain both earlier scenarios while correcting what they expect. Assert the identity and persistence of the surviving picture and the exact slot for held text.
+- [Inbox](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8291304117) · State what the panel showed at a named revision. A record that remains true in either landing order avoids an unnecessary dependency on a different PR.
