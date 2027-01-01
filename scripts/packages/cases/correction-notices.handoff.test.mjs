@@ -205,20 +205,39 @@ const moves = [
   ['lost on F, Ada leaves, T has nobody', , async x => { await lostCall(x); await x.move(); await x.cover(); await merged(x); assert.deepEqual(x.answers, Array(4).fill('not confirmed')) }, [], 0],
   ['the same with a tracker that names no duplicates', , async x => { await lostCall(x); await x.move(); await x.cover('older'); await x.cover('older'); assert.deepEqual(x.answers, Array(3).fill('not confirmed')) }, [], 0],
   // The write to T fails before its save. The open notice was known before, so that says nothing new about it.
-  ...['older', 'paired'].map(kind => ['lost on F, Ada leaves, the write to T fails once, ' + kind, , async x => {
+  ...['older', 'paired'].flatMap(kind => [false, true].map(reworded => ['lost on F, Ada leaves, the write to T fails once, ' + kind + (reworded ? ', new words' : ''), , async x => {
     await lostCall(x)
     await x.move()
     const { w } = x, desk = w.desk
+    // The same request in a new version. Its own step has no answer yet.
+    if (reworded) w.say('Reopen a level offline')
     w.desk = (...asked) => { const own = desk(...asked); return { ...own, tracker: { ...own.tracker, extend: lost } } }
     const { kind: answer, outcome } = await w.ask(kind)
-    assert.deepEqual([answer, outcome.steps[0].notice], ['pending', 'not confirmed'])
+    assert.deepEqual([answer, outcome.steps[0].notice], ['pending', reworded ? undefined : 'not confirmed'])
     w.desk = desk
     for (let i = 0; i < 2; i++) await x.cover(kind)
     assert.deepEqual(x.answers, Array(3).fill('not confirmed'))
     w.hand(x.last, 'eve')
     await x.cover(kind)
     assert.equal(x.answers.at(-1), 'sent')
-  }, ['eve T'], 0]),
+  }, ['eve T'], 0])),
+  // Settled, and then a write fails in a version with new words. The notice from before is no open question any more.
+  ...['older', 'paired'].map(kind => ['lost on F, told there, then new words and a failed write to T, ' + kind, , async x => {
+    await lostCall(x)
+    await x.cover(kind)
+    await x.move()
+    const { w } = x, desk = w.desk
+    w.say('Reopen a level offline')
+    w.desk = (...asked) => { const own = desk(...asked); return { ...own, tracker: { ...own.tracker, extend: lost } } }
+    assert.equal((await w.ask(kind)).kind, 'pending')
+    w.desk = desk
+    for (let i = 0; i < 2; i++) await x.cover(kind)
+    // With the duplicate in sight the interrupted step is unclear. Without it the write looks new.
+    assert.deepEqual(x.answers, ['not confirmed', 'sent', ...Array(2).fill(kind === 'older' ? 'none' : 'not confirmed')])
+    w.say('Reopen a level on a phone')
+    await x.cover(kind)
+    assert.equal(x.answers.at(-1), 'none')
+  }, ['ada F'], 0]),
   // The change gets a ticket of its own. Its worker reads it at pickup, so nothing is open there.
   ['lost on F, T merged without the change, and nobody has a ticket', , async x => { await lostCall(x); await x.move(); await merged(x); assert.deepEqual(x.answers, ['not confirmed', 'none', 'none']) }, [], 1],
   // Known limits: one notice too many.
@@ -870,6 +889,6 @@ test('one person hears of a changed correction or a moved change once, whichever
     if (x.w.lose || JSON.stringify([x.told(), left]) !== JSON.stringify([told, corrections])) failed.push(name + ' | ' + x.told().join(', ') + ' | corrections ' + left)
   }
   for (const run of [exact, settled, survivors, holders, histories, uncertain, unread, looked, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
-  assert.deepEqual([rows.length, moves.length], [43, 37])
+  assert.deepEqual([rows.length, moves.length], [43, 41])
   assert.deepEqual(failed, [])
 })

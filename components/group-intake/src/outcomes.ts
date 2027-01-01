@@ -132,9 +132,9 @@ function reached(versions: readonly Version[], at: number, { workKey }: SavedSte
  * The last answer counts, also if it came with other words. This says neither that a notice was lost nor that anybody had the ticket.
  */
 function unresolved(versions: readonly Version[], at: number, { workKey }: SavedStep): 'not confirmed' | 'interrupted' | undefined {
-  const last = versions.slice(since(versions, at, workKey) - 1, at + 1).flatMap(({ steps }) => steps.filter(step => step.workKey === workKey && (step.ticket || step.filed))).at(-1)
-  // What was known to be open stays so. A later write that failed can only add a question.
-  return last?.notice === 'not confirmed' ? 'not confirmed' : last?.filed && last.why ? 'interrupted' : undefined
+  const sent = versions.slice(since(versions, at, workKey) - 1, at + 1).flatMap(({ steps }) => steps.filter(step => step.workKey === workKey && (step.ticket || step.filed))), last = sent.at(-1)
+  // What the last answer left open stays so, also if a later write failed, in this version or in one with other words.
+  return sent.findLast(step => step.ticket)?.notice === 'not confirmed' ? 'not confirmed' : last?.filed && last.why ? 'interrupted' : undefined
 }
 
 /** One step of one outcome. Another step can still ask for an older version. */
