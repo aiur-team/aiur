@@ -247,6 +247,23 @@ test('after a refusal the pull request gets its review also with other facts, an
   }
 })
 
+test('two processes that both saw no doubt do not book two reviews at one head', async t => {
+  const run = start(t)(), { admit } = run.host
+  await run.sweep(page)
+  run.host.admit = (order, recheck) => {
+    // Another process asks for a review on another base just before this booking.
+    run.inbox.change(({ ledger: { observations, receipts } }) => {
+      const [{ signal }] = observations.values()
+      observations.set('other', { signal: { ...signal, signalId: 'other' }, key: 'other' })
+      receipts.set('other', { work: order.work, receipt: null })
+    })
+    return admit(order, recheck)
+  }
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 held'], []])
+  run.host.admit = admit
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 pending'], []])
+})
+
 test('a review is found again after its reply was lost and a new head arrived, so the second round can start', async t => {
   const run = start(t)(), { admit } = run.host
   await run.sweep(page)

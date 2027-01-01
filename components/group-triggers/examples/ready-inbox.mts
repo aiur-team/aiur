@@ -59,7 +59,8 @@ async function attempt<S extends ReadyInbox>(id: string, inbox: Store<S>, host: 
     transact: (_, apply) => inbox.change(state => apply(state.ledger, facts(state))),
     admit: (order, recheck) => host.admit(order, state => {
       // An error here would leave the booking in doubt for good. This call has booked nothing, so the next pass can try again.
-      try { return newest(state, id) && recheck(facts(state)) } catch { return false }
+      // Another process can have asked for another review at this head since the check above.
+      try { return newest(state, id) && inDoubt(state, id).every(key => key === order.key) && recheck(facts(state)) } catch { return false }
     }),
     lookup: key => host.lookup(key),
   })
