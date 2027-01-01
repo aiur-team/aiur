@@ -45,8 +45,6 @@
   },
   "10406": {
     "files": [
-      "components/group-runner/src/session.ts",
-      "components/group-runner/src/store.ts",
       "components/group-runner/src/recovery.ts",
       "components/group-runner/src/recovery.test.ts",
       "components/group-runner/examples/README.md",
@@ -55,7 +53,7 @@
     "needs": {
       "9063": 9497
     },
-    "ownerAction": "Wait for the confirmed late reply slice of #10417 and separate the shared session path before continuing. The installed case needs a maintainer."
+    "ownerAction": "Check turn evidence after its storage change and release of the stopped #10414 study. An installed handoff needs a project maintainer."
   },
   "10408": {
     "files": [
@@ -72,16 +70,6 @@
       "9088": 9450
     },
     "ownerAction": "Preserve the stopped writer and original branch. Six correction paths for the handback. Keep the tracker and outcomes example from the prior PR held and unchanged."
-  },
-  "10417": {
-    "files": [
-      "components/group-runner/src/session.ts",
-      "components/group-runner/src/session-open.test.ts"
-    ],
-    "needs": {
-      "9063": 9497
-    },
-    "ownerAction": "Project worker resumes the saved local revision only after confirmation. No live provider or publication."
   },
   "10456": {
     "files": [
@@ -197,19 +185,6 @@
       "9172": 9701
     }
   },
-  "10555": {
-    "files": [
-      "components/dashboard/examples/build/commands.mts",
-      "components/dashboard/build-commands.test.ts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9195": 9662,
-      "9244": 9671,
-      "9245": 9671
-    }
-  },
   "10559": {
     "files": [
       "components/dashboard/src/build-ticket-views.ts",
@@ -221,30 +196,6 @@
       "9255": 9657,
       "9284": 9694,
       "9285": 9934
-    }
-  },
-  "10567": {
-    "files": [
-      "scripts/packages/cases/setup.test.mjs"
-    ],
-    "needs": {
-      "9139": 9545,
-      "9218": 9552,
-      "9267": 9650,
-      "9268": 9666
-    },
-    "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
-  },
-  "10586": {
-    "files": [
-      "components/spend-limits/test/dispatch.test.ts"
-    ],
-    "needs": {
-      "9141": 9656,
-      "9143": 9918,
-      "9153": 9678,
-      "9154": 9678,
-      "9155": 9945
     }
   },
   "10588": {
@@ -269,16 +220,6 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
-    }
-  },
-  "10599": {
-    "files": [
-      "components/group-workflow/examples/chosen-input.test.mts"
-    ],
-    "needs": {
-      "9130": 9542,
-      "9131": 9550,
-      "10540": 10549
     }
   },
   "10600": {
@@ -327,18 +268,6 @@
       "9172": 9701
     },
     "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
-  },
-  "10603": {
-    "files": [
-      "components/group-scheduler/examples/project-queue.mts",
-      "components/group-scheduler/examples/project-queue.test.mts",
-      "components/group-scheduler/examples/README.md"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701
-    }
   },
   "10613": {
     "files": [
@@ -437,6 +366,41 @@
     "needs": {
       "9168": 9700,
       "10344": 10355
+    }
+  },
+  "10633": {
+    "files": [
+      "components/group-runner/src/session.ts",
+      "components/group-runner/src/store.ts",
+      "components/group-runner/src/store.test.ts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "10434": 10442
+    }
+  },
+  "10634": {
+    "files": [
+      "components/group-usage/events.ts",
+      "components/group-usage/events.test.ts"
+    ],
+    "needs": {
+      "9141": 9656,
+      "9143": 9918,
+      "9153": 9678,
+      "9154": 9678,
+      "9155": 9945,
+      "10586": 10630
+    }
+  },
+  "10635": {
+    "files": [
+      "components/pr-evidence-check/src/verify.ts",
+      "components/pr-evidence-check/src/verify.test.ts"
+    ],
+    "needs": {
+      "9096": 9876,
+      "10598": 10623
     }
   }
 }

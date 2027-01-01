@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.80",
-  "base": "e73dee60f44277612b83588514c8c10d1d483624",
-  "taken": "2027-01-01 10:07:00 UTC",
+  "revision": "2027-01-01.81",
+  "base": "ee3a47d8d439e8b82e0e90edf229497fe1b5709b",
+  "taken": "2027-01-01 10:14:04 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 99,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -22,21 +22,21 @@
     "10408",
     "10412",
     "10413",
-    "10437",
     "10414",
     "10291",
     "10553",
     "10593",
-    "10603",
     "10613",
     "10616",
     "10617",
     "10624",
     "10625",
     "10626",
+    "10633",
     "10447",
     "10488",
     "10406",
+    "10437",
     "10600",
     "10601",
     "10461",
@@ -58,14 +58,12 @@
     "10415",
     "10153",
     "10544",
-    "10555",
     "10559",
-    "10567",
-    "10586",
     "10588",
-    "10599",
     "10615",
     "10618",
+    "10634",
+    "10635",
     "10458",
     "10459",
     "10376",
@@ -123,18 +121,20 @@
     "10408",
     "10412",
     "10413",
-    "10437",
     "10414",
     "10291",
     "10553",
     "10593",
-    "10603",
     "10613",
     "10616",
     "10617",
+    "10624",
+    "10625",
+    "10626",
     "10447",
     "10488",
     "10406",
+    "10437",
     "10600",
     "10601",
     "10461",
@@ -156,12 +156,8 @@
     "10415",
     "10153",
     "10544",
-    "10555",
     "10559",
-    "10567",
-    "10586",
     "10588",
-    "10599",
     "10615",
     "10618",
     "10458",
@@ -182,6 +178,8 @@
     "10262",
     "10332",
     "10452",
+    "10497",
+    "10498",
     "9179",
     "9202",
     "9419",
@@ -289,17 +287,12 @@
     "10538": 1,
     "10544": 2,
     "10553": 1,
-    "10555": 2,
     "10559": 2,
-    "10567": 2,
-    "10586": 2,
     "10588": 2,
     "10593": 1,
-    "10599": 2,
     "10600": 1,
     "10601": 1,
     "10602": 1,
-    "10603": 1,
     "10613": 1,
     "10615": 2,
     "10616": 1,
@@ -307,7 +300,10 @@
     "10618": 2,
     "10624": 1,
     "10625": 1,
-    "10626": 1
+    "10626": 1,
+    "10633": 1,
+    "10634": 2,
+    "10635": 2
   },
   "waves": [
     [
@@ -332,7 +328,6 @@
       "10417",
       "10431",
       "10433",
-      "10437",
       "10447",
       "10452",
       "10456",
@@ -347,14 +342,9 @@
       "10512",
       "10544",
       "10553",
-      "10555",
       "10559",
-      "10567",
-      "10586",
       "10588",
       "10593",
-      "10599",
-      "10603",
       "10613",
       "10615",
       "10616",
@@ -363,6 +353,9 @@
       "10624",
       "10625",
       "10626",
+      "10633",
+      "10634",
+      "10635",
       "9318",
       "9321",
       "9349",
@@ -378,6 +371,7 @@
       "10374",
       "10376",
       "10406",
+      "10437",
       "10461",
       "10470",
       "10488",
@@ -671,7 +665,10 @@
       10461
     ],
     "10406": [
-      10417
+      10633
+    ],
+    "10437": [
+      10625
     ],
     "10461": [
       10417
@@ -680,8 +677,7 @@
       10408
     ],
     "10488": [
-      10553,
-      10603
+      10553
     ],
     "10538": [
       10494,
@@ -1423,7 +1419,7 @@
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "NUC - GM has the updated #5086 comparison. Check four waiting steps with a merged PR reference and the first changed decision. Keep the old dispatcher and hold the creator trial for a qualifying plan.",
+      "outcome": "The OGM comparison found 14 confirmed candidates against 20 from links. Check manual close #4449 and count qualifying plans. Keep the current writer. No trial.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1436,7 +1432,7 @@
       "offered": true,
       "title": "Requests · keep one complete review when a creator rates several options",
       "scope": "OGM choices",
-      "outcome": "#10546 landed. Compare a real review in three views. Show a single favorite, several chosen options and a missing verdict after reload. Keep the old writer.",
+      "outcome": "Only the decision list had data at reload. Verify one real review across three populated views. Keep the current writer.",
       "holds": [
         "Awaiting exact return files",
         "field · NUC - GM"
@@ -1448,7 +1444,7 @@
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
-      "outcome": "Install the bdb2cff3e controller and compare the 53 px jump before paging on two readers. Include append burst, changed history, withdrawal and rollback.",
+      "outcome": "Chromium now stays within 0.4 px. The old copy lost the oldest line, the comparison build kept 61. Verify a reviewed package and alternate engines.",
       "holds": [
         "Awaiting exact return files",
         "field · NUC - GM"
@@ -1567,14 +1563,12 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Session paths are free after #10622. Check if the receiver can be split from the remaining #10417 recovery decisions before assigning.",
+      "outcome": "Preserve the counted turn in #10633 first. Keep the saved #10414 reference still until owner comparison is scoped. Preserve unknown confirmation on old jobs.",
       "holds": [
-        "Waiting for #10417",
+        "Waiting for #10633",
         "waiting · Runner team"
       ],
       "files": [
-        "components/group-runner/src/session.ts",
-        "components/group-runner/src/store.ts",
         "components/group-runner/src/recovery.ts",
         "components/group-runner/src/recovery.test.ts",
         "components/group-runner/examples/README.md",
@@ -1583,7 +1577,7 @@
       "needs": {
         "9063": 9497
       },
-      "ownerAction": "Wait for the confirmed late reply slice of #10417 and separate the shared session path before continuing. The installed case needs a maintainer."
+      "ownerAction": "Check turn evidence after its storage change and release of the stopped #10414 study. An installed handoff needs a project maintainer."
     },
     "10408": {
       "reports": [
@@ -1675,18 +1669,13 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "The late ID fix landed in #10622. Use #10617 for the installed run. Preserve unknown evidence after a failed save, restart or conflicting reply.",
+      "outcome": "The late ID fix landed in #10622. #10617 exercises the installed run. Account for a failed save and loss before open independently. Coordinate any future session edit after #10633.",
       "holds": [
+        "Awaiting exact return files",
         "assessment · cloud-v1-claude"
       ],
-      "files": [
-        "components/group-runner/src/session.ts",
-        "components/group-runner/src/session-open.test.ts"
-      ],
-      "needs": {
-        "9063": 9497
-      },
-      "ownerAction": "Project worker resumes the saved local revision only after confirmation. No live provider or publication."
+      "files": [],
+      "needs": {}
     },
     "10431": {
       "reports": [
@@ -1726,9 +1715,10 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "Compare the early acknowledgement after restart in #10573. Complete the real lost wake and worker transfer under #10461.",
+      "outcome": "Verify the second finding in #10625. Keep the real lost wake and worker transfer under #10461.",
       "holds": [
         "Awaiting exact return files",
+        "Waiting for #10625",
         "assessment · integration"
       ],
       "files": [],
@@ -1821,7 +1811,7 @@
       "offered": true,
       "title": "Tickets · Explain why a blocked change can still have useful work",
       "scope": "Ticket example",
-      "outcome": "Generation 1 through 12:00 UTC. Exercise next actions in a single Tickets example using the original owner.",
+      "outcome": "The five printed outcomes on #10632 match decisions at ee3a47d8. Reconcile the returned checkout.",
       "holds": [
         "active · Cloud J"
       ],
@@ -1910,9 +1900,9 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "#10580 landed and passed both caller orders with the shared lock. Verify current capacity in #10553 and complete project input in #10603.",
+      "outcome": "#10628 passed 67 checks on 27028686. Exercise its project reader with current planning data. Confirm worker availability with #10553 before deciding whether the shared queue is ready.",
       "holds": [
-        "Waiting for #10553, #10603",
+        "Waiting for #10553",
         "assessment · integration"
       ],
       "files": [
@@ -1948,8 +1938,10 @@
       "offered": true,
       "title": "Run Telemetry · Keep same-millisecond operations in recorded order across mirrors",
       "scope": "Operation sequence",
-      "outcome": "Preserve same-epoch sequence when timestamps tie. Verify reversed and duplicate mirrors and one missing operation.",
-      "holds": [],
+      "outcome": "Through 12:07 UTC. Keep recorded order within one epoch for simultaneous operations.",
+      "holds": [
+        "active · cloud-runner"
+      ],
       "files": [
         "components/group-telemetry/examples/invocations.mts",
         "components/group-telemetry/examples/invocations.test.mts"
@@ -1964,8 +1956,10 @@
       "offered": true,
       "title": "Analytics · Keep a corrected metric when an older Telemetry revision arrives late",
       "scope": "Analytics correction",
-      "outcome": "Correct both fixture export paths. The same created and merged records must yield 60 ms even when an older revision arrives last.",
-      "holds": [],
+      "outcome": "Through 12:07 UTC. Compare two export paths against reversed revisions and disputed copies.",
+      "holds": [
+        "active · test-t2"
+      ],
       "files": [
         "components/group-telemetry/features.test.mts"
       ],
@@ -2046,31 +2040,6 @@
         "9172": 9701
       }
     },
-    "10555": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10555#issuecomment-8275570596"
-      ],
-      "question": "What does the Commands reader return when a whole review and scalar question are both open?",
-      "offered": true,
-      "title": "Dashboard · Preserve the project when counting a creator review in Commands",
-      "scope": "Commands count",
-      "outcome": "Returned clean on #10619. Check project-aware counts for whole reviews and ordinary questions.",
-      "holds": [
-        "PR #10619",
-        "review · Cloud G"
-      ],
-      "files": [
-        "components/dashboard/examples/build/commands.mts",
-        "components/dashboard/build-commands.test.ts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9117": 9484,
-        "9195": 9662,
-        "9244": 9671,
-        "9245": 9671
-      }
-    },
     "10559": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10559#issuecomment-8275770988"
@@ -2093,51 +2062,6 @@
         "9255": 9657,
         "9284": 9694,
         "9285": 9934
-      }
-    },
-    "10567": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10567#issuecomment-8276162403"
-      ],
-      "question": "Can an unchanged project file leave an approved Setup preview valid after the inherited default changes?",
-      "offered": true,
-      "title": "Project Setup · Invalidate an installed preview when an inherited default changes",
-      "scope": "Setup preview",
-      "outcome": "Check the installed host and inherited default at f4376e31 on #10629.",
-      "holds": [
-        "PR #10629",
-        "review · Cloud E"
-      ],
-      "files": [
-        "scripts/packages/cases/setup.test.mjs"
-      ],
-      "needs": {
-        "9139": 9545,
-        "9218": 9552,
-        "9267": 9650,
-        "9268": 9666
-      },
-      "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
-    },
-    "10586": {
-      "question": "Which independent read prevents a stale three-unit receipt from freeing two units after Usage corrected it to four?",
-      "offered": true,
-      "title": "Spend Limits · Recheck corrected Usage before returning a stopped attempt’s spare capacity",
-      "scope": "Usage at settlement",
-      "outcome": "Check the current Usage receipt on #10630 and state what a real settlement host still needs.",
-      "holds": [
-        "PR #10630",
-        "review · Cloud J"
-      ],
-      "files": [
-        "components/spend-limits/test/dispatch.test.ts"
-      ],
-      "needs": {
-        "9141": 9656,
-        "9143": 9918,
-        "9153": 9678,
-        "9154": 9678,
-        "9155": 9945
       }
     },
     "10588": {
@@ -2178,25 +2102,6 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
-      }
-    },
-    "10599": {
-      "question": "Can two callers produce the same final receipt even though the design was built twice?",
-      "offered": true,
-      "title": "Workflow · Prove a competing design consumer cannot build twice before the first receipt commits",
-      "scope": "Chosen input race",
-      "outcome": "Generation 1 through 11:39. Count independent entries while the chosen input writer is held. Local test only.",
-      "holds": [
-        "PR #10631",
-        "active · cloud-request"
-      ],
-      "files": [
-        "components/group-workflow/examples/chosen-input.test.mts"
-      ],
-      "needs": {
-        "9130": 9542,
-        "9131": 9550,
-        "10540": 10549
       }
     },
     "10600": {
@@ -2272,27 +2177,6 @@
         "9172": 9701
       },
       "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
-    },
-    "10603": {
-      "question": "Can a second page with the same first ticket and base change its files or its prerequisite receipts and still reserve the old scope?",
-      "offered": true,
-      "title": "Scheduler · Prepare project work from the current ticket terms and the whole desk",
-      "scope": "Project reservation inputs",
-      "outcome": "Check project selection and the current desk together on #10628.",
-      "holds": [
-        "PR #10628",
-        "review · Cloud F"
-      ],
-      "files": [
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts",
-        "components/group-scheduler/examples/README.md"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701
-      }
     },
     "10613": {
       "question": "Can a failed save of a new screenshot edit let Send return the previous message when the words are identical?",
@@ -2402,8 +2286,11 @@
       "offered": true,
       "title": "Runner · Show whether a known attempt is admitted, opening or still unconfirmed",
       "scope": "Attempt status",
-      "outcome": "Combine existing read-only Runner evidence for a known attempt. Show a confirmed start only on current matching evidence and keep incomplete history explicit.",
-      "holds": [],
+      "outcome": "Through 12:07 UTC. Use admission, session and recovery for a known attempt. Keep incomplete evidence explicit.",
+      "holds": [
+        "PR #10636",
+        "active · Cloud H"
+      ],
       "files": [
         "components/group-runner/examples/attempt-attention.mts",
         "components/group-runner/examples/attempt-attention.test.mts"
@@ -2419,8 +2306,10 @@
       "offered": true,
       "title": "Triggers · Keep a second finding from waking the same repair twice after restart",
       "scope": "Later repair finding",
-      "outcome": "Retain the earlier wake on restart. A second finding for the same repair can reach the active writer on its next turn once, without a second wake.",
-      "holds": [],
+      "outcome": "Through 12:07 UTC. Check one prior wake against current activity and the exact destination before enqueue.",
+      "holds": [
+        "active · test-t1"
+      ],
       "files": [
         "components/group-triggers/examples/repair-receipts.mts",
         "components/group-triggers/examples/repair-receipts.test.mts"
@@ -2440,8 +2329,10 @@
       "offered": true,
       "title": "Build Queue · Withhold a planning refresh when its project inputs have already changed",
       "scope": "Planning refresh",
-      "outcome": "Recheck the project facts behind a planning page before conditional publication. Require readback of the intended revision before recording success.",
-      "holds": [],
+      "outcome": "Through 12:07 UTC. Test same-base changes to PR scope and a moved planning branch before publication.",
+      "holds": [
+        "active · Cloud F"
+      ],
       "files": [
         "components/group-queue/examples/planning-refresh.mts",
         "components/group-queue/test/planning-refresh.test.mts"
@@ -2449,6 +2340,59 @@
       "needs": {
         "9168": 9700,
         "10344": 10355
+      }
+    },
+    "10633": {
+      "question": "If the next reservation expires before send, which guide list does a reopened job retain for the previous turn?",
+      "offered": true,
+      "title": "Runner · Keep the required guides with the counted turn when a session reopens",
+      "scope": "Turn guide evidence",
+      "outcome": "Save the required guide digests with the counted turn. Restore the previous evidence on both pre-send reversals, and retain the new evidence after a lost reply.",
+      "holds": [],
+      "files": [
+        "components/group-runner/src/session.ts",
+        "components/group-runner/src/store.ts",
+        "components/group-runner/src/store.test.ts"
+      ],
+      "needs": {
+        "9063": 9497,
+        "10434": 10442
+      }
+    },
+    "10634": {
+      "question": "Can a correction to the previous attempt change the current cost even when the settling attempt has no new row?",
+      "offered": true,
+      "title": "Usage · Read an attempt at the current ledger position inside settlement",
+      "scope": "Current Usage read",
+      "outcome": "Provide an independent current attempt read through Usage. Include corrections to earlier attempts sharing a counter and preserve historical snapshots.",
+      "holds": [],
+      "files": [
+        "components/group-usage/events.ts",
+        "components/group-usage/events.test.ts"
+      ],
+      "needs": {
+        "9141": 9656,
+        "9143": 9918,
+        "9153": 9678,
+        "9154": 9678,
+        "9155": 9945,
+        "10586": 10630
+      }
+    },
+    "10635": {
+      "question": "When both an order conflict and a same-order contradiction exist, can page order change which one the reader sees?",
+      "offered": true,
+      "title": "PR Evidence · Keep the verdict stable across three receipts for the same attempt",
+      "scope": "Three receipt verdict",
+      "outcome": "Match the landed BO-10 verdict across every permutation of three receipts. Keep incomplete, foreign and unusable evidence distinct.",
+      "holds": [],
+      "files": [
+        "components/pr-evidence-check/src/verify.ts",
+        "components/pr-evidence-check/src/verify.test.ts"
+      ],
+      "needs": {
+        "9096": 9876,
+        "10598": 10623
       }
     }
   },
@@ -2500,16 +2444,6 @@
         "scripts/packages/cases/correction.handoff.test.mjs"
       ],
       "packetDigest": "ea1a25d149c1778138e73b2098796fb52272c5c8fa352a94597100680a749f1b"
-    },
-    {
-      "issue": 10599,
-      "op": "b0ad2bc0a69a88d98a5d8232cd691bd226bead74b728eb11d6182d77ea3c32e0",
-      "generation": "1",
-      "expiresAtMs": 1798803568646,
-      "files": [
-        "components/group-workflow/examples/chosen-input.test.mts"
-      ],
-      "packetDigest": "864ca49319aac551ed6282e127f0f1006670565b9824e82be91decabbcce7ad2"
     },
     {
       "issue": 10617,
@@ -2596,6 +2530,60 @@
         "components/group-tickets/examples/NEXT.md"
       ],
       "packetDigest": "9df45e01034d283f5863d40bbca4cee0d2bee012fd1fe004d53621909c1e6b23"
+    },
+    {
+      "issue": 10624,
+      "op": "e267b822ad60ae598f14ff5b4f66d4fb9568e3fe69e7e4fb9168ff56993849d3",
+      "generation": "1",
+      "expiresAtMs": 1798805239327,
+      "files": [
+        "components/group-runner/examples/attempt-attention.mts",
+        "components/group-runner/examples/attempt-attention.test.mts"
+      ],
+      "packetDigest": "a33d8082d612e71ee531b8fcb14b46c27078694b0c013ab6439008e4274b82d0"
+    },
+    {
+      "issue": 10625,
+      "op": "a0f106308416cc47442260b86a6551458ffdd00085bf79b856de31bc74081e5c",
+      "generation": "1",
+      "expiresAtMs": 1798805240114,
+      "files": [
+        "components/group-triggers/examples/repair-receipts.mts",
+        "components/group-triggers/examples/repair-receipts.test.mts"
+      ],
+      "packetDigest": "b78fd0d7d806495a909f668e1040141d17d9d11bab67c4630f9f3b10380e7a36"
+    },
+    {
+      "issue": 10626,
+      "op": "9159f72ebbf89e61e821ce30dcfc796e8345a02c24d4c3d9cee6512abd3eca0b",
+      "generation": "1",
+      "expiresAtMs": 1798805240591,
+      "files": [
+        "components/group-queue/examples/planning-refresh.mts",
+        "components/group-queue/test/planning-refresh.test.mts"
+      ],
+      "packetDigest": "af3e151750bab6bcdfde5925b91775d9f5cfe66f3c953866ce5fa5cc62a2716d"
+    },
+    {
+      "issue": 10497,
+      "op": "579259cd48a4c3b4130bf60de92f67e035fe915b5eee4979571ff550bb1acb31",
+      "generation": "1",
+      "expiresAtMs": 1798805241429,
+      "files": [
+        "components/group-telemetry/examples/invocations.mts",
+        "components/group-telemetry/examples/invocations.test.mts"
+      ],
+      "packetDigest": "cad25b7d5f651d526d5b542f800a7f3743834e68c77c9150daca89e48d5c9794"
+    },
+    {
+      "issue": 10498,
+      "op": "325de019ba060869d79c8f0141f8d8b24723f63977e977abd25240fbc417a78b",
+      "generation": "1",
+      "expiresAtMs": 1798805241882,
+      "files": [
+        "components/group-telemetry/features.test.mts"
+      ],
+      "packetDigest": "4f5ee61bfb046ba62c4ff3882b695a6277609751201694211403e9cfae981a71"
     }
   ]
 }
