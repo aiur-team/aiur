@@ -33,12 +33,15 @@ const plain = ({ attempt, coordinated, status }: Open): Open => ({ attempt, ...c
 
 /**
  * Read one more page of at most `limit` records, save the place, and return what Inbox can ask for at once. While a new pass runs, the
- * answer of the last one stays. An open attempt of an earlier page is asked about again before it is shown, at most `limit` of them.
+ * answer of the last one stays. An open attempt of an earlier page is asked about again before it is shown. So one call asks about at most
+ * twice `limit` attempts.
  * @returns A reader without waiting, because Inbox does not wait. It asks for the access and for the owner's state when it is called.
  */
 export async function readAttemptSource({ project, limit = 200 }: { project: string, limit?: number }, host: ListHost, place: Place): Promise<() => SourcePage> {
   function ask<T>(question: () => T) { try { return question() } catch { return } }
-  const { viewer } = host, listed = () => ask(() => host.list(project)) === true, name = () => ask(() => host.history(project)), view = () => ask(() => host.view(project))
+  const { viewer } = host, listed = () => ask(() => host.list(project)) === true
+  const name = () => { const now = ask(() => host.history(project)); return now?.trim() ? now : undefined }
+  const view = () => { const now = ask(() => host.view(project)); return now?.state?.trim() ? now : undefined }
   const unavailable = () => listed() ? 'unavailable' as const : 'forbidden' as const
   /** The saved text and what it says. The record of somebody else is never used and never replaced. */
   function load() {
@@ -54,24 +57,37 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
   if (result === 'withheld') return unavailable
   const [page] = pages, kept = addPage(earlier, page), now: Saved = { project, viewer, last: before.saved?.last, ...result.next && { pass: { mark: result.next, kept } } }
   if (!result.next) {
-    // A complete pass has asked about everything. After a gap, an attempt that it does not show can also be hidden or lost, so it stays.
-    const open = new Map([...kept.complete ? [] : now.last?.open ?? [], ...kept.open].map(one => [one.attempt, plain(one)]))
+    const prior = now.last, gaps = new Set(kept.gaps)
+    if (!history) gaps.add('the owner cannot vouch for the records')
+    else if (prior?.history && prior.history !== history) gaps.add('the history was replaced')
+    // Without a gap the owner vouches that these records are all there is, so an attempt that they do not hold open is dropped.
+    // After a gap it can also be hidden or lost, so it stays until a pass without one.
+    const open = new Map([...gaps.size ? prior?.open ?? [] : [], ...kept.open].map(one => [one.attempt, plain(one)]))
     // A complete pass had one state from its begin to its end, and this one was read in between.
-    now.last = { history, state, gaps: kept.gaps, open: [...open.values()] }
+    now.last = { history: history ?? prior?.history, state, gaps: [...gaps], open: [...open.values()] }
   }
 
-  /** Ask again about the attempts that this request has not just read. */
+  // What the owner has said in this call, so a late call that turns to a newer record asks nothing twice.
+  const answers = new Map(page.open.map(one => [one.attempt, one.status]))
+  let asked = 0
+  /** Ask again about each attempt that this call has not asked about yet, at most `limit` in the whole call. */
   async function present(saved: Saved, current: readonly Open[], gaps: readonly Gap[]) {
-    const { last, pass } = saved, fresh = new Set(current.map(one => one.attempt)), rows: Open[] = [], settled = new Set<string>()
+    const { last, pass } = saved, rows: Open[] = [], settled = new Set<string>()
+    // The newest read comes first. An older pass only adds what the newer ones do not have.
     const all = new Map([...current, ...pass?.kept.open ?? [], ...last?.open ?? []].map(one => [one.attempt, plain(one)]))
-    let asked = 0, more = false
+    let more = false
     for (const [attempt, one] of all) {
-      if (rows.length === limit || asked === limit) { more = true; break }
-      if (fresh.has(attempt)) { rows.push(one); continue }
-      asked++
-      const known = findAttempt(project, attempt, host)
-      let status: Open['status'] = 'Start not resolved'
-      if (known) await showAttempt(known, host, now => { status = now })
+      if (rows.length === limit) { more = true; break }
+      let status = answers.get(attempt)
+      if (!status) {
+        if (asked === limit) { more = true; continue }
+        asked++
+        // Cautious also if the access is away just now, or if the record is gone.
+        status = 'Start not resolved'
+        const known = findAttempt(project, attempt, host)
+        if (known) await showAttempt(known, host, now => { status = now })
+        answers.set(attempt, status)
+      }
       if (['Admitted, no confirmed start', 'Opening saved, not confirmed', 'Start not resolved'].includes(status)) rows.push({ ...one, status })
       else settled.add(attempt)
     }
@@ -81,14 +97,16 @@ export async function readAttemptSource({ project, limit = 200 }: { project: str
 
     return (): SourcePage => {
       if (!listed()) return 'forbidden'
-      const seen = view(), found = new Set<SourceGap>(gaps), items: SourceItem[] = [], same = !!last && seen?.state === last.state && name() === last.history
+      const seen = view(), found = new Set<SourceGap>(gaps), items: SourceItem[] = [], history = name(), replaced = !!history && !!last?.history && history !== last.history
+      const same = !!last && history === last.history && !!seen && seen.state === last.state
       if (more) found.add('more open attempts than the limit')
       for (const gap of [...last?.gaps ?? [], ...pass?.kept.gaps ?? []]) found.add(gap)
-      if (last && !same) found.add('the records changed since the last pass')
+      if (replaced) found.add('the history was replaced')
+      else if (last?.history && history && seen && !same) found.add('the records changed since the last pass')
       // A finished pass without a gap still holds while nothing was admitted. Otherwise the next one has to reach its end first.
       if (!last || (pass && (last.gaps.length || !same))) found.add('the pass is not finished')
-      if (!seen?.state) found.add('the owner cannot vouch for the records')
-      else if (seen.fromStart !== true) found.add('earlier records are missing')
+      if (!history || !seen) found.add('the owner cannot vouch for the records')
+      if (seen && seen.fromStart !== true) found.add('earlier records are missing')
       for (const { attempt, coordinated, status } of rows) {
         // A clear no is silent, as on the page. Any other answer can hide an open attempt.
         let access: unknown

@@ -82,7 +82,9 @@ function setup(t: TestContext, names: readonly string[]) {
     const ran = spawnSync(process.execPath, ['--input-type=module-typescript', '-e', code], { encoding: 'utf8', env: { ...process.env, AIUR_SOURCE_CHILD: '1' } })
     return { signal: ran.signal, shown: ran.status === 0 ? show(() => JSON.parse(ran.stdout)) : ran.stderr }
   }
-  return { attempts, owner, host, place, asked, ids, admit, show, read, other, idOf: (key: string) => [...ids].find(([, name]) => name === key)![0],
+  /** Another process on the same files. */
+  const again = () => processOf(dir, () => owner, opened)
+  return { attempts, owner, host, place, asked, ids, again, admit, show, read, other, idOf: (key: string) => [...ids].find(([, name]) => name === key)![0],
     look: async (limit?: number, change?: Partial<ListHost>, saved?: Partial<Place>) => show(await read(limit, change, saved)) }
 }
 const answer = (rows: string[], ...gaps: string[]) => ({ rows, gaps })
@@ -134,6 +136,90 @@ test('an earlier attempt is asked about again before it is shown, and a settled 
   // The text is the one of now.
   const text = setup(t, ['a-open', 'b', 'c']), a = text.idOf('a-open'), page = async (change?: Partial<ListHost>) => { const now = (await text.read(2, change))(); return typeof now === 'string' ? now : now.items.map(({ object, revision, open, createdMs, status }) => [text.ids.get(object), revision, open, createdMs, status]) }
   assert.deepEqual([await page(), await page({ async refusal(attempt) { if (attempt === a) throw Error('offline'); return refused(attempt) } })], [[['a-open', 1, true, null, admittedOnly]], [['a-open', 1, true, null, unresolved]]])
+})
+
+test('a page that has just read an attempt again decides its text, and not an earlier pass', async t => {
+  const names = ['a-open', 'b', 'c-open'], texts = (job: ReturnType<typeof setup>, page: SourcePage) => {
+    assert.ok(typeof page === 'object')
+    return page.items.map(({ object, status }) => [job.ids.get(object), status])
+  }
+  for (const [before, now] of [[admittedOnly, unresolved], [unresolved, admittedOnly]]) for (const restart of [false, true]) {
+    const job = setup(t, names), a = job.idOf('a-open')
+    const says = (status: string): Partial<ListHost> => ({ async refusal(attempt) { if (attempt === a && status === unresolved) throw Error('offline'); return job.host.refusal(attempt) } })
+    // The finished pass saved one text. The first page of the next one reads the attempt again and finds the other.
+    assert.deepEqual(texts(job, (await job.read(9, says(before)))()), [['a-open', before], ['c-open', admittedOnly]])
+    const { host, place } = restart ? job.again() : job
+    const page = (await readAttemptSource({ project: 'P', limit: 2 }, { ...host, ...says(now) }, place))()
+    assert.deepEqual(texts(job, page), [['a-open', now], ['c-open', admittedOnly]])
+    // The older attempt that is not on this page still shows, and the finished pass still holds.
+    assert.ok(typeof page === 'object' && page.complete)
+  }
+})
+
+test('records that were replaced between two passes are named once, also if the next pass ends at once', async t => {
+  const replaced = 'the history was replaced'
+  for (const steps of [1, 2]) {
+    const job = setup(t, ['a-open', 'b', 'c'])
+    assert.deepEqual(await job.look(9), answer(['a-open']))
+    job.attempts.exec("DELETE FROM attempts WHERE key='a-open'")
+    Object.assign(job.owner, { history: 'h2', state: 9 })
+    // The owner vouches for the new records from their start. That is not yet an answer about the old attempt.
+    if (steps > 1) assert.deepEqual(await job.look(1), answer(['a-open'], replaced, unfinished))
+    assert.deepEqual(await job.look(steps > 1 ? 1 : 9), answer(['a-open'], replaced))
+    // The name changed once, so the next pass follows the owner's word.
+    assert.deepEqual(await job.look(9), answer([]))
+  }
+  // Only the name is new.
+  const same = setup(t, ['b', 'c'])
+  await same.look(9)
+  same.owner.history = 'h2'
+  assert.deepEqual(await same.look(1), answer([], replaced, unfinished))
+})
+
+test('a history that the owner cannot name is no answer, also if it fails each time in the same way', async t => {
+  const job = setup(t, ['b']), named = job.host.history
+  for (const nothing of [() => undefined, () => ' ', () => { throw Error('offline') }]) {
+    // The first question of the call fails, and later the one of Inbox too.
+    let calls = 0, fails = true
+    const reader = await job.read(9, { history: project => calls++ && !fails ? named(project) : (fails = false, nothing()) })
+    assert.deepEqual(job.show(reader), answer([], unvouched))
+    fails = true
+    calls = 0
+    assert.deepEqual(job.show(reader), answer([], unvouched))
+    // Only the one of Inbox fails.
+    let silent = false
+    const late = await job.read(9, { history: project => silent ? nothing() : named(project) })
+    assert.deepEqual(job.show(late), answer([]))
+    silent = true
+    assert.deepEqual(job.show(late), answer([], unvouched))
+  }
+  assert.deepEqual(await job.look(9), answer([]))
+  for (const state of [() => undefined, () => ({ state: ' ', fromStart: true }), () => { throw Error('offline') }]) {
+    let silent = false
+    const late = await job.read(9, { view: project => silent ? state() : job.host.view(project) })
+    silent = true
+    assert.deepEqual(job.show(late), answer([], unvouched))
+  }
+  // The name fails when a pass ends, and then there is another one. The change is still named.
+  const other = setup(t, ['a-open', 'b'])
+  await other.look(9)
+  let first = true
+  await other.look(9, { history: () => { if (first) { first = false; return undefined } return other.owner.history } })
+  other.attempts.exec("DELETE FROM attempts WHERE key='a-open'")
+  Object.assign(other.owner, { history: 'h2', state: 9 })
+  assert.deepEqual([await other.look(9), await other.look(9)], [answer(['a-open'], 'the history was replaced'), answer([])])
+})
+
+test('an admission right after the last check of a pass ends its answer', async t => {
+  const job = setup(t, ['b']), seen = { calls: 0 }
+  const reader = await job.read(9, { view(project) {
+    const now = job.host.view(project)
+    // The questions are: this source, the begin of the pass, its end.
+    if (++seen.calls === 3) job.admit('a-open')
+    return now
+  } })
+  assert.deepEqual([seen.calls, job.show(reader)], [3, answer([], moved)])
+  assert.deepEqual(await job.look(9), answer(['a-open']))
 })
 
 test('a killed process and a lost reply of the save cost one page at most', async t => {
@@ -215,13 +301,13 @@ test('a replaced history and a known loss stay visible with the old open attempt
   Object.assign(job.owner, { state: 10, fromStart: true })
   assert.deepEqual(await job.look(9), answer(['c-open']))
   // The name changes after the end of a pass, or the owner learns of a loss, or it cannot say.
-  for (const [change, gaps] of [[{ history: 'h3' }, [moved]], [{ fromStart: false }, [missing]]] as const) {
+  for (const [change, gaps] of [[{ history: 'h3' }, [replaced]], [{ state: 20 }, [moved]], [{ fromStart: false }, [missing]]] as const) {
     const other = setup(t, ['b']), reader = await other.read(9)
     Object.assign(other.owner, change)
     assert.deepEqual(other.show(reader), answer([], ...gaps))
   }
   const silent = await job.look(9, { history: () => undefined, view: () => undefined })
-  assert.deepEqual(silent, answer(['c-open'], unvouched, moved, unfinished))
+  assert.deepEqual(silent, answer(['c-open'], unvouched, unfinished))
 })
 
 test('access is asked again each time, also after it ended while no process ran', async t => {
@@ -287,6 +373,20 @@ test('the rows and the questions of one call stay within the limit', async t => 
   many.asked.length = 0
   assert.deepEqual(await many.look(1, { async refusal(attempt) { many.asked.push('x'); return refused(attempt) } }), answer([], more))
   assert.equal(many.asked.length, 2)
+  // A late call has the same bound. It uses its answers for the newer record too, and what is left of its questions.
+  const late = setup(t, ['a-open', 'b-open', 'c-open', 'd-open', 'e', 'f', 'g', 'h', 'i-open', 'j-open', 'k-open', 'l-open'])
+  await late.read(4)
+  const older = late.place.read()
+  await late.read(4)
+  await late.read(4)
+  const newer = late.place.read()
+  for (const [settles, rows] of [[false, ['a-open', 'b-open', 'c-open', 'd-open']], [true, []]] as const) {
+    let reads = 0
+    late.asked.length = 0
+    const refusal: ListHost['refusal'] = async attempt => { const answer = await late.host.refusal(attempt); return settles ? refused(attempt) : answer }
+    assert.deepEqual(await late.look(4, { refusal }, { read: () => reads++ ? newer : older, replace: () => false }), answer([...rows], more))
+    assert.deepEqual([late.asked.length, new Set(late.asked).size], [8, 8])
+  }
   await assert.rejects(job.read(0), /Invalid limit/)
 })
 }
