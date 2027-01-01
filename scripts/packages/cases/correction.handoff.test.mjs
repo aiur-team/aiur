@@ -233,7 +233,7 @@ check('a lost reply or a lost notice is settled by the next login with one chang
     assert.equal(w.after[name], undefined, name)
     const { kind, outcome } = await w.cover('ben')
     assert.deepEqual([kind, w.told(), w.state.tickets.size], ['covered', ['wes ' + outcome.steps[0].ticket], tickets], name)
-    assert.equal(w.state.tickets.get(outcome.steps[0].ticket).applied.length, tickets === 1 ? 1 : 0)
+    assert.equal(w.state.tickets.get(outcome.steps[0].ticket).applied.length, 1)
     assert.deepEqual(outcome.unsettled, [], name)
   }
   // The correction was made and its reply was lost. After another change, its ticket is still found.
@@ -981,10 +981,10 @@ check('a readback that hides the saved change never confirms the notice, and one
       async readCreation(where, key, ref) { const { revision, applied } = w.state.tickets.get(ref); return { project: where, key, ref, revision, complete: true, approved: { content: approved.get(key), body: 'text' }, body: 'text', ...(shown && { applied }) } } } }
     const send = login => correct(w, ticket, login, { revised, corrects: { revision: '3' } }, tracker(login))
     assert.equal((await send('ann')).kind, 'denied')
-    assert.deepEqual([w.state.tickets.get(fix).applied.length, w.told()], [1, []])
+    assert.deepEqual([w.state.tickets.get(fix).applied.length, w.told()], [2, []])
     for (let i = 0; i < 2; i++) {
       const { kind, notice, why } = await send('ben')
-      assert.deepEqual([kind, notice ?? why, w.told()], shown ? ['already there', 'sent', [...new Set(['wes', worker])].map(who => who + ' ' + fix)] : ['held', 'outcome unknown', []], [shown, worker].join(' '))
+      assert.deepEqual([w.state.tickets.get(fix).applied.length, kind, notice ?? why, w.told()], shown ? [2, 'already there', 'sent', [...new Set(['wes', worker])].map(who => who + ' ' + fix)] : [2, 'held', 'outcome unknown', []], [shown, worker].join(' '))
     }
   }
 })

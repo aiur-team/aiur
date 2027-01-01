@@ -375,16 +375,17 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     return rows.length === 1 && rows[0].project === project && rows[0].consumers.includes(ref) ? rows[0] : undefined
   }
   /**
-   * Does the answer show that this request itself reached the ticket? Its own create or extend answered, its own change is saved there, or its correction key leads there.
+   * Does the answer show that this request itself reached the ticket? Its own create or extend answered, or its own change is saved there. The key of a correction alone can lead to the survivor of its ticket.
    * An approved content names needs and an outcome but no version, so it shows nothing here. A request that was never sent has saved nothing.
    */
   function proof(step: SavedStep, revised: Submission['revised'], result: Extract<Result, { ref: string }>, seen: Answers) {
     if (result.kind !== 'already there') return true
     const corrects = step.corrects?.ref === result.ref ? undefined : step.corrects, key = stepKey(project, { workKey: step.workKey, ...(corrects && { corrects }) }), found = seen.keys.get(key)
     if (!step.filed || !found || found === 'unknown' || found.ref !== result.ref) return false
-    // `submitIntake` saves a change under this name.
+    // `submitIntake` saves a change under this name, and a new correction under the marked one.
     const change = JSON.stringify([key, ref, [...step.needs].sort(), ...(revised?.seen ? [revised.version] : [])]), row = seen.readbacks.at(-1)
-    return !!corrects || [found.done?.applied, row?.key === key && row.ref === result.ref ? row.applied : undefined, rowOf(result.ref, seen)?.applied].some(applied => applied?.includes(change))
+    const names = [change, ...(corrects ? [JSON.stringify(['first', change])] : [])]
+    return [found.done?.applied, row?.key === key && row.ref === result.ref ? row.applied : undefined, rowOf(result.ref, seen)?.applied].some(applied => applied?.some(one => names.includes(one)))
   }
 
   /**
@@ -420,11 +421,11 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     }
   }
 
-  /** The finished ticket of this work key, read under one grant. */
-  async function finishedTicket(workKey: string, { tracker, grant }: Desk) {
+  /** The finished ticket of this work key or correction, read under one grant. */
+  async function finishedTicket(step: Pick<SavedStep, 'workKey' | 'corrects'>, { tracker, grant }: Desk) {
     const before = grant(actor, project)
     if (before === undefined) return
-    const found = await tracker.resolve!(project, stepKey(project, { workKey })).catch(() => 'unknown' as const)
+    const found = await tracker.resolve!(project, stepKey(project, step)).catch(() => 'unknown' as const)
     return grant(actor, project) === before && found && found !== 'unknown' && found.done ? found.ref : undefined
   }
 
@@ -471,11 +472,17 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       enter(store, project, true, (ledger, now) => !!live(ledger, now, i) && outcomeRecorded(ledger, command, revision) === true) === true, tracker: over(tracker, { extend: send(extend), ...(create && { create: send(create) }) }) })
     // Without a lookup by key, a lost reply could never be settled.
     let result: Result = desk.tracker.resolve ? await submitIntake({ project, actor, workKey, needs, consumer: ref, ...(revised && { revised }) }, bound) : { kind: 'held', key: workKey, why: 'no safe create' }
-    if (revised && result.kind === 'held' && result.why === 'finished without this') {
+    const passed = new Set<string>()
+    let prior: SavedStep['corrects']
+    while (revised && result.kind === 'held' && result.why === 'finished without this') {
       // The ticket is finished and stays so. The change gets one linked correction, which every wording of it shares.
-      const done = await finishedTicket(workKey, bound), corrects = done && { ref: done, command: revised.command, revision: String(revised.version) }
-      if (corrects && enter(store, project, true, (ledger, now) => { const step = live(ledger, now, i); return !!step && !!Object.assign(step, { corrects }) }) === true)
-        result = await submitIntake({ project, actor, workKey, needs, consumer: ref, corrects, revised }, bound)
+      // If that one was closed as a duplicate and its survivor is finished without the change, the survivor gets one in turn.
+      const done = await finishedTicket({ workKey, ...(prior && { corrects: prior }) }, bound), corrects = done && { ref: done, command: revised.command, revision: String(revised.version) }
+      if (!corrects || passed.has(corrects.ref)) break
+      passed.add(corrects.ref)
+      if (enter(store, project, true, (ledger, now) => { const step = live(ledger, now, i); return !!step && !!Object.assign(step, { corrects }) }) !== true) break
+      result = await submitIntake({ project, actor, workKey, needs, consumer: ref, corrects, revised }, bound)
+      prior = corrects
     }
     const kept = enter(store, project, true, (ledger, now) => {
       const step = live(ledger, now, i)
