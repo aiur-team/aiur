@@ -29,17 +29,28 @@ git rev-parse HEAD
 gh api repos/aiur-team/aiur/git/ref/heads/v1 --jq .object.sha
 gh api 'repos/aiur-team/aiur/contents/docs/product-review/queue/queue.json?ref=handoff/v1-lead' \
   -H 'Accept: application/vnd.github.raw' --jq '{mode, base}'
-node components/donate/host.mts run "$private" --returns 2 --minutes 240
+gh api users/CONTRIBUTOR --jq .id
+node components/donate/host.mts start "$private" --account ACCOUNT_NUMBER --tickets 2 --minutes 240
 ```
 
 The first check prints nothing. The next two print the same commit, and the queue shows `pickup` with that commit as its base. Start the host **before** the donor runs `next`, and wait for its first `Published` line. Then leave it running. Nobody has to act between the two tickets.
 
-It prints one line for each decision, without account names. It ends after two checked returns, after 240 minutes, or when you stop it, whichever comes first.
+It prints one line for each decision, without account names. **`start` saves the bounds of the trial in the private folder.** They hold for all of it: one contributor, two pickups, 240 minutes and 240 passes. A clock that stands still cannot extend it.
 
-Each run also ends after as many passes as minutes, so a clock that stands still cannot extend it. Nothing starts it again by itself.
+| How it ends | Last line |
+| --- | --- |
+| Both pickups were returned with an open draft | `Every agreed pickup has ended. 2 of 2 agreed drafts are verified.` |
+| A pickup ended without one | The same with a smaller number and `The trial is incomplete.` **It is not replaced by another ticket** |
+| The time or the passes are used up | `The time limit is reached.` with the number of drafts. Nothing is decided or published after that |
+| You stop it with Ctrl-C, or with SIGINT to the `node` process | `Stopped by a person. The trial is still open.` |
 
-- **Planned end:** the last line is `The planned returns are checked.`
-- **Stop it yourself:** press Ctrl-C. In the background, send SIGINT to the `node` process. It finishes its current step and prints `Stopped by a person.`
+**Continue after a stop or a crash** with the same trial. It gets no new time, pass or pickup:
+
+```sh
+node components/donate/host.mts resume "$private"
+```
+
+`resume` never creates a trial, and `start` refuses while one is open. After the end, `resume` only repeats the last line. Nothing starts the host again by itself.
 
 **Then set `mode` back to `planning` in the published queue.** The host writes nothing more, and until you do that, `next` still offers work that nobody answers.
 
@@ -63,14 +74,16 @@ A checked return frees the donor for the next independent ticket. It does not fr
 
 | What happened | What to do |
 | --- | --- |
-| Crash, restart or lost connection | Start the same command again. It continues from the desk and repeats no decision |
+| Crash, restart or lost connection | Use `resume`. It continues from the desk and repeats no decision |
 | Requests wait from before the start | Nothing. They are answered in the first pass. One that its donor returned in the meantime is dropped |
 | Lost publish reply | Nothing. The next pass compares and publishes only a difference |
-| `host.json` or `host.reader.sqlite` is lost | The comments of the last seven days are read again, and no decision is repeated. Returns from an earlier run count again, so leave out `--returns` once |
+| `host.json` or `host.reader.sqlite` is lost | The comments of the last seven days are read again, and no decision is repeated. |
 | More than 100 comments changed in one second | The run ends at the last complete position, and nothing behind it is read. Read those comments on GitHub yourself. The host goes on only when fewer than 100 of them still have that time |
 | `Unreliable desk clock` | The clock is behind the latest time that any work on this desk has seen. The host decides and publishes nothing until it has caught up, and ends after ten passes. Correct the clock and do not reset the desk |
-| A return was `not recorded` | Its pickup had expired or ended. It does not count as a planned return, and the files stay held. Check the draft and the donor yourself, then release |
-| V1 moved | Update the checkout and the queue, then start again. Donors return and ask again |
+| `host.trial.json` is lost | `resume` refuses. Do not use `start` to go on, because that is a new trial. The desk and the page show what was confirmed |
+| The time ended after a decision, before the page was updated | The desk holds the files and the page does not show it. Publish `desk.mts claims` yourself |
+| A return was `not recorded` | Its pickup had expired or ended. It counts as a pickup without a draft, and the files stay held. Check the draft and the donor yourself, then release |
+| V1 moved | The trial needs a quiet V1. To go on, update the checkout and the queue, then `resume`. Donors return and ask again, and that is a new pickup |
 | A claim is missing, or the desk does not know one | **Do not create a new desk.** The published claims keep the files held. Find out who changed the queue, or whether an older or second desk is in use |
 | Another host uses the folder | Stop that one first |
 

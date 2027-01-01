@@ -18,19 +18,22 @@ const repo = 'repos/aiur-team/aiur/'
 const file = 'contents/docs/product-review/queue/queue.json', branch = 'handoff/v1-lead'
 const minute = 60_000
 
-/** What one run may do. Each pass and the whole run are bounded. */
-export type Limits = {
-  /** End after this many checked returns. */
-  returns?: number
-  /** End at the latest after this time, and after as many passes. A clock that stands still cannot extend a run. */
+/** What a whole trial may do, also over several starts of the host. */
+export type Bounds = {
+  /** One contributor, by GitHub account number, and how many pickups they may get. Without it only the time ends the trial. */
+  agreed?: { account: number, tickets: number }
+  /** End at the latest after this time, and after as many passes. A clock that stands still cannot extend it. */
   minutes: number
+}
+/** What one pass may do. */
+export type Limits = {
   /** Desk decisions in one pass, in total and for one GitHub account. */
   perPass: number, perAccount: number
   /** GitHub reads in one pass. The wait after it grows with the number used. */
   reads: number
 }
 /** Limits for a first supervised trial. */
-export const trial: Limits = { minutes: 240, perPass: 4, perAccount: 2, reads: 250 }
+export const usual: Limits = { perPass: 4, perAccount: 2, reads: 250 }
 
 /** Runs the GitHub command line with fixed arguments and returns its output. */
 export type Exec = (args: string[], input?: string) => string
@@ -64,9 +67,11 @@ export function connect(exec: Exec): GitHub {
 }
 
 /** A comment that waits for its turn. Only its number reaches the desk. `pass` is its last turn, `failed` counts refusals. */
-type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string, pass: number, failed: number }
+type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string,
+  /** The draft that a return names. */
+  work?: { pr: number, head: string }, pass: number, failed: number }
 /** What waits for the desk. Losing it costs another read, never a second decision. */
-type Position = { waiting: Waiting[], pass: number, published: Claim[], returned: string[] }
+type Position = { waiting: Waiting[], pass: number, published: Claim[] }
 /** The desk's last words on a request. After any other answer, also one that is new here, the request waits and is tried again. */
 const final: ReadonlySet<string> = new Set(['confirmed', 'ended', 'lost', 'withdrawn'])
 type Claim = [issue: number, generation: string, packetDigest: string]
@@ -75,6 +80,8 @@ type Claim = [issue: number, generation: string, packetDigest: string]
 class Halt extends Error {}
 /** This pass has used its GitHub reads. */
 class Spent extends Error {}
+/** The time of the trial is over. Nothing more may be decided or published. */
+class Over extends Error {}
 /** What decides whose turn it is. */
 type Turn = { id: number, issue: number, account: number, pass: number, failed: number }
 const halt = (message: string): never => { throw new Halt(message) }
@@ -88,12 +95,9 @@ function openPosition(dir: string) {
   const path = join(dir, 'host.json')
   // Comments already handed on are only in this file. Without it the reader has to start again.
   if (!existsSync(path)) rmSync(join(dir, readerFile), { force: true })
-  const empty: Position = { waiting: [], pass: 0, published: [], returned: [] }
+  const empty: Position = { waiting: [], pass: 0, published: [] }
   const position: Position = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : empty
-  return { position, save() {
-    writeFileSync(path + '.next', JSON.stringify(position), { mode: 0o600, flush: true })
-    renameSync(path + '.next', path)
-  } }
+  return { position, save: () => store(dir, 'host.json', position) }
 }
 
 /** Keep what the desk can read. Everything else in a comment is ignored, and its text is never kept. */
@@ -104,7 +108,7 @@ function read(row: any): Waiting | undefined {
   if (!found) return
   return { id: row.id, issue: found.issue, account: row.user.id, kind: request ? 'request' : 'return',
     op: request ? operationFor(row.user.id, request) : back!.op,
-    ...(request && { base: request.base }), pass: 0, failed: 0 }
+    ...(request && { base: request.base }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
 }
 
 const readerFile = 'host.reader.sqlite'
@@ -176,6 +180,32 @@ export function turns<T extends Turn>(waiting: readonly T[], { perPass, perAccou
   return chosen
 }
 
+/** One reservation of this trial. `ended` means that its return was handled. Only a checked open draft counts. */
+type Pickup = { op: string, issue: number, ended?: true, draft?: { pr: number, head: string } }
+type End = { person: boolean, reason: string }
+/** The original bounds and the progress. No start of the host changes the bounds. */
+type Trial = Bounds & { startMs: number, endMs: number, passes: number, pickups: Pickup[], end?: End }
+
+const trialFile = 'host.trial.json'
+function store(dir: string, name: string, value: object) {
+  writeFileSync(join(dir, name + '.next'), JSON.stringify(value), { mode: 0o600, flush: true })
+  renameSync(join(dir, name + '.next'), join(dir, name))
+}
+const trialIn = (dir: string): Trial | undefined =>
+  existsSync(join(dir, trialFile)) ? JSON.parse(readFileSync(join(dir, trialFile), 'utf8')) : undefined
+
+/**
+ * Save the bounds of a new trial. This is the only way to get one. An open trial is never replaced, and a finished one is kept beside it.
+ * @param dir - The lead's private folder.
+ */
+export function begin(dir: string, { agreed, minutes }: Bounds, clock: () => number = Date.now) {
+  using _lock = alone(dir)
+  const earlier = trialIn(dir), startMs = clock()
+  if (earlier && !earlier.end) throw Error('A trial is still open in this folder. Continue it with resume.')
+  if (earlier) renameSync(join(dir, trialFile), join(dir, 'host.trial-' + earlier.startMs + '.json'))
+  store(dir, trialFile, { ...(agreed && { agreed }), minutes, startMs, endMs: startMs + minutes * minute, passes: 0, pickups: [] } satisfies Trial)
+}
+
 /** Only one host may use this folder. The lock ends with its process. */
 function alone(dir: string) {
   const lock = new DatabaseSync(join(dir, 'host.lock.sqlite'), { timeout: 0 })
@@ -199,27 +229,39 @@ export type Setting = {
 }
 
 /**
- * Repeat one pass until a limit, a stop or a fact that needs a person. Each pass starts from the desk, so a restart repeats nothing.
+ * Continue the trial that `begin` saved. Repeat one pass until a limit, a stop or a fact that needs a person.
+ * Each pass starts from the desk, so a restart repeats nothing, and it gets no new time, pass or pickup.
  * Files stay held after a return. Nothing here can show that a donor stopped.
  * @param dir - The lead's private folder. Only one host can use it at a time.
  * @returns Why the run ended. `person` means that somebody has to look before the next start.
  */
-export async function run(dir: string, setting: Setting): Promise<{ person: boolean, reason: string }> {
+export async function run(dir: string, setting: Setting): Promise<End> {
   const { github, head, clock = Date.now, stopping = () => false, sleep = delay, log = console.log } = setting
-  const limits = { ...trial, ...setting.limits }
+  const limits = { ...usual, ...setting.limits }
   using _lock = alone(dir)
+  const saved = trialIn(dir)
+  if (!saved) throw Error('No trial in this folder. Only start creates one.')
+  const trial = saved, { agreed } = trial
+  if (trial.end) return trial.end
+  const record = () => store(dir, trialFile, trial)
+  const inTime = () => { if (clock() >= trial.endMs) throw new Over() }
   let reads = 0
+  // A desk decision follows its last read without a pause. So a slow read cannot carry one past the end.
   const get = (path: string) => {
     if (++reads > limits.reads) throw new Spent()
-    return github.get(path)
+    const answer = github.get(path)
+    inTime()
+    return answer
   }
   const lead = openLead(dir, { get, head, clock })
   const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock)
   const { position, save } = openPosition(dir)
-  const end = clock() + limits.minutes * minute
   using comments = openReader(dir, get, new Date(clock() - 7 * 24 * 60 * minute).toISOString(), (id, row) => {
     if (position.waiting.length >= 500) return false
-    const rest = position.waiting.filter(other => other.id !== id), found = read(row)
+    const rest = position.waiting.filter(other => other.id !== id), line = read(row)
+    // Nobody else can fill the list of this trial. Work that the desk already knows still comes back.
+    const found = line && agreed && line.account !== agreed.account && !(line.kind === 'return' && desk.lookup(line.op)) ? undefined : line
+    if (line && !found) log((line.kind === 'request' ? 'Request' : 'Return') + ' on #' + line.issue + ': outside this trial.')
     // A changed comment loses its place. The desk would refuse it as well.
     if (found || rest.length < position.waiting.length) {
       position.waiting = found ? [...rest, found] : rest
@@ -253,6 +295,7 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
     if (JSON.stringify(page, null, 2) + '\n' !== text) halt('The queue file has another format.')
     const next = JSON.stringify({ ...page, claims }, null, 2) + '\n'
     if (next === text) return
+    inTime()
     github.publish(Buffer.from(next).toString('base64'), sha)
     if ((await queue()).text !== next) throw Error('Publication not confirmed.')
     log('Published ' + claims.length + ' claims.')
@@ -289,20 +332,56 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
     }
   }
 
+  /** A pickup is written down before the desk decides. Afterwards, also after a crash, only the desk says whether it exists. */
+  function reconcile() {
+    trial.pickups = trial.pickups.filter(({ op }) => desk.lookup(op))
+    record()
+  }
+
+  /** Only the agreed contributor gets a pickup, and never more than agreed. One that ended without a draft is not replaced. */
+  const room = ({ op, account }: Waiting) => !agreed || trial.pickups.some(pickup => pickup.op === op) ||
+    (account === agreed.account && trial.pickups.length < agreed.tickets)
+  const drafts = () => new Set(trial.pickups.flatMap(({ issue, draft }) => draft ? [issue] : [])).size
+
+  /** The desk has checked who returned it, the head and the files. A draft also has to be open for review. */
+  function draftOf({ work, account }: Waiting) {
+    if (!work) return
+    const pr = get('pulls/' + work.pr)
+    return pr?.state === 'open' && pr.draft === true && pr.user?.id === account && pr.base?.ref === 'v1' && pr.head?.sha === work.head ? work : undefined
+  }
+
+  async function handback(row: Waiting) {
+    const { op, recorded } = await lead.handback(row.id)
+    // A clock behind the desk's latest time also records nothing. Then this is no answer, and the return waits.
+    if (!recorded) desk.snapshot()
+    const pickup = trial.pickups.find(other => other.op === op), draft = recorded ? draftOf(row) : undefined
+    if (pickup) {
+      pickup.ended = true
+      // A later return of the same pickup names its newest head.
+      pickup.draft = draft
+      record()
+    }
+    return (!recorded ? 'not recorded, because this pickup had expired or ended.' : draft ? 'checked, with an open draft.'
+      : row.work ? 'checked, but its PR is no open draft.' : 'checked, without work.') + ' Its files stay held.'
+  }
+
+  async function take({ id, op, issue }: Waiting) {
+    if (!trial.pickups.some(pickup => pickup.op === op)) trial.pickups.push({ op, issue })
+    record()
+    try { return (await lead.take(id)).result } finally { reconcile() }
+  }
+
   async function decide(row: Waiting) {
     const done = () => { position.waiting = position.waiting.filter(({ id }) => id !== row.id) }
     const label = (row.kind === 'request' ? 'Request' : 'Return') + ' on #' + row.issue + ': '
     row.pass = position.pass
     try {
       if (row.kind === 'return') {
-        const { op, recorded } = await lead.handback(row.id)
-        // A clock behind the desk's latest time also records nothing. Then this is no answer, and the return waits.
-        if (!recorded) desk.snapshot()
-        if (recorded && !position.returned.includes(op)) position.returned.push(op)
+        const text = await handback(row)
         done()
-        log(label + (recorded ? 'checked.' : 'not recorded and not counted, because this pickup had expired or ended.') + ' Its files stay held.')
+        log(label + text)
       } else {
-        const { result } = await lead.take(row.id)
+        const result = await take(row)
         if (final.has(result)) done()
         else row.failed++
         log(label + result + '.')
@@ -311,7 +390,7 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
       if (error instanceof Refused && error.status === 404 && error.path === 'issues/comments/' + row.id) {
         done()
         log(label + 'the comment is gone.')
-      } else if (error instanceof Refused || error instanceof Spent || (error as { code?: unknown }).code) throw error
+      } else if (error instanceof Refused || error instanceof Spent || error instanceof Over || (error as { code?: unknown }).code) throw error
       else {
         row.failed++
         log(label + 'not accepted. ' + reason(error))
@@ -323,6 +402,7 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
   async function pass() {
     reads = 0
     position.pass++
+    reconcile()
     const base = await check()
     // Publish first. An earlier run may have decided something that nobody has seen yet.
     await publish()
@@ -333,11 +413,12 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
       withdraw()
       save()
       // A refused comment waits longer each time, up to half an hour. A donor at their limit is refused as well.
-      const ready = position.waiting.filter(row => !row.failed || position.pass - row.pass >= Math.min(2 ** row.failed, 30))
+      const ready = position.waiting.filter(row => (row.kind === 'return' || room(row)) && (!row.failed || position.pass - row.pass >= Math.min(2 ** row.failed, 30)))
       // A return makes room for the next request of the same donor, so it goes first.
       for (const row of turns(ready, limits).sort((a, b) => Number(a.kind === 'request') - Number(b.kind === 'request'))) {
         if (stopping()) break
-        await decide(row)
+        // An earlier row of this pass can take the last place.
+        if (row.kind === 'return' || room(row)) await decide(row)
       }
     } catch (error) {
       if (!(error instanceof Spent)) throw error
@@ -346,54 +427,61 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
     await publish()
   }
 
-  async function repeat() {
-    for (let failures = 0, passes = 0; ; passes++) {
-      if (stopping()) return 'Stopped by a person.'
-      if (clock() >= end || passes >= limits.minutes) return 'The time limit is reached.'
+  /** End the trial for good. A later start only repeats this answer. */
+  function finish(why: string, person: boolean) {
+    const [count, all] = [drafts(), agreed?.tickets ?? 0]
+    trial.end = { person: person && !!agreed, reason: why + (agreed ? ' ' + count + ' of ' + all + ' agreed drafts are verified.' +
+      (count < all ? ' The trial is incomplete.' : '') : '') }
+    record()
+    return trial.end
+  }
+
+  async function repeat(): Promise<End> {
+    for (let failures = 0; ;) {
+      if (stopping()) return { person: false, reason: 'Stopped by a person. The trial is still open.' }
+      // Here something is missing, if only the last confirmed publication.
+      if (clock() >= trial.endMs || trial.passes >= trial.minutes) return finish('The time limit is reached.', true)
+      // The pass saves this count before it does anything else.
+      trial.passes++
       try {
         await pass()
         failures = 0
       } catch (error) {
+        if (error instanceof Over) continue
         if (error instanceof Halt) throw error
         log('Pass not finished. ' + reason(error))
         if (++failures === 10) halt('Ten passes failed in a row.')
       }
-      if (limits.returns && position.returned.length >= limits.returns && !failures) return 'The planned returns are checked.'
+      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ ended }) => ended))
+        return finish('Every agreed pickup has ended.', drafts() < agreed.tickets)
       // Stay below 3000 reads in an hour. After a failure wait longer each time.
-      await sleep(Math.min(Math.max(minute, reads * 1200, failures && minute * 2 ** failures), 15 * minute, Math.max(end - clock(), 0)))
+      await sleep(Math.min(Math.max(minute, reads * 1200, failures && minute * 2 ** failures), 15 * minute, Math.max(trial.endMs - clock(), 0)))
     }
   }
 
   // The published claims stay as they are in every case.
-  try {
-    const reason = await repeat()
-    position.returned = []
-    save()
-    return { person: false, reason }
-  } catch (error) {
+  try { return await repeat() } catch (error) {
     if (!(error instanceof Halt)) throw error
     return { person: true, reason: error.message }
   }
 }
 
 async function main([action, dir, ...rest]: string[]) {
-  const usage = 'Use run with the private folder, then --returns and --minutes if needed.'
-  if (action !== 'run' || !dir || rest.length % 2) throw Error(usage)
-  const limits: Partial<Limits> = {}
-  for (let i = 0; i < rest.length; i += 2) {
-    const [flag, value] = rest.slice(i, i + 2), number = Number(value)
-    if (!/^[1-9]\d{0,3}$/.test(value) || (flag !== '--returns' && flag !== '--minutes') || (flag === '--minutes' && number > 1440)) throw Error(usage)
-    limits[flag === '--returns' ? 'returns' : 'minutes'] = number
-  }
+  const usage = 'Use start with the private folder, --account, --tickets and --minutes, or resume with the folder alone.'
+  const [a, account, b, tickets, c, minutes] = rest, number = /^[1-9]\d{0,11}$/
+  const fresh = action === 'start'
+  if (!dir || (fresh ? rest.length !== 6 || a !== '--account' || b !== '--tickets' || c !== '--minutes' || ![account, tickets, minutes].every(n => number.test(n)) ||
+    Number(tickets) > 9 || Number(minutes) > 1440 : action !== 'resume' || rest.length)) throw Error(usage)
   const root = resolve(import.meta.dirname, '../..')
   const command = (name: string, args: string[], input?: string) => execFileSync(name, args,
     { cwd: root, encoding: 'utf8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024, input, stdio: ['pipe', 'pipe', 'pipe'] })
   if (command('git', ['status', '--porcelain'])) throw Error('Use a clean trusted checkout.')
+  if (fresh) begin(dir, { agreed: { account: Number(account), tickets: Number(tickets) }, minutes: Number(minutes) })
   const ended = new AbortController()
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => ended.abort())
   const answer = await run(dir, {
     github: connect((args, input) => command('gh', args, input)),
-    head: () => command('git', ['rev-parse', 'HEAD']).trim(), limits,
+    head: () => command('git', ['rev-parse', 'HEAD']).trim(),
     stopping: () => ended.signal.aborted,
     sleep: ms => delay(ms, undefined, { signal: ended.signal }).catch(() => {}),
   })
