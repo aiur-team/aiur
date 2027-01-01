@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.121",
-  "base": "ec8a5be84f6b46c08fb6b1663585ebf21272f424",
-  "taken": "2027-01-01 14:19:48 UTC",
+  "revision": "2027-01-01.122",
+  "base": "9cf619d46c43a1489039d17fb29b7925de26aba6",
+  "taken": "2027-01-01 14:32:56 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 98,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -36,7 +36,6 @@
     "10764",
     "10447",
     "10461",
-    "10494",
     "10487",
     "10408",
     "10412",
@@ -47,10 +46,12 @@
     "10643",
     "10717",
     "10757",
+    "10770",
     "10488",
-    "10538",
+    "10494",
     "10380",
     "9254",
+    "10538",
     "10457",
     "9906",
     "10371",
@@ -69,6 +70,7 @@
     "10755",
     "10756",
     "10763",
+    "10768",
     "10376",
     "10235",
     "10237",
@@ -85,7 +87,6 @@
     "10262",
     "10332",
     "10452",
-    "10765",
     "9179",
     "9202",
     "9419",
@@ -131,9 +132,10 @@
     "10741",
     "10751",
     "10753",
+    "10762",
+    "10764",
     "10447",
     "10461",
-    "10494",
     "10487",
     "10408",
     "10412",
@@ -144,10 +146,12 @@
     "10643",
     "10717",
     "10757",
+    "10770",
     "10488",
-    "10538",
+    "10494",
     "10380",
     "9254",
+    "10538",
     "10457",
     "9906",
     "10371",
@@ -165,6 +169,7 @@
     "10696",
     "10755",
     "10756",
+    "10763",
     "10376",
     "10235",
     "10237",
@@ -304,7 +309,8 @@
     "10762": 1,
     "10763": 2,
     "10764": 1,
-    "10765": 3
+    "10768": 2,
+    "10770": 1
   },
   "waves": [
     [
@@ -352,7 +358,7 @@
       "10762",
       "10763",
       "10764",
-      "10765",
+      "10768",
       "9318",
       "9321",
       "9349",
@@ -371,12 +377,12 @@
       "10414",
       "10437",
       "10487",
-      "10494",
       "10602",
       "10643",
       "10717",
       "10720",
       "10757",
+      "10770",
       "9064",
       "9319",
       "9322"
@@ -385,7 +391,7 @@
       "10234",
       "10380",
       "10488",
-      "10538",
+      "10494",
       "9095",
       "9133",
       "9179",
@@ -397,6 +403,7 @@
     [
       "10236",
       "10239",
+      "10538",
       "9183",
       "9187",
       "9206",
@@ -647,7 +654,8 @@
     ],
     "10405": [
       10696,
-      10755
+      10755,
+      10768
     ],
     "10408": [
       10674
@@ -673,6 +681,7 @@
     ],
     "10494": [
       10673,
+      10770,
       10659
     ],
     "10538": [
@@ -701,6 +710,10 @@
     ],
     "10757": [
       10738
+    ],
+    "10770": [
+      10741,
+      10764
     ]
   },
   "donations": {
@@ -805,7 +818,7 @@
       "offered": true,
       "title": "Analytics — Serve one reproducible digest",
       "scope": "Analytics",
-      "outcome": "#10765 makes the evidence time visible. The full reproducibility comparison remains here with an operator.",
+      "outcome": "#10769 landed. Compare identical frozen evidence across the CLI, panel and read-only exporter. Preserve cutoff and gaps in the operator record.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9179",
@@ -1461,7 +1474,7 @@
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "NUC isolated the silent withdrawal problem to the OGM host in #10296. Repeat on the fix. Track 20 linked steps, 14 verified and no eligible plan in 1,102 jobs.",
+      "outcome": "In two engines the switched-on package removed older lines after 41 and 11 seconds. The fallback stayed stale. #10295 and #10296 carry the remaining host questions.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1475,7 +1488,7 @@
       "offered": true,
       "title": "Requests · keep one complete review when a creator rates several options",
       "scope": "OGM choices",
-      "outcome": "The shared approved IDs landed in #10715. After #10613 and #10643, display the same choice in game chat. Verify a real OGM host separately.",
+      "outcome": "OGM #5172 uses saved native answers. Resolve the existing design references, preserve each note and name the exact approved version. The real Request is still missing.",
       "holds": [
         "Awaiting exact return files",
         "field · NUC - GM"
@@ -1488,7 +1501,7 @@
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
-      "outcome": "OGM polls only the newest 60 rows. Compare the off-by-default fix in OGM #5160. Verify a quiet withdrawal and a second still-visible withdrawal before moving the switch.",
+      "outcome": "The fallback still shows withdrawn text. Confirm which snapshot, gap and reload action reached the package when valid row 182 disappeared. OGM #5144 tracks movement.",
       "holds": [
         "Awaiting exact return files",
         "PR #10728",
@@ -1607,9 +1620,9 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "#10755 compares the sibling version model with the real workflow. Reconcile installed report history in #10696. Earlier comparisons #10730 and #10731 landed.",
+      "outcome": "Compare the sibling version in #10755, diagnosis order in #10768 and installed reporting in #10696. Keep model and real caller results distinct.",
       "holds": [
-        "Waiting for #10696, #10755",
+        "Waiting for #10696, #10755, #10768",
         "Check #10415 handback",
         "assessment · lead"
       ],
@@ -1890,10 +1903,10 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Check both #10659 discovery and #10673 local return before calling the adapter ready. Confirm stopped work independently of the return comment.",
+      "outcome": "Verify #10659 discovery and #10673 return. #10770 removes the duplicated queue traversal. Compare both workers at the same revision.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10673, #10659",
+        "Waiting for #10673, #10770, #10659",
         "assessment · integration"
       ],
       "files": [],
@@ -1911,7 +1924,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10717, #10738, #10494, #10456, #10600, #10602",
-        "PR #10702, #10746",
+        "PR #10702, #10746, #10766",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2281,8 +2294,9 @@
       "offered": true,
       "title": "Scheduler · Recheck an existing project assignment with current terms on its original base",
       "scope": "Project command recheck",
-      "outcome": "Generation 1 through 15:41 UTC. Pair current publication and approval at the first base through the real caller. D reads.",
+      "outcome": "Generation 2 on #10766. I and D compare a job that has now become a review or repair. Return through 16:27 UTC.",
       "holds": [
+        "PR #10766",
         "active · cloud-i"
       ],
       "files": [
@@ -2370,10 +2384,10 @@
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "PR #10761 at 7d635293 returned. Reopen the full pass and retain earlier gaps. G checks the bounded reads.",
+      "outcome": "Generation 2 on #10761. A and G check a stale overlapping status on the first page after a full pass. Return through 16:20 UTC.",
       "holds": [
         "PR #10761",
-        "review · project reviewer"
+        "active · cloud-a"
       ],
       "files": [
         "components/group-runner/examples/attempt-source.mts",
@@ -2410,9 +2424,10 @@
       "offered": true,
       "title": "Build Queue · Reopen an idle check and report each finding once as the list changes",
       "scope": "Idle finding handoff",
-      "outcome": "Compare three idle finding lists after a lost reply. audit-unresolved checks the saved evidence by 16:13 UTC.",
+      "outcome": "PR #10767 at 7a2a8d2e returned. Three changing lists give two local notices by finding. Await the owner decision on the installed case.",
       "holds": [
-        "active · proof-p3"
+        "PR #10767",
+        "review · project owner"
       ],
       "files": [
         "scripts/packages/cases/queue-idle.handoff.test.mjs"
@@ -2436,6 +2451,7 @@
       "outcome": "After #10738 returns, compare current PR membership between choices. Replan changed or unknown links before assigning the affected worker.",
       "holds": [
         "Waiting for #10738",
+        "PR #10766",
         "waiting · available worker"
       ],
       "files": [
@@ -2457,8 +2473,10 @@
       "offered": true,
       "title": "Merge Queue · Keep overlapping pairs contested until the whole group is confirmed",
       "scope": "Whole group evidence",
-      "outcome": "Keep overlapping pairs disputed through restart. A matching complete report may settle them. Preserve unrelated progress.",
-      "holds": [],
+      "outcome": "Compare pairwise and full group evidence on reopened journals. test-t2 reads through 16:22 UTC.",
+      "holds": [
+        "active · cloud-intake"
+      ],
       "files": [
         "components/merge-queue/src/resume.ts",
         "components/merge-queue/test/shared-landing.test.mts"
@@ -2477,8 +2495,10 @@
       "offered": true,
       "title": "Tickets · Keep a repeated disputed check from authorizing a second repair",
       "scope": "Disputed repair check",
-      "outcome": "Withhold repair recovery on disputed shared evidence. Verify both logins and one real recovery in a local fixture.",
-      "holds": [],
+      "outcome": "Check a repeated dispute about a shared run or switch before granting another repair. cloud-request reads through 16:22 UTC.",
+      "holds": [
+        "active · cloud-runner"
+      ],
       "files": [
         "components/group-tickets/src/acceptance.ts",
         "components/group-tickets/src/acceptance.test.ts"
@@ -2496,8 +2516,10 @@
       "offered": true,
       "title": "Scheduler · Read the published title and question for every worker, including held work",
       "scope": "Shared ticket descriptions",
-      "outcome": "Expose published descriptions for all known ticket IDs in the existing Scheduler queue reader. Keep holds, ranking and eligibility unchanged.",
-      "holds": [],
+      "outcome": "Expose the published question and prior reports for held and available rows. test-t5 reads through 16:22 UTC.",
+      "holds": [
+        "active · cloud-proof"
+      ],
       "files": [
         "components/group-scheduler/examples/queue.mts",
         "components/group-scheduler/examples/queue.test.mts"
@@ -2509,23 +2531,47 @@
         "10724": 10742
       }
     },
-    "10765": {
-      "question": "Can two reports for the same event window explain why verification changed from 9 to 12 ms without gathering any more evidence?",
+    "10768": {
+      "question": "With two attempts remaining and the reply to the first AB run lost, does a reopened caller confirm AB or move on to CD?",
       "offered": true,
-      "title": "Analytics · Show the evidence cutoff on a saved activity report",
-      "scope": "Saved evidence cutoff",
-      "outcome": "Name the UTC evidence cutoff on the shared cohort line used by the terminal and Dashboard. Preserve frozen counts and the event window.",
+      "title": "Merge Queue · Confirm a failing half before its sibling and retain the shared test limit",
+      "scope": "Failed group comparison",
+      "outcome": "Align the existing offline Merge Queue caller with BO-11 for confirmation order, charged attempts and unfinished work after a restart.",
       "holds": [],
       "files": [
-        "components/group-delivery/examples/activity.mts",
-        "components/group-delivery/examples/activity.test.mts"
+        "components/merge-queue/test/queue-consumer.mts",
+        "components/merge-queue/test/queue-consumer.test.mts"
       ],
       "needs": {
-        "9184": 9502,
-        "9185": 9677,
-        "9186": 9677,
-        "10726": 10737
+        "9100": 9460,
+        "9101": 9885,
+        "9102": 9885,
+        "9103": 9900
       }
+    },
+    "10770": {
+      "question": "When the same work is held, returned or reordered, can both adapters explain one set of queue facts without a second traversal of Build Order?",
+      "offered": true,
+      "title": "Donate · Use the shared Scheduler queue reader for order, dependencies and work in progress",
+      "scope": "One structural queue reader",
+      "outcome": "After #10741 and #10764 use the shared page reader once. Keep the contributor’s own-operation context, terms and reason text.",
+      "holds": [
+        "Waiting for #10741, #10764",
+        "PR #10752",
+        "waiting · project worker"
+      ],
+      "files": [
+        "components/donate/queue.ts",
+        "components/donate/queue.test.mjs"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701,
+        "10593": 10648,
+        "10724": 10742
+      },
+      "ownerAction": "The two adapter files need a project writer and owner review."
     }
   },
   "claims": [
@@ -2555,17 +2601,6 @@
       "packetDigest": "236e3e30a316cc848c2de56db9793fe8ea8b25a9543325850a09356d077f38f4"
     },
     {
-      "issue": 10738,
-      "op": "9b9300dc1258647776c2f3dd6f46dc0302f2083df7402582289773fc745c6414",
-      "generation": "1",
-      "expiresAtMs": 1798818081070,
-      "files": [
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "packetDigest": "3de5a46fad20d3be5ba025cce01c9085fc7a35d42fa66d808e3019f9cf3ded2f"
-    },
-    {
       "issue": 10755,
       "op": "40f536656da42475f124ebfff4012ac61598d4e36cf46165d3246566ebd9e91d",
       "generation": "1",
@@ -2578,14 +2613,59 @@
       "packetDigest": "2625da7f2f0e6cf659b974b7e0f67b8a42a4ea62ae793fc5b628dece797eb0b0"
     },
     {
-      "issue": 10756,
-      "op": "bb33e0e26ff989ca6ccdeb26a76a8490769aabe6802a9477a77df59874599763",
-      "generation": "1",
-      "expiresAtMs": 1798819987051,
+      "issue": 10753,
+      "op": "21f423d219639b25248fae90d229fd2e14f47767c80210a8f1927a9900a0a881",
+      "generation": "2",
+      "expiresAtMs": 1798820452226,
       "files": [
-        "scripts/packages/cases/queue-idle.handoff.test.mjs"
+        "components/group-runner/examples/attempt-source.mts",
+        "components/group-runner/examples/attempt-source.test.mts"
       ],
-      "packetDigest": "89546c587779922168b7a62aa7007dd7e26b6c9504508a41d56b947db8d6b090"
+      "packetDigest": "26cca3cefe8d6bd71de714836aab43f18d381109621e0d9e3098603de72f58ae"
+    },
+    {
+      "issue": 10762,
+      "op": "5d9b2e80f8d1b6fe5c9f5a60212611f3e7a98b83abd541423fa726295df2d7d6",
+      "generation": "1",
+      "expiresAtMs": 1798820570088,
+      "files": [
+        "components/merge-queue/src/resume.ts",
+        "components/merge-queue/test/shared-landing.test.mts"
+      ],
+      "packetDigest": "cfe956b78aa942d6c9a693fa48e065861079a8f3e7b2265e33ff1674807296f4"
+    },
+    {
+      "issue": 10764,
+      "op": "aa4b3d4063c6a3313a6c9cec8275ebe8372f5a98902d4a4611b049df2e319393",
+      "generation": "1",
+      "expiresAtMs": 1798820570312,
+      "files": [
+        "components/group-scheduler/examples/queue.mts",
+        "components/group-scheduler/examples/queue.test.mts"
+      ],
+      "packetDigest": "e6c143cc4598e5cfcfbd6ccb2dd05fc1d9ec041782ac503ed20fe39e1ef2b534"
+    },
+    {
+      "issue": 10763,
+      "op": "6fba842fcfc9940cff40a97e79a80cc9b0569f51f5f382ab86a53e6a351558c9",
+      "generation": "1",
+      "expiresAtMs": 1798820570561,
+      "files": [
+        "components/group-tickets/src/acceptance.test.ts",
+        "components/group-tickets/src/acceptance.ts"
+      ],
+      "packetDigest": "469fbaa3481e1dd556a827c336ecc71885532a674d1ede79c439a1d48135175a"
+    },
+    {
+      "issue": 10738,
+      "op": "8c5d388bb1c3c0c516920191686aa5968ef07c104ff208ba77806cb48be5f73a",
+      "generation": "2",
+      "expiresAtMs": 1798820835544,
+      "files": [
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts"
+      ],
+      "packetDigest": "bd64010e5a5da0e6a90029a859207535faa83c354b610cba682d35a6aafa8ed8"
     }
   ]
 }

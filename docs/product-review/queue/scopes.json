@@ -452,16 +452,30 @@
       "10724": 10742
     }
   },
-  "10765": {
+  "10768": {
     "files": [
-      "components/group-delivery/examples/activity.mts",
-      "components/group-delivery/examples/activity.test.mts"
+      "components/merge-queue/test/queue-consumer.mts",
+      "components/merge-queue/test/queue-consumer.test.mts"
     ],
     "needs": {
-      "9184": 9502,
-      "9185": 9677,
-      "9186": 9677,
-      "10726": 10737
+      "9100": 9460,
+      "9101": 9885,
+      "9102": 9885,
+      "9103": 9900
     }
+  },
+  "10770": {
+    "files": [
+      "components/donate/queue.ts",
+      "components/donate/queue.test.mjs"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10593": 10648,
+      "10724": 10742
+    },
+    "ownerAction": "The two adapter files need a project writer and owner review."
   }
 }
