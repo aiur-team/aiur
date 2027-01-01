@@ -114,10 +114,12 @@ export function retireSession(binding: Binding, store: Store): void {
  * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
  * A matching refresh retires the previous handle even if local validation fails. A pending turn can still settle its cost.
  * A refresh may shorten this handle's time but cannot extend the attempt's original deadline.
+ * Retiring a handle does not cancel its attempt. To block further turns, keep refusing access or, for coordinated work, end its ownership.
  * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
  * @param clock - Current time in milliseconds on the same clock as the deadline.
  * @param canUse - A synchronous veto from the caller. Check all required grants and the optional ID, if given.
  * @returns A ready handle or refusal. Route each distinct setup key to one decision for its affected step.
+ * No refusal, including `unsupported` with `permissions`, shows that no session was opened. Never close a spending hold as zero because of one.
  * The local handle accepts voluntary milestones and requested replies. Retain its journal for recovery.
  */
 export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number,
@@ -220,6 +222,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       save: { ...prior, handle, retired: false, delivered: [] } }
   })
   if (start.kind !== 'opening') return start
+  const { isNew } = start
   limits.deadlineMs = start.deadlineMs
   if (currentTime() === 'deadline') return unsupported(['deadline'])
   // Refuse on this handle only, without another host check.
@@ -232,12 +235,17 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   // A new row is already saved. Only its owner can say that nothing opened, so a later start may look it up but never opens again.
   if (denied()) return start.isNew ? uncertain : refuseHandle()
   const session = start.session ??
-    await (start.isNew ? provider.open(copyBinding(binding)) : provider.find(attempt)).catch(() => null)
+    await (isNew ? provider.open(copyBinding(binding)) : provider.find(attempt)).catch(() => null)
   // Session identity survives a late reply. Only the current owner can use it.
   type SetupCheck = number | ReturnType<typeof unsupported> | typeof uncertain
   function checkpoint(change?: Partial<Saved>) {
     const checked = store.transact<SetupCheck>(attempt, saved => {
-      if (saved?.handle !== handle || saved.retired) return { result: uncertain }
+      if (saved?.handle !== handle || saved.retired || (saved.session ?? session) !== session) {
+        // The original opener can still name its session. It regains no handle and replaces no other identity.
+        const late = change && present(change.session) && isNew && saved && saved.session === undefined &&
+          sameBinding(saved.binding, binding)
+        return { result: uncertain, ...(late && { save: { ...saved, session: change.session } }) }
+      }
       const now = admittedAt()
       if (typeof now === 'string') return {
         result: unsupported([now]), save: { ...saved, ...(session && { session }), retired: true },
