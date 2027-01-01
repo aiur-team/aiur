@@ -127,15 +127,20 @@ export type Kept = {
   open: (Open & { earlier?: true })[]
 }
 
+/** Name a new pass before the first request, so that no late page of another pass can take its place. Nothing is known yet, so it is not complete. */
+export function beginPass(project: string, viewer: string): { mark: Mark, kept: Kept } {
+  const pass = randomUUID()
+  return { mark: { project, viewer, pass }, kept: { pass, open: [], gaps: [], complete: false } }
+}
+
 /**
- * Join a page to the earlier ones of its pass. It saves nothing. Pass no `kept` to begin a pass, and keep the old result for as long as it
- * is needed. The result names no project and no viewer, so keep one for each.
+ * Join a page to the earlier ones of its pass. It saves nothing. Keep the result of the pass before for as long as it is
+ * needed. A result names no project and no viewer, so keep one for each.
  * Each page was checked for access only when it was delivered. So whoever shows kept attempts later has to ask for the access again,
  * and `showAttempt` does that.
  * @throws For a page of another pass. A late reply must not replace what a newer pass found.
  */
-export function addPage(kept: Kept | undefined, page: Page): Kept {
-  const before: Kept = kept ?? { pass: page.pass, open: [], gaps: [], complete: false }
+export function addPage(before: Kept, page: Page): Kept {
   if (before.pass !== page.pass) throw Error('A page of another pass')
   if (page.again) return { ...before, open: before.open.map(one => ({ ...one, earlier: true })) }
   const open = new Map<string, Kept['open'][number]>(), gaps = new Set([...before.gaps, ...page.gaps])
@@ -216,15 +221,15 @@ function checkMark({ project, viewer, pass, page, history, state, last, after, g
  * Show the attempts of one project whose start nobody confirmed, one page of records at a time. It saves nothing.
  * A pass ends at the last key that existed when it began. What comes in meanwhile makes it incomplete, and the next pass finds it.
  * @param limit - The records that one request reads, so also the most attempts on its page. The owner of each is asked at most once.
- * @param mark - From the previous request of this pass. Leave it out to begin.
+ * @param mark - From `beginPass`, and then from the previous request of this pass.
  * @param show - Runs right after the last check. Give the page to `addPage`.
  * @returns 'withheld' without access, whatever the records are like. Otherwise `next` if the pass is not finished.
  */
-export async function showOpenAttempts({ project, limit = 200, mark }: { project: string, limit?: number, mark?: Mark }, host: ListHost, show: (page: Page) => undefined) {
+export async function showOpenAttempts({ project, limit = 200, mark }: { project: string, limit?: number, mark: Mark }, host: ListHost, show: (page: Page) => undefined) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw Error('Invalid limit')
   const { viewer } = host
   if (!viewer?.trim()) throw Error('Invalid viewer')
-  const from: Mark = structuredClone(mark ?? { project, viewer, pass: randomUUID() })
+  const from = structuredClone(mark)
   checkMark(from, { project, viewer })
   function ask<T>(question: () => T) { try { return question() } catch { return } }
   const listed = () => ask(() => host.list(project)) === true
