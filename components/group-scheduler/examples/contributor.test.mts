@@ -20,7 +20,7 @@ type Task = { issue: number, files: string[] }
 type Draft = { number: number, issue: number, head: string, files: string[] }
 /** The published page, as both callers read it. */
 type Page = QueuePage & { donations: Record<string, { files: string[] }> }
-type World = { home: string, lead: string, page: Page, location: Location } & Record<string, any>
+type World = { home: string, lead: string, page: Page, location: Location, stops: (() => unknown)[] } & Record<string, any>
 
 const fixture = import.meta.resolve('../../donate/test-services.mjs')
 const head = 'd'.repeat(40), evidence = 'e'.repeat(64)
@@ -85,7 +85,12 @@ if (process.argv[2] === '--inside') {
   process.exit()
 }
 
-const world = (t: TestContext, tasks?: Task[]): World => setup(t, tasks)
+function world(t: TestContext, tasks?: Task[]): World {
+  const stops: World['stops'] = []
+  // Stop the processes before their folder is removed. If that removal fails, no later cleanup runs.
+  t.after(async () => { for (const stop of stops) await stop() })
+  return Object.assign(setup(t, tasks), { stops })
+}
 /** What an internal worker would get now. The whole preparation runs on a copy of the desk. */
 async function choice(w: World, more: Inside = {}) {
   const lead = mkdtempSync(join(w.home, 'copy-')), location = { ...w.location, file: join(lead, 'desk.sqlite') }
@@ -273,14 +278,22 @@ function within<T>(event: Promise<T>, what: string, ms = 20_000) {
   return Promise.race([event, new Promise<never>((_, fail) => { timer = setTimeout(() => fail(Error('No ' + what)), ms) })]).finally(() => clearTimeout(timer))
 }
 /** The contributor's decision in its own process. At the deadline, and when the test ends, the process is stopped too, so it cannot keep the lock. */
-function contributor(t: TestContext, w: World, env: object, id: number) {
+function contributor(w: World, env: object, id: number) {
   const child = spawn(process.execPath, ['--import', fixture, join(w.seed, 'components/donate/desk.mts'), 'take', w.lead, String(id)], { cwd: w.seed, env: { ...w.common, ...env } })
   let text = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', part => { text += part })
-  const closed = new Promise<{ text: string, value?: { result: string }, signal: string | null }>(done => child.on('close', (code, signal) =>
-    done({ text, signal, ...code === 0 && { value: JSON.parse(text) } })))
-  const stop = () => { child.kill('SIGKILL'); return closed }
-  t.after(stop)
+  child.on('error', error => { text += error })
+  const closed = new Promise<{ text: string, value?: { result: string }, signal: string | null }>(done => child.on('close', (code, signal) => {
+    // Always answer. An error here would leave everybody waiting, also the cleanup.
+    try { done({ text, signal, ...code === 0 && { value: JSON.parse(text) } }) } catch { done({ text, signal }) }
+  }))
+  const stop = () => {
+    child.kill('SIGKILL')
+    // A process that it started can still hold these open.
+    for (const stream of [child.stdout, child.stderr]) stream.destroy()
+    return closed
+  }
+  w.stops.push(stop)
   return { closed, result: (ms?: number) => within(closed, 'contributor result', ms).catch(async error => { await stop(); throw error }) }
 }
 /** The command gives no answer now. A slow start looks the same, so this can miss a fault but never invents one. */
@@ -288,10 +301,10 @@ async function waits(command: Promise<unknown>) {
   assert.equal(await Promise.race([command, new Promise(wait => setTimeout(wait, 1500, 'waits'))]), 'waits')
 }
 /** Start the internal caller in its own process and wait until it has reached this point. */
-async function rival(t: TestContext, w: World, options: { point: 'before' | 'during', only?: number[], unlocked?: boolean }) {
+async function rival(w: World, options: { point: 'before' | 'during', only?: number[], unlocked?: boolean }) {
   const { home, lead, location } = w
   const child = spawn(process.execPath, [import.meta.filename, '--inside', JSON.stringify({ w: { home, lead, location }, ...options })], { stdio: ['pipe', 'pipe', 'inherit'] })
-  t.after(() => child.kill('SIGKILL'))
+  w.stops.push(() => { child.kill('SIGKILL'); return closed.catch(() => {}) })
   let text = ''
   const reached = new Promise<void>(done => child.stdout.on('data', part => { text += part; if (text.includes('\n')) done() }))
   const closed = new Promise<Awaited<ReturnType<typeof inside>>>((done, fail) => child.on('close', () => {
@@ -322,8 +335,8 @@ async function gate(t: TestContext, w: World) {
 
 test('two processes that want the same ticket get one writer', { timeout: 90_000 }, async t => {
   // The contributor is inside its decision when the internal caller, with its plan ready, asks for the lock.
-  const w = world(t), id = ask(w, first), stop = await gate(t, w), donor = contributor(t, w, stop.env, id)
-  const release = await stop.open(), team = await rival(t, w, { point: 'before' }), ended = team.finish()
+  const w = world(t), id = ask(w, first), stop = await gate(t, w), donor = contributor(w, stop.env, id)
+  const release = await stop.open(), team = await rival(w, { point: 'before' }), ended = team.finish()
   // An earlier assertion can fail first. Then nobody reads this result.
   ended.catch(() => {})
   assert.deepEqual(writers(w), [])
@@ -334,7 +347,7 @@ test('two processes that want the same ticket get one writer', { timeout: 90_000
   assert.deepEqual(writers(w), [first.issue])
 
   // The internal caller is inside its decision when the contributor's command starts.
-  const v = world(t), late = ask(v, first), holder = await rival(t, v, { point: 'during' }), waiting = contributor(t, v, {}, late)
+  const v = world(t), late = ask(v, first), holder = await rival(v, { point: 'during' }), waiting = contributor(v, {}, late)
   await waits(waiting.closed)
   assert.equal((await holder.finish()).got, first.issue)
   assert.equal((await waiting.result()).value?.result, 'blocked')
@@ -342,7 +355,7 @@ test('two processes that want the same ticket get one writer', { timeout: 90_000
 })
 
 test('a contributor that hangs inside its decision is stopped, and the next decision goes on', { timeout: 90_000 }, async t => {
-  const w = world(t), id = ask(w, first), stop = await gate(t, w), stuck = contributor(t, w, stop.env, id)
+  const w = world(t), id = ask(w, first), stop = await gate(t, w), stuck = contributor(w, stop.env, id)
   // It holds the lock now, and its last look at the page never ends.
   await stop.open()
   await assert.rejects(stuck.result(200), /No contributor result/)
@@ -357,7 +370,7 @@ test('without the shared lock, two processes start both tickets of a pair', { ti
   for (const unlocked of [false, true]) {
     const w = world(t)
     w.set(pair)
-    const id = ask(w, first), team = await rival(t, w, { point: 'during', only, unlocked }), donor = contributor(t, w, {}, id)
+    const id = ask(w, first), team = await rival(w, { point: 'during', only, unlocked }), donor = contributor(w, {}, id)
     // Without the lock the contributor decides at once. With it, the command answers only after the internal decision.
     if (unlocked) assert.equal((await donor.result()).value?.result, 'confirmed')
     else await waits(donor.closed)
