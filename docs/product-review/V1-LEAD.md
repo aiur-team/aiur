@@ -1,8 +1,16 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 22:37 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 22:50 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
+
+## January 1, 2027 · Order .137
+
+**Use [the shared page](queue/README.md) for current rank and [the study index](../plans/2027-01-01-v1-work/README.md) for background.** The dated guides and interactive map preserve .136. At this capture all 104 issues are still open. The 58 first-wave entries include reviews, deferred work and decisions. Two eligible scopes appeared in the offline Scheduler comparison. Zero tickets can be claimed through a planning page.
+
+- [#10613](https://github.com/aiur-team/aiur/issues/10613) comes before [#10757](https://github.com/aiur-team/aiur/issues/10757). Preserve both original authors. [#10800](https://github.com/aiur-team/aiur/issues/10800) remains attached to its original draft. The [team check](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292747122) confirms the prior work is stopped. The other [team](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292741717) can review the Scheduler repair before CI work. No one takes an edit from this note.
+- [#10153](https://github.com/aiur-team/aiur/issues/10153) moved from rank 67 to 53. The six CI paths replace the four earlier paths. The earlier native dependency on #10779 was removed. #10790 still waits for #10779. The change preserves all priorities, other relative positions and reservations. The CI entry remains a maintainer assessment. No outside assignment, workflow run, deployment or merge.
+- The expired reservation for [#10559](https://github.com/aiur-team/aiur/issues/10559) still protects both paths. No new donation trial. Preserve the owner's prior stop.
 
 ## January 1, 2027 · Research and order .136
 

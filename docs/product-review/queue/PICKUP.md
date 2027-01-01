@@ -4,7 +4,7 @@
 
 ## Can I start?
 
-**[Look up your ticket](../../plans/2027-01-01-v1-work/order.md)** · The dated research guide lists priority, role, complexity, conflicts, who acts next and examples of acceptable results. At revision .136 no new assignment was available. Earlier invitations cannot grant a claim. Use the current queue for the actual decision. If the next step depends on an unfamiliar team name, ask on the existing issue. The lead can route it without a private chat.
+**[Look up your ticket](../../plans/2027-01-01-v1-work/order.md)** · The dated research guide lists priority, role, complexity, conflicts, who acts next and examples of acceptable results. Rank, role, exact files and holds can change after the study date. Check the current row first. The “Parallel” marker describes a rehearsal. A named author’s stopped draft stays with that author. Earlier invitations cannot grant a claim. Use the current queue for the actual decision. If the next step depends on an unfamiliar team name, ask on the existing issue. The lead can route it without a private chat.
 
 **Read `mode`, `taken` and `base` first.** The [queue](README.md) shows the observation time, V1 commit, open work and holds. In `planning`, **0 tickets can be claimed through this page** even if the list contains offers. The [trial is stopped](TRIAL.md). No restart window or staffed pickup interval is confirmed. Check the data timestamp and V1 revision again before relying on a page.
 

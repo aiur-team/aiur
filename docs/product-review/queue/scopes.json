@@ -1,17 +1,19 @@
 {
   "10153": {
     "files": [
-      "checks/donate.test.mjs",
-      "checks/donate-pickup.test.mjs",
-      "scripts/test-components.mts",
-      "scripts/ci/plan.mts"
+      ".github/workflows/v1.yml",
+      "TESTING.md",
+      "checks/ci-groups.test.mjs",
+      "checks/outside-work.test.mjs",
+      "scripts/ci/groups.mts",
+      "scripts/ci/run.mts"
     ],
     "needs": {
       "9340": 9446,
       "10144": 10150,
       "10148": 10152
     },
-    "ownerAction": "CI maintainer. No lost or weakened test, timeout change or manual hosted run."
+    "ownerAction": "CI maintainer only. Keep the eight-minute limit, review gates and all checks. No outside workflow edits, manually started runs or landing without the owner."
   },
   "10238": {
     "files": [
@@ -385,7 +387,8 @@
       "10700": 10706,
       "10724": 10742,
       "10738": 10766
-    }
+    },
+    "ownerAction": "Original author of #10804 and independent reader. Retain the current-pass boundary. No change to continuation."
   },
   "10764": {
     "files": [

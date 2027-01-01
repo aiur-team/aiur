@@ -16,6 +16,16 @@ test('every open ticket has a single public position and a scope record', () => 
   assert.equal(page.base, input.base)
 })
 
+test('each queue row shows its captured worker role, complexity, lane and feature without borrowing a neighbor’s labels', () => {
+  const rows=doc.split('\n').filter(line=>/^\| \*\*\d+\*\* · W/.test(line))
+  for (const [index,id] of page.order.entries()) {
+    const labels=input.issues.find(([n])=>String(n)===id)[2]
+    const expected=labels.filter(label=>/^(role|complexity|lane|feature):/.test(label)).sort()
+    const actual=[...rows[index].matchAll(/`((?:role|complexity|lane|feature):[a-z0-9-]+)`/g)].map(m=>m[1]).sort()
+    assert.deepEqual(actual,expected,id)
+  }
+})
+
 test('the same open work appears once in the graph, queue and human view', () => {
   const graph = page.waves.flat().map(String)
   assert.deepEqual(graph.sort(), [...page.order].sort())

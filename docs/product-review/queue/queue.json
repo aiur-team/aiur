@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.136",
+  "revision": "2027-01-01.137",
   "base": "383e2f9fda8e382c58abc36acb3d7fb35ffadf5b",
-  "taken": "2027-01-01 21:45:29 UTC",
+  "taken": "2027-01-01 22:50:57 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -66,6 +66,7 @@
     "10295",
     "10238",
     "10296",
+    "10153",
     "10544",
     "10559",
     "10634",
@@ -80,7 +81,6 @@
     "10235",
     "10237",
     "10405",
-    "10153",
     "9095",
     "9133",
     "10720",
@@ -127,7 +127,6 @@
     "10291",
     "9064",
     "10600",
-    "10613",
     "10659",
     "10673",
     "10674",
@@ -138,7 +137,6 @@
     "10741",
     "10751",
     "10753",
-    "10757",
     "10764",
     "10773",
     "10775",
@@ -172,6 +170,7 @@
     "10295",
     "10238",
     "10296",
+    "10153",
     "10544",
     "10559",
     "10634",
@@ -186,7 +185,6 @@
     "10235",
     "10237",
     "10405",
-    "10153",
     "9095",
     "9133",
     "10720",
@@ -335,6 +333,7 @@
     [
       "10107",
       "10133",
+      "10153",
       "10233",
       "10238",
       "10262",
@@ -392,7 +391,6 @@
       "9906"
     ],
     [
-      "10153",
       "10235",
       "10237",
       "10376",
@@ -665,9 +663,6 @@
     "9422": [
       9064
     ],
-    "10153": [
-      10779
-    ],
     "10234": [
       10408,
       10431
@@ -772,6 +767,9 @@
   },
   "donations": {
     "9064": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/9064#issuecomment-8291718570"
+      ],
       "question": "Which retained evidence would let a second operator distinguish a lost start reply from an attempt the provider never received? Use existing reports only.",
       "offered": true,
       "title": "Agent Runner — Delegate from an isolated Node caller",
@@ -928,6 +926,9 @@
       }
     },
     "9210": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/9210#issuecomment-8291926274"
+      ],
       "question": "Can one project regain contact while a different project remains partial, using one snapshot for both consumers?",
       "offered": true,
       "title": "Fleet View — Verify one view in two consumers",
@@ -947,6 +948,9 @@
       }
     },
     "9254": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/9254#issuecomment-8291718813"
+      ],
       "question": "Which receipt would let a reader distinguish a delivered message from a message the intended worker actually read after reconnect?",
       "offered": true,
       "title": "Message Delivery — Replay a disconnected worker handoff",
@@ -1383,29 +1387,31 @@
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291572684",
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291621457",
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291633509",
-        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291667814"
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291667814",
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8292495533"
       ],
       "question": "Can independent selection detect a missing file while full runs meet eight minutes and leave the proposed 370-second margin?",
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Four published files follow #10779. The proposed six-file replacement tests selection first, then V1 and #10792 on a new candidate. Keep the original draft and all checks. Scope and hosted run remain held.",
+      "outcome": "Selection first in the six-file plan. Show independent coverage, a failed dropped-file control, then the full candidate, V1 and #10792 on a new revision if authorized. The earlier four files are superseded. #10790 still waits for #10779. Keep the original draft. No hosted action.",
       "holds": [
-        "Waiting for #10779",
-        "assessment · project owner"
+        "assessment · CI maintainer"
       ],
       "files": [
-        "checks/donate.test.mjs",
-        "checks/donate-pickup.test.mjs",
-        "scripts/test-components.mts",
-        "scripts/ci/plan.mts"
+        ".github/workflows/v1.yml",
+        "TESTING.md",
+        "checks/ci-groups.test.mjs",
+        "checks/outside-work.test.mjs",
+        "scripts/ci/groups.mts",
+        "scripts/ci/run.mts"
       ],
       "needs": {
         "9340": 9446,
         "10144": 10150,
         "10148": 10152
       },
-      "ownerAction": "CI maintainer. No lost or weakened test, timeout change or manual hosted run."
+      "ownerAction": "CI maintainer only. Keep the eight-minute limit, review gates and all checks. No outside workflow edits, manually started runs or landing without the owner."
     },
     "10233": {
       "reports": [
@@ -1549,13 +1555,15 @@
         "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8284922356",
         "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8285002682",
         "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8289979410",
-        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282"
+        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282",
+        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8292212155",
+        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8292468728"
       ],
       "question": "Which of the 20 linked steps still lacks independent proof that the promised change landed, and what would establish the missing game result?",
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "OGM PRs 5175 and 5176 landed. The review example was simulated. Preserve the existing writer. Still need a real Request, review version, visible game result and independent read. Keep #10295 and #10296 separate.",
+      "outcome": "All 51 files listed in four V1 packages matched OGM 66ec606a. No deployment or switch evidence yet. Keep the existing writer. Separate a playable game change from the Aiur worker, approval, interruption, review and return. The round and displayed version for each rating await an owner decision.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1873,13 +1881,20 @@
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291448006",
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291485629",
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291573171",
-        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291635546"
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291635546",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292118386",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292158339",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292326138",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292388237",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292640861",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292741717",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8292747122"
       ],
       "question": "Which production caller still lacks an observation and who can provide it?",
       "offered": true,
       "title": "Aiur V1 · Agent coordination and handoffs",
       "scope": "Handoffs",
-      "outcome": "Maintain one desk and order. Fourteen narrow returns have local evidence. #10757 needs repair. Keep #10613 and #10800 with the original authors. #10559 still awaits PC. Research before edits. No outside trial.",
+      "outcome": "Keep the shared order, current scope, one desk and earlier authors. Fourteen narrow returns have local evidence. #10757 still needs the known PR repair. #10153 now has six maintainer files. A reviewed plan and a published offer do not confirm a start.",
       "holds": [
         "Awaiting exact return files",
         "active · Codex"
@@ -2149,10 +2164,8 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Generation 5 returned. Same five files and all scenarios. Correct the two earlier expectations. Respect the selected picture identities, explicit removal, a genuinely free slot and a check-only press. No new confirmation.",
-      "holds": [
-        "review · cloud-ci"
-      ],
+      "outcome": "Preserve 6fd97914 and draft 4. Original author to repair the three picture histories. Only the two accepted expectation changes, all scenarios retained. Independent reader proof-p2. Local only. A new claim and acknowledgment are required.",
+      "holds": [],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts",
@@ -2537,16 +2550,15 @@
         "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8285155510",
         "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8290955498",
         "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8290981689",
-        "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8291155812"
+        "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8291155812",
+        "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8292495794"
       ],
       "question": "Does the proposed second choice refresh for a lost list, including a formerly empty list, while stable unrelated input still works?",
       "offered": true,
       "title": "Scheduler · Recheck linked pull requests that appear during the same assignment pass",
       "scope": "New PR between selections",
-      "outcome": "#10804 landed. Original writer to cover a known PR whose previously readable links disappear within a pass. Preserve 901. #10488 owns the complete host read across retries. Keep #10797 paused.",
-      "holds": [
-        "assessment · integration"
-      ],
+      "outcome": "Preserve 901. Refresh when a known PR loses its formerly readable links during the pass, including an empty list. Keep the stable controls. The original writer needs a new claim. #10488 owns the complete host read across retries. #10797 remains paused.",
+      "holds": [],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
         "components/group-scheduler/examples/project-queue.test.mts"
@@ -2560,7 +2572,8 @@
         "10700": 10706,
         "10724": 10742,
         "10738": 10766
-      }
+      },
+      "ownerAction": "Original author of #10804 and independent reader. Retain the current-pass boundary. No change to continuation."
     },
     "10764": {
       "question": "Can a worker on a held ticket see its actual title, question and earlier reports from the same queue revision without requesting files?",
@@ -2860,7 +2873,7 @@
       "offered": true,
       "title": "BO-36 · Align the active Inbox acceptance text with confirmed replacements and preserve the filed ticket",
       "scope": "Inbox acceptance rule",
-      "outcome": "Generation 1 returned. Preserve 704380ac and the author’s draft #10806. Distinguish a missing row, conflicting copies and replacement. State panel evidence at a revision so either order with #10794 stays correct. No renewal yet.",
+      "outcome": "Preserve #10806 at 704380ac. Original author and independent reader only. A missing row alone cannot show replacement. Distinguish conflicting copies and missing coverage. Match the panel statement to its actual revision. No other files or model change.",
       "holds": [
         "PR #10806",
         "review · cloud-request"

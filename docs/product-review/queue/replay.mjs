@@ -131,13 +131,27 @@ const links=nums=>nums.map(n=>link(n)).join(' · ')||'—'
 const fmt=s=>s.replace(/#(\d+)/g,(_,n)=>link(n)).replaceAll('|','\\|')
 const next=rows.filter(r=>r.available)
 const files={}
+// The CI plan describes a maintained workflow. Its path list never opens contributor pickup.
+const ciFiles = [
+  ".github/workflows/v1.yml",
+  "TESTING.md",
+  "checks/ci-groups.test.mjs",
+  "checks/outside-work.test.mjs",
+  "scripts/ci/groups.mts",
+  "scripts/ci/run.mts"
+]
+if (scopes[10153]) {
+  assert.deepEqual(scopes[10153].files.slice().sort(), ciFiles, 'review the selected six paths together')
+  assert.match(scopes[10153].ownerAction, /^CI maintainer only\./)
+
+}
 const donations=Object.fromEntries(rows.map(r=>{
   const spec=scopes[r.n]
   const reasons=[]
   if(!spec) reasons.push('Awaiting exact return files')
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
-    for(const path of spec.files) assert((spec.ownerAction && r.n===10800 && ["docs/formal/BO-36.mts","docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts","docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-36.md"].includes(path)) || (spec.ownerAction && r.n===10790 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10786 && ["TESTING.md"].includes(path)) || (spec.ownerAction && r.n===10779 && ["scripts/ci/inputs.mts","scripts/ci/plan.test.mts"].includes(path)) || (spec.ownerAction && r.n===10755 && ["docs/formal/BO-19/run.mts","docs/formal/BO-19/run.test.mts"].includes(path)) || (spec.ownerAction && r.n===10722 && ["docs/formal/BO-09/next-action.mts","docs/formal/BO-09/next-action.test.mts"].includes(path)) || (spec.ownerAction && r.n===10374 && path==='components/group-runner/package.json') || (spec.ownerAction && r.n===10710 && ["docs/formal/BO-30.mts","docs/formal/BO-30/hosts.mts"].includes(path)) || (spec.ownerAction && r.n===10696 && ["scripts/packages/cases/evidence.test.mjs"].includes(path)) || (spec.ownerAction && r.n===10412 && path==='docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md') || (spec.ownerAction && r.n===10689 && ["components/merge-queue/package.json"].includes(path)) || (spec.ownerAction && r.n===10470 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10415 && ["docs/research/2026-12-31-worker-verification/README.md","docs/research/2026-12-31-worker-verification/TESTS.md","docs/research/2026-12-31-worker-verification/TestsDeliveries.lean","docs/research/2026-12-31-worker-verification/tests-deliveries.mts","docs/research/2026-12-31-worker-verification/tests-deliveries.sh","docs/research/2026-12-31-worker-verification/CLAIMS.md","docs/research/2026-12-31-worker-verification/claims-fence.lean","docs/research/2026-12-31-worker-verification/claims-explore.lean","docs/research/2026-12-31-worker-verification/claims-replay.mjs","docs/research/2026-12-31-worker-verification/claims-mutate.mjs","docs/research/2026-12-31-worker-verification/claims-run.sh"].includes(path)) || (spec.ownerAction && r.n===10654 && ["docs/formal/BO-10/verify.mts"].includes(path)) || (spec.ownerAction && r.n===10640 && ["docs/formal/BO-02.mts"].includes(path)) || (spec.ownerAction && r.n===10598 && ["docs/formal/BO-10.mts","docs/formal/BO-10/verify.mts"].includes(path)) || (spec.ownerAction && r.n===10576 && ["docs/formal/BO-23.mts","docs/formal/BO-23/pools.mts"].includes(path)) || (spec.ownerAction && r.n===10574 && ["components/group-triggers/package.json"].includes(path)) || (spec.ownerAction && r.n===10567 && path==='scripts/packages/cases/setup.test.mjs') || (spec.ownerAction && r.n===10562 && ['docs/formal/BO-25.mts','docs/formal/BO-25/ledger.mts'].includes(path)) || (spec.ownerAction && r.n===10544 && path==='docs/api.json') || (spec.ownerAction && r.n===10526 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10153 && ['checks/donate.test.mjs','checks/donate-pickup.test.mjs','scripts/test-components.mts','scripts/ci/plan.mts','scripts/ci/plan.test.mts'].includes(path)) || (spec.ownerAction && ['docs/spec/volunteer-agents.md','docs/formal/BO-22.mts','docs/formal/BO-40.mts','docs/formal/Donate.mts'].includes(path)) || (spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.(?:test|spec))?\.(?:md|ts|mts|mjs)$/.test(path),path)
+    for(const path of spec.files) assert((spec.ownerAction && r.n===10800 && ["docs/formal/BO-36.mts","docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts","docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-36.md"].includes(path)) || (spec.ownerAction && r.n===10790 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10786 && ["TESTING.md"].includes(path)) || (spec.ownerAction && r.n===10779 && ["scripts/ci/inputs.mts","scripts/ci/plan.test.mts"].includes(path)) || (spec.ownerAction && r.n===10755 && ["docs/formal/BO-19/run.mts","docs/formal/BO-19/run.test.mts"].includes(path)) || (spec.ownerAction && r.n===10722 && ["docs/formal/BO-09/next-action.mts","docs/formal/BO-09/next-action.test.mts"].includes(path)) || (spec.ownerAction && r.n===10374 && path==='components/group-runner/package.json') || (spec.ownerAction && r.n===10710 && ["docs/formal/BO-30.mts","docs/formal/BO-30/hosts.mts"].includes(path)) || (spec.ownerAction && r.n===10696 && ["scripts/packages/cases/evidence.test.mjs"].includes(path)) || (spec.ownerAction && r.n===10412 && path==='docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md') || (spec.ownerAction && r.n===10689 && ["components/merge-queue/package.json"].includes(path)) || (spec.ownerAction && r.n===10470 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10415 && ["docs/research/2026-12-31-worker-verification/README.md","docs/research/2026-12-31-worker-verification/TESTS.md","docs/research/2026-12-31-worker-verification/TestsDeliveries.lean","docs/research/2026-12-31-worker-verification/tests-deliveries.mts","docs/research/2026-12-31-worker-verification/tests-deliveries.sh","docs/research/2026-12-31-worker-verification/CLAIMS.md","docs/research/2026-12-31-worker-verification/claims-fence.lean","docs/research/2026-12-31-worker-verification/claims-explore.lean","docs/research/2026-12-31-worker-verification/claims-replay.mjs","docs/research/2026-12-31-worker-verification/claims-mutate.mjs","docs/research/2026-12-31-worker-verification/claims-run.sh"].includes(path)) || (spec.ownerAction && r.n===10654 && ["docs/formal/BO-10/verify.mts"].includes(path)) || (spec.ownerAction && r.n===10640 && ["docs/formal/BO-02.mts"].includes(path)) || (spec.ownerAction && r.n===10598 && ["docs/formal/BO-10.mts","docs/formal/BO-10/verify.mts"].includes(path)) || (spec.ownerAction && r.n===10576 && ["docs/formal/BO-23.mts","docs/formal/BO-23/pools.mts"].includes(path)) || (spec.ownerAction && r.n===10574 && ["components/group-triggers/package.json"].includes(path)) || (spec.ownerAction && r.n===10567 && path==='scripts/packages/cases/setup.test.mjs') || (spec.ownerAction && r.n===10562 && ['docs/formal/BO-25.mts','docs/formal/BO-25/ledger.mts'].includes(path)) || (spec.ownerAction && r.n===10544 && path==='docs/api.json') || (spec.ownerAction && r.n===10526 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10153 && ciFiles.includes(path)) || (spec.ownerAction && ['docs/spec/volunteer-agents.md','docs/formal/BO-22.mts','docs/formal/BO-40.mts','docs/formal/Donate.mts'].includes(path)) || (spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.(?:test|spec))?\.(?:md|ts|mts|mjs)$/.test(path),path)
   }
   const proof=deliveryMap(r.originalNeeds,records,all,src.followUpLandings,spec?.needs)
   if (!r.offered) reasons.push('Offer paused')
@@ -171,6 +185,11 @@ if (src.claimsDigest !== undefined) {
   const records = process.argv[3] ? JSON.parse(readFileSync(process.argv[3],'utf8')) : JSON.parse(local('queue.json')).claims
   publicPage.claims = checkProjection(publicPage,records,src.claimsDigest,pickupQueue)
 }
+if (scopes[10153]) {
+  const {pickupQueue} = await import(new URL('donate/queue.ts',root))
+  const ci = pickupQueue(publicPage).find(10153)
+  assert(!ci.task && ci.waits.includes('A file needs the owner'), 'the contributor route must leave the CI workflow with its owner')
+}
 const capacity=await observeCapacity(root,publicPage,scopes,reviewPaths)
 // Reverse only direct dependency links, in the same order as the rows. A link never makes work available.
 const dependents=new Map(rows.map(r=>[r.n,{last:[],others:[]}]))
@@ -186,10 +205,18 @@ function connections(row) {
     +(others.length?'<br>Other inputs remain for · '+links(others):'')
 }
 const titleText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('|','\\|')
+// Show the captured issue labels in place. They grant no role, claim or change of priority.
+function ticketLabels(n) {
+  const labels = records.get(n)[2]
+  const tags = labels.filter(label => /^(?:role|complexity|lane|feature):[a-z0-9-]+$/.test(label))
+  return tags.length ? '<br>' + tags.map(label => '`' + label + '`').join(' ') : ''
+}
 const md=[
   '# Aiur V1 build order and queue',
   '',
   '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+offers.length+' [offered tickets]('+query+')',
+  '',
+  '**New here?** This is a planning snapshot. No new ticket may be claimed through it. A worker role, an old invitation or an expired reservation cannot start work. See [Can I start?](PICKUP.md#can-i-start) and ask on the relevant issue if the owner is unfamiliar.',
   '',
   'Everyone uses the [same order](queue.json). Start at rank 1 below. Read the issue, current claims and [handoffs]('+rootUrl+'issues/10447) first. Check the next unfinished action against your tools and agreement. [How to continue](PICKUP.md) · [Acceptance](acceptance.md) · [Replay](method.md)',
   '',
@@ -226,7 +253,7 @@ for (const p of [1,2,3,4]) {
     const proof=item.reports?.length ? '<br>Reported · '+item.reports.map((url,i)=>'[evidence '+(i+1)+']('+url+')').join(' · ') : ''
     const question=item.question ? '<br>**Independent check** · '+fmt(item.question) : ''
     const note=item.ownerAction ? '<br>Owner · '+fmt(item.ownerAction) : ''
-    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+'<br>'+titleText(item.title)+' | '+workState(capacity,r,fmt)+(pr?'<br>'+pr:'')+' | '+connections(r)+' | '+fmt(r.action)+proof+question+paths+note+' |')
+    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+'<br>'+titleText(item.title)+' | '+workState(capacity,r,fmt)+(pr?'<br>'+pr:'')+ticketLabels(r.n)+' | '+connections(r)+' | '+fmt(r.action)+proof+question+paths+note+' |')
   }
 }
 md.push('','## Open PRs','','Numbers identify observed revisions. A new head or a changed target needs a fresh review. No PR status grants permission to merge.','','| Review | Branch | Head | Related issue |','|---|---|---|---|')
