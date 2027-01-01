@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.53",
+  "revision": "2027-01-01.54",
   "base": "22b76978f3fe8ee341d030adba99c5492b6dc283",
-  "taken": "2027-01-01 07:56:37 UTC",
+  "taken": "2027-01-01 07:59:04 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -109,7 +109,6 @@
     "9343"
   ],
   "holds": [
-    "10456",
     "10488",
     "10494",
     "10493",
@@ -151,6 +150,8 @@
     "10555",
     "10558",
     "10559",
+    "10560",
+    "10561",
     "10376",
     "10374",
     "10235",
@@ -1705,10 +1706,8 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "The bounded host landed in #10534. Finish the outstanding offline checks. Keep live pickup off until the independent trial requirements are met.",
-      "holds": [
-        "waiting · Cloud A"
-      ],
+      "outcome": "The host landed in #10534. Reconcile successive returns of one draft and verify that a later handback remains readable in the offline host. Keep live pickup off.",
+      "holds": [],
       "files": [
         "components/donate/host.mts",
         "components/donate/host.test.mts",
@@ -2194,7 +2193,9 @@
       "title": "Conversation · Display the full saved creator review beside the game chat",
       "scope": "Review in game chat",
       "outcome": "Use the existing review renderer to show the saved review in the editor chat. Keep the draft, screenshot and scalar writer intact.",
-      "holds": [],
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/conversation-widget/examples/game-editor.ts",
         "components/conversation-widget/examples/game-editor.test.ts"
@@ -2216,7 +2217,9 @@
       "title": "Dashboard · Clear a stale ticket link after a temporary history failure",
       "scope": "Ticket link recovery",
       "outcome": "Recover after a failed history write so a closed or replaced ticket cannot unexpectedly reopen on the next reload.",
-      "holds": [],
+      "holds": [
+        "active · Cloud H"
+      ],
       "files": [
         "components/dashboard/src/build-links.ts",
         "components/dashboard/build-ticket-links.test.ts"
