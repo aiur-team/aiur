@@ -16,6 +16,8 @@ export type Receipt = {
   nonStart?: 'denied' | 'retryable', requestRef?: string, stopped?: true
   exit?: number, answerRef?: string, outputDigest?: string
   outcome?: 'tool-limit' | 'turn-exception' | 'answer'
+  /** Digests of the guides that the receiver held for this turn. It may name more than the required ones. Omit it if unknown. */
+  guides?: readonly string[]
   // Monotone within a reply. The same ID at the same cursor may repeat.
   events: readonly Event[]
   // Earliest resumable cursor and latest watermark. Without this, retention is unknown.
@@ -26,7 +28,11 @@ export type Receipt = {
 type LocalReceipt = Omit<Receipt, 'events' | 'window'> & { events: 'session' }
 
 type Access = 'status' | 'result'
-type Recovered = { attempt: string, gap?: 'expired' | 'ahead', unconfirmedTurn?: number } & Pick<Receipt,
+type Recovered = {
+  attempt: string, gap?: 'expired' | 'ahead', unconfirmedTurn?: number
+  /** The receiver reported every guide that this turn required. Without it, nothing is known. It says nothing about other guides, tools or what the worker did. */
+  requiredGuides?: 'reported'
+} & Pick<Receipt,
   'disposition' | 'events' | 'requestRef' | 'nonStart' | 'exit' | 'answerRef' | 'outputDigest' | 'outcome'>
 
 /** A durable refusal from the original launch owner. The fence covers all sends for this admission. */
@@ -220,6 +226,11 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     const lostSend = current.turnOpen && current.session && record.disposition === 'Terminal' &&
       record.turn + 1 === current.turns
     if (record.turn !== current.turns && !lostSend) return 'uncertain'
+    // Compare only with the guides saved for exactly this turn. `delivered` belongs to the open session and can be newer.
+    const needed = current.turnGuides?.turn === record.turn ? current.turnGuides.digests : undefined
+    const reported: unknown = record.guides
+    if (needed && reported !== undefined &&
+        !(Array.isArray(reported) && reported.every(text) && needed.every(digest => reported.includes(digest)))) return 'uncertain'
     const { disposition, requestRef, nonStart, exit, answerRef, outputDigest, outcome } = record
     if (now !== 'result') return { attempt, disposition, events: [] }
     let gap: Recovered['gap']
@@ -238,6 +249,7 @@ export async function recoverAttempt(key: string, after: number, source: Recover
     return {
       ...status, ...(requestRef && { requestRef }), ...(nonStart && { nonStart }), ...(answerRef && { answerRef }),
       ...(outputDigest && { outputDigest }), ...(outcome && { outcome }),
+      ...(!!needed?.length && reported !== undefined && { requiredGuides: 'reported' as const }),
     }
   } catch {
     // A missing store or lost reply never proves a non-start.

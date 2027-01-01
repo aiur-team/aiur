@@ -11,6 +11,8 @@ import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { codexTurn } from '@aiur/group-runner/codex'
 import { previewProfile, runProfiledTurn } from '@aiur/group-runner/profile'
 import { recoverAttempt } from '@aiur/group-runner/recovery'
+import { openSession } from '@aiur/group-runner/session'
+import { sessionStore } from '@aiur/group-runner/store'
 import { planSkills } from '@aiur/group-skills/manifest'
 
 // Installed owners and a real reservation database. Simulated: claim ownership, both receivers, transport and clock.
@@ -186,6 +188,78 @@ async function rejectOldReceipts(attempt) {
   }
 }
 
+const note = body => ({ body, digest: hash(body) }), A = note('role'), B = note('guide'), C = note('changed guide'), O = note('optional guide')
+const list = (...guides) => guides.map(({ digest }) => digest)
+
+/** One attempt in real files. Every step and every recovery opens them again. Only the receiver's record knows what it was given. */
+async function attemptIn(root) {
+  const file = join(mkdtempSync(join(root, 'guides-')), 'runner.sqlite'), seen = { opens: 0, turns: [], cancels: 0 }, receipts = []
+  using db = new DatabaseSync(file)
+  const { attempt } = reserveAttempt(intent, db), grant = { ...intent.coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true }
+  assert.deepEqual(reserveAttempt(intent, db, { attempt, payload, grant }), { attempt, admitted: true })
+  sessionStore(db, 'create')
+  const { run: { binding } } = assignment(attempt)
+  async function use(required, { send = true, lose = true, optional = false } = {}) {
+    using again = new DatabaseSync(file)
+    const session = await openSession({ ...assignment(attempt).run, required, limits: { turns: 2, callsPerTurn: 1, deadlineMs: 500, spendCap: 'offline' },
+      optional: [{ id: 'o', digest: O.digest, about: 'o', load: async () => O.body }] }, {
+      async open() { seen.opens++; return 'session' }, async find() { return null }, async receipts() { return receipts },
+      async restrict(id, rules) { return { ...rules, session: id, role: 'review', model: 'test', revision: 'H1' } },
+      async deliver(id, step, { digest }, scope) { receipts.push({ session: id, step, digest, scope }) },
+      async turn() { seen.turns.push(list(...required, ...(optional ? [O] : []))); if (lose) throw Error('Turn reply lost'); return { output: 'ok' } },
+    }, { ...sessionStore(again), owns: () => true }, clock)
+    assert.equal(session.kind, 'ready')
+    if (optional) assert.equal(await session.loadOptional('o'), true)
+    if (send) assert.equal((await session.turn(ticket)).kind, lose ? 'uncertain' : 'done')
+  }
+  const row = () => { using again = new DatabaseSync(file, { readOnly: true }); return again.prepare('SELECT state FROM sessions').get().state }
+  /** What a new reader gets if the owner reports these guides. It changes nothing. */
+  async function recover(guides, facts = {}) {
+    using again = new DatabaseSync(file, { readOnly: true })
+    const before = structuredClone([seen, row()]), answers = []
+    for (const access of ['result', 'status']) answers.push(await recoverAttempt(intent.key, 0, { reservations: again, sessions: sessionStore(again, 'observe'), access: () => access,
+      async lookup() { return { binding, generation: '5', ...payload, session: 'session', turn: seen.turns.length, disposition: 'Started', events: [], ...facts, ...(guides !== undefined && { guides }) } },
+      async cancel() { seen.cancels++ } }))
+    assert.deepEqual([seen, row()], before)
+    const [result, status] = answers
+    if (result === 'uncertain') return assert.equal(status, result) ?? result
+    assert.deepEqual(status, { attempt, disposition: result.disposition, events: [] })
+    return result.unconfirmedTurn ? 'turn ' + result.unconfirmedTurn + ' unknown' : result.requiredGuides ?? 'not known'
+  }
+  return { file, seen, use, recover }
+}
+
+/** A lost answer, a later setup, a turn without guides and a row from an older Runner. */
+async function compareGuides(root) {
+  const stopped = { disposition: 'Terminal', exit: 0 }
+  const check = async ({ recover }, rows, facts) => { for (const [expected, ...lists] of rows) for (const guides of lists) assert.equal(await recover(guides, facts), expected, JSON.stringify(guides)) }
+  const lost = await attemptIn(root)
+  await lost.use([A, B])
+  await check(lost, [['reported', list(A, B), list(B, A)], ['uncertain', list(A), list(A, C), [], String(list(A, B)), null], ['not known', undefined]])
+  for (const facts of [{ turn: 2 }, { inputHash: hash('other') }]) await check(lost, [['uncertain', list(A, B)]], facts)
+  const extra = await attemptIn(root)
+  await extra.use([A, B], { optional: true })
+  await check(extra, [['reported', extra.seen.turns[0]]])
+
+  const later = await attemptIn(root)
+  await later.use([A, B], { lose: false })
+  await later.use([A, C], { send: false })
+  // The open session has A and C now. Turn 1 never had C.
+  await check(later, [['reported', list(A, B)], ['uncertain', list(A, C), []], ['not known', undefined]], stopped)
+  await later.use([A, C])
+  await check(later, [['reported', list(A, C)], ['uncertain', list(A, B)]])
+  await check(later, [['turn 2 unknown', list(A, B), list(A, C)]], { ...stopped, turn: 1 })
+  assert.deepEqual(later.seen, { opens: 1, turns: [list(A, B), list(A, C)], cancels: 0 })
+
+  const none = await attemptIn(root)
+  await none.use([])
+  await check(none, [['not known', undefined, [], list(C)]])
+  const older = await attemptIn(root)
+  await older.use([A, B])
+  { using db = new DatabaseSync(older.file); db.exec("UPDATE sessions SET state=json_remove(state, '$.turnGuides')") }
+  await check(older, [['not known', undefined, [], list(A), list(A, B)]])
+}
+
 test('a coordinated role starts only at a receiver that confirms it, and a restart reads the original turn', async t => {
   const root = mkdtempSync(join(tmpdir(), 'receiver-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -204,6 +278,7 @@ test('a coordinated role starts only at a receiver that confirms it, and a resta
   await ignoreClaims(attempt)
   await survivePoorLimits(attempt)
   await rejectOldReceipts(attempt)
+  await compareGuides(root)
 
   const input = assignment(attempt), state = record()
   const { stage } = planSkills({ ...input.skills, selected: ['aiur-review'], requireAll: true })
@@ -230,16 +305,17 @@ test('a coordinated role starts only at a receiver that confirms it, and a resta
     process.stdout.write(new DatabaseSync(file, { readOnly: true }).prepare('SELECT seen FROM dispatched WHERE attempt=?').get(attempt).seen)`
   const observed = JSON.parse(execFileSync(process.execPath, ['-e', read, seenFile, attempt], { encoding: 'utf8' }))
   assert.deepEqual(observed, { binding, session: 'session', turn: 1, ...payload, tools: ['read'], guides: expected })
-  // Runner compares the attempt, ticket, checkout, limits and turn. This host also compares the tools and guides that it approved.
+  // Runner compares the attempt, ticket, checkout, limits, turn and required guides. This host also compares the tools that it approved.
   let cancels = 0
-  const recover = (change = seen => seen) => recoverAttempt(intent.key, 0, { reservations: db, sessions: journal(state), access: () => 'status',
+  const recover = (change = seen => seen, access = 'status') => recoverAttempt(intent.key, 0, { reservations: db, sessions: journal(state), access: () => access,
     async lookup() {
       const seen = change(observed)
-      if (!isDeepStrictEqual([seen?.tools, seen?.guides], [['read'], expected])) return
-      const { tools: _, guides: __, ...facts } = seen
+      if (!isDeepStrictEqual(seen?.tools, ['read'])) return
+      const { tools: _, ...facts } = seen
       return { ...facts, generation: seen.binding.generation, disposition: 'Started', events: [] }
     }, async cancel() { cancels++ } })
   assert.deepEqual(await recover(), { attempt, disposition: 'Started', events: [] })
+  assert.deepEqual(await recover(undefined, 'result'), { attempt, disposition: 'Started', events: [], requiredGuides: 'reported' })
   const wrong = {
     missing: () => undefined, 'missing guide': seen => ({ ...seen, guides: [expected[0]] }), 'missing tools': seen => ({ ...seen, tools: undefined }),
     'tools as text': seen => ({ ...seen, tools: 'read' }), 'guides as text': seen => ({ ...seen, guides: String(expected) }),
