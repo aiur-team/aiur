@@ -143,8 +143,10 @@ Write one `test('description', ...)` with direct static imports from at least tw
 | `node scripts/packages/check.mts project-setup group-skills configuration` | [Resume setup](scripts/packages/cases/setup.test.mjs) after losing a skill receipt. Preserve a newer edit and check the current limit before writing settings. |
 | `node scripts/packages/check.mts group-build-order group-tickets group-scheduler` | [Preview placement](scripts/packages/cases/placement.test.mjs) with missing delivery evidence, an expired observation and a restarted host. |
 | `node scripts/packages/check.mts event-journal repository-mirror` | [Replay a comment](scripts/packages/cases/replay.test.mjs) after losing the journal reply. Keep the cursor during a missing page and deliver the next edit once. |
-| `node scripts/packages/check.mts group-runner group-workflow` | [Resume one step](scripts/packages/cases/resume.test.mjs) from two callers. Respect a hold, admit the saved key once and keep the original deadline after a restart. |
+| `node scripts/packages/check.mts group-queue group-runner group-tickets group-workflow` | [Resume one step](scripts/packages/cases/resume.test.mjs) from two callers. Respect a hold, admit the saved key once and keep the original deadline after a restart. |
 | `node scripts/packages/check.mts merge-queue review-policy` | [Recover a queue entry](scripts/packages/cases/landing.test.mjs) after a lost reply. Reject stale approval and confirm only the tested tree. |
+
+The command skips a handoff case if a package that it imports is neither named nor brought in by a named package, and still exits 0. To report a handoff case, require exit 0 and its own line, such as `handoff passed resume.test.mjs`. The number of typed consumers says nothing about a case.
 
 The examples use temporary files or SQLite where needed. Permissions, host state, remote pages and worker outcomes are simulated. No worker launches. A matching file alone cannot confirm skill ownership.
 
