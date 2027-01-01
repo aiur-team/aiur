@@ -196,6 +196,10 @@ test('the local answer can only narrow what the lead said about the same commit'
   assert.deepEqual([asked.decision, 'reached' in asked && asked.reached], ['allowed', input])
   assert.deepEqual(narrow(asked, await w.ask(used)), changed(input))
   assert.equal(narrow(asked, await w.ask(used, { local: w.own({ work: { [target]: 'export {}\n' } }) })).decision, 'continue')
+  // The landed text imports a script that nobody follows. The work no longer does.
+  const v = setup(t, { extra: { [target]: "import '../../../scripts/one.mts'\n" } }), notes = v.only({ 'docs/new.md': 'x' })
+  assert.equal(narrow(await v.ask(notes, { local: 'elsewhere' }), await v.ask(notes)).decision, 'continue')
+  process.chdir(w.repo)
   // Only the worker sees the import that it just added.
   const landed = w.only({ [other]: '// changed\n' })
   assert.deepEqual(narrow(await w.ask(landed, { local: 'elsewhere' }), await w.ask(landed, { local: w.own({ work: { [target]: "import '../../d/x.ts'\n" } }) })), changed(other))
