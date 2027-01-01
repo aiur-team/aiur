@@ -364,7 +364,9 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   /** Only the agreed contributor gets a pickup, and never more than agreed. One that ended without a draft is not replaced. */
   const room = ({ op, account }: Waiting) => !agreed || trial.pickups.some(pickup => pickup.op === op) ||
     (account === agreed.account && trial.pickups.length < agreed.tickets)
-  const drafts = () => new Set(trial.pickups.flatMap(({ issue, draft }) => draft ? [issue] : [])).size
+  /** A newer return that has no answer yet puts the earlier one in doubt. Then that draft does not count. */
+  const unsettled = (op: string) => position.waiting.some(row => row.kind === 'return' && row.op === op)
+  const drafts = () => new Set(trial.pickups.flatMap(({ op, issue, draft }) => draft && !unsettled(op) ? [issue] : [])).size
 
   /** The desk has checked who returned it, the head and the files. A draft also has to be open for review. */
   function draftOf({ work, account }: Waiting) {
@@ -479,7 +481,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
         log('Pass not finished. ' + reason(error))
         if (++failures === 10) halt('Ten passes failed in a row.')
       }
-      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ ended }) => ended))
+      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ op, ended }) => ended && !unsettled(op)))
         return finish('Every agreed pickup has ended.', drafts() < agreed.tickets)
       // Stay below 3000 reads in an hour. After a failure wait longer each time.
       await sleep(Math.min(Math.max(minute, reads * 1200, failures && minute * 2 ** failures), 15 * minute, Math.max(trial.endMs - clock(), 0)))

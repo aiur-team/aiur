@@ -484,12 +484,13 @@ test('an older return of the same pickup ends with the newer one, but only if th
   for (const accepted of [true, false]) {
     const w = setup(t), d = donate(w, 'a', 57), head = 'c'.repeat(40)
     const end = await w.host([() => d.request(), () => {
-      d.deliver(701)
-      // The donor names a newer head before the host reads either line. It exists only in the first case.
+      d.deliver(701) // Then the donor names a newer head, which exists only in the first case.
       if (accepted) w.pull(d.pulled.map((pr: any) => ({ ...pr, head: { ...pr.head, sha: head } })))
       w.ask(99_000, 57, first, { body: formatReturn({ issue: first.issue, op: w.claims()[0].op, work: { pr: 701, head } }) })
-    }], { bounds: { agreed: { account: 57, tickets: 1 } } })
-    assert.equal(end.reason, 'Every agreed pickup has ended. 1 of 1 agreed drafts are verified.' + (accepted ? '' : ' Still without a final answer: #10238.'))
+    }, ...Array(9).fill(() => {})], { bounds: { agreed: { account: 57, tickets: 1 }, minutes: 6 } })
+    // The earlier draft was checked, but it is no completed handoff while a newer return has no answer.
+    assert.deepEqual(end, accepted ? { person: false, reason: 'Every agreed pickup has ended. 1 of 1 agreed drafts are verified.' }
+      : { person: true, reason: 'The time limit is reached. 0 of 1 agreed drafts are verified. The trial is incomplete. Still without a final answer: #10238.' })
     assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), accepted ? [] : [99_000])
   }
 })

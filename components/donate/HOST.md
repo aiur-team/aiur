@@ -41,6 +41,7 @@ It prints one line for each decision, without account names. **`start` saves the
 | --- | --- |
 | Both pickups were returned with an open draft | `Every agreed pickup has ended. 2 of 2 agreed drafts are verified.` |
 | A pickup ended without one | The same with a smaller number and `The trial is incomplete.` **It is not replaced by another ticket** |
+| A draft was checked, but a newer return of that pickup was not confirmed | The run goes on and tries that return again. If the time ends first, the draft does not count: `The trial is incomplete. Still without a final answer:` and the ticket. **This is no completed handoff** |
 | The time or the passes are used up | `The time limit is reached.` with the number of drafts. Nothing is decided or published after that |
 | You stop it with Ctrl-C, or with SIGINT to the `node` process | `Stopped by a person. The trial is still open.` |
 
