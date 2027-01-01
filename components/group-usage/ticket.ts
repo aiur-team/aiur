@@ -37,13 +37,15 @@ function ticket({ owner, repository, identifier, snapshot }: Query, ledger: Ledg
     const cell = repo.cells.get(id)
     if (cell === undefined) return missing
 
-    const { input, output, gaps } = cell
+    const { input, output } = cell
     if (![input, output].every(n => Number.isSafeInteger(n) && n >= 0)) return 'unavailable'
+    // A retained total may also lack the part that was retired.
+    const gaps = repo.compacted === false ? [...cell.gaps] : [...cell.gaps, 'compacted']
     return {
       ticket: { owner, repository, repositoryId: repo.id, identifier, id },
       snapshot,
       totals: { tokens: { input, output } },
-      coverage: { complete: gaps.length === 0, gaps: [...gaps] },
+      coverage: { complete: gaps.length === 0, gaps },
     }
   } catch {
     return 'unavailable'
