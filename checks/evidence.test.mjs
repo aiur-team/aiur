@@ -139,6 +139,8 @@ test('a returning worker continues from the shared queue after a report or inter
   assert(resume, 'returning workers need a direct route')
   assert.match(resume, /same Build Order and Build Queue/)
   assert.match(resume, /same turn/)
+  assert.match(pickup, /read-only comparison can run now.*return file must wait for a confirmed claim/)
+  assert.match(resume, /draft awaiting review holds its files/)
   assert.match(resume, /checkpoint.*pending request/i)
   assert.match(resume, /stop request.*limit/i)
   assert.doesNotMatch(pickup, /Confirm the review with the contributor first/)

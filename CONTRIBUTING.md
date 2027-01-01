@@ -13,16 +13,18 @@ Use the trusted `v1` branch. Start with [AGENTS.md](AGENTS.md) and the instructi
 
 ### Continue authorized work
 
-All workers use the same Build Order and Build Queue. Donate supplies capacity on the agreed schedule. Use the first eligible item in the current factory order. Never rank a separate donor list, prefer easier tasks or treat a start comment as a claim. An existing assignment or a required return takes precedence over starting another.
+All workers use the same Build Order and Build Queue. Donate supplies capacity on the agreed schedule. When a listener is enabled, check the contributor’s local allowance and agreed window before offering capacity. The factory chooses work, confirms claims and tracks returns. A reset never expands consent. Use the first eligible item in the current factory order. Never rank a separate donor list, prefer easier tasks or treat a start comment as a claim. An existing assignment or a required return takes precedence over starting another.
 
-1. **Resume.** Read the saved agreement and private checkpoint. Reconcile any pending request, checkout, draft and return with the current queue before retrying. Carry usage across tickets and restarts. Never duplicate a request or assume an uncertain claim has expired.
-2. **Continue.** For actions already covered, proceed without another permission prompt. After each result, record the ticket, revision, outcome and next action privately. Begin that action in the same turn, including after a progress report. If optional sharing is outside the agreement, keep the result private and continue.
-3. **Skip a blocker.** A question for the project, missing tool or pending review pauses that activity. Keep the affected files untouched. Continue approved independent work. After a verified return, refresh usage and the queue from a fresh trusted checkout before another pickup.
+1. **Resume.** Read the saved agreement and private checkpoint. Reconcile any pending request, checkout, draft and return with the current queue before retrying. Carry usage across tickets and restarts. Check the original issue, published claims and local receipt for the same operation. An unanswered request remains pending. Never post a duplicate. Retry only after confirming the original was never sent or the factory reports a final refusal.
+2. **Continue.** For actions already covered, proceed without another permission prompt. After each result, record the ticket, revision, outcome and next action privately. Begin that action in the same turn, including after a progress report. If optional sharing is outside the agreement, include the result and open questions in the next private summary and continue.
+3. **Skip a blocker.** A question for the project, missing tool or pending review pauses that activity. Keep the affected files untouched. Continue approved independent work. When the factory confirms a return, preserve the original branch and draft. Refresh usage and the queue in a fresh trusted checkout. A draft awaiting review holds its files but does not block unrelated eligible work.
 4. **Respect limits.** Honor a stop request, expired agreement, usage limit or host restriction. Pause any action that needs new permission. If no authorized work remains, save the reason and the condition for resuming. The skill cannot restart a stopped client.
 
-For example, if check five raises a product question, record it and start check six within the approved batch. If the contributor authorized only five checks, save the result and stop.
+A refusal for one action stops that action. A session-wide limit stops the session. For example, if check five raises a product question, record it and start check six within the approved batch. If the contributor authorized only five checks, save the result and stop.
 
 ### Check file pickup
+
+During a file pause, an authorized read-only comparison can run now. Save the findings outside the checkout. A required return file must wait for a confirmed claim. Recheck the revision and results before adding it. If no independent step is authorized, skip that ticket.
 
 On a fresh trusted V1 checkout, check the [current pickup status](https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md) and run the discovery command after setup.
 
