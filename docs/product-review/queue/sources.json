@@ -1,7 +1,7 @@
 {
-  "revision": "2027-01-01.135",
-  "base": "7ebaf78b6c782d8080f0bf58d2d82e6ece80672f",
-  "taken": "2027-01-01 20:42:39 UTC",
+  "revision": "2027-01-01.136",
+  "base": "383e2f9fda8e382c58abc36acb3d7fb35ffadf5b",
+  "taken": "2027-01-01 21:45:29 UTC",
   "issues": [
     [
       9064,
@@ -13,12 +13,13 @@
         "agent:blocked",
         "lane:execution",
         "feature:v1-agents-workspaces",
-        "donate:open"
+        "donate:open",
+        "role:lead"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:54:43Z"
+      "2027-01-01T21:28:20Z"
     ],
     [
       9095,
@@ -28,14 +29,15 @@
         "priority:2",
         "lane:work",
         "feature:v1-planning-tickets",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9064
       ],
       false,
       0,
-      "2026-12-29T14:11:09Z"
+      "2027-01-01T21:33:13Z"
     ],
     [
       9133,
@@ -47,14 +49,15 @@
         "priority:2",
         "lane:automation",
         "feature:v1-workflow-scheduling",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9064
       ],
       false,
       0,
-      "2027-01-01T02:47:43Z"
+      "2027-01-01T21:33:18Z"
     ],
     [
       9179,
@@ -66,14 +69,15 @@
         "priority:3",
         "lane:evidence",
         "feature:v1-fleet-gateways",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9064
       ],
       false,
       0,
-      "2027-01-01T02:48:08Z"
+      "2027-01-01T21:34:08Z"
     ],
     [
       9183,
@@ -85,14 +89,15 @@
         "priority:3",
         "lane:evidence",
         "feature:v1-fleet-gateways",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9179
       ],
       false,
       0,
-      "2027-01-01T02:48:22Z"
+      "2027-01-01T21:34:30Z"
     ],
     [
       9187,
@@ -104,14 +109,15 @@
         "priority:3",
         "lane:evidence",
         "feature:v1-analytics-experiments",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9179
       ],
       false,
       0,
-      "2027-01-01T02:48:19Z"
+      "2027-01-01T21:34:34Z"
     ],
     [
       9202,
@@ -123,14 +129,15 @@
         "priority:3",
         "lane:fleet",
         "feature:v1-fleet-gateways",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9064
       ],
       false,
       0,
-      "2027-01-01T14:34:34Z"
+      "2027-01-01T21:34:13Z"
     ],
     [
       9206,
@@ -142,14 +149,15 @@
         "priority:3",
         "lane:fleet",
         "feature:v1-fleet-gateways",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9202
       ],
       false,
       0,
-      "2027-01-01T02:48:16Z"
+      "2027-01-01T21:34:26Z"
     ],
     [
       9210,
@@ -161,7 +169,8 @@
         "priority:3",
         "lane:fleet",
         "feature:v1-fleet-gateways",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9183,
@@ -169,7 +178,7 @@
       ],
       false,
       0,
-      "2027-01-01T02:48:33Z"
+      "2027-01-01T21:34:38Z"
     ],
     [
       9254,
@@ -181,14 +190,15 @@
         "priority:1",
         "lane:automation",
         "feature:v1-communication",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9064
       ],
       false,
       0,
-      "2027-01-01T02:46:26Z"
+      "2027-01-01T21:30:19Z"
     ],
     [
       9258,
@@ -200,14 +210,15 @@
         "priority:4",
         "lane:interfaces",
         "feature:v1-communication",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9179
       ],
       false,
       0,
-      "2027-01-01T14:31:18Z"
+      "2027-01-01T21:35:24Z"
     ],
     [
       9278,
@@ -219,14 +230,15 @@
         "priority:4",
         "lane:fleet",
         "feature:v1-code-releases",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9206
       ],
       false,
       0,
-      "2027-01-01T14:34:30Z"
+      "2027-01-01T21:35:28Z"
     ],
     [
       9282,
@@ -238,14 +250,15 @@
         "priority:4",
         "lane:interfaces",
         "feature:v1-ui-components",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9183
       ],
       false,
       0,
-      "2027-01-01T02:49:01Z"
+      "2027-01-01T21:35:33Z"
     ],
     [
       9301,
@@ -257,14 +270,15 @@
         "priority:4",
         "lane:fleet",
         "feature:v1-agents-workspaces",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9206
       ],
       false,
       0,
-      "2027-01-01T14:31:20Z"
+      "2027-01-01T21:35:38Z"
     ],
     [
       9314,
@@ -276,14 +290,15 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9206
       ],
       false,
       0,
-      "2027-01-01T02:49:17Z"
+      "2027-01-01T21:35:42Z"
     ],
     [
       9317,
@@ -295,14 +310,15 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9314
       ],
       false,
       0,
-      "2027-01-01T02:49:20Z"
+      "2027-01-01T21:35:46Z"
     ],
     [
       9318,
@@ -314,12 +330,13 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:design"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:39Z"
+      "2027-01-01T21:34:42Z"
     ],
     [
       9319,
@@ -331,14 +348,15 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9318
       ],
       false,
       0,
-      "2027-01-01T02:48:43Z"
+      "2027-01-01T21:35:13Z"
     ],
     [
       9320,
@@ -350,7 +368,8 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9314,
@@ -358,7 +377,7 @@
       ],
       false,
       0,
-      "2027-01-01T02:49:14Z"
+      "2027-01-01T21:35:50Z"
     ],
     [
       9321,
@@ -370,12 +389,13 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:design"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:36Z"
+      "2027-01-01T21:34:46Z"
     ],
     [
       9322,
@@ -387,14 +407,15 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:design"
       ],
       [
         9321
       ],
       false,
       0,
-      "2027-01-01T02:49:04Z"
+      "2027-01-01T21:35:20Z"
     ],
     [
       9323,
@@ -406,7 +427,8 @@
         "priority:4",
         "lane:devices",
         "feature:v1-voice-devices",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9320,
@@ -414,7 +436,7 @@
       ],
       false,
       0,
-      "2027-01-01T02:49:23Z"
+      "2027-01-01T21:35:54Z"
     ],
     [
       9343,
@@ -426,7 +448,8 @@
         "priority:4",
         "lane:evidence",
         "feature:v1-quality-contracts",
-        "donate:open"
+        "donate:open",
+        "role:lead"
       ],
       [
         9133,
@@ -443,7 +466,7 @@
       ],
       false,
       0,
-      "2027-01-01T02:49:26Z"
+      "2027-01-01T21:35:58Z"
     ],
     [
       9346,
@@ -455,201 +478,260 @@
         "priority:2",
         "lane:automation",
         "feature:v1-fleet-gateways",
-        "donate:open"
+        "donate:open",
+        "role:review"
       ],
       [
         9095
       ],
       false,
       0,
-      "2027-01-01T02:47:36Z"
+      "2027-01-01T21:33:32Z"
     ],
     [
       9349,
       "Workflow gates expose their review card and verdict",
       [
+        "complexity:2",
         "priority:3",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:47:33Z"
+      "2027-01-01T21:33:50Z"
     ],
     [
       9351,
       "Add a private budget-fenced chat turn without a backing issue",
       [
+        "complexity:3",
         "priority:3",
-        "donate:open"
+        "lane:execution",
+        "feature:v1-agents-workspaces",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:47:39Z"
+      "2027-01-01T21:33:45Z"
     ],
     [
       9354,
       "V1 · Verify Google Gemini 4 Neon through the existing OpenRouter route",
       [
         "needs-triage",
+        "complexity:3",
         "human:todo",
         "priority:4",
         "lane:execution",
         "feature:v1-agents-workspaces",
-        "donate:open"
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:30Z"
+      "2027-01-01T21:34:50Z"
     ],
     [
       9419,
       "V1 Updates — track provider changes and propose relevant upgrades",
       [
+        "complexity:3",
         "human:todo",
         "priority:3",
-        "donate:open"
+        "lane:core",
+        "feature:v1-setup-integrations",
+        "donate:open",
+        "role:code"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:05Z"
+      "2027-01-01T21:34:17Z"
     ],
     [
       9422,
       "V1 Aiur — one installation for the software factory",
       [
+        "complexity:4",
         "human:todo",
         "priority:3",
-        "donate:open"
+        "lane:core",
+        "feature:v1-setup-integrations",
+        "donate:open",
+        "role:code"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:25Z"
+      "2027-01-01T21:34:22Z"
     ],
     [
       9820,
       "CI — diagnose Listener losing its target during the write-failure check",
       [
+        "complexity:2",
         "priority:4",
-        "donate:open"
+        "lane:delivery",
+        "donate:open",
+        "role:research",
+        "feature:legacy-ci"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:47Z"
+      "2027-01-01T21:34:54Z"
     ],
     [
       9906,
       "Dashboard — Restore the shipped V0 Build page on V1 readers",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-interfaces-apis",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:46:29Z"
+      "2027-01-01T21:31:14Z"
     ],
     [
       10107,
       "CI · diagnose the contended lifecycle writer deadline on the V0 merge group",
       [
+        "complexity:2",
         "priority:4",
-        "donate:open"
+        "lane:delivery",
+        "donate:open",
+        "role:research",
+        "feature:legacy-ci"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:49Z"
+      "2027-01-01T21:34:59Z"
     ],
     [
       10133,
       "Docs: keep the dashboard design canvas in the repository",
       [
+        "complexity:2",
         "priority:4",
-        "donate:open"
+        "lane:interfaces",
+        "donate:open",
+        "role:design",
+        "feature:website-design"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:48:54Z"
+      "2027-01-01T21:35:06Z"
     ],
     [
       10153,
       "CI · fit complete V1 verification into the hosted time limit",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:lead"
       ],
       [
         10779
       ],
       false,
       0,
-      "2027-01-01T19:59:58Z"
+      "2027-01-01T21:45:12Z"
     ],
     [
       10233,
       "Tickets · resume deferred work on the exact release, date, merge or answer",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:46:43Z"
+      "2027-01-01T21:34:58Z"
     ],
     [
       10234,
       "Tickets · close each creator outcome on the promised evidence and detect regressions",
       [
+        "complexity:4",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T14:34:22Z"
+      "2027-01-01T21:33:27Z"
     ],
     [
       10235,
       "Build Queue · explain priority changes and flag missing or idle requests",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:code"
       ],
       [
         10756
       ],
       false,
       0,
-      "2027-01-01T14:45:48Z"
+      "2027-01-01T21:32:53Z"
     ],
     [
       10236,
       "Intake · reopen a repeated fault and check what the last test missed",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:research"
       ],
       [
         10796
       ],
       false,
       0,
-      "2027-01-01T15:45:53Z"
+      "2027-01-01T21:33:36Z"
     ],
     [
       10237,
       "Request · show who owes an answer and reconcile standing permission",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:review"
       ],
       [
         10794,
@@ -657,160 +739,212 @@
       ],
       false,
       0,
-      "2027-01-01T02:47:20Z"
+      "2027-01-01T21:42:43Z"
     ],
     [
       10238,
       "Tickets · recover an unfulfilled promise after a worker stops",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T04:23:44Z"
+      "2027-01-01T21:31:46Z"
     ],
     [
       10239,
       "Triggers · check outstanding requests independently and report a missed check",
       [
+        "complexity:4",
         "priority:2",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T05:53:57Z"
+      "2027-01-01T21:33:40Z"
     ],
     [
       10262,
       "Donate · make the courtesy notice test independent of suite duration",
       [
+        "complexity:1",
         "priority:3",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:47:53Z"
+      "2027-01-01T21:35:13Z"
     ],
     [
       10291,
       "V1 · January 4 delivery plan and Open Game Maker acceptance",
       [
+        "complexity:5",
         "priority:1",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:lead"
       ],
       [],
       false,
       0,
-      "2027-01-01T20:15:26Z"
+      "2027-01-01T21:28:30Z"
     ],
     [
       10295,
       "Requests · keep one complete review when a creator rates several options",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:47:13Z"
+      "2027-01-01T21:31:42Z"
     ],
     [
       10296,
       "Ticket Details · preserve the reader’s place on a busy ticket",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-ui-components",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T14:31:16Z"
+      "2027-01-01T21:31:51Z"
     ],
     [
       10332,
       "Docs · show what Verify checks for each component",
       [
+        "complexity:2",
         "priority:3",
-        "donate:open"
+        "lane:core",
+        "feature:v1-skills-tooling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:47:50Z"
+      "2027-01-01T21:33:59Z"
     ],
     [
       10371,
       "Dashboard · reopen the exact authorized ticket from a Build link or reload",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-interfaces-apis",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:46:26Z"
+      "2027-01-01T21:31:19Z"
     ],
     [
       10372,
       "Dashboard · recover an expired Build reading without retaining revoked data",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-interfaces-apis",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:46:40Z"
+      "2027-01-01T21:31:24Z"
     ],
     [
       10374,
       "Runner · distinguish an acknowledged turn pause from a ticket hold or cancellation",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:execution",
+        "feature:v1-agents-workspaces",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:39Z"
+      "2027-01-01T21:31:28Z"
     ],
     [
       10376,
       "Dashboard · fit the whole dependency graph and simplify Build navigation",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-interfaces-apis",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:46:36Z"
+      "2027-01-01T21:32:49Z"
     ],
     [
       10380,
       "Triggers · connect review readiness and feedback to the approved worker without a lead relay",
       [
+        "complexity:4",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:research"
       ],
       [
         10775
       ],
       false,
       0,
-      "2027-01-01T14:35:18Z"
+      "2027-01-01T21:31:00Z"
     ],
     [
       10405,
       "Verify · rank the 48 groups and measure a small independent proof pilot",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:research"
       ],
       [
         10696,
@@ -818,26 +952,34 @@
       ],
       false,
       0,
-      "2027-01-01T14:59:13Z"
+      "2027-01-01T21:42:47Z"
     ],
     [
       10406,
       "Runner · prove receipt of a coordinated worker profile before native dispatch",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:execution",
+        "feature:v1-agents-workspaces",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:25Z"
+      "2027-01-01T21:28:02Z"
     ],
     [
       10408,
       "Intake · deliver an acceptance change even when the requested work looks familiar",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [
         10674,
@@ -845,40 +987,52 @@
       ],
       false,
       0,
-      "2027-01-01T15:05:28Z"
+      "2027-01-01T21:30:04Z"
     ],
     [
       10412,
       "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:delivery",
+        "feature:v1-code-releases",
+        "donate:open",
+        "role:review"
       ],
       [
         10790
       ],
       false,
       0,
-      "2027-01-01T12:57:41Z"
+      "2027-01-01T21:35:03Z"
     ],
     [
       10413,
       "Tickets · recover an abandoned repair notice without waking a second writer",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:45:32Z"
+      "2027-01-01T21:28:10Z"
     ],
     [
       10414,
       "Attention Inbox · show uncertain work that needs recovery without starting it again",
       [
+        "complexity:4",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
       ],
       [
         10689,
@@ -887,38 +1041,50 @@
       ],
       false,
       0,
-      "2027-01-01T15:21:35Z"
+      "2027-01-01T21:30:14Z"
     ],
     [
       10431,
       "Request · let an authorized host rediscover an answer that changes a provisional choice",
       [
+        "complexity:3",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-communication",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T04:13:42Z"
+      "2027-01-01T21:35:10Z"
     ],
     [
       10433,
       "Tickets · test current start permission and repair identity at Runner admission",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T05:00:48Z"
+      "2027-01-01T21:28:06Z"
     ],
     [
       10437,
       "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [
         10708,
@@ -926,74 +1092,98 @@
       ],
       false,
       0,
-      "2027-01-01T12:14:32Z"
+      "2027-01-01T21:30:09Z"
     ],
     [
       10447,
       "Aiur V1 · Agent coordination and handoffs",
       [
+        "complexity:1",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-fleet-gateways",
+        "donate:open",
+        "role:lead"
       ],
       [],
       false,
       0,
-      "2027-01-01T20:19:14Z"
+      "2027-01-01T21:44:12Z"
     ],
     [
       10452,
       "Homepage · keep the subtitle readable on phones",
       [
+        "complexity:1",
         "priority:3",
-        "donate:open"
+        "lane:interfaces",
+        "donate:open",
+        "role:design",
+        "feature:website-design"
       ],
       [],
       false,
       0,
-      "2027-01-01T02:47:57Z"
+      "2027-01-01T21:34:04Z"
     ],
     [
       10456,
       "Donate · Use Build Order and Build Queue for shared V1 pickup",
       [
+        "complexity:4",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:lead"
       ],
       [],
       false,
       0,
-      "2027-01-01T19:31:45Z"
+      "2027-01-01T21:27:53Z"
     ],
     [
       10457,
       "Run Snapshots · Keep an ended attempt from looking live after reconnect",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-fleet-gateways",
+        "donate:open",
+        "role:code"
       ],
       [],
       false,
       0,
-      "2027-01-01T05:42:17Z"
+      "2027-01-01T21:31:10Z"
     ],
     [
       10461,
       "Triggers · recover a repair whose caller died before booking or before the wake",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:research"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:10Z"
+      "2027-01-01T21:29:51Z"
     ],
     [
       10487,
       "Donate · Continue authorized work after each checkpoint and resume after interruptions",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:research"
       ],
       [
         10735,
@@ -1001,28 +1191,36 @@
       ],
       false,
       0,
-      "2027-01-01T13:24:48Z"
+      "2027-01-01T21:29:59Z"
     ],
     [
       10488,
       "Scheduler · Select work from the current Build Queue for every worker",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [
         10757
       ],
       false,
       0,
-      "2027-01-01T15:16:04Z"
+      "2027-01-01T21:32:21Z"
     ],
     [
       10494,
       "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [
         10673,
@@ -1030,14 +1228,18 @@
       ],
       false,
       0,
-      "2027-01-01T13:24:58Z"
+      "2027-01-01T21:35:17Z"
     ],
     [
       10538,
       "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       [
+        "complexity:4",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:lead"
       ],
       [
         10717,
@@ -1046,50 +1248,66 @@
       ],
       false,
       0,
-      "2027-01-01T14:38:58Z"
+      "2027-01-01T21:31:05Z"
     ],
     [
       10544,
       "Documentation · Rebuild the V1 API reference on the revision selected for publication",
       [
+        "complexity:1",
         "priority:2",
-        "donate:open"
+        "lane:core",
+        "feature:v1-skills-tooling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T06:37:12Z"
+      "2027-01-01T21:31:56Z"
     ],
     [
       10559,
       "Dashboard · Distinguish unavailable ticket history from a verified empty transcript",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-ui-components",
+        "donate:open",
+        "role:lead"
       ],
       [],
       false,
       0,
-      "2027-01-01T09:57:19Z"
+      "2027-01-01T21:32:01Z"
     ],
     [
       10600,
       "Donate · Report the Scheduler decision for a confirmed pickup after an unrelated landing",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:32:49Z"
+      "2027-01-01T21:28:24Z"
     ],
     [
       10602,
       "Donate · Show the shared decision at command boundaries and preserve the same return",
       [
+        "complexity:4",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:code"
       ],
       [
         10600,
@@ -1100,258 +1318,342 @@
       ],
       false,
       0,
-      "2027-01-01T14:45:23Z"
+      "2027-01-01T21:30:24Z"
     ],
     [
       10613,
       "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-ui-components",
+        "donate:open",
+        "role:code"
       ],
       [],
       false,
       0,
-      "2027-01-01T20:06:48Z"
+      "2027-01-01T21:28:28Z"
     ],
     [
       10634,
       "Usage · Read an attempt at the current ledger position inside settlement",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-usage-capacity",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:03Z"
+      "2027-01-01T21:32:06Z"
     ],
     [
       10643,
       "Composer · Preserve the new picture when a second panel settles the previous send",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-ui-components",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T11:08:03Z"
+      "2027-01-01T21:30:28Z"
     ],
     [
       10659,
       "Donate · Give Scheduler the linked file scopes of later tickets before the first choice",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:32:20Z"
+      "2027-01-01T21:28:33Z"
     ],
     [
       10673,
       "Donate · Keep a checkout return and a new session from succeeding at the same time",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:32:56Z"
+      "2027-01-01T21:28:37Z"
     ],
     [
       10674,
       "Intake · Reconcile the actual earlier notices after repeated moves or a finished ticket",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T11:21:05Z"
+      "2027-01-01T21:28:41Z"
     ],
     [
       10689,
       "Merge Queue · List admissions missing a receipt without running reconciliation",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:delivery",
+        "feature:v1-code-releases",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T12:02:37Z"
+      "2027-01-01T21:28:46Z"
     ],
     [
       10696,
       "Tests and Verify · Pin the history of an unordered retry and a conflicting old report",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:18Z"
+      "2027-01-01T21:32:15Z"
     ],
     [
       10708,
       "Triggers · Hold a third repair finding until the same writer reads the second",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:32Z"
+      "2027-01-01T21:28:50Z"
     ],
     [
       10717,
       "Donate · Publish the shared continuation decision for a confirmed assignment in a local host replay",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:code"
       ],
       [
         10600
       ],
       false,
       0,
-      "2027-01-01T13:00:39Z"
+      "2027-01-01T21:30:33Z"
     ],
     [
       10720,
       "Dashboard · Retire a withdrawn conversation mark even when Timeline is visible",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:interfaces",
+        "feature:v1-ui-components",
+        "donate:open",
+        "role:code"
       ],
       [
         10559
       ],
       false,
       0,
-      "2027-01-01T12:58:50Z"
+      "2027-01-01T21:33:22Z"
     ],
     [
       10735,
       "Donate · Continue permitted work when the published queue is one landing behind",
       [
+        "complexity:1",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:32:27Z"
+      "2027-01-01T21:28:55Z"
     ],
     [
       10740,
       "Donate · Keep review feedback readable after an unrelated V1 landing",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:32:34Z"
+      "2027-01-01T21:28:59Z"
     ],
     [
       10741,
       "Donate · Distinguish a valid queue on another V1 revision from an unreadable queue",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:32:41Z"
+      "2027-01-01T21:29:04Z"
     ],
     [
       10751,
       "Review delivery · Read each repair receipt against the current wait after a writer parks again",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:46Z"
+      "2027-01-01T21:29:09Z"
     ],
     [
       10753,
       "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:execution",
+        "feature:v1-agents-workspaces",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T19:53:21Z"
+      "2027-01-01T21:29:14Z"
     ],
     [
       10756,
       "Build Queue · Reopen an idle check and report each finding once as the list changes",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T14:04:59Z"
+      "2027-01-01T21:32:22Z"
     ],
     [
       10757,
       "Scheduler · Recheck linked pull requests that appear during the same assignment pass",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:code"
       ],
       [],
       false,
       0,
-      "2027-01-01T16:08:55Z"
+      "2027-01-01T21:29:18Z"
     ],
     [
       10764,
       "Scheduler · Read the published title and question for every worker, including held work",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T14:18:23Z"
+      "2027-01-01T21:29:23Z"
     ],
     [
       10768,
       "Merge Queue · Confirm a failing half before its sibling and retain the shared test limit",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:delivery",
+        "feature:v1-code-releases",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T14:28:31Z"
+      "2027-01-01T21:32:26Z"
     ],
     [
       10770,
       "Donate · Use the shared Scheduler queue reader for order, dependencies and work in progress",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:code"
       ],
       [
         10741,
@@ -1359,131 +1661,171 @@
       ],
       false,
       0,
-      "2027-01-01T14:55:49Z"
+      "2027-01-01T21:30:37Z"
     ],
     [
       10773,
       "Scheduler · Record the assigned checks needed to continue after an unrelated landing",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T16:59:47Z"
+      "2027-01-01T21:29:27Z"
     ],
     [
       10775,
       "Review · Follow a recovered ready event through the installed reviewer session",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:33:53Z"
+      "2027-01-01T21:29:32Z"
     ],
     [
       10779,
       "CI · Select the Scheduler recorder test when its Telemetry subprocess changes",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T14:49:57Z"
+      "2027-01-01T21:32:31Z"
     ],
     [
       10782,
       "Intake · Deliver every corrected check to the same installed worker on a shared ticket",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T17:34:00Z"
+      "2027-01-01T21:29:36Z"
     ],
     [
       10790,
       "Merge Queue · Deliver one receipt to each reviewed Tracker ticket after a complete group",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:delivery",
+        "feature:v1-code-releases",
+        "donate:open",
+        "role:code"
       ],
       [
         10779
       ],
       false,
       0,
-      "2027-01-01T15:30:37Z"
+      "2027-01-01T21:30:42Z"
     ],
     [
       10794,
       "Attention Inbox · Retire a replaced request only when Request can prove the replacement in one snapshot",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T15:29:45Z"
+      "2027-01-01T21:42:51Z"
     ],
     [
       10795,
       "Attention Inbox · Show unresolved targets from known publication plans without implying the project is clear",
       [
+        "complexity:2",
         "priority:1",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T15:26:34Z"
+      "2027-01-01T21:29:41Z"
     ],
     [
       10796,
       "Build Queue · Apply a repair’s one priority increase to the filed ticket and its current generation",
       [
+        "complexity:2",
         "priority:2",
-        "donate:open"
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:review"
       ],
       [],
       false,
       0,
-      "2027-01-01T19:53:43Z"
+      "2027-01-01T21:32:39Z"
     ],
     [
       10797,
       "Scheduler · Recheck competing PRs and reopened prerequisites before a confirmed worker continues",
       [
+        "complexity:3",
         "priority:1",
-        "donate:open"
+        "lane:fleet",
+        "feature:v1-workflow-scheduling",
+        "donate:open",
+        "role:research"
       ],
       [
         10757
       ],
       false,
       0,
-      "2027-01-01T15:28:04Z"
+      "2027-01-01T21:30:46Z"
     ],
     [
       10800,
       "BO-36 · Align the active Inbox acceptance text with confirmed replacements and preserve the filed ticket",
       [
+        "complexity:1",
         "priority:2",
-        "donate:open"
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:code"
       ],
       [],
       false,
       0,
-      "2027-01-01T20:00:11Z"
+      "2027-01-01T21:32:43Z"
     ]
   ],
   "pulls": [
@@ -1501,11 +1843,6 @@
       10132,
       "main",
       "774fe7339166d3a0ca9c6255b0fc9c76fd8ad267"
-    ],
-    [
-      10273,
-      "v1",
-      "020181150e674c0cf48637292ff234133e536f5b"
     ],
     [
       10333,
@@ -2162,7 +2499,15 @@
     "10153": [
       8273094016,
       8289660310,
-      8289681148
+      8289681148,
+      8291572684,
+      8291621457,
+      8291633509,
+      8291667814
+    ],
+    "10233": [
+      8291382747,
+      8291476419
     ],
     "10235": [
       8274340609
@@ -2170,16 +2515,24 @@
     "10236": [
       8274340849
     ],
+    "10237": [
+      8291528046,
+      8291622763
+    ],
     "10238": [
       8272965552
     ],
     "10239": [
       8274341080
     ],
+    "10262": [
+      8291481052
+    ],
     "10291": [
       8284922356,
       8285002682,
-      8289979410
+      8289979410,
+      8291354282
     ],
     "10374": [
       8286852442
@@ -2187,7 +2540,9 @@
     "10405": [
       8272574099,
       8272610574,
-      8272636797
+      8272636797,
+      8291572915,
+      8291624147
     ],
     "10406": [
       8272739323,
@@ -2197,25 +2552,41 @@
       8273544089
     ],
     "10412": [
-      8274143415
+      8274143415,
+      8291447764,
+      8291477799
     ],
     "10414": [
       8274168370
     ],
     "10431": [
-      8272808756
+      8272808756,
+      8291375696,
+      8291480201
     ],
     "10433": [
       8273530141
     ],
     "10437": [
-      8273557448
+      8273557448,
+      8291125140,
+      8291300584
     ],
     "10447": [
       8273103573,
       8289650398,
       8289904850,
-      8290052094
+      8290052094,
+      8290922411,
+      8291016611,
+      8291047358,
+      8291058500,
+      8291156021,
+      8291316064,
+      8291448006,
+      8291485629,
+      8291573171,
+      8291635546
     ],
     "10456": [
       8273185650,
@@ -2233,7 +2604,16 @@
       8286842623
     ],
     "10488": [
-      8273321627
+      8273321627,
+      8291155519,
+      8291301778,
+      8291354778,
+      8291389109,
+      8291427402
+    ],
+    "10494": [
+      8291427164,
+      8291482426
     ],
     "10538": [
       8274908897
@@ -2247,7 +2627,11 @@
     "10613": [
       8289407338,
       8289488265,
-      8289813504
+      8289813504,
+      8291097977,
+      8291161044,
+      8291185585,
+      8291303007
     ],
     "10634": [
       8286840294
@@ -2265,7 +2649,8 @@
       8286849946
     ],
     "10735": [
-      8286827872
+      8286827872,
+      8290981439
     ],
     "10740": [
       8286830234
@@ -2280,7 +2665,10 @@
       8289557724
     ],
     "10757": [
-      8285155510
+      8285155510,
+      8290955498,
+      8290981689,
+      8291155812
     ],
     "10775": [
       8286857360
@@ -2288,25 +2676,22 @@
     "10782": [
       8286859868
     ],
+    "10794": [
+      8291523687,
+      8291625406
+    ],
     "10796": [
       8289564672
     ],
     "10800": [
       8285480571,
       8285769864,
-      8289685280
+      8289685280,
+      8291098214,
+      8291304117
     ]
   },
   "pullFiles": {
-    "10273": {
-      "sha": "020181150e674c0cf48637292ff234133e536f5b",
-      "paths": [
-        "components/donate/notice.test.mjs"
-      ],
-      "tickets": [
-        10262
-      ]
-    },
     "10335": {
       "sha": "92542918610cea651da3d95be3dd0def96254c2d",
       "paths": [
@@ -2671,15 +3056,6 @@
     ]
   },
   "changes": {
-    "10273": {
-      "changed": 1,
-      "files": [
-        {
-          "filename": "components/donate/notice.test.mjs",
-          "status": "modified"
-        }
-      ]
-    },
     "10335": {
       "changed": 5,
       "files": [
@@ -2965,5 +3341,5 @@
       ]
     }
   },
-  "observation": "9c0e7b8c703f2d1e1797fe5f14cc8c1ca99cbeb3f6e9626078549ce1256c610c"
+  "observation": "f95e649279131001e691926d1fb070e6d35f6bf8592b2073011a8185df5d6f3c"
 }

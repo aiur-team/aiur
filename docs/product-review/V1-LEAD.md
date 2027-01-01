@@ -1,14 +1,27 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 20:42 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 21:37 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
+
+## January 1, 2027 · Research and order .136
+
+[Delivery research](../plans/2027-01-01-v1-work/README.md) · [Open decisions](../plans/2027-01-01-v1-work/questions-or-commands.md) · [Contributing](queue/PICKUP.md) · [Voice guide](VOICE.md)
+
+**104 open issues, 20 open PRs, 0 new file pickups.** At the planning capture all 104 tickets had a verified priority, feature, lane, complexity and worker role. Their shared position and seven waves stayed unchanged. The two sides use one desk. Keep the reservation on [#10559](https://github.com/aiur-team/aiur/issues/10559) until PC returns it. No restart or outside trial. A label supplies no permission.
+
+- [#10273](https://github.com/aiur-team/aiur/pull/10273) landed at [383e2f9f](https://github.com/aiur-team/aiur/commit/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b). Only the courtesy test changed since the earlier source reading. The issue remains open for the original author’s handback. Twenty-one issues have PR holds. The page adds six explicit file conflicts to the prior 26 active pairs. The [#10415 handback](https://github.com/aiur-team/aiur/issues/10415#issuecomment-8281394362) clears one historical hold. Review the remaining conditions before dispatch.
+- [Fourteen narrow returns](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8290922411) have local evidence including the [#10735 record](https://github.com/aiur-team/aiur/issues/10735#issuecomment-8290981439). [#10757](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8291155812) still needs the known-PR correction. The project still needs to demonstrate recovery across retries on [#10488](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8291389109).
+- Keep [#10613](https://github.com/aiur-team/aiur/issues/10613#issuecomment-8291303007) and [#10800](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8291304117) with the original authors. Preserve earlier drafts. Read the two corrected test expectations and the order-independent wording before any continuation. The research pass and fresh scope check come first.
+- [Claude and Codex](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8291485629) are reading the remaining questions. [OGM corrected two earlier observations](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282). Individual ratings need a round and option version, and the adapter appears to lose the oldest surviving line on a busy task. Neither observation demonstrates delivery of a real Aiur Request.
+
+Earlier entries below describe prior snapshots. Use [the latest queue](queue/README.md), PRs and claims to check current status.
 
 ## January 1, 2027 at 20:42 UTC · What remains
 
 [Voice handoff](VOICE.md) · [Outcomes and all 104 open issues](queue/REMAINING.md) · [Agent pickup guide](queue/PICKUP.md) · [Supporting studies](VOICE-NOTES.md) · [Khala and routing](VOICE-KHALA.md)
 
-**[Planning page .135](queue/README.md).** The [17 active original checks](https://github.com/aiur-team/aiur/blob/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f/docs/research/2026-12-30-readiness/README.md#reconcile-the-queue) are part of 24 original open tickets. The other 80 issues include follow-ups and other repository work. Today 187 issues opened and 149 closed, only six from earlier days. Of the 104 open, all have holds. No new file pickups, trial, worker restart or external outreach. The earlier stop remains in effect. One unresolved reservation on #10559 stays with PC until the original checkout is reconciled.
+**[Planning page .135](https://github.com/aiur-team/aiur/blob/06d8ff84febff30ad2b7156aebba32bf3571af51/docs/product-review/queue/README.md).** The [17 active original checks](https://github.com/aiur-team/aiur/blob/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f/docs/research/2026-12-30-readiness/README.md#reconcile-the-queue) are part of 24 original open tickets. The other 80 issues include follow-ups and other repository work. Today 187 issues opened and 149 closed, only six from earlier days. Of the 104 open, all have holds. No new file pickups, trial, worker restart or external outreach. The earlier stop remains in effect. One unresolved reservation on #10559 stays with PC until the original checkout is reconciled.
 
 **Next lead check.** Start with [#10456](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8288842875) and use one order. [Nineteen landing reports](queue/REMAINING.md#where-to-stop-repeating-work) match all 39 scoped paths. Decide the 15 narrow returns against their own acceptance checks. Keep the separate consumer result with its owner. In particular, review the local inputs to #10488 and #10437 before commissioning any new checks. The [local two-job rehearsal](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8287037061) simulated GitHub. A real contributor has yet to complete that path.
 

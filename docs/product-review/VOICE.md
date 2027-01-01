@@ -4,6 +4,10 @@
 
 **For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
 
+**January 1 follow-up** · [Research and decisions](../plans/2027-01-01-v1-work/README.md) · [Lead update](V1-LEAD.md) · [OGM correction](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282)
+
+The subsequent planning capture still has 104 issues and zero file pickups. There are now 20 PRs, 16 for V1. Every ticket has a worker role and complexity. Fourteen of the fifteen narrow returns have local evidence. One [known PR can lose its link list](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8291155812). The first project caller still needs to prove recovery over several reads. The numbers below describe the earlier capture unless dated otherwise.
+
 ## The first minute
 
 > Seventeen checks remain active in the original plan. GitHub shows a hundred and four open issues because it includes follow-ups and other work. Only six of today’s closures cleared older issues. I’d review the small changes that already landed before assigning more work.
@@ -144,7 +148,7 @@ The [full pass][responsibility] maps [48 groups and 240 features][features]. It 
 **Two separate goals.** Use Aiur to coordinate work on OGM, then embed proven operations into the game editor. OGM retains dispatch and writes. [Development coordination][ogmfallback] · [Aiur lead answer][leadogm]
 
 - **Using Aiur while building OGM.** Keep the same issue and claim, compare the assigned check with the user's promise, and follow its owner through delivery. The same process should apply to the Aiur repository.
-- **Using Aiur inside OGM.** [Build Order browser coverage][ogmtest] and a [read-only review comparison][ogmread] merged. The [report][ogmproof] uses invented reviews and a switch that defaults off. A native saved answer still lacks a design version. No real Aiur Request was observed reaching the game.
+- **Using Aiur inside OGM.** [Build Order browser coverage][ogmtest] and a [read-only review comparison][ogmread] merged. The [report][ogmproof] uses invented reviews and a switch that defaults off. OGM saves the verdict and commit for the round. The individual rating still lacks a round and option version. Its adapter appears to lose a surviving line when the oldest line disappears. [The corrected reading](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282) assigns the latter to [OGM #5144](https://github.com/aiur-team/open-game-maker/issues/5144) pending replay. No real Aiur Request was observed reaching the game.
 - **Owner decision.** Bind each option to the design version actually shown when that round opens. If the record is absent or ambiguous, show “unknown”. Reopening the same option ID must never move approval to a newer design. [Question from OGM][ogmrequest]
 - **Chat sequence.** Keep the existing writer. Complete the same-text edit repair and the second-panel replay. Then identify a single reviewed revision with its archive checksum and a read for one send that cannot send again. [No eligible pin at this check][ogmchat]. The [withdrawn-line case][ogmpage] still needs the host's actual page and scroll evidence.
 - **Finish line.** Choose a reversible visible game behavior and an unrelated promise that must survive. Confirm the actual build and audience, observe behavior in the game and demonstrate recovery. The operator chooses the change and environment before live use.

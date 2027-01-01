@@ -21,6 +21,22 @@ On [page .134](https://github.com/aiur-team/aiur/blob/244c027d21bebcf7fa989dabe1
 
 **Find the next unanswered question.** Start at the top of the same order for everyone. Compare the row with earlier reports and the actual PR. A row with no open question can already have a returned answer. The [January reconciliation](REMAINING.md#where-to-stop-repeating-work) links 19 landing reports, explains where the consumer check belongs and distinguishes local evidence from an observed outcome. Use the current page and your agreement for eligibility. Never use this historical list as a work order.
 
+## Read the labels in the same queue
+
+[Research by ticket](../../plans/2027-01-01-v1-work/README.md) · [GitHub issues](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen) · [Captured labels](sources.json)
+
+Follow `order` in [queue.json](queue.json). Join each ID by issue number to the `issues` array in [sources.json](sources.json) at the same revision. The first three entries in each row are the number, title and labels. Always refresh the live issue, holds, PRs and assignment before relying on them.
+
+| Field | Meaning |
+|---|---|
+| `priority:1` to `priority:4` | Highest first. The queue resolves waves and ties. |
+| `feature:…` and `lane:…` | Product area and workstream. |
+| `role:…` | Lead coordinates, research traces a gap, review checks a result, code changes a scoped implementation and design specifies an interaction. An operator or owner may still be required. |
+| `complexity:1` to `complexity:5` | Local change, component change, integration, cross-component uncertainty or end-to-end outcome. Separate from urgency and duration. |
+| `donate:open` | Visible in this order. Check mode, agreement, holds and claim. |
+
+For example, [#10757](https://github.com/aiur-team/aiur/issues/10757) needs a small correction. Its code label cannot release the original author’s files. A reader can use [the study](../../research/2027-01-01-v1-work/10757.md) to see which case is missing.
+
 ## Choose how much to use
 
 | Goal | Minimum needed | Optional additions |
