@@ -26,21 +26,39 @@ LEAN_PATH=. "$lean/lean" -c Explore.c Explore.lean
 ./explore > table.txt
 [ "$(wc -l < table.txt)" = 73017 ] || { echo 'not the complete table'; exit 1; }
 node "$here/claims-mutate.mjs" "$caller" "$out/broken"
-cp "$here/claims-replay.mjs" real/replay.mjs # Once: a copy over a file that Node is loading can empty it.
+for d in real broken/*; do cp "$here/claims-replay.mjs" "$d/replay.mjs"; done # Before any run: a copy over a loaded file can empty it.
+# A throw in an exit handler keeps the exit code that the replay chose, so a run must also write nothing to stderr.
+# Only Node's ExperimentalWarning is switched off. Any other warning stops the driver.
+replay() { # name folder shard exit-code rest-of-line node-option...
+  local code=0 file=$out/$1.json
+  (cd "$out/$2"; exec node --disable-warning=ExperimentalWarning "${@:6}" replay.mjs "$out/table.txt" "$3" 4) > "$file" 2> "$out/$1.err" || code=$?
+  [ ! -s "$out/$1.err" ] || { echo "$1: unexpected diagnostic, exit $code"; cat "$out/$1.err"; return 1; }
+  [ "$code" = "$4" ] || { echo "$1: exit $code instead of $4"; return 1; }
+  # One complete line from the right shard. The total alone also fits one shard run twice.
+  [ "$(wc -l < "$file")" = 1 ] && [ "$(grep -c '' "$file")" = 1 ] &&
+    grep -qE '^\{"states":73017,"shard":"'"$3"'/4","checked":[0-9]+,'"$5"'\}$' "$file" || { echo "$1: incomplete output"; head -c 600 "$file"; return 1; }
+}
 pids=()
-for k in 0 1 2 3; do (cd real; node replay.mjs "$out/table.txt" $k 4) > real$k.json & pids+=($!); done
+for k in 0 1 2 3; do replay real$k real $k 0 '"different":0,"harm":\[\],"outcomes":\{[^{}]+\}' & pids+=($!); done
 for p in "${pids[@]}"; do wait "$p"; done # A difference stops here.
 grep -ohE '"checked":[0-9]+,"different":[0-9]+,"harm":\[[^]]*\]' real?.json
 total=0
-for k in 0 1 2 3; do # Each file must come from its own shard. The total alone also fits one shard run twice.
-  n=$(sed -nE 's/^.*"shard":"'$k'\/4","checked":([0-9]+),"different":0,"harm":\[\].*$/\1/p' real$k.json 2> /dev/null || true)
-  [ "$n" ] || { echo "shard $k of 4 is missing"; exit 1; }
-  total=$((total + n))
-done
+for k in 0 1 2 3; do total=$((total + $(sed -E 's/^.*"checked":([0-9]+),.*$/\1/' real$k.json))); done
 [ "$total" = 5476275 ] || { echo "incomplete replay: $total"; exit 1; }
-one() { cp "$2/claims-replay.mjs" "$1/broken/$3/replay.mjs"; cd "$1/broken/$3"; code=0; node replay.mjs "$1/table.txt" 0 4 > "$1/$3.json" || code=$?
-  [ "$code" = 3 ] && grep -qE '"checked":1369125,"different":[1-9]' "$1/$3.json" || { echo "NOT CAUGHT $3"; exit 1; }
-  echo "caught $3 $(grep -oE '"different":[0-9]+,"harm":\[[^]]*\]' "$1/$3.json")"; }
-export -f one
-ls broken | xargs -P 4 -I{} bash -c 'one "$@"' _ "$out" "$here" {} | tee caught.log
+# The last control is lastInstant again, with a crash in an exit handler. The same check must refuse it.
+one() {
+  local rest='"different":[1-9][0-9]*,"harm":\[[^]]*\],"first":\{.+\}' said
+  if [ "$1" = late-crash ]; then
+    if said=$(replay "$1" broken/lastInstant 0 3 "$rest" --import 'data:text/javascript,process.on("exit",()=>{throw Error("planted after the summary")})')
+    then echo 'a late crash was accepted'; exit 1; fi
+    [[ $said == 'late-crash: unexpected diagnostic'*'planted after the summary'* ]] || { echo "late crash: $said"; exit 1; }
+    echo 'refused a crash after the summary'
+  else
+    replay "$1" "broken/$1" 0 3 "$rest" && grep -q '"checked":1369125,' "$out/$1.json" || { echo "NOT CAUGHT $1"; exit 1; }
+    echo "caught $1 $(grep -oE '"different":[0-9]+,"harm":\[[^]]*\]' "$out/$1.json")"
+  fi
+}
+export out; export -f one replay
+{ ls broken; echo late-crash; } | xargs -P 4 -I{} bash -c 'one "$1"' _ {} | tee caught.log
 [ "$(sed -n 's/^caught \([^ ]*\) .*/\1/p' caught.log | sort -u | wc -l)" = 6 ] || { echo 'not all six faulty copies'; exit 1; }
+grep -q '^refused ' caught.log && cmp late-crash.json lastInstant.json

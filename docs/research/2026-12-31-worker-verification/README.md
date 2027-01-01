@@ -40,7 +40,7 @@ SHA-256 at the subject revision. After a change to one of these files, run its d
 
 ## Negative controls
 
-A driver fails if one of these controls passes or is missing. It also fails unless each named theorem is accepted exactly once, and on an empty or incomplete run, any difference, a crash or kill of Lean or Node even after full output, or another version of either. For each weaker rule, Lean proves the named theorem false.
+A driver fails if one of these controls passes or is missing. It also fails unless each named theorem is accepted exactly once, and on an empty or incomplete run, any difference, a crash or kill of Lean or of a replay even after full output, any text that a replay writes to stderr, or another version of Lean or Node. Only Node's ExperimentalWarning is switched off. Each driver also repeats one faulty copy with a crash in an exit handler, and must refuse it. For each weaker rule, Lean proves the named theorem false.
 
 | Rule | Faulty copies of the TypeScript | Weaker rules in Lean |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ The companions show how each faulty copy goes wrong: [Tests](TESTS.md#why-each-c
 
 - **Shipped code** · No defect shown.
 - **Existing checks** · Three gaps. The earlier comparison and the direct tests missed a version of `assess` that recognises only adjacent repeats. The Runner tests passed without its open transaction check. Without its attempt ID check, the only failure was a type error in one packaged example. Three new cases cover them. Two faulty copies, missing-order-ignored and conflict-in-scope-only, still pass every direct `assess` test. Only the replays in this study and the 25 December study catch them, and neither is a required check.
-- **These drivers** · Ten faults, all fixed before this version. They could hide an early failure, accept an empty replay, skip shards, count a crash as a caught fault, or run with a faulty copy missing. Later readings found that both counted theorems without checking names, that one Work Claims shard run twice could replace another, that the Work Claims driver failed on a relative output folder, and that a faulty Tests copy that crashed after its first differences counted as caught. A Work Claims copy that crashed after its full output did too.
+- **These drivers** · Eleven faults, all fixed before this version. They could hide an early failure, accept an empty replay, skip shards, count a crash as a caught fault, or run with a faulty copy missing. Later readings found that both counted theorems without checking names, that one Work Claims shard run twice could replace another, that the Work Claims driver failed on a relative output folder, and that a faulty Tests copy that crashed after its first differences counted as caught. A Work Claims copy that crashed after its full output did too. A crash in an exit handler kept the expected exit code, so both drivers accepted it in a faulty copy, and the Work Claims driver also in a correct shard.
 
 ## What it cost
 

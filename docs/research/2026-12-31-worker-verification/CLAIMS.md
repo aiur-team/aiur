@@ -20,7 +20,7 @@ The TypeScript is compared with a proved model on a small fixed domain. It is no
 - No theorem catches a release that changes nothing. The replay and the component tests do.
 - `nothing_before_first_sample` covers leases and receipts. It says nothing about saved effects.
 - The replay never has two live claims at once, because both works want the same file. A package that refuses every second live claim gives 0 differences. The component test `cross-ticket publication scope is all or nothing` catches it.
-- The replay never uses a wrong holder with the right generation, or a file list other than the claim's own. The model has these checks. Without the holder or file check in `commitEffect`, the holder or complete-list check in `changeHolder`, or the holder check in a release, it still shows 0 differences. Component tests catch all five. Without the complete-list check in a release, it also shows 0 differences, and none of the 37 component tests fails.
+- The replay never uses a wrong holder with the right generation, or a file list other than the claim's own. The model has these checks. Without the holder or file check in `commitEffect`, the holder or complete-list check in `changeHolder`, or the holder check in a release, it still shows 0 differences. Component tests catch all five. Without the complete-list check in a release, it also shows 0 differences. At `2eb81228` none of the 37 component tests caught that. Since [#10687](https://github.com/aiur-team/aiur/issues/10687) one does.
 - Child grants are not modeled. The replay omits `place`, a changed digest under a used key, the overflow limit and malformed input.
 - The replay uses an in-memory transaction. No database, GitHub destination or crash is tested.
 
@@ -51,4 +51,4 @@ node scripts/packages/pack.mts "$PACK" work-claims
 bash "$here/claims-run.sh" "$LEAN_BIN" "$CALLER" "$OUT"
 ```
 
-It takes about a minute on four cores. It stops unless each of the five named theorems is accepted exactly once with standard axioms. It also stops on an incomplete table, a shard that is missing or run in place of another, a difference, a faulty copy that is missing or not caught, or another version of Lean or Node.
+It takes about a minute on four cores. It stops unless each of the five named theorems is accepted exactly once with standard axioms. It also stops on an incomplete table, a shard that is missing or run in place of another, a difference, a faulty copy that is missing or not caught, any text that a replay writes to stderr, or another version of Lean or Node.

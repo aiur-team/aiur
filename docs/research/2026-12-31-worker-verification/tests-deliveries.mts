@@ -65,5 +65,5 @@ for (let i = 0; i < 100_000; i++) {
   same(sorted(run(deck, again)), sorted(answer), { batch, again })
 }
 console.log('sampled: 100000 shuffles with repeats, ' + accepted + ' accepted batches, ' + (differences - before) + ' differences')
-// Node ends a crash with 1, so a difference needs its own code.
+// Node ends most crashes with 1, so a difference needs its own code. The driver also refuses any text on stderr.
 if (differences) { console.log(first.slice(0, 1500)); process.exitCode = 3 }

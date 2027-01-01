@@ -29,10 +29,20 @@ theorems=(accepted_iff delivery_is_a_set redelivery_counts_once arrival_order_is
   history_keeps_each_once changed_copy_refuses disputed_delivery_blocks pass_over_failure_is_a_later_run)
 sound "$out/proof.log" "${theorems[@]/#/AssessRows.}" || { echo 'not each of the eight theorems once'; exit 1; }
 echo "accepted 8 theorems"
+# A throw in an exit handler keeps the exit code that the replay chose, so a run must also write nothing to stderr.
+# Only Node's ExperimentalWarning is switched off. Any other warning stops the driver.
+replay() { # name module exit-code node-option...
+  local code=0
+  node --disable-warning=ExperimentalWarning "${@:4}" "$here/tests-deliveries.mts" "$2" "$out/table" > "$out/$1.replay" 2> "$out/$1.err" || code=$?
+  [ ! -s "$out/$1.err" ] || { echo "$1: unexpected diagnostic, exit $code"; cat "$out/$1.err"; return 1; }
+  [ "$code" = "$3" ] || { echo "$1: exit $code instead of $3"; cat "$out/$1.replay"; return 1; }
+}
 # Node also exits 0 for an empty script, so require the complete counts.
-node "$here/tests-deliveries.mts" "$components/$assess" "$out/table" | tee "$out/replay"
+replay original "$components/$assess" 0 || exit 1
+cat "$out/original.replay"
 printf '%s\n' 'exhaustive: 191042 comparisons, 0 differences' \
-  'sampled: 100000 shuffles with repeats, 80498 accepted batches, 0 differences' | cmp - "$out/replay"
+  'sampled: 100000 shuffles with repeats, 80498 accepted batches, 0 differences' | cmp - "$out/original.replay" ||
+  { echo 'original: incomplete output or a difference'; exit 1; }
 
 # For each weaker rule, Lean must prove the named theorem false. The statement is copied word for word from the kept proof.
 # Only exit 0 with standard axioms counts, so neither a crash nor a proof that stops working refutes anything.
@@ -57,14 +67,18 @@ weaken adjacent-only history_keeps_each_once 'match seen.find? fun p => decide (
   'absurd (claim ok.scope [ok, red, ok] [ok, red, ok] (by decide)).1 (by decide)'
 [ "$(sort -u "$out/refuted" | wc -l)" = 3 ] || { echo 'not all three weaker rules'; exit 1; }
 
-# The replay must finish, report differences and exit with 3. A crash or a kill, at any point, is never a detected fault.
+# The replay must print its three complete lines with differences, exit with 3 and write nothing to stderr.
 fault() { # name old new
   mkdir -p "$out/$1/$(dirname "$assess")"
   node "$old/replace.mts" "$components/$assess" "$out/$1/$assess" "$2" "$3"
-  local code=0
-  node "$here/tests-deliveries.mts" "$out/$1/$assess" "$out/table" > "$out/$1.replay" 2>&1 || code=$?
-  [ "$code" = 3 ] || { echo "$1 was not caught, exit $code"; exit 1; }
-  grep -E '^exhaustive: 191042 comparisons, [1-9][0-9]* differences$' "$out/$1.replay" | sed "s/^/caught $1 · /" | tee -a "$out/caught" | grep . || { cat "$out/$1.replay"; exit 1; }
+  replay "$1" "$out/$1/$assess" 3 || exit 1
+  local all='^exhaustive: 191042 comparisons, [1-9][0-9]* differences
+sampled: 100000 shuffles with repeats, [0-9]+ accepted batches, [0-9]+ differences
+\{"input":[^
+]+
+\.$'
+  [[ $(cat "$out/$1.replay"; echo .) =~ $all ]] || { echo "$1: incomplete output"; cat "$out/$1.replay"; exit 1; }
+  sed -n "1s/^/caught $1 · /p" "$out/$1.replay" | tee -a "$out/caught"
 }
 same="if (!isDeepStrictEqual(prior, row)) return 'invalid_evidence'"
 # `jobs -p` forgets a check that already ended, so keep each process ID and ask for its status.
@@ -86,3 +100,9 @@ fault failure-hidden 'history.push(row)' "if (row.result !== 'fail') history.pus
 fault last-arrival-wins 'row.order! > current.order!' 'row.order! >= 0' & pids+=($!)
 finish
 [ "$(sort -u "$out/caught" | wc -l)" = 8 ] || { echo 'not all eight faulty copies'; exit 1; }
+# Control: the same differences, then a crash in an exit handler. The check above must refuse it.
+late='data:text/javascript,process.on("exit",()=>{throw Error("planted after the summary")})'
+if said=$(replay late-crash "$out/adjacent-only/$assess" 3 --import "$late"); then echo 'a late crash was accepted'; exit 1; fi
+cmp "$out/late-crash.replay" "$out/adjacent-only.replay"
+[[ $said == 'late-crash: unexpected diagnostic'*'planted after the summary'* ]] || { echo "late crash: $said"; exit 1; }
+echo 'refused a crash after the summary'
