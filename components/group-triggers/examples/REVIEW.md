@@ -143,11 +143,35 @@ The host still has these duties. In that case the test does them by hand:
 - Ask `mayStartStep` before the admission and again before the message. A pause or
   a lost grant between them stops the message. The admission stays.
 
-The host runs one step at a time and reads the stops just before the transaction.
-It holds the repair, not the start of a new writer. Its writers do no work and
+Two callers can run the same pass at once. In the test both are ready before either
+goes on, and the test stops each one at named points. It counts admissions, saved
+messages and wakes in separate files and reads the receipt on its own. Three parts
+keep this safe:
+
+| Part | What it does | What it cannot do |
+| --- | --- | --- |
+| Runner | Admits the repair once. The other caller finds that admission. | See a pause or a missing stop. |
+| The store given to Message Delivery | Reads the saved message, decides and saves in one transaction. It then dispatches once. It sends one wake for two callers, even without the lock below. If the host reads before that transaction, another ticket's message can be lost, and a retry of that ticket then sends again. If there is also no lock and both callers read before either saves, both send a wake. | See a pause that is saved between the check and the transaction. |
+| A lock for each ticket, from the example host | Joins reading the stops and the ticket with the action that follows, once for the notice, once for the admission and once for the message. Every change of the ticket or its stops takes the same lock. | Stop a wake whose message is already saved. |
+
+A pause that is saved first stops the next action. A pause that comes during an
+action waits until it is saved. If the message was saved first, its wake still goes
+out after the pause. Without the lock a pause can be saved after the check and
+before the message. The message is then still saved and its one wake follows the
+pause. The lock ends when its process dies, so a dead caller blocks
+nobody. Another ticket has its own lock and continues.
+
+A caller that dies after the message is saved and before the wake leaves the writer
+without a wake. No later pass sends it again. The receipt stays `unknown`, and the
+owner has to decide.
+
+This lock is one SQLite file per ticket in the test host, on one machine. No shipped
+part supplies it, and it does not cover hosts on several machines.
+
+The host holds the repair, not the start of a new writer. Its writers do no work and
 start no other processes, so an empty process tree is not shown. The PR, the
-grants, the endpoint and the report that a new writer waits are simulated. The
-test itself sees each exit.
+grants, the endpoint and the report that a new writer waits are simulated. A wake is
+one line in a separate file. The test itself sees each exit.
 
 A third finding on the same notice follows the row about a second finding. In a
 trial an active writer got it once for the next turn, even while the second was
