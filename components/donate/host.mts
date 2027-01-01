@@ -289,9 +289,11 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     return { page, sha: row.sha as string, text: Buffer.from(row.content, 'base64').toString('utf8') }
   }
 
-  /** Change only the claims. A queue file in another format is left alone. */
-  async function write(claims: Pick[]) {
-    const { page, sha, text } = await queue()
+  /**
+   * Change only the claims, and only on the exact page that was checked. GitHub refuses the update if anyone changed the file since.
+   * Then the next pass checks the new page from the start. A queue file in another format is left alone.
+   */
+  async function write({ page, sha, text }: Awaited<ReturnType<typeof queue>>, claims: Pick[]) {
     if (JSON.stringify(page, null, 2) + '\n' !== text) halt('The queue file has another format.')
     const next = JSON.stringify({ ...page, claims }, null, 2) + '\n'
     if (next === text) return
@@ -302,23 +304,23 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   }
 
   async function check() {
-    const { page } = await queue(), base = github.get('git/ref/heads/v1').object.sha
+    const read = await queue(), { page } = read, base: string = github.get('git/ref/heads/v1').object.sha
     if (page.mode !== 'pickup') halt('The queue is not open for pickup.')
     if (head() !== base || page.base !== base) halt('V1 moved. Refresh the queue and this checkout.')
     const published = (page.claims ?? []).map(name), { open, known } = held()
     if (!published.every(known)) halt('The queue names a pickup that this desk does not know. Another or an older desk may exist.')
     if (!position.published.filter(open).every(among(published))) halt('A published claim is missing from the queue.')
-    return base as string
+    return { ...read, base }
   }
 
   async function publish() {
-    await check()
-    const claims = lead.claims().sort((a, b) => a.issue - b.issue)
+    const checked = await check(), claims = lead.claims().sort((a, b) => a.issue - b.issue)
     // The clock can also move back after the check.
     desk.snapshot()
-    await write(claims)
+    await write(checked, claims)
     position.published = claims.map(name)
     save()
+    return checked.base
   }
 
   /** A donor can take back a request that nobody answered. Confirming it later would hold files for nobody. */
@@ -403,9 +405,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     reads = 0
     position.pass++
     reconcile()
-    const base = await check()
     // Publish first. An earlier run may have decided something that nobody has seen yet.
-    await publish()
+    const base = await publish()
     try {
       await comments.read()
       // A request names its V1 commit, so it can never be accepted after V1 moved.
@@ -430,8 +431,10 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   /** End the trial for good. A later start only repeats this answer. */
   function finish(why: string, person: boolean) {
     const [count, all] = [drafts(), agreed?.tickets ?? 0]
+    // An answer that stays open until the end is named, so that nobody has to find it in the log.
+    const open = [...new Set(position.waiting.filter(row => row.kind === 'return' || room(row)).map(row => '#' + row.issue))].sort().join(', ')
     trial.end = { person: person && !!agreed, reason: why + (agreed ? ' ' + count + ' of ' + all + ' agreed drafts are verified.' +
-      (count < all ? ' The trial is incomplete.' : '') : '') }
+      (count < all ? ' The trial is incomplete.' : '') : '') + (open && ' Still without a final answer: ' + open + '.') }
     record()
     return trial.end
   }

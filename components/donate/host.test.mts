@@ -314,6 +314,20 @@ test('a restart gets no new time, pass or pickup, and only start makes a trial',
   assert.equal(load(join(v.lead, 'host.trial.json')).passes, 3)
 })
 
+test('a conflict that never ends stays visible, and the trial still ends and names it', async t => {
+  const w = setup(t)
+  w.ask(1, 57)
+  await w.host([() => {}], { bounds: { ...agreed, minutes: 6 } })
+  const [{ op }] = w.claims(), file = join(w.lead, op + '.pickup.json'), saved = load(file)
+  // The saved request no longer matches the desk's own record of it.
+  writeFileSync(file, JSON.stringify({ ...saved, task: { ...saved.task, ttlMs: saved.task.ttlMs + 1 } }))
+  rmSync(join(w.lead, 'host.json'))
+  const end = await w.resume(Array(9).fill(() => {}))
+  assert.deepEqual(end, { person: true, reason: 'The time limit is reached. 0 of 2 agreed drafts are verified. The trial is incomplete. Still without a final answer: #10238.' })
+  assert(w.log.filter(line => line === 'Request on #10238: conflict.').length > 1)
+  assert.equal(w.claims().length, 1)
+})
+
 test('a slow pass decides and publishes nothing after the end', async t => {
   const start = Date.now(), late = start + 11 * 60_000
   // The time runs out during the last read before the decision, and between the decision and its publication.
@@ -475,6 +489,36 @@ test('a lost publish reply and an update by the lead in between never lose a cla
   assert.equal(edit, 0)
   assert.equal(w.claims().length, 2)
   assert.equal(w.queue().note, 'by the lead')
+})
+
+test('a page that changes after its check is never overwritten', async t => {
+  const foreign = { issue: 99, op: 'e'.repeat(64), generation: '1', expiresAtMs: 1, files: ['components/other/file.ts'], packetDigest: 'f'.repeat(64) }
+  const changes: [object, RegExp | undefined][] = [[{ mode: 'planning' }, /not open for pickup/], [{ claims: [foreign] }, /does not know/], [{ note: 'by the lead' }, undefined]]
+  for (const [change, stop] of changes) {
+    const w = setup(t)
+    let changed = ''
+    w.ask(1, 57)
+    // V1 is the last read of each check. The first one after the decision belongs to its publication.
+    const hooks = { read(path: string) {
+      if (path !== 'git/ref/heads/v1' || changed || !w.log.some(line => line.includes('confirmed'))) return
+      w.queue(change)
+      changed = text(w.remote)
+    } }
+    await w.host([], { hooks })
+    assert.notEqual(changed, '')
+    assert.equal(text(w.remote), changed)
+    assert(w.log.includes('Pass not finished. GitHub refused a call (409).'), w.log.join())
+    // The next pass checks the new page from the start. The desk keeps the files in every case.
+    const end = await w.resume()
+    assert.equal(w.desk().snapshot().outstanding.length, 1)
+    if (stop) {
+      assert.match(end.reason, stop)
+      assert.equal(text(w.remote), changed)
+    } else {
+      assert.equal(w.queue().note, 'by the lead')
+      assert.deepEqual(w.claims().map(row => row.issue), [first.issue])
+    }
+  }
 })
 
 test('comments are data: only an exact, unchanged line from its author counts, and its text goes nowhere', async t => {
