@@ -448,7 +448,7 @@ test('a clock that stands still cannot extend a run, and one that moves back dec
   w.ask(2, 58, second)
   const end = await w.host(Array(20).fill(() => {}), { clock: () => start - 1, limits: { minutes: 60 } })
   assert.deepEqual(end, { person: true, reason: 'Ten passes failed in a row.' })
-  assert(w.log.includes('Pass not finished. The clock moved back.'))
+  assert(w.log.includes('Pass not finished. Unreliable desk clock'))
   // The live pickup keeps its own name on the page.
   assert.equal(text(w.remote), before)
   await w.host([], { clock: () => start + 1 })
@@ -457,11 +457,59 @@ test('a clock that stands still cannot extend a run, and one that moves back dec
   // Internal work on the same desk saw a later time than this host. The request waits for the clock.
   const v = setup(t)
   v.ask(1, 57)
-  openDesk(v.location, () => start + 120_000).lookup('any')
-  await v.host([() => {}], { clock: () => start })
-  assert.deepEqual(v.claims(), [])
-  await v.host([() => {}, () => {}, () => {}], { clock: () => start + 120_001 })
-  assert.deepEqual(v.claims().map(row => row.issue), [first.issue])
+  await v.host([], { clock: () => start })
+  const page = text(v.remote)
+  v.ask(2, 58, second)
+  openDesk(v.location, () => start + 120_000).snapshot()
+  await v.host([() => {}], { clock: () => start + 60_000 })
+  assert.equal(text(v.remote), page)
+  await v.host([], { clock: () => start + 120_001 })
+  assert.deepEqual(v.claims().map(row => row.issue), [second.issue, first.issue])
+
+  // The same between two steps of one pass: before a decision, during one, and before a write.
+  for (const [line, left] of [['issues/comments?', 0], ['issues/comments/1', 0], ['Request on #10238: confirmed.', 1]] as const) {
+    const u = setup(t)
+    let now = start
+    u.ask(1, 57)
+    await u.host([], { clock: () => now, hooks: { read(path) { if (path.startsWith(line)) now = start - 1 } },
+      log: entry => { u.log.push(entry); if (entry === line) now = start - 1 } })
+    assert.deepEqual(u.claims(), [], line)
+    assert.equal(openDesk(u.location, () => start).snapshot().outstanding.length, left)
+    await u.host([() => {}, () => {}], { clock: () => start + 1 })
+    assert.deepEqual(u.claims().map(row => row.issue), [first.issue])
+  }
+
+  // And right after the comparison, while the host lists its claims. The live pickup keeps its name.
+  let left = Infinity
+  await v.host([], { clock: () => left-- > 0 ? start + 120_002 : start, hooks: { read(path) { if (path.startsWith('git/ref')) left = 1 } } })
+  assert.equal(v.claims().length, 2)
+  assert(v.claims().every(row => load(join(v.lead, row.op + '.pickup.json')).op === row.op))
+})
+
+test('the page is compared with the desk itself: expired and returned claims stay, a released one goes, another is unknown', async t => {
+  const w = setup(t), d = donate(w, 'a', 57), late = Date.now() + 100 * 3_600_000
+  await w.host([() => d.request(), () => { d.deliver(701); w.ask(900, 58, second) }, () => {}])
+  // One is returned and one has expired. Neither is live, and both still hold their files.
+  await w.host([], { clock: () => late })
+  const rows = openDesk(w.location, () => late).snapshot().outstanding
+  assert.deepEqual(rows.map(row => [row.workKey, row.live]), [[String(first.issue), false], [String(second.issue), false]])
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue])
+
+  // The same ticket and generation with another packet belongs to another desk. So does a later generation, or none.
+  const claims = w.claims()
+  for (const change of [{ packetDigest: 'f'.repeat(64) }, { generation: '2' }, { generation: '' }, { generation: '0' }]) {
+    w.queue({ claims: [{ ...claims[0], ...change }, claims[1]] })
+    const before = text(w.remote), end = await w.host([], { clock: () => late })
+    assert.match(end.reason, /does not know/, JSON.stringify(change))
+    assert.equal(text(w.remote), before)
+  }
+  w.queue({ claims })
+
+  // The lead has freed one. The page still names it, which is no error, and the next write drops it.
+  const { op } = rows[0], held = openDesk(w.location, () => late)
+  assert(held.reconcile(held.lookup(op)!.assignment, { workerStopped: true, checkoutChecked: true, digest: 'e'.repeat(64) }))
+  assert.equal((await w.host([], { clock: () => late })).person, false)
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue])
 })
 
 test('the set time ends a run, an unordered list is not believed, and a blocked request keeps waiting', async t => {
@@ -497,6 +545,17 @@ test('a return after the pickup expired is logged, not counted, and its files st
   assert(w.log.includes('Return on #10238: not recorded and not counted, because this pickup had expired or ended. Its files stay held.'))
   assert.deepEqual(w.claims().map(row => row.files), [first.files])
   assert.deepEqual(load(join(w.lead, 'host.json')).waiting, [])
+
+  // A clock behind the desk records nothing either. That return is not expired, so it waits and then counts.
+  const v = setup(t), e = donate(v, 'a', 57)
+  let back = 0
+  await v.host([() => e.request(), () => {}])
+  e.deliver(701)
+  const ready = Date.now() + 1000
+  const counted = await v.host([() => {}, () => {}, () => {}], { limits: { returns: 1 }, clock: () => ready - back,
+    hooks: { read(path) { back = path.startsWith('pulls/701/files') && !v.log.some(line => line.startsWith('Return')) ? 3_600_000 : 0 } } })
+  assert.equal(counted.reason, 'The planned returns are checked.')
+  assert.deepEqual(v.log.filter(line => line.startsWith('Return')), ['Return on #10238: not accepted. Unreliable desk clock', 'Return on #10238: checked. Its files stay held.'])
 })
 
 test('a flood from one account or on one ticket leaves others their turn and every pass bounded', async t => {

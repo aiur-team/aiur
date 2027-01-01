@@ -3,7 +3,7 @@
 // It adds no rule. It never releases files, merges, approves or runs anything from a pull request.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -65,8 +65,8 @@ export function connect(exec: Exec): GitHub {
 
 /** A comment that waits for its turn. Only its number reaches the desk. `pass` is its last turn, `failed` counts refusals. */
 type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string, pass: number, failed: number }
-/** What waits for the desk, and the latest time seen. Losing it costs another read, never a second decision. */
-type Position = { waiting: Waiting[], pass: number, published: Claim[], returned: string[], clock: number }
+/** What waits for the desk. Losing it costs another read, never a second decision. */
+type Position = { waiting: Waiting[], pass: number, published: Claim[], returned: string[] }
 type Claim = [issue: number, generation: string, packetDigest: string]
 
 /** The run has to end and a person has to look. */
@@ -86,7 +86,7 @@ function openPosition(dir: string) {
   const path = join(dir, 'host.json')
   // Comments already handed on are only in this file. Without it the reader has to start again.
   if (!existsSync(path)) rmSync(join(dir, readerFile), { force: true })
-  const empty: Position = { waiting: [], pass: 0, published: [], returned: [], clock: 0 }
+  const empty: Position = { waiting: [], pass: 0, published: [], returned: [] }
   const position: Position = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : empty
   return { position, save() {
     writeFileSync(path + '.next', JSON.stringify(position), { mode: 0o600, flush: true })
@@ -226,18 +226,16 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
     return true
   })
 
-  /** With an earlier time the desk cannot decide, and a live pickup would look expired. */
-  function steady() {
-    const at = clock()
-    if (at < position.clock) throw Error('The clock moved back.')
-    position.clock = at
-  }
-
-  /** Every delivery that this desk ever confirmed for the public list, also after a release. */
-  function known() {
-    const rows = readdirSync(dir).filter(file => file.endsWith('.pickup.json'))
-      .map(file => desk.lookup(JSON.parse(readFileSync(join(dir, file), 'utf8')).op)?.assignment)
-    return among(rows.flatMap(row => row ? [[Number(row.workKey), row.generation, row.packetDigest]] : []))
+  /**
+   * Compare published claims with the one desk. An unresolved one must match exactly, also when it has expired.
+   * An ended one left only its generation, so the page may still show it until the next write.
+   */
+  function held() {
+    const { outstanding, generation } = desk.snapshot()
+    const open = among(outstanding.map(row => [Number(row.workKey), row.generation, row.packetDigest]))
+    const ended = ([issue, last]: Claim) => /^[1-9]\d*$/.test(last) && BigInt(last) <= BigInt(generation(String(issue))) &&
+      !outstanding.some(row => row.workKey === String(issue) && row.generation === last)
+    return { open, known: (row: Claim) => open(row) || ended(row) }
   }
 
   /** Read the public queue and compare it with the desk. Reads for publishing do not count against the limit of a pass. */
@@ -262,16 +260,17 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
     const { page } = await queue(), base = github.get('git/ref/heads/v1').object.sha
     if (page.mode !== 'pickup') halt('The queue is not open for pickup.')
     if (head() !== base || page.base !== base) halt('V1 moved. Refresh the queue and this checkout.')
-    const published = (page.claims ?? []).map(name), open = among(lead.claims().map(name))
-    if (!published.every(known())) halt('The queue names a pickup that this desk does not know. Another or an older desk may exist.')
+    const published = (page.claims ?? []).map(name), { open, known } = held()
+    if (!published.every(known)) halt('The queue names a pickup that this desk does not know. Another or an older desk may exist.')
     if (!position.published.filter(open).every(among(published))) halt('A published claim is missing from the queue.')
     return base as string
   }
 
   async function publish() {
     await check()
-    steady()
     const claims = lead.claims().sort((a, b) => a.issue - b.issue)
+    // The clock can also move back after the check.
+    desk.snapshot()
     await write(claims)
     position.published = claims.map(name)
     save()
@@ -292,10 +291,11 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
     const done = () => { position.waiting = position.waiting.filter(({ id }) => id !== row.id) }
     const label = (row.kind === 'request' ? 'Request' : 'Return') + ' on #' + row.issue + ': '
     row.pass = position.pass
-    steady()
     try {
       if (row.kind === 'return') {
         const { op, recorded } = await lead.handback(row.id)
+        // A clock behind the desk's latest time also records nothing. Then this is no answer, and the return waits.
+        if (!recorded) desk.snapshot()
         if (recorded && !position.returned.includes(op)) position.returned.push(op)
         done()
         log(label + (recorded ? 'checked.' : 'not recorded and not counted, because this pickup had expired or ended.') + ' Its files stay held.')

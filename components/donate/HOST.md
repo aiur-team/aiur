@@ -13,7 +13,7 @@ The host answers pickup requests while you do something else. It reads new comme
 | A clean checkout of the current V1 commit | `git status --porcelain` prints nothing |
 | A signed-in GitHub command line | It can update `handoff/v1-lead` |
 | The published queue | `mode` is `pickup`, and `base` is that V1 commit. If `claims` is missing, the host adds it, and donors can read the queue after that |
-| Internal work on the same desk | Run `desk.mts watch` for each live assignment. The host cannot see one that nobody watches. The desk still refuses its files |
+| Internal work on the same desk | Run `desk.mts watch` for each live assignment. The page shows none that nobody watches, until [#10494](https://github.com/aiur-team/aiur/issues/10494) lands. The desk still refuses its files |
 | A quiet V1 | A merge into V1 ends the run and every pickup |
 
 **Know what the login can do.** The code can write only the `claims` of `queue.json` on `handoff/v1-lead`. GitHub does not enforce that. A login with more rights keeps them, and `v1` needs its own branch rule.
@@ -68,7 +68,7 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | Lost publish reply | Nothing. The next pass compares and publishes only a difference |
 | `host.json` or `host.reader.sqlite` is lost | The comments of the last seven days are read again, and no decision is repeated. Returns from an earlier run count again, so leave out `--returns` once |
 | More than 100 comments changed in one second | The run ends at the last complete position, and nothing behind it is read. Read those comments on GitHub yourself. The host goes on only when fewer than 100 of them still have that time |
-| The clock moved back | The host decides and publishes nothing until the clock passes the latest time seen. After ten passes it ends. Correct the clock and do not reset the desk |
+| `Unreliable desk clock` | The clock is behind the latest time that any work on this desk has seen. The host decides and publishes nothing until it has caught up, and ends after ten passes. Correct the clock and do not reset the desk |
 | A return was `not recorded` | Its pickup had expired or ended. It does not count as a planned return, and the files stay held. Check the draft and the donor yourself, then release |
 | V1 moved | Update the checkout and the queue, then start again. Donors return and ask again |
 | A claim is missing, or the desk does not know one | **Do not create a new desk.** The published claims keep the files held. Find out who changed the queue, or whether an older or second desk is in use |
