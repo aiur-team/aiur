@@ -24,6 +24,8 @@ export type Hold = {
 function usable(saved: ReleasePlan | null) {
   try {
     const { commit, channel, targets } = saved!
+    // Anything else, such as {}, would convert to an empty list and look like a plan with nothing left.
+    if (!Array.isArray(targets)) return
     const plan = planArtifacts({ commit, channel, changed: ['saved'],
       artifacts: Array.from(targets, (target, i) => ({ ...target, commit, id: String(i).padStart(9, '0'), inputs: ['saved'], requires: [] })) })
     return plan === 'invalid' ? undefined : plan

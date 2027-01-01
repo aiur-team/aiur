@@ -162,11 +162,15 @@ test('a plan that nobody can read is not a plan with nothing left', async t => {
   const w = setup(t, release())
   await w.observe('read 1')
   assert.deepEqual(w.show(), { complete: true, holds: [] })
+  const open = { complete: false, holds: [] }, noList = [{}, { length: 0 }, '', 'none', 0, true, null]
+  // A plan without targets still needs its read, and a batch whose own plan is damaged is none.
+  assert.deepEqual(publicationHolds(w.plan, 'read 1', null, () => null), open)
+  for (const targets of noList) assert.deepEqual(w.show(batch => Object.assign(batch.plan, { targets })), open, JSON.stringify(targets))
   const full = release(game, tools), { targets } = full
-  for (const plan of [null, {}, { ...full, targets: undefined }, { ...full, commit: 'main' }, { ...full, targets: [game, null] },
+  for (const plan of [null, {}, ...noList.map(targets => ({ ...full, targets })), { ...full, targets: undefined }, { ...full, commit: 'main' }, { ...full, targets: [game, null] },
     { ...full, targets: [game, { ...game, digest: digest('other') }] }, { ...full, targets: [{ ...game, digest: 'sha512:1' }, targets[1]] }]) {
     const batch = { read: 'read 1', plan: plan!, observed: [] } as unknown as Batch
-    assert.deepEqual(publicationHolds(plan as ReleasePlan, 'read 1', batch, () => null), { complete: false, holds: [] }, JSON.stringify(plan))
+    assert.deepEqual(publicationHolds(plan as ReleasePlan, 'read 1', batch, () => null), open, JSON.stringify(plan))
   }
   // More than ten targets keep the order of the plan.
   const many = release(...Array.from({ length: 12 }, (_, i) => ({ ...game, name: 'package-' + i })))
