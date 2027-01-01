@@ -895,3 +895,31 @@ test('only a history of this target can dispute a revision, also one from before
     assert.deepEqual(back.now(readers), unproven('steady'))
   }
 })
+
+test('a high revision holds back its own target only, and every saved check keeps the time of its first reading', async t => {
+  const w = setup(t), { owners } = w, high: Revision = (target, ...place) => target === 'staging' ? 900 : place[0] === 'D2' ? 50 : recorded(target, ...place)
+  const readers = counting(w, high), rows = () => { using db = new DatabaseSync(join(w.root, 'seen.db')); return db.prepare('SELECT data FROM observations ORDER BY id').all().map(({ data }) => String(data)) }
+  w.log[0].at = 7
+  // Another step of the same ticket waits for staging, which is at 900, in the same file.
+  const step = { ...w.step, outcome: 'O2' }, set: PromiseSet = { ...w.set, agreements: [{ ...step, end: { ...end, target: 'staging' }, agreedMs: 5 }], steps: [{ ...step, status: 'active' }] }
+  const staging: Owners = { ...owners, ...readers, check: async () => ({ ...await w.play(), target: 'staging' }) }
+  const other = () => { using db = new DatabaseSync(join(w.root, 'seen.db')); const [row] = credit(step, set, staging, db).result.steps; return row.met === true ? row.earned?.at : row.reason }
+  { using db = new DatabaseSync(join(w.root, 'seen.db')); assert.equal(await observe(step, set, staging, db), 'saved') }
+  // Even the history of this step can answer for staging once.
+  await w.look({ ...readers, history: (_, ...range) => owners.history('staging', ...range), revision: () => 900 })
+  const run = await w.play(), look = (own: Run) => w.look({ ...readers, check: async () => own })
+  await look(run)
+  assert.deepEqual([w.now(readers), other()], [[true, 107, 'steady'], 900])
+
+  // Now this target goes back. Its first proof keeps its time, and so does the later check that is read twice.
+  const { earned } = proof(w, readers), saved = rows()
+  w.change({ ...B, deployment: 'D2', at: 1 })
+  const late = await w.play()
+  await look(late)
+  const { observedMs } = w.judge(readers).evidence[0]
+  await look(late)
+  assert.deepEqual([w.now(readers), w.judge(readers).evidence[0].observedMs], [unproven('steady'), observedMs])
+  assert.deepEqual([rows().slice(0, saved.length), JSON.parse(saved.at(-1)!).observedMs], [saved, earned.observedMs])
+  assert.ok(earned.observedMs < observedMs)
+  assert.equal(checkEarned(earned, w.set, w.judge(readers).evidence).state, 'unknown')
+})
