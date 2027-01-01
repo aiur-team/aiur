@@ -1,6 +1,7 @@
 // The installed Intake, Tracker, Claims and Tickets decide who hears of a changed correction. Storage, clock, logins, the merge and lost calls are simulated.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { deserialize, serialize } from 'node:v8'
 import { checkPickup } from '@aiur/group-intake/pickup'
 import { coverOutcome, outcomeRecorded, readOutcomes, readTicketNeeds, recordOutcomes, releaseOutcome, stepKey } from '@aiur/group-intake/outcomes'
 import { submitIntake, transferContext } from '@aiur/group-intake/submit'
@@ -13,14 +14,22 @@ const project = 'game', needs = ['level reopens'], plain = ['key', 'generation',
 
 /** One storage with a record for each project. A paired desk has `tellOnce`, a plain one has only `tell`, a dropping one passes on just the fields that it knows, and the tracker of an older one has no `inherited`. */
 function world() {
-  const w = { ms: 1, count: 0, version: 0, lose: undefined, sent: [], ledger: { messages: new Map(), outcomes: new Map() }, states: new Map() }, next = () => String(++w.count)
+  const w = { ms: 1, count: 0, version: 0, lose: undefined, sent: [], log: [], ledger: { messages: new Map(), outcomes: new Map() }, states: new Map() }, next = () => String(++w.count)
   w.state = (name = project) => {
     if (!w.states.has(name)) w.states.set(name, { tickets: new Map(), keys: new Map(), effects: new Map(), notices: new Map(), claims: { leases: new Map(), receipts: new Map() } })
     return w.states.get(name)
   }
   const store = { transact: (_, decide) => decide(w.ledger, { ms: w.ms, access: 'publish', wording: false, release: true, next }) }
-  w.tracker = login => intakeTracker({ transact: (name, decide) => decide(w.state(name), { ms: w.ms, access: 'publish', grant: '1', next, canReceive: () => true, idle: () => true,
-    recorded: (command, revision) => outcomeRecorded(w.ledger, command, revision) ?? null }) },
+  /** Each message that the storage gains, in order. It stays here if the record changes later, and no answer of the tracker counts. */
+  const logged = (name, step) => {
+    const before = new Set(w.state(name).notices.keys()), answer = step()
+    for (const [key, { to, ref }] of w.state(name).notices) if (!before.has(key)) w.log.push({ project: name, key, to, ref })
+    return answer
+  }
+  /** All hosts are gone. The next one reads the saved bytes. */
+  w.restart = () => { w.states = deserialize(serialize(w.states)) }
+  w.tracker = login => intakeTracker({ transact: (name, decide) => logged(name, () => decide(w.state(name), { ms: w.ms, access: 'publish', grant: '1', next, canReceive: () => true, idle: () => true,
+    recorded: (command, revision) => outcomeRecorded(w.ledger, command, revision) ?? null })) },
   { claim: input => claim(input, { transact: (name, decide) => decide(w.state(name).claims, w.ms) }), commit: commitEffect, close: closeIfCurrent }, { id: login, grant: '1' })
   w.desk = (kind = 'paired', login = 'ann') => {
     const own = w.tracker(login), cut = ({ inherited, ...rest }) => rest
@@ -87,6 +96,7 @@ async function changing(merged, worker) {
   w.hand(fix, worker)
   w.first = w.sent.splice(0)
   w.state().notices.clear()
+  w.log.length = 0
   w.say('Reopen a level on a phone')
   return { w, ticket, fix }
 }
@@ -104,7 +114,10 @@ const rows = [
   ['first notice lost, paired retry, then plain', 'wes', 'wes', async ({ w }) => { w.lose = 'first'; for (const kind of ['paired', 'paired', 'plain', 'paired']) await w.cover(kind) }, ['wes fix']],
   ['handover after both duties are done', 'wes', 'wes', async ({ w, ticket }) => { w.lose = 'first'; await w.cover(); await w.cover(); w.hand(ticket, 'dee'); for (const kind of ['plain', 'paired']) await w.cover(kind) }, ['wes fix']],
   ['done, then the correction is moved, plain', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; await w.cover(); await w.cover(); await w.move(fix, 'wes'); await w.cover('plain') }, ['wes fix']],
-  ['limit: done after a lost first notice, then the correction is moved, paired', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; await w.cover(); await w.cover(); await w.move(fix, 'wes'); await w.cover(); await w.cover() }, ['wes fix', 'wes moved']],
+  ['the same, moved again, and every host restarts between two covers', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; for (let at = fix, i = 0; i < 3; i++) { for (const kind of ['paired', 'paired', 'plain']) { await w.cover(kind); w.restart() } at = await w.move(at, 'wes', await w.other('next ' + i)) } }, ['wes fix']],
+  ['the same, and then Eve works on the survivor', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; await w.cover(); await w.cover(); await w.move(fix, 'eve'); w.restart(); for (const kind of ['paired', 'paired', 'plain']) await w.cover(kind) }, ['wes fix', 'eve moved']],
+  ['first reply lost, then the correction is moved twice', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'reply'; await w.cover(); await w.cover(); const to = await w.move(fix, 'wes'); await w.cover(); await w.move(to, 'wes', await w.other('third')); for (const kind of ['paired', 'plain']) await w.cover(kind) }, ['wes fix']],
+  ['done after a lost first notice, then the correction is moved, paired', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; await w.cover(); await w.cover(); await w.move(fix, 'wes'); await w.cover(); await w.cover() }, ['wes fix']],
   ['second notice lost, then plain and paired', 'wes', 'wes', async ({ w }) => { w.lose = 'second'; for (const kind of ['paired', 'plain', 'paired', 'plain']) await w.cover(kind) }, ['wes fix']],
   ['plain first, then paired', 'wes', 'wes', async ({ w }) => { assert.equal((await w.cover('plain')).notice, 'not confirmed'); assert.equal((await w.cover()).notice, 'sent'); await w.cover('plain') }, ['wes fix']],
   ['two people, first notice lost, then plain', 'wes', 'ada', async ({ w }) => { w.lose = 'first'; for (const kind of ['paired', 'plain', 'plain', 'paired']) await w.cover(kind) }, ['ada fix', 'wes fix']],
@@ -121,7 +134,7 @@ const rows = [
   ['both told, moved, and Ada keeps it', 'wes', 'ada', async ({ w, fix }) => { await w.cover(); await w.move(fix, 'ada'); await w.cover(); await w.cover('paired', 'ben') }, ['wes fix', 'ada fix']],
   ['both told, moved, and Wes takes it', 'wes', 'ada', async ({ w, fix }) => { await w.cover(); await w.move(fix, 'wes'); await w.cover(); await w.cover('paired', 'ben') }, ['wes fix', 'ada fix']],
   ['one person, second notice lost, moved', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); await w.move(fix, 'wes'); await w.cover(); await w.cover('plain') }, ['wes fix']],
-  ['limit: one person, first notice lost, moved', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; await w.cover(); await w.move(fix, 'wes'); await w.cover('plain'); await w.cover(); await w.cover() }, ['wes fix', 'wes moved']],
+  ['one person, first notice lost, moved', 'wes', 'wes', async ({ w, fix }) => { w.lose = 'first'; await w.cover(); await w.move(fix, 'wes'); await w.cover('plain'); await w.cover(); await w.cover() }, ['wes fix']],
   ['second notice lost, moved, nobody has it, then Eve', 'wes', 'ada', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); const to = await w.move(fix); await w.cover(); w.hand(to, 'eve'); await w.cover(); await w.cover() }, ['wes fix', 'eve moved']],
   ['second notice lost, moved, merged', 'wes', 'ada', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); const to = await w.move(fix, 'ada'); w.merge(to); const { ticket } = await w.cover(); assert.equal(w.state().tickets.get(ticket).corrects, to); await w.cover() }, ['wes fix', 'ada moved']],
   ['second notice lost, moved twice', 'wes', 'ada', async ({ w, fix }) => { w.lose = 'second'; await w.cover(); const to = await w.move(fix, 'ada'); await w.move(to, 'ada', await w.other('third')); await w.cover(); await w.cover() }, ['wes fix', 'ada moved']],
@@ -139,7 +152,7 @@ const rows = [
   ['one person told for both and on the survivor, then the merged ticket is handed over', 'wes', 'wes', async ({ w, ticket, fix }) => { await w.cover(); await w.move(fix, 'wes'); await w.cover(); w.hand(ticket, 'dee'); await w.cover(); await w.cover() }, ['wes fix']],
   // One message names one other notice. It can be the wrong one if the tickets changed hands, or after a lost first notice. Then a person hears again on the survivor.
   ['limit: told as holder of the merged ticket, handed over, then works on the survivor', 'wes', undefined, async ({ w, ticket, fix }) => { await w.cover(); const to = await w.move(fix, 'wes'); w.hand(ticket, 'dee'); await w.cover(); await w.cover(); repeated(w, ticket, fix, to) }, ['wes fix', 'wes moved']],
-  ['limit: one person told for both, moved, and the merged ticket handed over before the next cover', 'wes', 'wes', async ({ w, ticket, fix }) => { await w.cover(); const to = await w.move(fix, 'wes'); w.hand(ticket, 'dee'); await w.cover(); await w.cover(); repeated(w, ticket, fix, to) }, ['wes fix', 'wes moved']],
+  ['one person told for both, moved, and the merged ticket handed over before the next cover', 'wes', 'wes', async ({ w, ticket, fix }) => { await w.cover(); await w.move(fix, 'wes'); w.hand(ticket, 'dee'); await w.cover(); await w.cover() }, ['wes fix']],
   // Known limit. Here the first duty is still open, and the tracker cannot see that this person has heard.
   ['limit: first notice lost, then a desk that drops the hint', 'wes', 'wes', async ({ w }) => { w.lose = 'first'; for (const kind of ['paired', 'dropping', 'paired']) await w.cover(kind) }, ['wes fix', 'wes fix']],
 ]
@@ -155,7 +168,7 @@ async function open(wanted) {
   else w.say('Reopen a level offline')
   x.cover = async kind => { const { notice = 'none' } = await w.cover(kind); answers.push(notice) }
   x.move = async (holder, to) => { x.last = await w.move(x.last, holder, to ?? await w.other('next ' + names.size)); names.set(x.last, 'FTU'[names.size]); return x.last }
-  x.told = () => [...w.state().notices.values()].map(({ to, ref }) => to + ' ' + (names.get(ref) ?? 'correction'))
+  x.told = () => w.log.map(({ to, ref }) => to + ' ' + (names.get(ref) ?? 'correction'))
   return x
 }
 
@@ -206,6 +219,107 @@ async function exact() {
   for (const field of ['tickets', 'claims']) other[field] = structuredClone(w.state()[field])
   assert.equal(await tell({ ...about('k1', ticket, fix, 'k2'), project: 'other' }), 'sent')
   assert.deepEqual(told('other'), ['wes ' + fix])
+}
+
+/** One message can settle many keys, one after the other. Each step names the people who must have a message after it, and only the log of the storage answers. */
+async function settled() {
+  const start = async () => {
+    const { w, fix } = await changing('wes', 'wes'), x = { w, fix, at: fix, wanted: [] }
+    /** `[key, other]` for the person who works on the ticket now. `fault` loses this call before or after the save, and then it is sent again. */
+    x.tell = async (key, other, { ref = x.at, fault, entry = other ? 'tellOnce' : 'tell', name = project } = {}) => {
+      const { holder: to, generation } = w.state(name).claims.leases.get(ref), send = () => w.tracker('ann')[entry]({ project: name, key, to, generation, owned: ref, ref, ...(other && { other }) })
+      if (fault === 'after') assert.equal(await send(), 'sent')
+      if (fault) w.restart()
+      assert.equal(await send(), 'sent', key)
+    }
+    /** Nobody is missing and nobody hears twice, and the saved records agree. `person` is new in this step. */
+    x.heard = (step, person) => {
+      if (person) x.wanted.push(person)
+      assert.deepEqual(w.log.map(({ to }) => to), x.wanted, step)
+      assert.equal([...w.states.values()].reduce((sum, { notices }) => sum + notices.size, 0), x.wanted.length + (x.before ?? 0), step)
+    }
+    return x
+  }
+  const sequences = { chain: [['A'], ['B', 'A'], ['C', 'B'], ['D', 'C']], star: [['A'], ['B', 'A'], ['C', 'A'], ['D', 'A']], back: [['A'], ['B', 'A'], ['C', 'A'], ['D', 'B']] }
+  for (const [name, steps] of Object.entries(sequences)) for (const fault of [undefined, 'before', 'after']) for (const move of [false, true]) for (const entry of ['tellOnce', 'tell']) {
+    const x = await start(), { w } = x, label = [name, fault, move, entry].join(' ')
+    for (const [i, [key, other]] of steps.entries()) {
+      // The last two steps come after a first and a second transfer.
+      if (move && i > 1) x.at = await w.move(x.at, 'wes', await w.other('next ' + i))
+      await x.tell(key, other, { fault, entry })
+      x.heard(label + key, i ? undefined : 'wes')
+    }
+    w.restart()
+    // Every settled key stays settled: with a hint, without one, and after Eve took the ticket.
+    for (const holder of ['wes', 'eve']) {
+      if (holder === 'eve') w.hand(x.at, holder)
+      for (const [key, other] of steps) { await x.tell(key); await x.tell(key, other); x.heard(label + holder + key) }
+    }
+    // Eve has heard of nothing. A new key is a duty of its own, and the next one names it.
+    await x.tell('E', 'D')
+    x.heard(label + 'E', 'eve')
+    await x.tell('F', 'E')
+    x.heard(label + 'F')
+  }
+  // Records of before: one settled key each. Two of them settled the same one for two people.
+  for (const person of ['wes', 'ada', 'eve']) {
+    const x = await start(), { w, fix } = x, notices = () => w.state().notices, old = to => ({ to, generation: '1', ref: fix, also: 'B' })
+    notices().set('A', old('wes')).set('C', old('ada'))
+    x.before = 2
+    w.hand(fix, person)
+    w.restart()
+    await x.tell('D', 'B')
+    x.heard(person, person === 'eve' ? 'eve' : undefined)
+    w.restart()
+    for (const key of ['A', 'B', 'C', 'D']) await x.tell(key)
+    x.heard(person)
+    assert.deepEqual(['A', 'C'].map(key => notices().get(key).also), ['B', 'B'])
+    assert.equal(notices().has('D'), person === 'eve')
+  }
+  // An older host knows only `also` and writes its own key over it. The keys from before stay settled, and its key does, too.
+  for (const keep of [true, false]) {
+    const x = await start(), { w } = x
+    await x.tell('A')
+    for (const key of ['B', 'C']) await x.tell(key, 'A')
+    x.heard('before the older host', 'wes')
+    const record = w.state().notices.get('A')
+    assert.deepEqual([record.also, record.settled], ['B', ['B', 'C']])
+    record.also = 'older'
+    // Limit: one that also drops the field leaves only its own key. The next retry of an earlier one is a repeat.
+    if (!keep) delete record.settled
+    w.restart()
+    for (const key of ['older', 'D']) await x.tell(key, 'A')
+    w.restart()
+    for (const key of ['older', 'D']) await x.tell(key)
+    x.heard('the older host')
+    for (const key of ['B', 'C']) { await x.tell(key); x.heard(key + ' after the older host', keep ? undefined : 'wes') }
+  }
+  // These are no repeats. Each one gets a message of its own.
+  const x = await start(), { w, fix } = x
+  await x.tell('A')
+  await x.tell('B', 'A')
+  x.heard('A and B', 'wes')
+  // A hint that nobody saved settles nothing, also not its own key.
+  await x.tell('new', 'never')
+  x.heard('never saved', 'wes')
+  await x.tell('never')
+  x.heard('the hint itself', 'wes')
+  await x.tell('another change')
+  x.heard('another change', 'wes')
+  // The settled key is about another ticket.
+  const apart = await w.other('apart')
+  w.hand(apart, 'wes')
+  await x.tell('apart', 'B', { ref: apart })
+  x.heard('another ticket', 'wes')
+  // The same names in another project.
+  for (const field of ['tickets', 'claims']) w.state('other')[field] = structuredClone(w.state()[field])
+  await x.tell('C', 'B', { name: 'other' })
+  x.heard('another project', 'wes')
+  // No access and an old claim settle nothing and save nothing.
+  w.hand(fix, 'eve')
+  assert.equal(await w.tracker('ann').tellOnce({ project, key: 'late', to: 'wes', generation: '1', owned: fix, ref: fix, other: 'B' }), 'stale')
+  await x.tell('late', 'B')
+  x.heard('after the handover', 'eve')
 }
 
 /** A tracker names the changes of a duplicate on its survivor only after the close, and on no other ticket. They never count as changes of the survivor. */
@@ -329,7 +443,7 @@ async function holders() {
       await w.move(fix, last)
       await w.cover()
       await w.cover('paired', 'ben')
-      const told = () => [...w.state().notices.values()].map(({ to }) => to), heard = told()
+      const told = () => w.log.map(({ to }) => to), heard = told()
       if (!heard.includes(last)) count.missed++
       if (new Set(heard).size < heard.length) count.repeated++
       w.hand(ticket, 'zoe')
@@ -337,7 +451,7 @@ async function holders() {
       if (told().length > heard.length) count.late++
     }
   }
-  assert.deepEqual(found, { none: { missed: 0, repeated: 24, late: 0 }, first: { missed: 0, repeated: 9, late: 0 }, second: { missed: 0, repeated: 18, late: 0 }, both: { missed: 0, repeated: 0, late: 0 } })
+  assert.deepEqual(found, { none: { missed: 0, repeated: 18, late: 0 }, first: { missed: 0, repeated: 0, late: 0 }, second: { missed: 0, repeated: 18, late: 0 }, both: { missed: 0, repeated: 0, late: 0 } })
 }
 
 /** The survivor is finished and has an open correction. Each later change goes to that one, whoever covers and whatever reply is lost. */
@@ -509,7 +623,7 @@ test('one person hears of a changed correction or a moved change once, whichever
   for (const [name, merged, worker, act, told] of rows) {
     const { w, ticket, fix } = await changing(merged, worker)
     await act({ w, ticket, fix }).catch(error => failed.push(name + ' | ' + error.message))
-    const heard = [...w.state().notices.values()].map(({ to, ref }) => to + ' ' + (ref === fix ? 'fix' : 'moved'))
+    const heard = w.log.map(({ to, ref }) => to + ' ' + (ref === fix ? 'fix' : 'moved'))
     if (w.lose || JSON.stringify(heard) !== JSON.stringify(told)) failed.push(name + ' | ' + heard.join(', '))
   }
   for (const [name, wanted, act, told, corrections] of moves) {
@@ -518,7 +632,7 @@ test('one person hears of a changed correction or a moved change once, whichever
     const left = [...x.w.state().tickets.values()].filter(ticket => ticket.open && ticket.corrects).length
     if (x.w.lose || JSON.stringify([x.told(), left]) !== JSON.stringify([told, corrections])) failed.push(name + ' | ' + x.told().join(', ') + ' | corrections ' + left)
   }
-  for (const run of [exact, survivors, holders, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
-  assert.deepEqual([rows.length, moves.length], [37, 25])
+  for (const run of [exact, settled, survivors, holders, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
+  assert.deepEqual([rows.length, moves.length], [40, 25])
   assert.deepEqual(failed, [])
 })
