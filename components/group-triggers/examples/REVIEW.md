@@ -25,6 +25,7 @@ entry needs Tickets and Workflow. The core trigger planner still loads alone.
 | A replay and a second finding on that wait | The replay sends nothing. After the first wake, F2 goes to the next turn boundary only while Tickets still reports the writer waiting and an explicit reading for its exact destination reports it active. Otherwise it stays held. Both findings share the one repair admission. A delivery record alone never proves the writer read them. |
 | F2 arrives before F1 is sent | Tickets confirms one current finding per PR. F1 stays listed as held until Tickets confirms it again. F2 never replaces or settles it. At the same head, a new wait or a replacement writer does not release a finding that an [earlier notice](../../group-tickets/src/reconcile.ts#L162) names. A new head lets Tickets save it again. It does not release a hold after an earlier message. |
 | The caller disappears after reserving or sending | The outcome is unknown, so nothing is sent again. After an unresolved wake, the same writer gets no other repair until evidence from its exact session proves delivery or reading. A failed or superseded wake keeps it held. After a proven delivery, a later repair on a new wait follows its own reading: a wake if idle, the next turn if active. Treat a locked store as unknown and send nothing until it is read again. Ticket 43 continues. |
+| The caller dies before it books the repair | With `booksRepairOnce`, a later signal finishes the same repair on the first saved deadline: one booking and one wake. During a pause or after that deadline, nothing is booked. A late first caller adds nothing. Without the promise, the repair stays pending and nobody is woken. |
 | Another writer takes over after a wake or a message for the next turn | No repair for the same ticket, generation and PR is admitted or sent, whatever its finding, wait or head. A delivery or read receipt, a failed message, a newer claim or a stop of another attempt does not change that. A finding that Tickets has saved again stays listed as held. Only Runner's terminal receipt for the first writer's exact attempt lets the new writer have one admission and one wake for it. The same finding at the same head still needs the new head from the row above. |
 | Reviewer finishes | A fresh Runner client checks the terminal receipt against the admitted session. A running turn, another ticket’s stop or a report from the wrong attempt cannot release another review. |
 | H2 answers only F1 | No new review. A verified dispute can reach the authorized person even when Tickets withholds a new notice. An expired grant holds it. |
@@ -61,6 +62,15 @@ one durable ledger per authority across all its listeners.
   This synchronous check cannot launch a worker.
   The host must serialize competing admissions. A reviewer cannot publish,
   approve or merge. Only an authorized publisher can post a finding.
+- **Lost repair** · Set `booksRepairOnce` only if the destination keeps one booking
+  per `order.key`, even for another finding or step, with the first saved details and deadline, and returns it to every later
+  caller. Save Workflow's offer first. Then take one lock, recheck the work, rights,
+  holds and that deadline, and book before releasing it. Offer the saved key again
+  only if Runner shows it unbooked. Return `null` if a saved offer may still be used.
+  `refused` releases the operation, and a later signal starts it again under the same
+  key. Keep sweeping after it: a slower caller can still have booked, and only the
+  next signal finds that. A passed deadline stays `pending` for a person. Never give it a new one. If no
+  offer was saved, the next caller's deadline is the first. Reviews ignore the promise.
 - **Repair delivery** · After admission, use `mayDispatchRepair(signal, receipt, view, ledger)`
   in the transaction that reserves the message. It never permits a reviewer.
   Neither check accepts the other kind of signal. `receipt.attempt` only proves
@@ -121,6 +131,13 @@ The hold on a second writer lives in this example's driver. A host that omits it
 can still wake two writers. The provider reports the first writer's stop here, so
 its processes remain unchecked. The driver reads all of its stores as current and
 serializes its calls.
+
+The separate [lost repair case](../../../scripts/packages/cases/lost-repair.handoff.test.mjs)
+kills real local callers and lets others resume late, each with its own connections.
+Its small host gives the `booksRepairOnce` promise with one SQLite write lock on one
+machine. The driver above does not give it. The clock, the writer and the
+ticket facts are simulated. The case does not cover a second writer, several hosts or
+a wake lost after its message was saved.
 
 The driver reserves only the first writer in Runner. It shows a third writer
 waiting for the second, but cannot release it. The separate
