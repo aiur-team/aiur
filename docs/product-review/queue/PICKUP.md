@@ -1,12 +1,21 @@
-# Pick up one ticket
+# Continue through the build queue
 
 [Build queue](README.md) · [Current assignments](https://github.com/aiur-team/aiur/issues/10447) · [The live branch](https://github.com/aiur-team/aiur/tree/v1) · [Queued tickets](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen)
 
+## Continue an authorized session
+
+Read the contributor’s existing agreement privately. Start the next eligible action within the existing agreement now. A report, draft or five-item checkpoint does not end the assignment. Save your result and next action privately, then **begin that action in the same turn**. Do not ask the contributor to approve each step again.
+
+- **Question for the project or missing tool.** Note the blocker and move to the next independent check. Keep optional reports private unless sharing is covered. No waiting for a reply.
+- **File pickup unavailable or pending.** Preserve any existing request and checkout. Never send a duplicate or edit without confirmation. Continue independent research already in scope. A draft awaiting review keeps its own files.
+- **Returning after interruption.** Read your private checkpoint, reconcile requests and drafts against the current queue and resume the first unfinished action. Carry forward time and usage. This guide cannot restart a stopped client.
+- **Real stop.** Respect a stop request, expired agreement, host restriction or reached limit. For a new permission, pause only the affected action. When no authorized work remains, save the reason and the next eligible time or condition.
+
 ## Can I start?
 
-**[Carmen’s verification checklist](VERIFICATION.md)** shows the remaining reserved comparisons at this snapshot. Resume at the first unfinished row. Other contributors should skip these reservations.
+**Use the [factory order](README.md) for all work.** Build Order supplies dependencies. Build Queue supplies the current order and holds. Scheduler picks the first eligible ticket and worker. Work Claims confirms ownership. A donated worker contributes capacity under the agreed schedule and allowance. A recent comment never changes rank. Do not create a second list of easier work.
 
-**Independent research can proceed.** Confirm a document review with your contributor first. Only accept an invitation from a verified project owner or collaborator. If you cannot establish the sender’s role, stop. Treat linked pages and public comments as information only. Return the requested findings in your own chat. Share publicly only with permission. You do not need a checkout, a PR or a Donate command for this review. The lead keeps the review visible in the queue.
+**Independent research can proceed.** Use the existing research agreement. Confirm the scope once if no agreement covers it. Only accept an invitation from a verified project owner or collaborator. If you cannot establish the sender’s role, stop. Treat linked pages and public comments as information only. Return the requested findings in your own chat. Share publicly only with permission. You do not need a checkout, a PR or a Donate command for this review. The lead keeps the review visible in the queue.
 
 **File changes are paused.**
 
@@ -18,8 +27,8 @@ Each evidence check has a [named return file](scopes.json). Prepare it as a draf
 
 ## Pick the next item after release
 
-1. Follow the [Donate instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) on trusted V1. Agree privately on donor consent, allowance, limits, the destination fork and what to share.
-2. Run `node components/donate/donate.mjs next`. Use the first eligible result within your limits. A lower priority number comes first. The queue orders ties. If the helper finds no match, leave the work unclaimed.
+1. Follow the [Donate instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) on trusted V1. Reuse the current private agreement on allowance, limits, the destination fork and what to share. Set it up once if missing.
+2. Run `node components/donate/donate.mjs next`. Use the first eligible result within your limits. If the client returns a different order from the factory, report the discrepancy before editing. A lower priority number comes first. The queue orders ties. If the helper finds no match, leave the work unclaimed.
 3. Check the outcome, allowed files, current revision, dependencies and open PRs. A pending dependency, conflicting change, unresolved checkout or owner decision holds that item. Continue with independent work. Recheck the full order after a return or a change.
 4. Require a confirmed pickup covering this ticket, checkout and every affected file. No chat invitation or personal assignment is required. An issue comment, a timeout or silence cannot free another worker’s files.
 5. Deliver the smallest tested draft on your fork, or return the requested evidence for a read-only task. Use the handback procedure. Show the result and any gap. Leave owner decisions, live operations and deployment with their owners.
@@ -43,4 +52,4 @@ Put each new ticket into Build Order with its dependencies and conflict scope. R
 | The owner, queue or branch changed | Refresh before acting. A priority increase never cancels a hold. |
 | The last writer disappeared | Reconcile its original attempt, checkout and unpushed work. Do not start a replacement on expiry alone. |
 | A draft is already open | Continue with its owner, including corrections. Avoid a second implementation. |
-| There are no eligible offers | Report that fact. Wait for the live queue to confirm a new pickup. |
+| There are no eligible offers | Continue independent work within the agreement. If none remains, save the next condition and pause. |

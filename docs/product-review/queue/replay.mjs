@@ -1,4 +1,3 @@
-import { reviewGuide } from './reviews.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -33,7 +32,7 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 }
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const map = new Map([[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
 const scopes=JSON.parse(local('scopes.json'))
 const lines=local('work.txt').trim().split('\n').slice(1)
 const rows=lines.map((s,i)=>{
@@ -140,7 +139,7 @@ const mode='planning'
 const availability={
   status:'shared_pickup_pending',claimable:0,queued:order.length,
   reason:'Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.',
-  nextAction:'Wait for #10456 before editing. A named read-only review can proceed in chat.',
+  nextAction:'Pause edits until #10456. Continue any already authorized independent review now.',
   url:rootUrl+'issues/10456'
 }
 const md=[
@@ -154,17 +153,17 @@ const md=[
   '',
   '**[Donate offers]('+query+') · '+offers.length+' of '+order.length+' tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).',
   '',
-  "**[Carmen’s verification checklist](VERIFICATION.md)** shows the remaining reserved comparisons at this snapshot. Resume at the first unfinished row. Other contributors should skip these reservations.",
+  '**'+originalOpen.length+' of '+ranked.length+' original implementation tickets remain open.** The other '+(rows.length-originalOpen.length)+' open issues include follow-ups, integration, research and coordination. [Completed comparison reports](VERIFICATION.md) are evidence, not a separate work list.',
   '',
   'The [return files](scopes.json) describe the next deliverables. Only a confirmed claim allows editing.',
   '',
-  '## Checks awaiting shared pickup',
+  '## Next scoped work in factory order',
   '',
-  'These checks have no outstanding prerequisite. Each result goes into the indicated file on a contributor fork. Current pickup status takes precedence.',
+  'Every worker starts with the same order. These scopes have no recorded queue hold. Check the live revision, actual claims, available tools and permitted operations before starting.',
   '',
-  '| Queue | Ticket | Independent evidence to return |',
+  '| Queue | Ticket | Expected result and files |',
   '| ---: | --- | --- |',
-  ...next.map(r=>'| '+(rows.indexOf(r)+1)+' · P'+r.priority+' | '+link(r.n)+' '+r.lane+' | '+fmt(r.action)+' Return `'+scopes[r.n].files[0]+'`. |'),
+  ...next.map(r=>'| '+(rows.indexOf(r)+1)+' · P'+r.priority+' | '+link(r.n)+' '+r.lane+' | '+fmt(r.action)+' Files '+scopes[r.n].files.map(f=>'`'+f+'`').join(', ')+'. |'),
   '',
   '## Every remaining ticket',
   '',
@@ -190,7 +189,7 @@ files['queue.json']=JSON.stringify({queue,project,revision,base,taken,mode,avail
   priorities:Object.fromEntries(rows.map(r=>[r.n,r.priority])),waves:plan.waves,conflicts:plan.conflicts,
   dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
   donations},null,2)+'\n'
-files['VERIFICATION.md']=reviewGuide(JSON.parse(files['queue.json']), {"reader":"Carmen’s agent","tickets":[10465,10466,10467,10468,10469,10470,10471,10472,10473,10474,10475,10476,10477,10478,10479,10480,10481,10482,10483,10484],"assignment":"https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272163326"})
+
 const path=process.argv[2]
 for (const [name,contents] of Object.entries(files)) {
   if (path) { mkdirSync(path,{recursive:true});writeFileSync(join(path,name),contents) }

@@ -1,7 +1,9 @@
 # issue|priority|writer scope|state|owner|requires (additional)|next outcome
 10456|1|Donate + queue|active|Cloud A and B||Read every current and new ticket in priority order. Verify a donor and a maintainer cannot both start the same work, a separate pickup succeeds and a returned item re-enters the queue.
+10488|1|Shared Scheduler|active|Cloud lead||Use one queue revision for every worker through planTeam. Verify a changed priority, two follow-ups, stale inputs, conflicts and one confirmed writer.
+10487|1|Contributor instructions|review|PC-Aiurv1||Walk the shared queue from an interrupted assignment and distinguish a report from a donor limit.
 10417|1|Runner open|reserved|cloud-v1-claude||Reconcile the saved checkout at 09:00 UTC. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.
-10406|1|Runner receiver|assessment|lead||PC reproduced a gap after restart. Confirm the saved guide receipt on recovery or keep the result uncertain. Reconcile host compatibility with #10434 before editing.
+10406|1|Runner receiver|assessment|Runner team||Map the caller changes needed after restart from PC’s installed results. Return the minimum compatible scope and regression. Coordinate with #10434 before edits.
 10434|1|Runner recovery|assessment|lead||Independent model comparison on #10442 matched 98,236 cases. Document how the host keeps the attempt stable until display. Check the distinct #10406 finding.
 10433|1|Tickets admission|review|prior author||Recover PR #10435’s author and unresolved reviews first. Show the start permission and the repair identity each matter at the actual Runner admission.
 10408|1|Intake correction|reserved|cloud-v1-claude||Recover PR #10439 and stopped work at 09:00 UTC. Deliver the changed check to the actual worker before reporting it covered. Replay a change that remains blocked.
@@ -18,22 +20,22 @@
 9906|2|Dashboard Build|review|owner||PR #10455 at 1cbc5132 passed selected checks. Verify List, board and live panel after an unknown exit. Reconnect follow-up in #10457.
 10371|2|Build links|assessment|dashboard owner||Independent browser check passed on phone and desktop. Confirm direct-link handling and project identity in the intended host. After PR #10455, document no-store in the Build README.
 10372|2|Build reconnect|field|dashboard owner||Local reconnect and expiry passed. Repeat on the intended host. Record the difference in RECOVERY.md.
-10376|2|Build navigation|check|contributor||Verify #10394 on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch.
+10376|2|Build navigation|waiting|dashboard owner|9906|Wait for the overlapping dashboard work and a documented browser setup. A fresh donor checkout cannot run the full phone and desktop check with the allowed tools.
 10374|2|Runner pause|reserved|Cloud B|10417|Reconcile the stopped local work after open recovery. Interrupt and resume a turn once. Keep session and capacity separate from a ticket hold or cancellation.
 10233|2|Ticket deferrals|review|PC-Aiurv1||Check the reader on a missed release and confirm the interval in the guide. The single-pass example still needs a real caller.
 10235|2|Queue editor|waiting|integration|10233|Use the actual queue with a prior decision. Restore one held item, identify a missing request, notify the prior setter of a demotion and detect 48 hours of real inactivity once.
-10431|2|Changed choice|check|contributor||Verify the reader from #10440 and coordinator view from #10453. Page through late answers after restart. Test a change behind the cursor and a full rescan.
-10409|2|Review request|check|contributor||Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation.
+10431|2|Changed choice|check|available worker||Verify the reader from #10440 and coordinator view from #10453. Page through late answers after restart. Test a change behind the cursor and a full rescan.
+10409|2|Review request|check|available worker||Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation.
 10295|2|OGM choices|waiting|NUC - GM|10409|Compare a real multi-option review across three views. Retain feedback, conflicts and missing verdicts after reload. Keep the old writer.
 10237|2|Request and Inbox|waiting|integration|10431 10409|Connect the scheduled reader to the correct coordinator or author. Recover a missed notification, preserve an explicit wait and reconcile changed standing permission.
 10234|2|Delivery evidence|waiting|integration|10408 10431|Drive a corrected promise through the real delivery checks. Separate merge, rollout, playable output and regression. Keep a changed provisional answer actionable.
 10236|2|Repair intake|waiting|integration|10234 10235|Replay a repeated fault. Explain what escaped the previous test, retain the original history and raise one confirmed repair only once across logins.
-10238|2|Abandoned work|check|contributor||Stop a worker with an open promise. Reopen from the exact branch, progress and PR. Distinguish missing evidence from a safe handoff to another worker.
+10238|2|Abandoned work|check|available worker||Stop a worker with an open promise. Reopen from the exact branch, progress and PR. Distinguish missing evidence from a safe handoff to another worker.
 10239|2|Missed checks|waiting|integration|10234 10235 10237 10238|Run an independent observer across a missed window and restart. Report one missed check and recover all outstanding obligations without duplicated notices.
 10296|2|OGM ticket drawer|field|NUC - GM||Compare #10301 with the real busy screen and OGM #5021. Measure the initial jump separately from paging, lost history, anchoring and rollback.
-10405|2|Proof inventory|reserved|Carmen’s agent||Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately.
+10405|2|Proof inventory|assessment|lead||Integrate the 20 received comparisons. Track the unanswered cases on #10470, the Inbox and message receipts. Keep field acceptance separate.
 10415|2|Proof replay|reserved|cloud-v1-claude||Recover the saved proof branch. Replay Tests and Work Claims with the independent controls. A missing case, empty comparison or unexplained mismatch must fail.
-10153|2|V1 verification|check|contributor||Compare required coverage, missing jobs and slowest files on exact revisions before any timing change. Count failures and reruns separately, including the workspace case.
+10153|2|V1 verification|check|available worker||Compare required coverage, missing jobs and slowest files on exact revisions before any timing change. Count failures and reruns separately, including the workspace case.
 9095|2|Tickets worker|waiting|operator||After the pilot replay one real ticket using a standalone worker. Preserve ownership, evidence and closure across a restart. Its Donate label does not clear #9064.
 9133|2|Workflow gate|owner|operator||Interrupt at the design decision. Reopen the same pending gate and deliver the answer once on the intended host.
 9346|2|Executor fallback|owner|operator||Remove the coordinator during a release. Retain the exact remaining handoffs and resume on the existing owners without a second submission.
@@ -69,26 +71,7 @@
 10133|4|Design export|review|site owner||Reconcile main PR #10132 against the current canvas. Preserve a readable, versioned export and the original source.
 10447|1|Handoffs|active|Codex||Collect short acknowledgements, original checkout returns and next owners. Keep PR findings on the PR. Reconcile every outstanding claim before replacement.
 10461|1|Repair delivery|waiting|integration|10417|Recover one caller lost before booking and one lost after saving. Check for the original wake before deciding whether another attempt is safe. Name the final delivery owner.
-10458|2|Build Order test|waiting|Donate|10456|Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.
-10459|2|Ticket example|waiting|Donate|10456|Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.
-10460|3|Handover example|waiting|Donate|10456|Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.
-10465|2|1/20 Build Order|reserved|Carmen’s agent||A needs B and C is independent. Tabulate ready work before B finishes, after B finishes and with an old completion for B. Identify which layer checks freshness.
-10466|2|2/20 Build Queue|reserved|Carmen’s agent||Compare two eligible tickets and a held higher priority ticket in both input orders. Show the next choice before and after release and which layer enforces the hold.
-10467|2|3/20 Ticket Handling|reserved|Carmen’s agent||For a ticket needing two PRs, compare A, A again, B and B again. Count close decisions, then add a hold before the final proof.
-10468|2|4/20 Work Claims|reserved|Carmen’s agent||Trace two requests for the same file and a third for a different file. Reverse the arrivals and replay the winner. Count concurrent owners and independent progress.
-10469|2|5/20 Issue Tracker|reserved|Carmen’s agent||Use two projects with the same issue number. Clear a block in one, keeping a pause. List remaining reasons on both before and after a repeated removal.
-10470|2|6/20 Request Intake|reserved|Carmen’s agent||Map two needs to two tickets, then change one need after review. Show which prior coverage still counts and compare with a fresh review.
-10471|2|7/20 Message Bus|reserved|Carmen’s agent||Compare a saved fact with a lost reply and retry to two distinct facts. Count records and deliveries and distinguish the separate guarantees.
-10472|2|8/20 Repo Events|reserved|Carmen’s agent||Trace one change seen by two sources, one edit and a late original in two arrival orders. Report distinct events and final value.
-10473|2|9/20 Triggers|reserved|Carmen’s agent||Compare a duplicate event, a timer and a coordinator signal for one change. Count starts with the rule on and off, then add a new change.
-10474|2|10/20 Workflow Engine|reserved|Carmen’s agent||For independent A and B feeding C, enumerate both completion orders and a repeated completion of A. Record the earliest start of C and the effect of a failed B.
-10475|3|11/20 Workspace Prewarming|reserved|Carmen’s agent||Compare two identical requests and one with a different compiler. Count setups, reuse decisions and private copies using fixtures.
-10476|3|12/20 Host Capacity|reserved|Carmen’s agent||Give two jobs CPU for two but disk for one. Vary arrival order and release the first job. Show capacity at each decision and compare with missing disk data.
-10477|3|13/20 Scheduler|reserved|Carmen’s agent||Use a job pinned to an offline host and an eligible job for a live host. Reverse the list, then restore the host. Record placement and waits.
-10478|3|14/20 Run Telemetry|reserved|Carmen’s agent||Compare a mirrored event, a new attempt and a new epoch with the same display name. List distinct observations and totals before and after replay.
-10479|3|15/20 Run Snapshots|reserved|Carmen’s agent||Interleave two attempts with complete history, then remove one event in the first attempt. Compare gap and completion indicators for both runs.
-10480|3|16/20 Attention Inbox|reserved|Carmen’s agent||Use two simultaneous handlers and a repeated acceptance from the winner. Compare owner, receipt count and visible state in both arrival orders.
-10481|3|17/20 Fleet View|reserved|Carmen’s agent||Show two attempts on one ticket, a newer owner and a tied update. Check owner display separately from attempt visibility in both event orders.
-10482|3|18/20 Message Delivery|reserved|Carmen’s agent||Compare an empty ping and an actionable message on idle and busy fixtures. Distinguish display, wake and attention decisions without sending live messages.
-10483|3|19/20 Build UI|reserved|Carmen’s agent||Show one item with two causes, remove one and then both. Compare visible row and reasons at each step with and without a graph.
-10484|3|20/20 Ticket Details|reserved|Carmen’s agent||Combine an expired claim, a failed run and missing media on an open ticket. Compare lifecycle and displayed evidence with a genuine close event.
+10458|2|Build Order test|waiting|integration|10456|Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.
+10459|2|Ticket example|waiting|integration|10456|Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.
+10460|3|Handover example|waiting|integration|10456|Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.
+10470|2|Request Intake|assessment|Intake owner||Decide how a replaced need under the same work key appears. A ready ticket must not carry contradictory current instructions.

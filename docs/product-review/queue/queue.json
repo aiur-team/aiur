@@ -1,20 +1,22 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.13",
+  "revision": "2027-01-01.15",
   "base": "72712664023a320eaef96ea7c4b850b75aa37c3b",
-  "taken": "2027-01-01 03:37:07 UTC",
+  "taken": "2027-01-01 04:03:01 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 93,
+    "queued": 76,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
-    "nextAction": "Wait for #10456 before editing. A named read-only review can proceed in chat.",
+    "nextAction": "Pause edits until #10456. Continue any already authorized independent review now.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
     "10456",
+    "10488",
+    "10487",
     "10417",
     "10406",
     "10434",
@@ -35,7 +37,6 @@
     "9906",
     "10371",
     "10372",
-    "10376",
     "10233",
     "10431",
     "10409",
@@ -44,16 +45,8 @@
     "10405",
     "10415",
     "10153",
-    "10465",
-    "10466",
-    "10467",
-    "10468",
-    "10469",
     "10470",
-    "10471",
-    "10472",
-    "10473",
-    "10474",
+    "10376",
     "10374",
     "10235",
     "10295",
@@ -71,16 +64,6 @@
     "10262",
     "10332",
     "10452",
-    "10475",
-    "10476",
-    "10477",
-    "10478",
-    "10479",
-    "10480",
-    "10481",
-    "10482",
-    "10483",
-    "10484",
     "10460",
     "9179",
     "9202",
@@ -110,6 +93,8 @@
   ],
   "holds": [
     "10456",
+    "10488",
+    "10487",
     "10417",
     "10406",
     "10434",
@@ -134,16 +119,8 @@
     "10296",
     "10405",
     "10415",
-    "10465",
-    "10466",
-    "10467",
-    "10468",
-    "10469",
     "10470",
-    "10471",
-    "10472",
-    "10473",
-    "10474",
+    "10376",
     "10374",
     "10235",
     "10295",
@@ -161,16 +138,6 @@
     "10262",
     "10332",
     "10452",
-    "10475",
-    "10476",
-    "10477",
-    "10478",
-    "10479",
-    "10480",
-    "10481",
-    "10482",
-    "10483",
-    "10484",
     "10460",
     "9179",
     "9202",
@@ -272,26 +239,9 @@
     "10459": 2,
     "10460": 3,
     "10461": 1,
-    "10465": 2,
-    "10466": 2,
-    "10467": 2,
-    "10468": 2,
-    "10469": 2,
     "10470": 2,
-    "10471": 2,
-    "10472": 2,
-    "10473": 2,
-    "10474": 2,
-    "10475": 3,
-    "10476": 3,
-    "10477": 3,
-    "10478": 3,
-    "10479": 3,
-    "10480": 3,
-    "10481": 3,
-    "10482": 3,
-    "10483": 3,
-    "10484": 3
+    "10487": 1,
+    "10488": 1
   },
   "waves": [
     [
@@ -306,7 +256,6 @@
       "10332",
       "10371",
       "10372",
-      "10376",
       "10404",
       "10405",
       "10406",
@@ -324,26 +273,9 @@
       "10452",
       "10456",
       "10457",
-      "10465",
-      "10466",
-      "10467",
-      "10468",
-      "10469",
       "10470",
-      "10471",
-      "10472",
-      "10473",
-      "10474",
-      "10475",
-      "10476",
-      "10477",
-      "10478",
-      "10479",
-      "10480",
-      "10481",
-      "10482",
-      "10483",
-      "10484",
+      "10487",
+      "10488",
       "9318",
       "9321",
       "9349",
@@ -358,6 +290,7 @@
       "10237",
       "10295",
       "10374",
+      "10376",
       "10414",
       "10458",
       "10459",
@@ -642,6 +575,9 @@
     ],
     "10374": [
       10417
+    ],
+    "10376": [
+      9906
     ],
     "10380": [
       10413,
@@ -1443,8 +1379,11 @@
       "offered": true,
       "title": "Dashboard · fit the whole dependency graph and simplify Build navigation",
       "scope": "Build navigation",
-      "outcome": "Verify #10394 on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch.",
-      "holds": [],
+      "outcome": "Wait for the overlapping dashboard work and a documented browser setup. A fresh donor checkout cannot run the full phone and desktop check with the allowed tools.",
+      "holds": [
+        "Waiting for #9906",
+        "waiting · dashboard owner"
+      ],
       "files": [
         "components/dashboard/examples/NAVIGATION.md"
       ],
@@ -1490,9 +1429,9 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately.",
+      "outcome": "Integrate the 20 received comparisons. Track the unanswered cases on #10470, the Inbox and message receipts. Keep field acceptance separate.",
       "holds": [
-        "reserved · Carmen’s agent"
+        "assessment · lead"
       ],
       "files": [
         "components/verify/examples/COVERAGE.md"
@@ -1504,10 +1443,10 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "PC reproduced a gap after restart. Confirm the saved guide receipt on recovery or keep the result uncertain. Reconcile host compatibility with #10434 before editing.",
+      "outcome": "Map the caller changes needed after restart from PC’s installed results. Return the minimum compatible scope and regression. Coordinate with #10434 before edits.",
       "holds": [
         "Awaiting exact return files",
-        "assessment · lead"
+        "assessment · Runner team"
       ],
       "files": [],
       "needs": {}
@@ -1555,6 +1494,7 @@
       "outcome": "Keep both the replacement decision and message read inside the save transaction. Verify two tickets, a competing pause, restart and an updated guide.",
       "holds": [
         "Awaiting exact return files",
+        "PR #10486",
         "active · Cloud A"
       ],
       "files": [],
@@ -1701,7 +1641,7 @@
       "outcome": "Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.",
       "holds": [
         "Waiting for #10456",
-        "waiting · Donate"
+        "waiting · integration"
       ],
       "files": [
         "components/group-build-order/test/ready-work.test.ts"
@@ -1718,7 +1658,7 @@
       "outcome": "Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.",
       "holds": [
         "Waiting for #10456",
-        "waiting · Donate"
+        "waiting · integration"
       ],
       "files": [
         "components/group-tickets/examples/NEXT.md"
@@ -1734,7 +1674,7 @@
       "outcome": "Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.",
       "holds": [
         "Waiting for #10456",
-        "waiting · Donate"
+        "waiting · integration"
       ],
       "files": [
         "components/work-claims/examples/CONTENTION.md"
@@ -1757,285 +1697,42 @@
       "files": [],
       "needs": {}
     },
-    "10465": {
-      "offered": true,
-      "title": "[V1 verification] Build Order — When can a dependent ticket start?",
-      "scope": "1/20 Build Order",
-      "outcome": "A needs B and C is independent. Tabulate ready work before B finishes, after B finishes and with an old completion for B. Identify which layer checks freshness.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-build-order/examples/VERIFY-10465.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 1/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10466": {
-      "offered": true,
-      "title": "[V1 verification] Build Queue — What happens when the first item is held?",
-      "scope": "2/20 Build Queue",
-      "outcome": "Compare two eligible tickets and a held higher priority ticket in both input orders. Show the next choice before and after release and which layer enforces the hold.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-queue/examples/VERIFY-10466.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 2/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10467": {
-      "offered": true,
-      "title": "[V1 verification] Ticket Handling — Does the last completion close a ticket exactly once?",
-      "scope": "3/20 Ticket Handling",
-      "outcome": "For a ticket needing two PRs, compare A, A again, B and B again. Count close decisions, then add a hold before the final proof.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-tickets/examples/VERIFY-10467.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 3/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10468": {
-      "offered": true,
-      "title": "[V1 verification] Work Claims — Can two workers start overlapping work?",
-      "scope": "4/20 Work Claims",
-      "outcome": "Trace two requests for the same file and a third for a different file. Reverse the arrivals and replay the winner. Count concurrent owners and independent progress.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/work-claims/examples/VERIFY-10468.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 4/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10469": {
-      "offered": true,
-      "title": "[V1 verification] Issue Tracker — Does removing a block preserve a pause?",
-      "scope": "5/20 Issue Tracker",
-      "outcome": "Use two projects with the same issue number. Clear a block in one, keeping a pause. List remaining reasons on both before and after a repeated removal.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-tracker/examples/VERIFY-10469.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 5/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
     "10470": {
       "offered": true,
       "title": "[V1 verification] Request Intake — Can a changed need still count as covered?",
-      "scope": "6/20 Request Intake",
-      "outcome": "Map two needs to two tickets, then change one need after review. Show which prior coverage still counts and compare with a fresh review.",
+      "scope": "Request Intake",
+      "outcome": "Decide how a replaced need under the same work key appears. A ready ticket must not carry contradictory current instructions.",
       "holds": [
-        "reserved · Carmen’s agent"
+        "Awaiting exact return files",
+        "assessment · Intake owner"
       ],
-      "files": [
-        "components/group-intake/examples/VERIFY-10470.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 6/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+      "files": [],
+      "needs": {}
     },
-    "10471": {
+    "10487": {
       "offered": true,
-      "title": "[V1 verification] Message Bus — Does retrying a lost reply append twice?",
-      "scope": "7/20 Message Bus",
-      "outcome": "Compare a saved fact with a lost reply and retry to two distinct facts. Count records and deliveries and distinguish the separate guarantees.",
+      "title": "Donate · Continue authorized work after each checkpoint and resume after interruptions",
+      "scope": "Contributor instructions",
+      "outcome": "Walk the shared queue from an interrupted assignment and distinguish a report from a donor limit.",
       "holds": [
-        "reserved · Carmen’s agent"
+        "Awaiting exact return files",
+        "PR #10489",
+        "review · PC-Aiurv1"
       ],
-      "files": [
-        "components/event-journal/examples/VERIFY-10471.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 7/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+      "files": [],
+      "needs": {}
     },
-    "10472": {
+    "10488": {
       "offered": true,
-      "title": "[V1 verification] Repo Events — Can a delayed original overwrite an edit?",
-      "scope": "8/20 Repo Events",
-      "outcome": "Trace one change seen by two sources, one edit and a late original in two arrival orders. Report distinct events and final value.",
+      "title": "Scheduler · Select work from the current Build Queue for every worker",
+      "scope": "Shared Scheduler",
+      "outcome": "Use one queue revision for every worker through planTeam. Verify a changed priority, two follow-ups, stale inputs, conflicts and one confirmed writer.",
       "holds": [
-        "reserved · Carmen’s agent"
+        "Awaiting exact return files",
+        "active · Cloud lead"
       ],
-      "files": [
-        "components/repository-mirror/examples/VERIFY-10472.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 8/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10473": {
-      "offered": true,
-      "title": "[V1 verification] Triggers — Can three signals start the same work twice?",
-      "scope": "9/20 Triggers",
-      "outcome": "Compare a duplicate event, a timer and a coordinator signal for one change. Count starts with the rule on and off, then add a new change.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-triggers/examples/VERIFY-10473.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 9/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10474": {
-      "offered": true,
-      "title": "[V1 verification] Workflow Engine — When does a join become runnable?",
-      "scope": "10/20 Workflow Engine",
-      "outcome": "For independent A and B feeding C, enumerate both completion orders and a repeated completion of A. Record the earliest start of C and the effect of a failed B.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-workflow/examples/VERIFY-10474.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 10/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10475": {
-      "offered": true,
-      "title": "[V1 verification] Workspace Prewarming — When must a warm copy be rebuilt?",
-      "scope": "11/20 Workspace Prewarming",
-      "outcome": "Compare two identical requests and one with a different compiler. Count setups, reuse decisions and private copies using fixtures.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/workspace-prewarming/examples/VERIFY-10475.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 11/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10476": {
-      "offered": true,
-      "title": "[V1 verification] Host Capacity — Does the tightest resource limit decide admission?",
-      "scope": "12/20 Host Capacity",
-      "outcome": "Give two jobs CPU for two but disk for one. Vary arrival order and release the first job. Show capacity at each decision and compare with missing disk data.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/host-capacity/examples/VERIFY-10476.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 12/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10477": {
-      "offered": true,
-      "title": "[V1 verification] Scheduler — Can independent work run while a pinned host is offline?",
-      "scope": "13/20 Scheduler",
-      "outcome": "Use a job pinned to an offline host and an eligible job for a live host. Reverse the list, then restore the host. Record placement and waits.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-scheduler/examples/VERIFY-10477.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 13/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10478": {
-      "offered": true,
-      "title": "[V1 verification] Run Telemetry — Which repeated observations count twice?",
-      "scope": "14/20 Run Telemetry",
-      "outcome": "Compare a mirrored event, a new attempt and a new epoch with the same display name. List distinct observations and totals before and after replay.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/group-telemetry/examples/VERIFY-10478.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 14/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10479": {
-      "offered": true,
-      "title": "[V1 verification] Run Snapshots — Does interleaving create a false history gap?",
-      "scope": "15/20 Run Snapshots",
-      "outcome": "Interleave two attempts with complete history, then remove one event in the first attempt. Compare gap and completion indicators for both runs.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/run-snapshots/examples/VERIFY-10479.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 15/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10480": {
-      "offered": true,
-      "title": "[V1 verification] Attention Inbox — How many owners can accept one case?",
-      "scope": "16/20 Attention Inbox",
-      "outcome": "Use two simultaneous handlers and a repeated acceptance from the winner. Compare owner, receipt count and visible state in both arrival orders.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/attention-inbox/examples/VERIFY-10480.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 16/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10481": {
-      "offered": true,
-      "title": "[V1 verification] Fleet View — Who is shown after a handoff?",
-      "scope": "17/20 Fleet View",
-      "outcome": "Show two attempts on one ticket, a newer owner and a tied update. Check owner display separately from attempt visibility in both event orders.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/fleet-view/examples/VERIFY-10481.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 17/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10482": {
-      "offered": true,
-      "title": "[V1 verification] Message Delivery — Which idle messages actually wake a worker?",
-      "scope": "18/20 Message Delivery",
-      "outcome": "Compare an empty ping and an actionable message on idle and busy fixtures. Distinguish display, wake and attention decisions without sending live messages.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/message-delivery/examples/VERIFY-10482.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 18/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10483": {
-      "offered": true,
-      "title": "[V1 verification] Build UI — Does a build row preserve simultaneous waiting reasons?",
-      "scope": "19/20 Build UI",
-      "outcome": "Show one item with two causes, remove one and then both. Compare visible row and reasons at each step with and without a graph.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/build-activity-board/examples/VERIFY-10483.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 19/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
-    },
-    "10484": {
-      "offered": true,
-      "title": "[V1 verification] Ticket Details — Does a failed run change ticket status?",
-      "scope": "20/20 Ticket Details",
-      "outcome": "Combine an expired claim, a failed run and missing media on an open ticket. Compare lifecycle and displayed evidence with a genuine close event.",
-      "holds": [
-        "reserved · Carmen’s agent"
-      ],
-      "files": [
-        "components/ticket-details/examples/VERIFY-10484.md"
-      ],
-      "needs": {},
-      "ownerAction": "Read-only comparison 20/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+      "files": [],
+      "needs": {}
     }
   }
 }

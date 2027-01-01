@@ -30,6 +30,8 @@ In each [scope](scopes.json), `needs` maps completed issue numbers to their merg
 
 For original work, the generator joins the saved prerequisites with the [landing records](../rank/README.md) on each refresh. It publishes every verified delivery even while another input remains open. The separate [replay test](deliveries.test.mjs) models the final prerequisite of #9095 becoming available and reopening. It never clears the live pilot. Run `node --test deliveries.test.mjs` here.
 
-## Independent reviews
+## One selection for every worker
 
-[The verification checklist](VERIFICATION.md) follows the shared order. Each replay drops closed tickets, withdrawn offers, changed owners and items with other holds. It never creates a file claim. The contributor keeps a private record of completed checks. Run `node --test reviews.test.mjs` to exercise reassignment and fallback.
+[Shared Scheduler work](https://github.com/aiur-team/aiur/issues/10488) tracks the connection to the factory. The same revision, operation, capabilities and active claims must yield the same ticket for an internal or donated worker. The original rollout gives prerequisite evidence. Only the current Build Queue gives rank. Follow-ups keep their own positions. A start comment is informational.
+
+The public field `donations` is the existing wire name for the scope records for every ticket. It must not be enumerated as a second order. In planning mode the list is a preview. A live run still needs the shared Scheduler and Work Claims. Compare the actual worker entry points before opening pickup. See [the trial](TRIAL.md) and [prior verification results](VERIFICATION.md).
