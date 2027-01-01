@@ -124,7 +124,7 @@ const donations=Object.fromEntries(rows.map(r=>{
   if(!spec) reasons.push('Awaiting exact return files')
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
-    for(const path of spec.files) assert((!r.ready && spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts|mjs)$/.test(path),path)
+    for(const path of spec.files) assert((!r.ready && spec.ownerAction && path==='docs/spec/volunteer-agents.md') || (!r.ready && spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts|mjs)$/.test(path),path)
   }
   const proof=deliveryMap(r.originalNeeds,records,all,src.followUpLandings,spec?.needs)
   if (!r.offered) reasons.push('Offer paused')

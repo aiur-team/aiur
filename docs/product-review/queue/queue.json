@@ -1,21 +1,21 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.18",
-  "base": "47bef3fb307b4dcd6d3baa0acd372cb7d5f48d50",
-  "taken": "2027-01-01 05:07:35 UTC",
+  "revision": "2027-01-01.19",
+  "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
+  "taken": "2027-01-01 05:15:39 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 79,
+    "queued": 80,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
     "10456",
-    "10488",
+    "10494",
     "10493",
     "10487",
     "10417",
@@ -30,6 +30,7 @@
     "10291",
     "10447",
     "10461",
+    "10488",
     "10380",
     "10414",
     "9064",
@@ -96,7 +97,7 @@
   ],
   "holds": [
     "10456",
-    "10488",
+    "10494",
     "10493",
     "10487",
     "10417",
@@ -111,6 +112,7 @@
     "10291",
     "10447",
     "10461",
+    "10488",
     "10380",
     "10414",
     "9064",
@@ -246,7 +248,8 @@
     "10488": 1,
     "10491": 2,
     "10492": 2,
-    "10493": 1
+    "10493": 1,
+    "10494": 1
   },
   "waves": [
     [
@@ -283,10 +286,10 @@
       "10460",
       "10461",
       "10487",
-      "10488",
       "10491",
       "10492",
       "10493",
+      "10494",
       "9318",
       "9321",
       "9349",
@@ -305,6 +308,7 @@
       "10380",
       "10414",
       "10470",
+      "10488",
       "9064",
       "9319",
       "9322"
@@ -609,6 +613,9 @@
     ],
     "10470": [
       10408
+    ],
+    "10488": [
+      10494
     ]
   },
   "donations": {
@@ -1691,7 +1698,7 @@
       "outcome": "The shared reader landed in #10464. Show the same work from both clients using one claims desk, including a return and the next independent ticket.",
       "holds": [
         "Awaiting exact return files",
-        "active · Cloud A and B"
+        "active · Cloud A"
       ],
       "files": [],
       "needs": {}
@@ -1810,10 +1817,10 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Use one Scheduler for every worker. Exercise a change of rank or pair between reservations. Keep the first confirmed worker in the next decision.",
+      "outcome": "#10490 landed. Observe two real workers using the same desk, ranking and pair checks after #10494. Keep controls for an independent job and a changed page.",
       "holds": [
-        "PR #10490",
-        "active · Cloud lead"
+        "Waiting for #10494",
+        "waiting · Cloud lead"
       ],
       "files": [
         "components/group-scheduler/examples/queue.mts",
@@ -1826,13 +1833,12 @@
         "components/group-scheduler/examples/team.test.mts",
         "components/group-scheduler/examples/prepare.test.mts",
         "components/group-scheduler/examples/pickup.test.mts",
-        "components/group-scheduler/examples/README.md",
-        "components/donate/queue.test.mjs"
+        "components/group-scheduler/examples/README.md"
       ],
       "needs": {
         "9172": 9701
       },
-      "ownerAction": "Original PR author only. Hand the parity test back before the Donate adapter update."
+      "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
     },
     "10491": {
       "offered": true,
@@ -1879,6 +1885,36 @@
         "9069": 9445
       },
       "ownerAction": "Maintain the private desk interface. Release after a verified handback."
+    },
+    "10494": {
+      "question": "Does a withdrawal that arrives just before or just after confirmation result in at most one live writer?",
+      "offered": true,
+      "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
+      "scope": "Contributor adapter",
+      "outcome": "Withdraw a stale request before the next pickup. Use landed #10490 and after #10493 compare both real callers on one desk through restart. No extra ranking or claim store.",
+      "holds": [
+        "reserved · Cloud B"
+      ],
+      "files": [
+        "components/donate/plan.mjs",
+        "components/donate/plan.test.mjs",
+        "components/donate/queue.ts",
+        "components/donate/pickup.ts",
+        "components/donate/pickup.test.mjs",
+        "components/donate/desk.mts",
+        "components/donate/donate.mjs",
+        "components/donate/dispatch.mjs",
+        "components/donate/cli.test.mjs",
+        "components/donate/test-services.mjs",
+        "components/donate/README.md",
+        "components/donate/SKILL.md",
+        "docs/spec/volunteer-agents.md",
+        "components/donate/queue.test.mjs"
+      ],
+      "needs": {
+        "9172": 9701
+      },
+      "ownerAction": "Maintainer adapter. Implement withdrawals and selection now. Refresh for #10493."
     }
   }
 }

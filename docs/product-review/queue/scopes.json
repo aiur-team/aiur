@@ -125,13 +125,12 @@
       "components/group-scheduler/examples/team.test.mts",
       "components/group-scheduler/examples/prepare.test.mts",
       "components/group-scheduler/examples/pickup.test.mts",
-      "components/group-scheduler/examples/README.md",
-      "components/donate/queue.test.mjs"
+      "components/group-scheduler/examples/README.md"
     ],
     "needs": {
       "9172": 9701
     },
-    "ownerAction": "Original PR author only. Hand the parity test back before the Donate adapter update."
+    "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
   },
   "10491": {
     "files": [
@@ -161,5 +160,27 @@
       "9069": 9445
     },
     "ownerAction": "Maintain the private desk interface. Release after a verified handback."
+  },
+  "10494": {
+    "files": [
+      "components/donate/plan.mjs",
+      "components/donate/plan.test.mjs",
+      "components/donate/queue.ts",
+      "components/donate/pickup.ts",
+      "components/donate/pickup.test.mjs",
+      "components/donate/desk.mts",
+      "components/donate/donate.mjs",
+      "components/donate/dispatch.mjs",
+      "components/donate/cli.test.mjs",
+      "components/donate/test-services.mjs",
+      "components/donate/README.md",
+      "components/donate/SKILL.md",
+      "docs/spec/volunteer-agents.md",
+      "components/donate/queue.test.mjs"
+    ],
+    "needs": {
+      "9172": 9701
+    },
+    "ownerAction": "Maintainer adapter. Implement withdrawals and selection now. Refresh for #10493."
   }
 }
