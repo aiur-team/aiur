@@ -62,11 +62,11 @@ function ended(ticket: Ticket, atMs: number) {
 
 /**
  * Whether nothing that decides this promise is unknown. `recoverPromise` names only its first reason, so a gap can hide behind it. This covers
- * everything that it calls `coverage`. It allows unread prerequisites of other steps, and one more state: a proven end without a step.
+ * everything that it calls `coverage`, for lists without holes. It allows unread prerequisites of other steps, and one more state: a proven end without a step.
  */
 function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
   const { evidence, report, publishedHead } = ticket, steps = evidence.steps.filter(({ id }) => id === workKey)
-  return report !== null && (steps.length === 1 || ended(ticket, atMs)) && decide({ ...ticket, atMs, evidence: { ...evidence, steps } }).coverage.complete &&
+  return report !== null && evidence.complete === true && (steps.length === 1 || ended(ticket, atMs)) && decide({ ...ticket, atMs, evidence: { ...evidence, steps } }).coverage.complete &&
     evidence.steps.every(({ id }) => text(id)) && new Set(evidence.steps.map(({ id }) => id)).size === evidence.steps.length &&
     evidence.children.every(child => typeof child === 'boolean') &&
     evidence.prs.every(({ id, head, base }) => [id, head, base].every(text)) &&

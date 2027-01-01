@@ -230,6 +230,7 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
     ['no report', { ...interrupted('T'), report: null }],
     ['a report of an older revision', report({ revision: 'r0' })],
     ['evidence with a missing part', evidence({ complete: false })],
+    ['coverage that is no answer', evidence({ complete: 'partial' as never })],
     ['a missing part behind an unclear claim', evidence({ complete: false, competingOffer: true })],
     ['unread prerequisites behind an unconfirmed stop', evidence({ steps }, report({ stop: null }))],
     ['a missing step behind an unconfirmed stop', evidence({ steps: [] }, report({ stop: null }))],
