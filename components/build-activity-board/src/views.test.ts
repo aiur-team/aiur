@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { fixture } from '../fixtures/planning.ts'
+import { planningInput, projectPlanning } from './planning.ts'
 import { mountActivityViews, type ActivityIdentity, type ActivityOptions, type GraphContext } from './views.ts'
 
 // A simulated DOM with the few parts that the board uses. A real browser is checked separately.
@@ -222,6 +224,78 @@ test('the timeline follows real time, shortens idle time and lists work without 
   // Running work ends at the time of the data.
   const { card: live } = open({ ...data([ticket('1'), ticket('2')]), asOfMs: 4 * HOUR, state: { view: 'timeline' }, times: ({ id }) => ({ startMs: id === '1' ? 0 : HOUR, endMs: null }) })
   assert.deepEqual(['1', '2'].map(id => live(id).styles.get('height')), ['142px', '106px'])
+})
+
+test('a finished ticket without a known run end leaves the time axis until its end is known', () => {
+  const HOUR = 3_600_000, ends: Record<string, number | null> = { 8: null, 9: null }
+  const at = (hour: number, more = {}) => {
+    const next = data([ticket('8', more), ticket('9')])
+    return { ...next, asOfMs: hour * HOUR, snapshots: [{ ...next.snapshots[0], observedMs: hour * HOUR }] }
+  }
+  for (const [closure, text] of [[undefined, 'Done'], [{ end: 9 * HOUR, status: 'closed' }, 'Closed · 1970-01-01'], [{ end: 8 * HOUR, status: 'not_planned' }, 'Not planned · 1970-01-01']] as const) {
+    const done = { lifecycle: 'Done', closure }
+    ends[8] = null
+    const { board, card, cards, find, selected } = open({ ...at(10), state: { view: 'timeline' }, times: ({ id }) => ({ startMs: 6 * HOUR, endMs: ends[id] }) })
+    const look = () => ['8', '9'].map(id => card(id).styles.get('height') ?? card(id).parentElement!.attrs.get('aria-label'))
+    card('8').fire('click')
+    card('8').focus()
+    assert.deepEqual(look(), ['142px', '142px'])
+    // 9 still runs and grows with each refresh. 8 was closed, which does not say when its worker stopped.
+    for (const [hour, height] of [[11, '178px'], [12, '214px'], [14, '286px']] as const) {
+      board.update(at(hour, done))
+      assert.deepEqual(look(), ['Time unavailable', height])
+      assert.deepEqual([cards().length, find('activity-unplaced').length, selected(), focused()], [2, 1, ['#8'], '#8'])
+      assert.equal(card('8').attrs.get('aria-label')!.startsWith('#8 Title 8, ' + text), true)
+    }
+    for (const view of ['list', 'kanban', 'timeline'] as const) {
+      board.setView(view)
+      assert.deepEqual([cards().length, selected(), focused()], [2, ['#8'], '#8'])
+      assert.match(card('8').attrs.get('aria-label')!, new RegExp(text))
+    }
+    ends[8] = 9 * HOUR
+    for (const [hour, height] of [[15, '322px'], [16, '358px']] as const) {
+      board.update(at(hour, done))
+      assert.deepEqual(look(), ['106px', height])
+      assert.deepEqual([cards().length, find('activity-unplaced').length, selected(), focused()], [2, 0, ['#8'], '#8'])
+    }
+  }
+})
+
+test('closed and dropped tickets of the planner keep their tracker times beside a timeline without run ends', async () => {
+  const HOUR = 3_600_000, START = Date.parse('2026-12-22T06:00:00Z'), ends: Record<string, number> = {}
+  const read = await fixture(false, 1, 1)
+  Object.assign(read.tracker.data.at(-1)!, { reason: 'not_planned' })
+  const later = (hours: number) => {
+    const move = <T extends { observedMs: number }>(page: T) => ({ ...page, observedMs: page.observedMs + hours * HOUR })
+    return { ...read, asOfMs: read.asOfMs + hours * HOUR, activity: move(read.activity), tracker: move(read.tracker), queue: move(read.queue), order: move(read.order) }
+  }
+  const { board, card, cards, find } = open({ ...planningInput(read), state: { view: 'timeline' },
+    times: ({ id }) => ['5', '6', '101'].includes(id) ? { startMs: START, endMs: ends[id] ?? null } : undefined })
+  const look = () => ['5', '6', '101'].map(id => Math.round(parseFloat(card(id).styles.get('height') ?? '0')))
+  const unplaced = () => find('activity-unplaced')[0].children.slice(1).map(item => item.attrs.get('aria-label')!.split(' ')[0])
+  const finished = () => {
+    const plan = projectPlanning(later(4))
+    assert.equal(plan.kind, 'ready')
+    return plan.sections.hist.map(row => [row.id, row.status, row.end])
+  }
+  const tracked = [['6', 'closed', START + 3 * HOUR], ['101', 'not_planned', START + 2 * HOUR]]
+  for (const hours of [0, 4]) {
+    board.update(planningInput(later(hours)))
+    // Only ticket 5 still runs, so only its bar follows the clock.
+    assert.deepEqual(look(), [142 + hours * 36, 0, 0])
+    assert.deepEqual(unplaced(), ['#1', '#2', '#3', '#4', '#6', '#7', '#101'])
+    assert.equal(cards().length, 8)
+  }
+  assert.deepEqual(finished(), tracked)
+  board.setView('kanban')
+  assert.deepEqual(find('kb-h').map(item => item.textContent), ['To do3', 'Backlog2', 'In progress1', 'Done2'])
+  board.setView('list')
+  assert.deepEqual([cards().length, card('6').children[2].text, card('101').children[2].text], [8, 'Closed · 2026-12-22', 'Not planned · 2026-12-22'])
+  // A run that ended at another moment than the tracker ticket is drawn to its own end.
+  Object.assign(ends, { 6: START + 2.5 * HOUR, 101: START + HOUR })
+  board.setView('timeline')
+  assert.deepEqual([look(), unplaced()], [[286, 88, 34], ['#1', '#2', '#3', '#4', '#7']])
+  assert.deepEqual(finished(), tracked)
 })
 
 test('Done opens in steps of 40 and keeps the keyboard at the first new card', () => {
