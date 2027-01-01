@@ -1,4 +1,5 @@
 import { type Assignment, type Task, type openDesk } from '../../work-claims/examples/desk.mts'
+import { join as joinAnswers, type Continuation } from './continuation-join.mts'
 import { type Basis, type Preflight, selectTeam } from './selection.mts'
 import { type Batch, type Job, fitStandalone, planTeam } from './maintainers.mts'
 import { type QueuePage, readQueue } from './queue.mts'
@@ -65,7 +66,7 @@ export type Host = {
   now(): number
   /**
    * Read the current Build Queue page and join every unreleased ticket claim from this desk. Called only inside exclusive.
-   * The desk has no list, so look up every operation saved before its reservation. Leave out reviews, which name a PR.
+   * One `desk.snapshot()` lists them all, also work that nobody announced and expired work. Leave out reviews, which name a PR.
    */
   queue(): Promise<QueuePage>
   /** Run one decision at a time under the lock that every user of this desk shares, also across processes. */
@@ -187,6 +188,76 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window, r
     // Do not discard reservations after a lost reply. Recovery starts with lookup(op).
     return phase
   }
+}
+
+type Landings = 'unrelated' | 'none' | 'elsewhere'
+/** What the lead saved with one prepared operation when its worker confirmed it. It counts for this operation and generation only. */
+export type Agreement = {
+  op: string, generation: string
+  queue: Pick<QueuePage, 'queue' | 'project'>
+  procedure: readonly string[], command?: string
+  /**
+   * Whether this worker agreed to go on after an unrelated landing. Leave it out if that is missing, withdrawn or unclear.
+   * `elsewhere`: the worker keeps its agreement private, and its own answer has to show it.
+   */
+  landings?: Landings
+}
+
+/** The project's side of the facts that `continueWork` asks for. */
+type Facts = { tip?: string, page?: QueuePage, packetDigest?: string, landings?: Landings, returned?: boolean, local: 'elsewhere' }
+
+/** Read everything anew on each call. An error is a missing fact, so the worker waits. */
+export type ConfirmedHost = Pick<Host, 'desk' | 'queue' | 'exclusive'> & {
+  /**
+   * Always `continueWork` from continuation.mts. The host passes it in, because that decision uses CI's own files. An import here
+   * would make them an input of everybody who works on a file that uses this one, and hold that work after each landing.
+   */
+  decide(op: string, confirmed: Omit<Agreement, 'op' | 'generation' | 'landings'> & { assignment: Assignment, checkout: string },
+    desk: Desk, observe: () => Promise<Facts>): Promise<Continuation>
+  agreement(op: string): Promise<Agreement | undefined>
+  /** The newest V1 commit. The current directory is the root of a trusted clone that contains it and the first base. */
+  head(): Promise<string>
+  /** The digest of this packet, made again with its first base from the task as it is approved and published now. */
+  task(item: Ready): Promise<string>
+  /** Whether the worker already said that it returns the work, also if the desk has not recorded it. */
+  returned(op: string): Promise<boolean>
+}
+
+/**
+ * Ask at a command boundary whether a worker with a confirmed assignment may go on after V1 moved. The shared decision
+ * answers for the project and again on the worker's machine for its checkout. Here both answers are joined.
+ * If V1 changed something that the work only imports, the project still allows it and the worker's own answer ends it.
+ * Nothing is reserved, renewed or released, and a return stays possible after every answer.
+ * Both looks at the facts belong to one lock of the desk, so it is also held while Git and CI's graph are read: about a second after
+ * a landing, and 3 to 4 seconds the first time in a process.
+ * @param item - The ready item that this worker confirmed, unchanged.
+ * @param local - The worker's own answer, with the path of the checkout that it is about.
+ * @returns Only `continue` lets the work go on, and only until V1 moves again. A review stays on its PR head, so it always gets `hold` here.
+ */
+export async function recheckConfirmed(item: Ready, local: { checkout: string, answer: Continuation } | undefined, host: ConfirmedHost): Promise<Continuation> {
+  const { assignment, text, checkout } = item, { op, generation } = assignment
+  const hold = (reason: string): Continuation => ({ op, decision: 'hold', reason })
+  if (item.input.role === 'review' || !checkout) return hold('a review stays on its pull request')
+  const agreement = async () => {
+    const saved = await host.agreement(op)
+    return saved?.op === op && saved.generation === generation ? saved : undefined
+  }
+  const known = <T,>(read: () => Promise<T>) => read().catch(() => undefined)
+  try {
+    return await host.exclusive(async () => {
+      if (packetDigest(text) !== assignment.packetDigest || !same(host.desk.lookup(op)?.assignment, assignment)) return hold('not the confirmed assignment')
+      const saved = await agreement()
+      if (!saved) return hold('no agreement for this operation')
+      const { queue, procedure, command } = saved
+      const project = await host.decide(op, { assignment, queue, procedure, command, checkout: checkout.path }, host.desk, async () => ({
+        tip: await known(() => host.head()), page: await known(() => host.queue()), packetDigest: await known(() => host.task(item)),
+        landings: (await known(agreement))?.landings, returned: await known(() => host.returned(op)), local: 'elsewhere',
+      }))
+      if (!project.tip) return project
+      // An answer about another folder is none, whatever it says.
+      return joinAnswers(op, project.tip, project, local?.checkout === checkout.path ? local.answer : undefined)
+    })
+  } catch { return hold('cannot read the evidence') }
 }
 
 /** A trusted lead reads this exact mandate independently of the ticket or candidate packet. */
