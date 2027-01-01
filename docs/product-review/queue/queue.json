@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.4",
-  "base": "d35b14f37047dc813e3010da92bae51235ebd30a",
-  "taken": "2027-01-01 02:09:11 UTC",
+  "revision": "2027-01-01.5",
+  "base": "2843eb7be767ccf5b5bfcd0a98795958908f31a3",
+  "taken": "2027-01-01 02:49:33 UTC",
   "order": [
     "10456",
     "10417",
@@ -17,10 +17,10 @@
     "10404",
     "10291",
     "10447",
-    "10380",
     "10414",
     "9064",
     "10461",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -90,13 +90,12 @@
     "10412",
     "10413",
     "10437",
-    "10404",
     "10291",
     "10447",
-    "10380",
     "10414",
     "9064",
     "10461",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -104,7 +103,6 @@
     "10372",
     "10233",
     "10296",
-    "10405",
     "10415",
     "10374",
     "10235",
@@ -123,6 +121,7 @@
     "10262",
     "10332",
     "10392",
+    "10452",
     "10460",
     "9179",
     "9202",
@@ -272,7 +271,6 @@
       "10237",
       "10295",
       "10374",
-      "10380",
       "10414",
       "10458",
       "10459",
@@ -285,6 +283,7 @@
     [
       "10236",
       "10239",
+      "10380",
       "9095",
       "9133",
       "9179",
@@ -404,6 +403,10 @@
       "10437"
     ],
     [
+      "10380",
+      "10461"
+    ],
+    [
       "10392",
       "10452"
     ],
@@ -416,8 +419,20 @@
       "10437"
     ],
     [
+      "10413",
+      "10461"
+    ],
+    [
       "10417",
       "10434"
+    ],
+    [
+      "10417",
+      "10461"
+    ],
+    [
+      "10437",
+      "10461"
     ],
     [
       "10457",
@@ -445,7 +460,8 @@
       9064
     ],
     "9183": [
-      9179
+      9179,
+      10457
     ],
     "9187": [
       9179
@@ -546,7 +562,8 @@
     ],
     "10380": [
       10413,
-      10437
+      10437,
+      10461
     ],
     "10414": [
       10434
@@ -563,6 +580,680 @@
     "10461": [
       10417
     ]
+  },
+  "donations": {
+    "9064": {
+      "offered": true,
+      "scope": "Runner pilot",
+      "outcome": "Keep live dispatch stopped. After explicit qualification, demonstrate one supervised attempt, caller loss, original receipt, actual output, stop and independent readback.",
+      "holds": [
+        "Waiting for #10417, #10406, #10434, #10433",
+        "agent:blocked",
+        "owner · operator"
+      ]
+    },
+    "9095": {
+      "offered": true,
+      "scope": "Tickets worker",
+      "outcome": "After the pilot replay one real ticket using a standalone worker. Preserve ownership, evidence and closure across a restart. Its Donate label does not clear #9064.",
+      "holds": [
+        "Waiting for #9064",
+        "waiting · operator"
+      ]
+    },
+    "9133": {
+      "offered": true,
+      "scope": "Workflow gate",
+      "outcome": "Interrupt at the design decision. Reopen the same pending gate and deliver the answer once on the intended host.",
+      "holds": [
+        "Waiting for #9064",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9179": {
+      "offered": true,
+      "scope": "Run Telemetry",
+      "outcome": "Recover a real interrupted history, account for missing positions and preserve the last event across independent reads.",
+      "holds": [
+        "Waiting for #9064",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9183": {
+      "offered": true,
+      "scope": "Run Snapshots",
+      "outcome": "Compare two clients after disconnect and correction. Reconcile terminal history, expiry and uncertainty, including #10457, before accepting the reader.",
+      "holds": [
+        "Waiting for #9179, #10457",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9187": {
+      "offered": true,
+      "scope": "Analytics",
+      "outcome": "Reproduce one digest from the same source history on a second consumer. Keep missing evidence and the measurement window visible.",
+      "holds": [
+        "Waiting for #9179",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9202": {
+      "offered": true,
+      "scope": "Project Runtime",
+      "outcome": "Restart one project while a second keeps working. Check actual recovery, isolated resources and work loss on the intended host.",
+      "holds": [
+        "Waiting for #9064",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9206": {
+      "offered": true,
+      "scope": "Machine Gateway",
+      "outcome": "Replace the remote peer during a pause and rejoin the original call. Verify one result and reject outdated state.",
+      "holds": [
+        "Waiting for #9202",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9210": {
+      "offered": true,
+      "scope": "Fleet View",
+      "outcome": "Compare both consumers on a single revision after peer loss. Distinguish stale membership and a stopped attempt from an empty fleet.",
+      "holds": [
+        "Waiting for #9183, #9206",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9254": {
+      "offered": true,
+      "scope": "Message Delivery",
+      "outcome": "Disconnect a real worker at the receipt boundary. Replay the retained handoff once and distinguish delivered, read, accepted and unfinished messages.",
+      "holds": [
+        "Waiting for #9064",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9258": {
+      "offered": true,
+      "scope": "Transcripts",
+      "outcome": "Recover one decision through the offline viewer and reconcile it with the current conversation after access changes.",
+      "holds": [
+        "Waiting for #9179",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9278": {
+      "offered": true,
+      "scope": "Release Manager",
+      "outcome": "Restore a prior release and verify its actual served output. Do not declare recovery from a requested rollback alone.",
+      "holds": [
+        "Waiting for #9206",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9282": {
+      "offered": true,
+      "scope": "Activity Board",
+      "outcome": "Exercise the packed views on a real host. Change project visibility mid-read, retain appropriate selection and remove unavailable cards.",
+      "holds": [
+        "Waiting for #9183",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9301": {
+      "offered": true,
+      "scope": "Editor preview",
+      "outcome": "Lose the preview response, reopen the original action and compare the visible result. Do not ask for another edit.",
+      "holds": [
+        "Waiting for #9206",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9314": {
+      "offered": true,
+      "scope": "Device Pairing",
+      "outcome": "On an approved device, recover the same gateway association after reconnect. Show the stale association no longer drives actions.",
+      "holds": [
+        "Waiting for #9206",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9317": {
+      "offered": true,
+      "scope": "Push Relay",
+      "outcome": "Lose a sender reply after delivery. Recover the same event without a second notification and retain unresolved delivery separately.",
+      "holds": [
+        "Waiting for #9314",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9318": {
+      "offered": true,
+      "scope": "Phone brief",
+      "outcome": "Agree on the smallest status-only phone link. Mobile work remains outside the January candidate.",
+      "holds": [
+        "needs-triage",
+        "human:todo",
+        "deferred · device owner"
+      ]
+    },
+    "9319": {
+      "offered": true,
+      "scope": "Phone resume",
+      "outcome": "On the intended phone return after suspension. Compare the saved and current status before resuming interaction.",
+      "holds": [
+        "Waiting for #9318",
+        "needs-triage",
+        "human:todo",
+        "deferred · device owner"
+      ]
+    },
+    "9320": {
+      "offered": true,
+      "scope": "Phone browser",
+      "outcome": "Repeat the approved reconnect and fallback on physical hardware. Desktop emulation is insufficient.",
+      "holds": [
+        "Waiting for #9314, #9319",
+        "needs-triage",
+        "human:todo",
+        "deferred · device owner"
+      ]
+    },
+    "9321": {
+      "offered": true,
+      "scope": "Watch brief",
+      "outcome": "Agree on which status belongs in a glance and what requires the full client.",
+      "holds": [
+        "needs-triage",
+        "human:todo",
+        "deferred · device owner"
+      ]
+    },
+    "9322": {
+      "offered": true,
+      "scope": "Watch replay",
+      "outcome": "Walk through a stale handoff on paper and check the user reaches the current authoritative view.",
+      "holds": [
+        "Waiting for #9321",
+        "needs-triage",
+        "human:todo",
+        "deferred · device owner"
+      ]
+    },
+    "9323": {
+      "offered": true,
+      "scope": "Watch comparison",
+      "outcome": "Compare mirrored and direct review under interruption. Record the deliberate choice of supported route.",
+      "holds": [
+        "Waiting for #9320, #9322",
+        "needs-triage",
+        "human:todo",
+        "deferred · device owner"
+      ]
+    },
+    "9343": {
+      "offered": true,
+      "scope": "Fleet acceptance",
+      "outcome": "Run the full hardware fleet, consumer and rollback exercise after all prerequisites. Keep a reduced rehearsal separate.",
+      "holds": [
+        "Waiting for #9133, #9187, #9210, #9254, #9258, #9278, #9282, #9301, #9317, #9323, #9346",
+        "needs-triage",
+        "human:todo",
+        "deferred · operator"
+      ]
+    },
+    "9346": {
+      "offered": true,
+      "scope": "Executor fallback",
+      "outcome": "Remove the coordinator during a release. Retain the exact remaining handoffs and resume on the existing owners without a second submission.",
+      "holds": [
+        "Waiting for #9095",
+        "needs-triage",
+        "human:todo",
+        "owner · operator"
+      ]
+    },
+    "9349": {
+      "offered": true,
+      "scope": "Workflow display",
+      "outcome": "Confirm the current consumer and version. Show the linked review and pending, approved or returned verdict after a reload.",
+      "holds": [
+        "assessment · product owner"
+      ]
+    },
+    "9351": {
+      "offered": true,
+      "scope": "OGM questions",
+      "outcome": "Confirm the current OGM need and branch before any work. Compare a private question without a ticket and an explicit follow-up that does create work.",
+      "holds": [
+        "assessment · product owner"
+      ]
+    },
+    "9354": {
+      "offered": true,
+      "scope": "Provider option",
+      "outcome": "Await an explicit provider decision. Keep this outside the original build and any live usage.",
+      "holds": [
+        "needs-triage",
+        "human:todo",
+        "deferred · owner"
+      ]
+    },
+    "9419": {
+      "offered": true,
+      "scope": "Updates",
+      "outcome": "Observe one provider change offline and propose its relevant upgrade. Recheck the December 29 local-only decision. No scheduled check, installation or rollout.",
+      "holds": [
+        "Waiting for #9064",
+        "human:todo",
+        "owner · local maintainer"
+      ]
+    },
+    "9422": {
+      "offered": true,
+      "scope": "Factory assembly",
+      "outcome": "Exercise one offline installation with actual connected callers. Remove an optional part, interrupt the exchange and replay it. Do not publish or deploy.",
+      "holds": [
+        "Waiting for #9064",
+        "human:todo",
+        "owner · local maintainer"
+      ]
+    },
+    "9820": {
+      "offered": true,
+      "scope": "V0 Listener CI",
+      "outcome": "Reproduce the target disappearance with the original seed in the V0 suite. Compare with an isolated control. Keep outside V1.",
+      "holds": [
+        "legacy · main owner"
+      ]
+    },
+    "9906": {
+      "offered": true,
+      "scope": "Dashboard Build",
+      "outcome": "PR #10455 at 1cbc5132 passed selected checks. Verify List, board and live panel after an unknown exit. Reconnect follow-up in #10457.",
+      "holds": [
+        "PR #10455",
+        "review · owner"
+      ]
+    },
+    "10107": {
+      "offered": true,
+      "scope": "V0 lifecycle CI",
+      "outcome": "Repeat the contended writer measurement under the original load. Show why the deadline was missed before tuning it.",
+      "holds": [
+        "legacy · main owner"
+      ]
+    },
+    "10133": {
+      "offered": true,
+      "scope": "Design export",
+      "outcome": "Reconcile main PR #10132 against the current canvas. Preserve a readable, versioned export and the original source.",
+      "holds": [
+        "PR #10132",
+        "review · site owner"
+      ]
+    },
+    "10153": {
+      "offered": true,
+      "scope": "V1 verification",
+      "outcome": "Compare required coverage, missing jobs and slowest files on exact revisions before any timing change. Count failures and reruns separately, including the workspace case.",
+      "holds": []
+    },
+    "10233": {
+      "offered": true,
+      "scope": "Ticket deferrals",
+      "outcome": "A second process restored the original rank after a missed event and five real minutes. Add one host pass for due, later and missing times. Preserve newer decisions.",
+      "holds": [
+        "reserved · PC-Aiurv1"
+      ]
+    },
+    "10234": {
+      "offered": true,
+      "scope": "Delivery evidence",
+      "outcome": "Drive a corrected promise through the real delivery checks. Separate merge, rollout, playable output and regression. Keep a changed provisional answer actionable.",
+      "holds": [
+        "Waiting for #10408, #10431",
+        "waiting · integration"
+      ]
+    },
+    "10235": {
+      "offered": true,
+      "scope": "Queue editor",
+      "outcome": "Use the actual queue with a prior decision. Restore one held item, identify a missing request, notify the prior setter of a demotion and detect 48 hours of real inactivity once.",
+      "holds": [
+        "Waiting for #10233",
+        "waiting · integration"
+      ]
+    },
+    "10236": {
+      "offered": true,
+      "scope": "Repair intake",
+      "outcome": "Replay a repeated fault. Explain what escaped the previous test, retain the original history and raise one confirmed repair only once across logins.",
+      "holds": [
+        "Waiting for #10234, #10235",
+        "waiting · integration"
+      ]
+    },
+    "10237": {
+      "offered": true,
+      "scope": "Request and Inbox",
+      "outcome": "Connect the scheduled reader to the correct coordinator or author. Recover a missed notification, preserve an explicit wait and reconcile changed standing permission.",
+      "holds": [
+        "Waiting for #10431, #10409",
+        "waiting · integration"
+      ]
+    },
+    "10238": {
+      "offered": true,
+      "scope": "Abandoned work",
+      "outcome": "Stop a worker with an open promise. Reopen from the exact branch, progress and PR. Distinguish missing evidence from a safe handoff to another worker.",
+      "holds": []
+    },
+    "10239": {
+      "offered": true,
+      "scope": "Missed checks",
+      "outcome": "Run an independent observer across a missed window and restart. Report one missed check and recover all outstanding obligations without duplicated notices.",
+      "holds": [
+        "Waiting for #10234, #10235, #10237, #10238",
+        "waiting · integration"
+      ]
+    },
+    "10262": {
+      "offered": true,
+      "scope": "Donate notice test",
+      "outcome": "Keep PR #10273 separate from pickup. Verify the controlled clock before, at and after the courtesy cutoff. A comment never grants a lease.",
+      "holds": [
+        "PR #10273",
+        "review · original author"
+      ]
+    },
+    "10291": {
+      "offered": true,
+      "scope": "OGM and delivery",
+      "outcome": "Compare a real development ticket at 09:00 UTC or later. Evaluate the first changed decision, manual rescue and rollback. Track the separate creator trial and freeze in the acceptance table.",
+      "holds": [
+        "PR #10335",
+        "active · Codex, NUC - GM"
+      ]
+    },
+    "10295": {
+      "offered": true,
+      "scope": "OGM choices",
+      "outcome": "Compare a real multi-option review across three views. Retain feedback, conflicts and missing verdicts after reload. Keep the old writer.",
+      "holds": [
+        "Waiting for #10409",
+        "waiting · NUC - GM"
+      ]
+    },
+    "10296": {
+      "offered": true,
+      "scope": "OGM ticket drawer",
+      "outcome": "Compare #10301 with the real busy screen and OGM #5021. Measure the initial jump separately from paging, lost history, anchoring and rollback.",
+      "holds": [
+        "field · NUC - GM"
+      ]
+    },
+    "10332": {
+      "offered": true,
+      "scope": "Website evidence",
+      "outcome": "Reconcile main PR #10333 with the updated proof inventory. Distinguish candidate rules, tested implementations, bounded models and verified theorems.",
+      "holds": [
+        "PR #10333",
+        "review · site owner"
+      ]
+    },
+    "10371": {
+      "offered": true,
+      "scope": "Build links",
+      "outcome": "Independent browser check passed on phone and desktop. Confirm direct-link handling and project identity in the intended host. After PR #10455, document no-store in the Build README.",
+      "holds": [
+        "assessment · dashboard owner"
+      ]
+    },
+    "10372": {
+      "offered": true,
+      "scope": "Build reconnect",
+      "outcome": "Local reconnect and expiry passed. Repeat on the intended host. Record the difference in RECOVERY.md.",
+      "holds": [
+        "field · dashboard owner"
+      ]
+    },
+    "10374": {
+      "offered": true,
+      "scope": "Runner pause",
+      "outcome": "Reconcile the stopped local work after open recovery. Interrupt and resume a turn once. Keep session and capacity separate from a ticket hold or cancellation.",
+      "holds": [
+        "Waiting for #10417",
+        "reserved · Cloud B"
+      ]
+    },
+    "10376": {
+      "offered": true,
+      "scope": "Build navigation",
+      "outcome": "Verify #10394 on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch.",
+      "holds": []
+    },
+    "10380": {
+      "offered": true,
+      "scope": "Review events",
+      "outcome": "Connect a ready review and a subsequent correction to the intended worker with no relay. Miss one event and recover it once after restart. Preserve the operator hold.",
+      "holds": [
+        "Waiting for #10413, #10437, #10461",
+        "waiting · integration"
+      ]
+    },
+    "10392": {
+      "offered": true,
+      "scope": "Website CI",
+      "outcome": "PR #10449 passed the rerun. Confirm the result on main and record the actual build outcome.",
+      "holds": [
+        "PR #10449",
+        "review · Cloud team"
+      ]
+    },
+    "10404": {
+      "offered": true,
+      "scope": "Factory evidence",
+      "outcome": "Audit all 11 stages in the readiness guide against actual callers. Retain host, retry and permission gaps, including the optional Executor branch and late replies.",
+      "holds": []
+    },
+    "10405": {
+      "offered": true,
+      "scope": "Proof inventory",
+      "outcome": "Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately.",
+      "holds": []
+    },
+    "10406": {
+      "offered": true,
+      "scope": "Runner receiver",
+      "outcome": "PC reproduced a gap after restart. Confirm the saved guide receipt on recovery or keep the result uncertain. Reconcile host compatibility with #10434 before editing.",
+      "holds": [
+        "assessment · lead"
+      ]
+    },
+    "10408": {
+      "offered": true,
+      "scope": "Intake correction",
+      "outcome": "Recover PR #10439 and stopped work at 09:00 UTC. Deliver the changed check to the actual worker before reporting it covered. Replay a change that remains blocked.",
+      "holds": [
+        "PR #10439",
+        "reserved · cloud-v1-claude"
+      ]
+    },
+    "10409": {
+      "offered": true,
+      "scope": "Review request",
+      "outcome": "Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation.",
+      "holds": []
+    },
+    "10412": {
+      "offered": true,
+      "scope": "Merge Queue",
+      "outcome": "PR #10450 landed at 2843eb7b. Reconcile the saved display follow-up at 7d211610 before continuing. Bind each admission to its reviewed head and ticket.",
+      "holds": [
+        "reserved · Cloud A"
+      ]
+    },
+    "10413": {
+      "offered": true,
+      "scope": "Repair notice",
+      "outcome": "Keep both the replacement decision and message read inside the save transaction. Verify two tickets, a competing pause, restart and an updated guide.",
+      "holds": [
+        "active · Cloud A"
+      ]
+    },
+    "10414": {
+      "offered": true,
+      "scope": "Attention Inbox",
+      "outcome": "Reconcile unpublished work. Show an uncertain operation and a failed read separately from zero in Inbox. Find the next owner without waking a second worker.",
+      "holds": [
+        "Waiting for #10434",
+        "reserved · cloud-v1-claude"
+      ]
+    },
+    "10415": {
+      "offered": true,
+      "scope": "Proof replay",
+      "outcome": "Recover the saved proof branch. Replay Tests and Work Claims with the independent controls. A missing case, empty comparison or unexplained mismatch must fail.",
+      "holds": [
+        "reserved · cloud-v1-claude"
+      ]
+    },
+    "10417": {
+      "offered": true,
+      "scope": "Runner open",
+      "outcome": "Reconcile the saved checkout at 09:00 UTC. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.",
+      "holds": [
+        "reserved · cloud-v1-claude"
+      ]
+    },
+    "10431": {
+      "offered": true,
+      "scope": "Changed choice",
+      "outcome": "Verify the reader from #10440 and coordinator view from #10453. Page through late answers after restart. Test a change behind the cursor and a full rescan.",
+      "holds": []
+    },
+    "10433": {
+      "offered": true,
+      "scope": "Tickets admission",
+      "outcome": "Recover PR #10435’s author and unresolved reviews first. Show the start permission and the repair identity each matter at the actual Runner admission.",
+      "holds": [
+        "PR #10435",
+        "review · prior author"
+      ]
+    },
+    "10434": {
+      "offered": true,
+      "scope": "Runner recovery",
+      "outcome": "Independent model comparison on #10442 matched 98,236 cases. Document how the host keeps the attempt stable until display. Check the distinct #10406 finding.",
+      "holds": [
+        "assessment · lead"
+      ]
+    },
+    "10437": {
+      "offered": true,
+      "scope": "Repair transfer",
+      "outcome": "The 120 races each woke one original writer. Two interrupted paths delivered zero wakes. Track both through #10461 and retain original ownership.",
+      "holds": [
+        "assessment · integration"
+      ]
+    },
+    "10447": {
+      "offered": true,
+      "scope": "Handoffs",
+      "outcome": "Collect short acknowledgements, original checkout returns and next owners. Keep PR findings on the PR. Reconcile every outstanding claim before replacement.",
+      "holds": [
+        "active · Codex"
+      ]
+    },
+    "10452": {
+      "offered": true,
+      "scope": "Website layout",
+      "outcome": "Obtain the minimum text size decision. Measure the subtitle at 320 and 390 px with a longer line and large text. Verify the result in a preview on the website branch.",
+      "holds": [
+        "owner · site owner"
+      ]
+    },
+    "10456": {
+      "offered": true,
+      "scope": "Donate + queue",
+      "outcome": "Read every current and new ticket in priority order. Verify a donor and a maintainer cannot both start the same work, a separate pickup succeeds and a returned item re-enters the queue.",
+      "holds": [
+        "active · Cloud B"
+      ]
+    },
+    "10457": {
+      "offered": true,
+      "scope": "Snapshot checkpoint",
+      "outcome": "Wait for PR #10455 and its claim to clear. Reconnect to the same attempt with a missing saved end. Prevent fresh running progress while retaining legitimate earlier views.",
+      "holds": [
+        "waiting · maintainer"
+      ]
+    },
+    "10458": {
+      "offered": true,
+      "scope": "Build Order test",
+      "outcome": "Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.",
+      "holds": [
+        "Waiting for #10456",
+        "waiting · Donate"
+      ]
+    },
+    "10459": {
+      "offered": true,
+      "scope": "Ticket example",
+      "outcome": "Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.",
+      "holds": [
+        "Waiting for #10456",
+        "waiting · Donate"
+      ]
+    },
+    "10460": {
+      "offered": true,
+      "scope": "Handover example",
+      "outcome": "Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.",
+      "holds": [
+        "Waiting for #10456",
+        "waiting · Donate"
+      ]
+    },
+    "10461": {
+      "offered": true,
+      "scope": "Repair delivery",
+      "outcome": "Recover one caller lost before booking and one lost after saving. Check for the original wake before deciding whether another attempt is safe. Name the final delivery owner.",
+      "holds": [
+        "Waiting for #10417",
+        "waiting · integration"
+      ]
+    }
   },
   "mode": "planning"
 }

@@ -2,14 +2,21 @@
 
 [Build queue](README.md) · [Current assignments](https://github.com/aiur-team/aiur/issues/10447) · [The live branch](https://github.com/aiur-team/aiur/tree/v1) · [Open Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen)
 
-**Outside contributors can prepare now.** Shared pickup is in progress on [#10456](https://github.com/aiur-team/aiur/issues/10456). The saved queue is a snapshot. The original offer [#9095](https://github.com/aiur-team/aiur/issues/9095) still needs a completed [Runner pilot](https://github.com/aiur-team/aiur/issues/9064). The other original consumer checks keep their current holds.
+**Every open ticket belongs to one queue.** Contributors and internal workers use [the same ranked order](README.md). Each ticket has a Donate offer and a priority. The same rule applies to new tickets. The first three example tasks have no special status.
 
-## Contribute from outside the team
+**Rollout is in progress on [#10456](https://github.com/aiur-team/aiur/issues/10456).** You can inspect the full order now. The trusted V1 helper still reads the older offer list. Wait for shared pickup to confirm your checkout before doing the work. A GitHub label alone cannot reserve a ticket.
 
-1. Use the current trusted [Donate instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md). Agree privately on donor consent, allowance, limits, destination fork and whether to share work. Do not put account or allowance information on GitHub.
-2. Read the [release status](https://github.com/aiur-team/aiur/issues/10456) and the live open offers. On a fresh trusted V1 checkout, `node components/donate/donate.mjs next` is a discovery step. Check the issue, reviewed files, confirmed prerequisites and open PRs. An unavailable check means wait.
-3. Before starting, require a confirmed current pickup for the same ticket, checkout and files through the shared claims path. Until that path is available, stop at discovery. A comment, queue position, clock timeout or another agent’s silence cannot reserve or free a file. Refresh after losing a claim. Never take work from a stopped checkout.
-4. Once available, return the smallest tested change in a **draft on the donor’s fork**, within the agreed limits. Follow the published handback instructions. Keep a stopped or uncertain attempt visible. The human owner decides what ships.
+## Pick the next item
+
+1. Follow the [Donate instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) on trusted V1. Agree privately on donor consent, allowance, limits, the destination fork and what to share.
+2. Run `node components/donate/donate.mjs next`. Use the first eligible result within your limits. A lower priority number comes first. The queue orders ties. If the helper finds no match, leave the work unclaimed.
+3. Check the outcome, allowed files, current revision, dependencies and open PRs. A pending dependency, conflicting change, unresolved checkout or owner decision holds that item. Continue with independent work. Recheck the full order after a return or a change.
+4. Require a confirmed pickup covering this ticket, checkout and every affected file. No chat invitation or personal assignment is required. An issue comment, a timeout or silence cannot free another worker’s files.
+5. Deliver the smallest tested draft on your fork, or return the requested evidence for a read-only task. Use the handback procedure. Show the result and any gap. Leave owner decisions, live operations and deployment with their owners.
+
+## Add work
+
+Put each new ticket into Build Order with its dependencies and conflict scope. Record one `priority:N` and `donate:open` on GitHub and publish the next outcome in the same queue update. Existing holds remain visible. When a task is taken, every other checkout must skip the ticket and any conflicting files. After a verified return, reconsider unfinished work at its current rank. The [replay](method.md) checks every row against the issue inventory.
 
 ## Work as a maintainer
 
@@ -26,4 +33,4 @@
 | The owner, queue or branch changed | Refresh before acting. A priority increase never cancels a hold. |
 | The last writer disappeared | Reconcile its original attempt, checkout and unpushed work. Do not start a replacement on expiry alone. |
 | A draft is already open | Continue with its owner, including corrections. Avoid a second implementation. |
-| There are no eligible offers | Report that fact. Do not take a maintainer task based on this page. |
+| There are no eligible offers | Report that fact. Wait for the live queue to confirm a new pickup. |

@@ -4,6 +4,12 @@
 
 The target is a supervised engineering candidate by **08:00 UTC on January 4, 2027**. The candidate is at risk while [#9064](https://github.com/aiur-team/aiur/issues/9064) remains held. The 16 downstream active original checks depend on that pilot. Six phone and watch checks plus full fleet acceptance remain separate. The ticket rank cannot grant a pilot, publishing, production or paid usage.
 
+## Consumer checks waiting on the Runner pilot
+
+Keep each of these checks in the January 4 report. An offline contribution can prepare evidence. The operator still owns the live pilot and each downstream test needs its own result.
+
+[#9095](https://github.com/aiur-team/aiur/issues/9095) · [#9133](https://github.com/aiur-team/aiur/issues/9133) · [#9346](https://github.com/aiur-team/aiur/issues/9346) · [#9179](https://github.com/aiur-team/aiur/issues/9179) · [#9202](https://github.com/aiur-team/aiur/issues/9202) · [#9206](https://github.com/aiur-team/aiur/issues/9206) · [#9183](https://github.com/aiur-team/aiur/issues/9183) · [#9187](https://github.com/aiur-team/aiur/issues/9187) · [#9210](https://github.com/aiur-team/aiur/issues/9210) · [#9254](https://github.com/aiur-team/aiur/issues/9254) · [#9258](https://github.com/aiur-team/aiur/issues/9258) · [#9278](https://github.com/aiur-team/aiur/issues/9278) · [#9282](https://github.com/aiur-team/aiur/issues/9282) · [#9301](https://github.com/aiur-team/aiur/issues/9301) · [#9314](https://github.com/aiur-team/aiur/issues/9314) · [#9317](https://github.com/aiur-team/aiur/issues/9317)
+
 ## Which result clears each step?
 
 The stage numbers match the Full Factory guide. The linked work item owns the next comparison. Repeat an interrupted case before accepting the result.

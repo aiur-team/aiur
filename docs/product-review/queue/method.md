@@ -10,7 +10,9 @@ This snapshot joins three sources. GitHub records open issues, labels, native bl
 
 **Build Queue** checks a complete proposed order and reads it back from a pinned local snapshot. The coverage reader compares it to a separately enumerated set of open GitHub tickets. The rehearsal deliberately drops every row, one at a time, and requires exactly the right omission each time. It also tests an incomplete page and an old queue revision. There is no historical idle-time claim. The snapshot uses the observation moment as the start of eligibility for its coverage comparison only.
 
-**Limit.** Available means eligible to request an independent maintainer check. There is no worker dispatch or grant in these files. Holds include in-progress checks, decisions and work already being handled elsewhere. Queue positions describe current decisions on open work. GitHub priority labels on unrelated tickets have not been rewritten. An unseen draft or private checkout still requires reconciliation.
+**Donate coverage.** Every item in `order` has one record in `donations` keyed by issue number. Each records the live offer label, scope, outcome and hold reasons. Read the canonical `order` for priority, never the numeric order of object keys. There is no separate donor ordering. A removed offer, missing input, open PR, unresolved writer or pending decision prevents selection. The trusted helper and shared desk must verify current eligibility and exact files before work.
+
+**Limit.** Available means an independent check has no hold in the snapshot. There is no worker dispatch or grant in these files. Holds include in-progress checks, decisions and work already being handled elsewhere. Queue positions describe current decisions on open work. The snapshot records one priority per open issue. An unseen draft or private checkout still requires reconciliation.
 
 ## Reproduce without changing anything
 

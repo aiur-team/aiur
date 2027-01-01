@@ -49,9 +49,12 @@ const rows=lines.map((s,i)=>{
   const requires=[...new Set([...native,...needs.split(' ').filter(Boolean).map(Number)])]
   assert(requires.every(x=>x!==n&&records.has(x)), 'unknown input '+id)
   const prs=[...map].filter(([pr,x])=>x===n&&linked.has(pr)).map(([pr])=>pr)
-  const available=state==='check' && !requires.length && !prs.length && !labels.some(s=>/^(agent:|human:|needs-triage|donate:)/.test(s))
+  assert.equal(tags.length,1,'missing queue priority '+id)
+  const offered=labels.includes('donate:open')
+  const gates=labels.filter(s=>/^(agent:|human:|needs-triage|model:|(?:.*:)?(?:pause[d]?|blocked|hold|on-hold)$)/.test(s))
+  const available=offered && state==='check' && !requires.length && !prs.length && !gates.length
   return {n,priority:+p,by:tags.length?'GitHub':'lead',lane,state,who,action,requires,prs,
-    original:orig?ranked.indexOf(orig.id)+1:null, originalNeeds:saved,available,index:i,title,updated}
+    original:orig?ranked.indexOf(orig.id)+1:null, originalNeeds:saved,available,offered,gates,index:i,title,updated}
 })
 assert.equal(new Set(rows.map(r=>r.n)).size,records.size)
 assert.equal(rows.length,records.size)
@@ -109,18 +112,33 @@ const links=nums=>nums.map(n=>link(n)).join(' · ')||'—'
 const fmt=s=>s.replace(/#(\d+)/g,(_,n)=>link(n)).replaceAll('|','\\|')
 const next=rows.filter(r=>r.available)
 const files={}
+const donations=Object.fromEntries(rows.map(r=>{
+  const reasons=[]
+  if (!r.offered) reasons.push('Offer paused')
+  if (r.requires.length) reasons.push('Waiting for '+r.requires.map(n=>'#'+n).join(', '))
+  if (r.prs.length) reasons.push('PR '+r.prs.map(n=>'#'+n).join(', '))
+  reasons.push(...r.gates)
+  if (r.state!=='check') reasons.push(r.state+' · '+r.who)
+  assert.equal(reasons.length===0,r.available)
+  return [String(r.n),{offered:r.offered,scope:r.lane,outcome:r.action,holds:reasons}]
+}))
+assert.deepEqual(Object.keys(donations).sort(),[...order].sort())
+const offers=order.filter(id=>donations[id].offered)
+const query=rootUrl+'issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen'
 const md=[
   '# Aiur V1 build queue',
   '',
-  '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+next.length+' independent checks available for a maintainer to request.',
+  '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+next.length+' independent checks without an outstanding queue hold.',
   '',
   'Snapshot at '+taken+' · [V1 '+base.slice(0,8)+']('+rootUrl+'tree/'+base+') · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)',
   '',
-  '**New here?** Use the [pickup guide](PICKUP.md) for current eligibility. A rank or an unassigned issue alone cannot reserve any files. The original Donate offer '+link(9095)+' waits on '+link(9064)+'. Follow '+link(10456)+' for the shared pickup release.',
+  '**[Donate offers]('+query+') · '+offers.length+' of '+order.length+' tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).',
   '',
-  '## Where another agent can help',
+  '**Shared pickup is pending '+link(10456)+'.** This snapshot lists the work. Start only after the trusted helper confirms your checkout and scope.',
   '',
-  'Start with the first matching check below. Ask on '+link(10447)+' for the exact ticket, revision and scope before editing. This list is for independent checking on trusted V1. An already active writer keeps the files. Outside contributors use Donate only.',
+  '## First checks in queue order',
+  '',
+  'These checks have no open input or recorded queue hold in this snapshot. Confirm the current state before starting. A claim by another contributor or internal worker takes precedence over this list.',
   '',
   '| Queue | Ticket | Independent evidence to return |',
   '| ---: | --- | --- |',
@@ -149,7 +167,7 @@ files['README.md']=md.join('\n')
 files['queue.json']=JSON.stringify({queue,project,revision,base,taken,order,holds,
   priorities:Object.fromEntries(rows.map(r=>[r.n,r.priority])),waves:plan.waves,conflicts:plan.conflicts,
   dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
-  mode:'planning'},null,2)+'\n'
+  donations,mode:'planning'},null,2)+'\n'
 const path=process.argv[2]
 for (const [name,contents] of Object.entries(files)) {
   if (path) { mkdirSync(path,{recursive:true});writeFileSync(join(path,name),contents) }
@@ -157,4 +175,4 @@ for (const [name,contents] of Object.entries(files)) {
 }
 console.log(JSON.stringify({revision,base,issues:rows.length,openOriginals:originalOpen.length,landings:all.size,prs:pulls.length,
   priorities:[1,2,3,4].map(p=>rows.filter(r=>r.priority===p).length),waves:plan.waves.map(w=>w.length),
-  active:rows.filter(r=>r.state==='active').map(r=>r.n),next:next.map(r=>r.n),omissionChecks:order.length,coverage:report.kind}))
+  active:rows.filter(r=>r.state==='active').map(r=>r.n),next:next.map(r=>r.n),offers:offers.length,omissionChecks:order.length,coverage:report.kind}))
