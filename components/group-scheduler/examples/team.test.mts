@@ -459,6 +459,13 @@ test('without a saved agreement for exactly this operation no landing is passed'
   w.agreement = agreement
   w.during = () => { w.agreement = { ...agreement!, landings: undefined } }
   assert.deepEqual(await w.ask(), ['hold'])
+  // Its procedure gains a file, in a new record or in the same one.
+  w.lead.agreement = async () => w.agreement
+  for (const change of [() => { w.agreement = { ...agreement!, procedure: ['components/b/input.ts'] } }, () => { w.agreement!.procedure = ['components/b/input.ts'] }]) {
+    w.agreement = { ...agreement! }
+    w.during = change
+    assert.deepEqual(await w.ask(), ['hold'])
+  }
 })
 
 test('a fact that is missing or moves during the check holds, and the assignment stays', async t => {
@@ -482,9 +489,34 @@ test('a fact that is missing or moves during the check holds, and the assignment
   w.publish(next, { order: ['11', '12'], priorities: { 11: 1, 12: 1 }, conflicts: [['11', '12']], claims: [{ issue: 12, files: ['docs/b.md'] }] })
   assert.deepEqual(await w.ask(now), ['fresh'])
   w.publish(next)
+  // The claim expires during the question. Then the desk takes no return any more.
   w.during = () => w.advance(500)
   assert.deepEqual(await w.ask(), ['hold'])
   assert.equal(w.host.desk.lookup('op-11')?.status, 'acknowledged')
+  assert.equal(w.host.desk.returnEvidence(w.item.assignment, 'e'.repeat(64)), false)
+})
+
+test('a decision that is not about this operation and the newest commit never lets the work go on', async t => {
+  const w = await confirmed(t), { lead } = w, old = { tip: w.tip, yes: await w.worker() }, reason = 'because'
+  w.publish(w.land('docs/a.md', 'text'))
+  type Decide = ConfirmedHost['decide']
+  const answer = (more = {}) => ({ op: 'op-11', tip: w.tip, decision: 'allowed', inputs: [], ...more }) as Continuation
+  const looked = (more = {}): Decide => async (_op, _confirmed, _desk, observe) => { await observe(); return answer(more) }
+  const wrong: [Decide, Continuation?][] = [
+    // Without a look at the facts, and without any answer.
+    [async () => answer()], [async () => { throw Error('no answer') }], [async () => undefined!],
+    [looked({ op: 'op-12' })], [looked({ decision: 'continue' })], [looked({ tip: old.tip }), old.yes],
+    ...['op-11', 'op-12'].flatMap(op => ['continue', 'allowed'].map((decision): [Decide] => [looked({ op, decision, tip: undefined })])),
+  ]
+  const ask = (decide: Decide, own = w.own()) => { w.lead = { ...lead, decide }; return w.ask(own) }
+  for (const [decide, own] of wrong) assert.deepEqual(await ask(decide, own), ['hold'])
+  assert.deepEqual(await ask(looked()), ['continue', w.tip])
+  assert.deepEqual(await ask(looked({ decision: 'fresh', reason })), ['fresh'])
+  // A hold from before any look keeps its own reason, but only for this operation. The desk can be read and not written.
+  for (const [op, expected] of [['op-11', reason], ['op-12', 'the decision is not about the newest V1 commit']]) {
+    w.lead = { ...lead, async decide(_op, _confirmed, desk) { assert.deepEqual(Object.keys(desk), ['lookup']); return { op, decision: 'hold', reason } } }
+    assert.deepEqual(await recheckConfirmed(w.item, undefined, w.lead), { op: 'op-11', decision: 'hold', reason: expected })
+  }
 })
 
 test('a confirmation that never reached the desk is no permission', async t => {

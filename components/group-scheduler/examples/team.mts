@@ -213,7 +213,7 @@ export type ConfirmedHost = Pick<Host, 'desk' | 'queue' | 'exclusive'> & {
    * would make them an input of everybody who works on a file that uses this one, and hold that work after each landing.
    */
   decide(op: string, confirmed: Omit<Agreement, 'op' | 'generation' | 'landings'> & { assignment: Assignment, checkout: string },
-    desk: Desk, observe: () => Promise<Facts>): Promise<Continuation>
+    desk: Pick<Desk, 'lookup'>, observe: () => Promise<Facts>): Promise<Continuation>
   agreement(op: string): Promise<Agreement | undefined>
   /** The newest V1 commit. The current directory is the root of a trusted clone that contains it and the first base. */
   head(): Promise<string>
@@ -227,7 +227,8 @@ export type ConfirmedHost = Pick<Host, 'desk' | 'queue' | 'exclusive'> & {
  * Ask at a command boundary whether a worker with a confirmed assignment may go on after V1 moved. The shared decision
  * answers for the project and again on the worker's machine for its checkout. Here both answers are joined.
  * If V1 changed something that the work only imports, the project still allows it and the worker's own answer ends it.
- * Nothing is reserved, renewed or released, and a return stays possible after every answer.
+ * Nothing is reserved, renewed or released. No answer changes the way
+ * to return the work: the desk accepts a return until the claim expires, and after that only a reconciliation.
  * Both looks at the facts belong to one lock of the desk, so it is also held while Git and CI's graph are read: about a second after
  * a landing, and 3 to 4 seconds the first time in a process.
  * @param item - The ready item that this worker confirmed, unchanged.
@@ -239,7 +240,7 @@ export async function recheckConfirmed(item: Ready, local: { checkout: string, a
   const hold = (reason: string): Continuation => ({ op, decision: 'hold', reason })
   if (item.input.role === 'review' || !checkout) return hold('a review stays on its pull request')
   const agreement = async () => {
-    const saved = await host.agreement(op)
+    const saved = structuredClone(await host.agreement(op))
     return saved?.op === op && saved.generation === generation ? saved : undefined
   }
   const known = <T,>(read: () => Promise<T>) => read().catch(() => undefined)
@@ -249,11 +250,15 @@ export async function recheckConfirmed(item: Ready, local: { checkout: string, a
       const saved = await agreement()
       if (!saved) return hold('no agreement for this operation')
       const { queue, procedure, command } = saved
-      const project = await host.decide(op, { assignment, queue, procedure, command, checkout: checkout.path }, host.desk, async () => ({
-        tip: await known(() => host.head()), page: await known(() => host.queue()), packetDigest: await known(() => host.task(item)),
-        landings: (await known(agreement))?.landings, returned: await known(() => host.returned(op)), local: 'elsewhere',
+      let tip: string | undefined
+      const project = await host.decide(op, { assignment, queue, procedure, command, checkout: checkout.path }, { lookup: id => host.desk.lookup(id) }, async () => ({
+        tip: tip = await known(() => host.head()), page: await known(() => host.queue()), packetDigest: await known(() => host.task(item)),
+        // Any change of the agreement counts, because the question was asked with the saved one.
+        landings: same(await known(agreement), saved) ? saved.landings : undefined, returned: await known(() => host.returned(op)), local: 'elsewhere',
       }))
-      if (!project.tip) return project
+      if (project.op === op && project.decision === 'hold' && !project.tip) return project
+      // This cannot prove a decision right. It only ties the answer to this operation and to the commit that was really read last.
+      if (!tip || project.tip !== tip) return hold('the decision is not about the newest V1 commit')
       // An answer about another folder is none, whatever it says.
       return joinAnswers(op, project.tip, project, local?.checkout === checkout.path ? local.answer : undefined)
     })
