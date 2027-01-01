@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.77",
+  "revision": "2027-01-01.78",
   "base": "36f681c0cd56414f06435f3414b09495c5660f04",
-  "taken": "2027-01-01 09:50:01 UTC",
+  "taken": "2027-01-01 09:52:36 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -132,7 +132,6 @@
     "10593",
     "10603",
     "10609",
-    "10613",
     "10616",
     "10617",
     "10447",
@@ -2081,9 +2080,9 @@
       "offered": true,
       "title": "Dashboard · Distinguish unavailable ticket history from a verified empty transcript",
       "scope": "History coverage",
-      "outcome": "Keep the old checkout held until PC reports the commit, checks and stopped state. Empty history needs complete evidence.",
+      "outcome": "The original claim expired. Preserve the hold until PC confirms the stopped checkout, checks and saved revision.",
       "holds": [
-        "active · PC-Aiurv1"
+        "reserved · PC-Aiurv1"
       ],
       "files": [
         "components/dashboard/src/build-ticket-views.ts",
@@ -2148,10 +2147,10 @@
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
-      "outcome": "#10592 at 5058437c has a receiver fix. Confirm the independent read and stopped return before landing.",
+      "outcome": "E returned 5058437c on #10592. Confirm the installed review cycle on V1 after landing.",
       "holds": [
         "PR #10592",
-        "active · Cloud E"
+        "review · Cloud E"
       ],
       "files": [
         "components/group-triggers/ready-inbox.ts",
@@ -2390,13 +2389,12 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Stopped at 7c7484c0. Confirm the retained checkout, then scope the example test and recheck the pinned guide.",
-      "holds": [
-        "active · cloud-ci"
-      ],
+      "outcome": "Continue the preserved 7c7484c0 checkout with the amended third path. Check both the historical recipe and current packed output. Local only.",
+      "holds": [],
       "files": [
         "components/conversation-widget/src/bind.ts",
-        "components/conversation-widget/src/bind.test.ts"
+        "components/conversation-widget/src/bind.test.ts",
+        "components/documentation-site/test/public-site.spec.ts"
       ],
       "needs": {
         "9286": 9672,
@@ -2580,30 +2578,6 @@
         "components/group-triggers/examples/queue-refresh.test.mts"
       ],
       "packetDigest": "327a93cd9dd0bf59fedf5d244cdb60b7c793a95ba29ba5c720ba425258fc2d7e"
-    },
-    {
-      "issue": 10574,
-      "op": "d6bf17dba400cba0b8ea0a0a2fb532f02bcb3189df48307497e48450bcb527d2",
-      "generation": "2",
-      "expiresAtMs": 1798803500496,
-      "files": [
-        "components/group-triggers/examples/ready-inbox.mts",
-        "components/group-triggers/package.json",
-        "components/group-triggers/ready-inbox.ts",
-        "scripts/packages/cases/review-cycle.handoff.test.mjs"
-      ],
-      "packetDigest": "824a4d194da8ebc78124b7073805c1b27786e2bfbbda9b28219a3e46d8ad2dd9"
-    },
-    {
-      "issue": 10613,
-      "op": "57404b592895d0b2e92a2acaac8a01481f86550a38a23039e7854a40abbd148d",
-      "generation": "1",
-      "expiresAtMs": 1798803568421,
-      "files": [
-        "components/conversation-widget/src/bind.test.ts",
-        "components/conversation-widget/src/bind.ts"
-      ],
-      "packetDigest": "b25891e9a339c6baabd847c2664ef82785ec5af5d16a831b1ebb50c7f1f926ca"
     },
     {
       "issue": 10599,

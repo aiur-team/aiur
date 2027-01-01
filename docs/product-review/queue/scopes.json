@@ -398,7 +398,8 @@
   "10613": {
     "files": [
       "components/conversation-widget/src/bind.ts",
-      "components/conversation-widget/src/bind.test.ts"
+      "components/conversation-widget/src/bind.test.ts",
+      "components/documentation-site/test/public-site.spec.ts"
     ],
     "needs": {
       "9286": 9672,
