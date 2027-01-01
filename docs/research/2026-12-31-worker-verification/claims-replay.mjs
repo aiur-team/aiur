@@ -84,4 +84,4 @@ for (let i = shard; i < rows.length; i += shards) {
   })
 }
 console.log(JSON.stringify({ states: rows.length, shard: shard + '/' + shards, checked, different, harm: Object.keys(harm), outcomes: different ? undefined : seenOutcomes, first, example: Object.values(harm)[0] }))
-process.exitCode = different || Object.keys(harm).length ? 1 : 0
+process.exitCode = different || Object.keys(harm).length ? 3 : 0 // Node ends a crash with 1.

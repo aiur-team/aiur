@@ -287,7 +287,7 @@ theorem over_step {n} {s : State n} {w g} (h : Over s w g) (ev) :
         · have := hx l hw; omega
       rw [hlog]; simp [writesOf, no]
 
-/-- MAIN. After a generation is superseded, released or seen expired, no later history of requests, with any
+/-- MAIN. After a generation is `Over`, no later history of requests, with any
     clock samples and any retries, changes the list of its writes, and it never becomes live again. -/
 theorem ended_generation_never_writes {n} {s : State n} {w g} (h : Over s w g) (es : List (Event n)) :
     Over (run s es) w g ∧ writesOf w g (run s es).log = writesOf w g s.log := by
@@ -444,7 +444,8 @@ example : let s := run (init 1) [.ask 1 take (some 0), .ask 1 take (some 2)]
     (commit s 1 (push 1 1) .publish (some 1)).2 = .uncertain ∧
     (commit { s with obs := some 0 } 1 (push 1 1) .publish (some 1)).2 = .id := by decide
 
-/-- The premises that the replay uses: before the first reliable sample nothing is stored. -/
+/-- The premises that the replay uses: before the first reliable sample no lease and no receipt is stored.
+The statement does not cover saved effects. -/
 theorem nothing_before_first_sample {n} (es : List (Event n)) :
     (run (init n) es).obs = none → (∀ w, (run (init n) es).leases w = none) ∧ ∀ op, (run (init n) es).receipts op = none := by
   suffices ∀ s : State n, (s.obs = none → (∀ w, s.leases w = none) ∧ ∀ op, s.receipts op = none) →

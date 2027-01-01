@@ -39,7 +39,7 @@ for k in 0 1 2 3; do # Each file must come from its own shard. The total alone a
 done
 [ "$total" = 5476275 ] || { echo "incomplete replay: $total"; exit 1; }
 one() { cp "$2/claims-replay.mjs" "$1/broken/$3/replay.mjs"; cd "$1/broken/$3"; code=0; node replay.mjs "$1/table.txt" 0 4 > "$1/$3.json" || code=$?
-  [ "$code" = 1 ] && grep -qE '"checked":1369125,"different":[1-9]' "$1/$3.json" || { echo "NOT CAUGHT $3"; exit 1; }
+  [ "$code" = 3 ] && grep -qE '"checked":1369125,"different":[1-9]' "$1/$3.json" || { echo "NOT CAUGHT $3"; exit 1; }
   echo "caught $3 $(grep -oE '"different":[0-9]+,"harm":\[[^]]*\]' "$1/$3.json")"; }
 export -f one
 ls broken | xargs -P 4 -I{} bash -c 'one "$@"' _ "$out" "$here" {} | tee caught.log
