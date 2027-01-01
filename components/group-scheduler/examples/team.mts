@@ -63,12 +63,16 @@ export type Host = {
   preflight?: Preflight
   repoId: string
   now(): number
-  /** Read the current Build Queue page and join every unreleased claim from this desk. Called only inside exclusive. */
+  /**
+   * Read the current Build Queue page and join every unreleased ticket claim from this desk. Called only inside exclusive.
+   * The desk has no list, so look up every operation saved before its reservation. Leave out reviews, which name a PR.
+   */
   queue(): Promise<QueuePage>
   /** Run one decision at a time under the lock that every user of this desk shares, also across processes. */
   exclusive<T>(decide: () => Promise<T>): Promise<T>
   /** Recheck ticket, holds, PR head, worker identity, permissions and funding. A newly reserved review stops a repair. */
   current(job: Choice): boolean
+  /** The default is docs/v1.mts assign. Required for a ticket without an original. */
   instructions?(input: Brief): string
   /** Give each writer its own verified folder. Recover an existing PR at its head. Test the required tools. */
   workspace(job: Choice, claim: Assignment, branch: string): Promise<Checkout | undefined>
@@ -140,6 +144,8 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window, r
     if (host.desk.lookup(op)) return 'recover existing operation'
     const review = job.operation === 'review'
     if (!review && !branch?.trim()) return 'missing branch'
+    // docs/v1.mts writes packets for an original only. Without one the lead supplies the text. Never guess an original.
+    if (job.original === null && !host.instructions) return 'supply instructions'
     const input = brief(job, step)
     if (standalone) input.standalone = { source: standalone.source, needs: [...job.needs] }
     const text = standalone ? instructions(input, standalone.root) : (host.instructions ?? instructions)(structuredClone(input))

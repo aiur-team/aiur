@@ -28,7 +28,8 @@ const { ready, held } = await prepareTeam(batch, catalog, steps, host)
 | Input | What the lead supplies |
 | --- | --- |
 | `steps` | Map issue number to operation, expected prior generation, lease length, approved branch, scope, languages, stop condition and acceptance check. |
-| `queue` | Read the current page again and join the claims of this desk. |
+| `queue` | Read the current page again and join every unreleased ticket claim of this desk. The desk has no list. Save each operation key, also for donors, before its reservation and look all of them up here. If one cannot be read, fail. A missing claim can let both tickets of a pair start. Leave out `review-<PR number>` claims. `current` checks those. |
+| `instructions` | Needed for a ticket without an original, because [the packet command](../../../CONTRIBUTING.md#hand-over-a-follow-up) requires one. Otherwise `supply instructions` holds it and reserves nothing. |
 | `exclusive` | One lock for every process that reserves on this desk, donor pickup included. Hold it until the decision returns. |
 | `current` | Recheck the authenticated worker, capacity, permissions, funding, live issue, PR and target. Exclude conflicting writes. A read-only review can coexist with the original writer. Recognize only our confirmed effects on the ticket. |
 | `project` | [Local writer inputs](prepare.mts) for one trusted repository. Give each new ticket its own path, generation, reviewed slug, scope, notice policy and deadline. Share one [setup host](../../workspace-prewarming/examples/README.md) for identical inputs. |
@@ -44,7 +45,7 @@ A ready item still needs a live check and the worker's acknowledgement. Recheck 
 
 ### One approved follow-up outside the build order
 
-Use `prepareStandalone(batch, step, source, host)` for one separately authorized maintainer and an existing standalone component. [Verify’s catalog](../../../docs/formal/catalog.mts) owns the issue and specification mapping. The 285 original tickets, automatic eligibility and Donate offers stay unchanged. A ticket that stands in the Build Queue keeps its place there and cannot take this route.
+Use `prepareStandalone(batch, step, source, host)` for one separately authorized maintainer and an existing standalone component. [Verify’s catalog](../../../docs/formal/catalog.mts) owns the issue and specification mapping. The 285 original tickets, automatic eligibility and Donate offers stay unchanged. A ticket that stands in the Build Queue keeps its place there and cannot take this route. The example below ran before #10262 joined that queue. Today it gets `select from the queue`.
 
 | Lead supplies | Example from [the notice test](https://github.com/aiur-team/aiur/issues/10262) |
 | --- | --- |

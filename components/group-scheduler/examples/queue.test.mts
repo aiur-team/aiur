@@ -92,6 +92,16 @@ function setup(t: TestContext, options: Setup) {
   return { ...lead(location, options), location }
 }
 
+test('a ticket without an original needs the lead’s own instructions and reserves nothing before', async t => {
+  const { run, host, desk } = setup(t, { order: [11] })
+  const { instructions } = host
+  delete host.instructions
+  assert.deepEqual(await run(), { picked: [], why: { 11: 'supply instructions' } })
+  assert.equal(desk.lookup('one-11'), undefined)
+  host.instructions = instructions
+  assert.deepEqual((await run()).picked, [11])
+})
+
 test('the queue ranks two follow-ups of one original, whatever the rollout order or arrival says', async t => {
   const rows = [9001, 9002].map(tracker => ({ rank: tracker, t: { id: 'T' + tracker, tracker, component: 'x', depends_on: [] } }))
   for (const rollout of [rows, rows.toReversed().map((row, i) => ({ ...row, rank: i }))]) {
