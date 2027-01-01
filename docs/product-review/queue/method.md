@@ -12,7 +12,9 @@ This snapshot joins three sources. GitHub records open issues, labels, native bl
 
 **Donate coverage.** Every item in `order` has one record in `donations` keyed by issue number. Each records the live offer label, scope, outcome and hold reasons. Read the canonical `order` for priority, never the numeric order of object keys. There is no separate donor ordering. A removed offer, missing input, open PR, unresolved writer or pending decision prevents selection. The trusted helper and shared desk must verify current eligibility and exact files before work.
 
-**Limit.** Available means an independent check has no hold in the snapshot. There is no worker dispatch or grant in these files. Holds include in-progress checks, decisions and work already being handled elsewhere. Queue positions describe current decisions on open work. The snapshot records one priority per open issue. An unseen draft or private checkout still requires reconciliation.
+**Independent checks and reports.** The optional final column of the [work register](work.txt) describes a concrete unanswered question. It appears as `question` on that same ticket. Optional `reports` links on the row point to the observed evidence from the issue. Read the findings and skip work already covered on the relevant inputs. Neither field changes rank, opens a gate, releases a file or grants a review. The generator produces one table in exactly the order of the public array and prints every known file there. The worker uses the same row for an authorized investigation and later implementation.
+
+**Limit.** A file scope with no recorded hold still requires confirmation from the live desk. There is no worker dispatch or grant in these files. Holds include in-progress checks, decisions and work already being handled elsewhere. Queue positions describe current decisions on open work. The snapshot records one priority per open issue. An unseen draft or private checkout still requires reconciliation.
 
 ## Reproduce without changing anything
 

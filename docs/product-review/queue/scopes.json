@@ -48,6 +48,20 @@
     "needs": {},
     "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
   },
+  "10406": {
+    "files": [
+      "components/group-runner/src/session.ts",
+      "components/group-runner/src/store.ts",
+      "components/group-runner/src/recovery.ts",
+      "components/group-runner/src/recovery.test.ts",
+      "components/group-runner/examples/README.md",
+      "scripts/packages/cases/worker-receiver.handoff.test.mjs"
+    ],
+    "needs": {
+      "9063": 9497
+    },
+    "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
+  },
   "10409": {
     "files": [
       "components/request/examples/REVIEW-REPLAY.md"
@@ -84,6 +98,15 @@
     "needs": {
       "9069": 9445,
       "9070": 9465
+    }
+  },
+  "10491": {
+    "files": [
+      "components/group-usage/ticket.ts",
+      "components/group-usage/ticket.test.ts"
+    ],
+    "needs": {
+      "9140": 9438
     }
   }
 }

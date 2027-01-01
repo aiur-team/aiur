@@ -32,13 +32,16 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 }
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const map = new Map([[10490,10488],[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
 const scopes=JSON.parse(local('scopes.json'))
 const lines=local('work.txt').trim().split('\n').slice(1)
 const rows=lines.map((s,i)=>{
   const values=s.split('|')
-  assert.equal(values.length,7,s)
-  const [id,p,lane,state,who,needs,action]=values, n=Number(id)
+  assert(values.length===7 || values.length===8,s)
+  const [id,p,lane,state,who,needs,action,question]=values, n=Number(id)
+  const received=src.reports?.[id] ?? []
+  assert(Array.isArray(received) && new Set(received).size===received.length)
+  assert(received.every(x=>Number.isSafeInteger(x) && x>0),id)
   assert(records.has(n),'missing or closed '+n)
   const [,title,labels,native,locked,assigned,updated] = records.get(n)
   const tags = labels.filter(l=>l.startsWith('priority:'))
@@ -54,8 +57,9 @@ const rows=lines.map((s,i)=>{
   assert.equal(tags.length,1,'missing queue priority '+id)
   const offered=labels.includes('donate:open')
   const gates=labels.filter(s=>/^(agent:|human:|needs-triage|model:|(?:.*:)?(?:pause[d]?|blocked|hold|on-hold)$)/.test(s))
-  const available=offered && scopes[id]!==undefined && state==='check' && !requires.length && !prs.length && !gates.length
-  return {n,priority:+p,by:tags.length?'GitHub':'lead',lane,state,who,action,requires,prs,
+  const ready=['check','code'].includes(state)
+  const available=offered && scopes[id]!==undefined && ready && !requires.length && !prs.length && !gates.length
+  return {n,priority:+p,by:tags.length?'GitHub':'lead',lane,state,who,action,question,received,ready,requires,prs,
     original:orig?ranked.indexOf(orig.id)+1:null, originalNeeds:saved,available,offered,gates,index:i,title,updated}
 })
 assert.equal(new Set(rows.map(r=>r.n)).size,records.size)
@@ -120,16 +124,17 @@ const donations=Object.fromEntries(rows.map(r=>{
   if(!spec) reasons.push('Awaiting exact return files')
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
-    for(const path of spec.files) assert(/^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts)$/.test(path),path)
+    for(const path of spec.files) assert((!r.ready && spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts)$/.test(path),path)
   }
   const proof=deliveryMap(r.originalNeeds,records,all,src.followUpLandings,spec?.needs)
   if (!r.offered) reasons.push('Offer paused')
   if (r.requires.length) reasons.push('Waiting for '+r.requires.map(n=>'#'+n).join(', '))
   if (r.prs.length) reasons.push('PR '+r.prs.map(n=>'#'+n).join(', '))
   reasons.push(...r.gates)
-  if (r.state!=='check') reasons.push(r.state+' · '+r.who)
+  if (!r.ready) reasons.push(r.state+' · '+r.who)
   assert.equal(reasons.length===0,r.available)
-  return [String(r.n),{offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:proof,...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
+  const reports=r.received.map(id=>rootUrl+'issues/'+r.n+'#issuecomment-'+id)
+  return [String(r.n),{...(reports.length?{reports}:{}),...(r.question?{question:r.question}:{}),offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:proof,...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
 }))
 assert.deepEqual(Object.keys(donations).sort(),[...order].sort())
 const offers=order.filter(id=>donations[id].offered)
@@ -139,35 +144,25 @@ const mode='planning'
 const availability={
   status:'shared_pickup_pending',claimable:0,queued:order.length,
   reason:'Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.',
-  nextAction:'Pause edits until #10456. Continue any already authorized independent review now.',
+  nextAction:'Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.',
   url:rootUrl+'issues/10456'
 }
 const md=[
-  '# Aiur V1 build queue',
+  '# Aiur V1 build order and queue',
   '',
-  '**File pickup paused · '+availability.claimable+' claimable now.** '+availability.reason+' '+fmt(availability.nextAction),
+  '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+offers.length+' [offered tickets]('+query+')',
   '',
-  '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+next.length+' independent checks without an outstanding queue hold.',
+  'Everyone uses the [same order](queue.json). Start at rank 1 below. Read the issue, current claims and [handoffs]('+rootUrl+'issues/10447) first. Check the next unfinished action against your tools and agreement. [How to continue](PICKUP.md) · [Acceptance](acceptance.md) · [Replay](method.md)',
   '',
-  'Snapshot at '+taken+' · [V1 '+base.slice(0,8)+']('+rootUrl+'tree/'+base+') · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)',
+  '**Shared file pickup paused · '+availability.claimable+' claimable through this page.** '+fmt(availability.nextAction)+' '+next.length+' file scopes have no other recorded hold. Only a confirmed claim can authorize edits.',
   '',
-  '**[Donate offers]('+query+') · '+offers.length+' of '+order.length+' tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).',
+  '**Already working?** A file hold protects the writer. It can coexist with an independent check that needs no held step. Skip covered questions unless changed inputs affect the answer. Save the result privately and start the next eligible action in the same turn. A report cannot release files or change rank.',
   '',
-  '**'+originalOpen.length+' of '+ranked.length+' original implementation tickets remain open.** The other '+(rows.length-originalOpen.length)+' open issues include follow-ups, integration, research and coordination. [Completed comparison reports](VERIFICATION.md) are evidence, not a separate work list.',
-  '',
-  'The [return files](scopes.json) describe the next deliverables. Only a confirmed claim allows editing.',
-  '',
-  '## Next scoped work in factory order',
-  '',
-  'Every worker starts with the same order. These scopes have no recorded queue hold. Check the live revision, actual claims, available tools and permitted operations before starting.',
-  '',
-  '| Queue | Ticket | Expected result and files |',
-  '| ---: | --- | --- |',
-  ...next.map(r=>'| '+(rows.indexOf(r)+1)+' · P'+r.priority+' | '+link(r.n)+' '+r.lane+' | '+fmt(r.action)+' Files '+scopes[r.n].files.map(f=>'`'+f+'`').join(', ')+'. |'),
+  'Snapshot '+revision+' · '+taken+' · [V1 '+base.slice(0,8)+']('+rootUrl+'tree/'+base+') · '+originalOpen.length+' of '+ranked.length+' original tickets remain open, plus '+(rows.length-originalOpen.length)+' follow-ups and other work.',
   '',
   '## Every remaining ticket',
   '',
-  'P1 comes first. Within a priority, lower waves come first, then the lead’s recorded order. Wave 1 has no open input in this graph. An operator hold, reservation, review, original gate or unresolved attempt still applies. The [input register](work.txt) records who is expected to act next. **Check** is an evidence task. **Assessment** requires scoping. **Field** requires the real host. **Reserved** includes work stopped pending reconciliation.',
+  'Build Order groups work by dependency wave. Build Queue sorts by priority, wave and the lead’s [recorded order](work.txt). Each row appears once. A check may inform a held action. Honor its dependencies, active reviews, operator decisions and reservations. [Past comparisons](VERIFICATION.md) are evidence only.',
   '',
   'Jump to [P1](#p1) · [P2](#p2) · [P3](#p3) · [P4](#p4) · [Open PRs](#open-prs)',
 ]
@@ -178,7 +173,12 @@ for (const p of [1,2,3,4]) {
   for(const r of segment){
     const position=rows.indexOf(r)+1
     const pr=r.prs.map(n=>link(n,'pull')).join(' ')
-    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+r.state+' · '+r.who+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+' |')
+    const item=donations[r.n]
+    const paths=item.files.length ? '<br>Files · '+item.files.map(path=>'`'+path+'`').join(', ') : ''
+    const proof=item.reports?.length ? '<br>Reported · '+item.reports.map((url,i)=>'[evidence '+(i+1)+']('+url+')').join(' · ') : ''
+    const question=item.question ? '<br>**Independent check** · '+fmt(item.question) : ''
+    const note=item.ownerAction ? '<br>Owner · '+fmt(item.ownerAction) : ''
+    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+r.state+' · '+r.who+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+proof+question+paths+note+' |')
   }
 }
 md.push('','## Open PRs','','Numbers identify observed revisions. A new head or a changed target needs a fresh review. No PR status grants permission to merge.','','| Review | Branch | Head | Related issue |','|---|---|---|---|')

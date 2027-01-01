@@ -1,16 +1,16 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.16",
-  "base": "72712664023a320eaef96ea7c4b850b75aa37c3b",
-  "taken": "2027-01-01 04:05:57 UTC",
+  "revision": "2027-01-01.17",
+  "base": "ebf5270b9c1b2bca6f6a0725c316e8d3bcc5f6fc",
+  "taken": "2027-01-01 04:52:22 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 76,
+    "queued": 77,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
-    "nextAction": "Pause edits until #10456. Continue any already authorized independent review now.",
+    "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
@@ -38,6 +38,7 @@
     "10371",
     "10372",
     "10233",
+    "10491",
     "10431",
     "10409",
     "10238",
@@ -45,7 +46,6 @@
     "10405",
     "10415",
     "10153",
-    "10470",
     "10376",
     "10374",
     "10235",
@@ -54,6 +54,7 @@
     "10234",
     "10458",
     "10459",
+    "10470",
     "10236",
     "10239",
     "9095",
@@ -119,7 +120,6 @@
     "10296",
     "10405",
     "10415",
-    "10470",
     "10376",
     "10374",
     "10235",
@@ -128,6 +128,7 @@
     "10234",
     "10458",
     "10459",
+    "10470",
     "10236",
     "10239",
     "9095",
@@ -241,7 +242,8 @@
     "10461": 1,
     "10470": 2,
     "10487": 1,
-    "10488": 1
+    "10488": 1,
+    "10491": 2
   },
   "waves": [
     [
@@ -273,9 +275,9 @@
       "10452",
       "10456",
       "10457",
-      "10470",
       "10487",
       "10488",
+      "10491",
       "9318",
       "9321",
       "9349",
@@ -296,6 +298,7 @@
       "10459",
       "10460",
       "10461",
+      "10470",
       "9064",
       "9319",
       "9322"
@@ -431,6 +434,18 @@
       "10415"
     ],
     [
+      "10406",
+      "10417"
+    ],
+    [
+      "10406",
+      "10434"
+    ],
+    [
+      "10408",
+      "10470"
+    ],
+    [
       "10413",
       "10437"
     ],
@@ -449,6 +464,10 @@
     [
       "10437",
       "10461"
+    ],
+    [
+      "10456",
+      "10488"
     ],
     [
       "10457",
@@ -598,6 +617,9 @@
     ],
     "10461": [
       10417
+    ],
+    "10470": [
+      10408
     ]
   },
   "donations": {
@@ -1167,6 +1189,9 @@
       "needs": {}
     },
     "10153": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8273094016"
+      ],
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
@@ -1182,6 +1207,7 @@
       }
     },
     "10233": {
+      "question": "How would a caller recover the first missed deferral interval without delivering the same release twice?",
       "offered": true,
       "title": "Tickets · resume deferred work on the exact release, date, merge or answer",
       "scope": "Ticket deferrals",
@@ -1195,6 +1221,7 @@
       "needs": {}
     },
     "10234": {
+      "question": "Can a delivered result still count toward a corrected promise if the playable build predates the correction?",
       "offered": true,
       "title": "Tickets · close each creator outcome on the promised evidence and detect regressions",
       "scope": "Delivery evidence",
@@ -1208,6 +1235,7 @@
       "needs": {}
     },
     "10235": {
+      "question": "Which observation starts the 48-hour interval if a ticket was held, restored and then moved lower by a second person?",
       "offered": true,
       "title": "Build Queue · explain priority changes and flag missing or idle requests",
       "scope": "Queue editor",
@@ -1221,6 +1249,7 @@
       "needs": {}
     },
     "10236": {
+      "question": "Which repeated fault across two logins should become one repair, and which distinct occurrence must remain separate?",
       "offered": true,
       "title": "Intake · reopen a repeated fault and check what the last test missed",
       "scope": "Repair intake",
@@ -1234,6 +1263,7 @@
       "needs": {}
     },
     "10237": {
+      "question": "After a late reply and a missing notification, which caller can rediscover the outstanding request and which must still wait?",
       "offered": true,
       "title": "Request · show who owes an answer and reconcile standing permission",
       "scope": "Request and Inbox",
@@ -1247,6 +1277,9 @@
       "needs": {}
     },
     "10238": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10238#issuecomment-8272965552"
+      ],
       "offered": true,
       "title": "Tickets · recover an unfulfilled promise after a worker stops",
       "scope": "Abandoned work",
@@ -1262,6 +1295,7 @@
       }
     },
     "10239": {
+      "question": "After a missed window, how can a second reader distinguish an unperformed check from a completed one with a lost report?",
       "offered": true,
       "title": "Triggers · check outstanding requests independently and report a missed check",
       "scope": "Missed checks",
@@ -1339,6 +1373,7 @@
       "needs": {}
     },
     "10371": {
+      "question": "What identifies the project after a fresh deep link with two projects that have the same ticket name?",
       "offered": true,
       "title": "Dashboard · reopen the exact authorized ticket from a Build link or reload",
       "scope": "Build links",
@@ -1396,6 +1431,7 @@
       }
     },
     "10380": {
+      "question": "Where does a missed correction first become recoverable after the original review has already woken its writer?",
       "offered": true,
       "title": "Triggers · connect review readiness and feedback to the approved worker without a lead relay",
       "scope": "Review events",
@@ -1409,6 +1445,11 @@
       "needs": {}
     },
     "10404": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271850013",
+        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271986932"
+      ],
+      "question": "For each stage changed since the last report, identify the first user-visible result that is still supported only by a simulation.",
       "offered": true,
       "title": "Factory · trace the 11 stages from the displayed actions to actual callers",
       "scope": "Factory evidence",
@@ -1426,10 +1467,15 @@
       "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
     },
     "10405": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272574099",
+        "https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272610574",
+        "https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272636797"
+      ],
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "Integrate the 20 received comparisons. Track the unanswered cases on #10470, the Inbox and message receipts. Keep field acceptance separate.",
+      "outcome": "Incorporate the completed comparisons. Follow the Intake question in #10470 and the Usage regression in #10491. Keep field claims separate.",
       "holds": [
         "assessment · lead"
       ],
@@ -1440,18 +1486,31 @@
       "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
     },
     "10406": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10406#issuecomment-8272739323"
+      ],
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Map the caller changes needed after restart from PC’s installed results. Return the minimum compatible scope and regression. Coordinate with #10434 before edits.",
+      "outcome": "Save the guide list with the counted turn. Recover jobs saved before the change. Reconcile session.ts with #10417 before editing.",
       "holds": [
-        "Awaiting exact return files",
-        "assessment · Runner team"
+        "reserved · Runner team"
       ],
-      "files": [],
-      "needs": {}
+      "files": [
+        "components/group-runner/src/session.ts",
+        "components/group-runner/src/store.ts",
+        "components/group-runner/src/recovery.ts",
+        "components/group-runner/src/recovery.test.ts",
+        "components/group-runner/examples/README.md",
+        "scripts/packages/cases/worker-receiver.handoff.test.mjs"
+      ],
+      "needs": {
+        "9063": 9497
+      },
+      "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
     },
     "10408": {
+      "question": "Where does a running worker first read a corrected check, and what keeps the old result from satisfying it?",
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
@@ -1465,6 +1524,9 @@
       "needs": {}
     },
     "10409": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10409#issuecomment-8272809042"
+      ],
       "offered": true,
       "title": "Request · surface an explicit request to review again after a missed notice",
       "scope": "Review request",
@@ -1476,6 +1538,7 @@
       "needs": {}
     },
     "10412": {
+      "question": "Which settlement survives a reordered second landing report if the same ticket now names a different reviewed head?",
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
@@ -1491,16 +1554,16 @@
       "offered": true,
       "title": "Tickets · recover an abandoned repair notice without waking a second writer",
       "scope": "Repair notice",
-      "outcome": "Keep both the replacement decision and message read inside the save transaction. Verify two tickets, a competing pause, restart and an updated guide.",
+      "outcome": "The installed example landed in #10486. Verify the same message transaction and ticket lock in the real host. A simulated endpoint cannot prove receipt.",
       "holds": [
         "Awaiting exact return files",
-        "PR #10486",
-        "active · Cloud A"
+        "field · host owner"
       ],
       "files": [],
       "needs": {}
     },
     "10414": {
+      "question": "If one host read fails, what is the first Inbox view that can distinguish unknown activity from a verified zero without another wake?",
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
       "scope": "Attention Inbox",
@@ -1526,6 +1589,9 @@
       "needs": {}
     },
     "10417": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10417#issuecomment-8273358687"
+      ],
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
@@ -1538,6 +1604,9 @@
       "needs": {}
     },
     "10431": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10431#issuecomment-8272808756"
+      ],
       "offered": true,
       "title": "Request · let an authorized host rediscover an answer that changes a provisional choice",
       "scope": "Changed choice",
@@ -1549,6 +1618,7 @@
       "needs": {}
     },
     "10433": {
+      "question": "Which evidence reaches the Runner caller if the repair identity stays the same while permission to start changes?",
       "offered": true,
       "title": "Tickets · test current start permission and repair identity at Runner admission",
       "scope": "Tickets admission",
@@ -1562,18 +1632,22 @@
       "needs": {}
     },
     "10434": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10434#issuecomment-8272989481"
+      ],
       "offered": true,
       "title": "Runner · recheck the original admission before reporting a saved session result",
       "scope": "Runner recovery",
-      "outcome": "Independent model comparison on #10442 matched 98,236 cases. Document how the host keeps the attempt stable until display. Check the distinct #10406 finding.",
+      "outcome": "The reader landed in #10442. The host must hold the attempt stable until display. Verify this in a real caller.",
       "holds": [
         "Awaiting exact return files",
-        "assessment · lead"
+        "assessment · host owner"
       ],
       "files": [],
       "needs": {}
     },
     "10437": {
+      "question": "Trace each of the two interrupted handoffs to the first missing receipt and the component that could supply it. Distinguish a missing booking from a missing wake.",
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
@@ -1610,6 +1684,10 @@
       "needs": {}
     },
     "10456": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8273185650"
+      ],
+      "question": "Can a returning worker distinguish an unanswered request from a final refusal if the first candidate changes before confirmation?",
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Donate + queue",
@@ -1623,6 +1701,7 @@
       "needs": {}
     },
     "10457": {
+      "question": "Which saved evidence distinguishes a historical running view from a new running claim after a lost end?",
       "offered": true,
       "title": "Run Snapshots · Keep an ended attempt from looking live after reconnect",
       "scope": "Snapshot checkpoint",
@@ -1685,6 +1764,10 @@
       }
     },
     "10461": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273371779",
+        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273421896"
+      ],
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
@@ -1698,13 +1781,15 @@
       "needs": {}
     },
     "10470": {
+      "question": "Does the current consumer see the replacement value when the work key stays unchanged? Keep any edits with the original writer.",
       "offered": true,
       "title": "[V1 verification] Request Intake — Can a changed need still count as covered?",
       "scope": "Request Intake",
-      "outcome": "Decide how a replaced need under the same work key appears. A ready ticket must not carry contradictory current instructions.",
+      "outcome": "Check the changed need after #10439. Preserve one work key and show that the worker actually receives the replacement before taking action.",
       "holds": [
         "Awaiting exact return files",
-        "assessment · Intake owner"
+        "Waiting for #10408",
+        "waiting · Intake owner"
       ],
       "files": [],
       "needs": {}
@@ -1713,26 +1798,45 @@
       "offered": true,
       "title": "Donate · Continue authorized work after each checkpoint and resume after interruptions",
       "scope": "Contributor instructions",
-      "outcome": "Walk the shared queue from an interrupted assignment and distinguish a report from a donor limit.",
+      "outcome": "Continue from the whole queue when the last visible file example has a report. Check before and after a client restart.",
       "holds": [
         "Awaiting exact return files",
         "PR #10489",
-        "review · PC-Aiurv1"
+        "review · Codex and PC-Aiurv1"
       ],
       "files": [],
       "needs": {}
     },
     "10488": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10488#issuecomment-8273321627"
+      ],
+      "question": "Does the desk recheck the same first eligible job as the two discovery callers when priority changes between reading and reserving?",
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
       "outcome": "Use one queue revision for every worker through planTeam. Verify a changed priority, two follow-ups, stale inputs, conflicts and one confirmed writer.",
       "holds": [
         "Awaiting exact return files",
+        "PR #10490",
         "active · Cloud lead"
       ],
       "files": [],
       "needs": {}
+    },
+    "10491": {
+      "offered": true,
+      "title": "Usage · never call a ticket total complete after older usage was retired",
+      "scope": "Usage coverage",
+      "outcome": "For a retained ticket after partial compaction, keep the totals readable and mark coverage incomplete. Check the previous complete case and a missing ticket. Stop if another caller must change.",
+      "holds": [],
+      "files": [
+        "components/group-usage/ticket.ts",
+        "components/group-usage/ticket.test.ts"
+      ],
+      "needs": {
+        "9140": 9438
+      }
     }
   }
 }
