@@ -517,6 +517,66 @@ test('a refused repair that starts the ticket later leaves the last place to a r
   }
 })
 
+test('a refused repair that another lead turns into a start takes one place, with one or two places left', async t => {
+  for (const places of [1, 2]) for (const missing of [[], [1], [2], [1, 2]]) {
+    const w = setup(t, { order: [12, 13, 14] }), review = w.take('github-7', 'review-1', { workKey: 'review-1' })
+    w.facts.pulls.add(12)
+    w.facts.repairs.push(12)
+    let round = 0
+    const lookup: typeof w.desk.lookup = op => { if (op === 'op-12' && missing.includes(round)) throw Error('no answer'); return w.desk.lookup(op) }
+    await w.run({ async batch() {
+      if (++round === 2) {
+        w.facts.pulls.clear()
+        w.facts.repairs.length = 0
+        // The other lead has the same saved steps.
+        w.take('D', 'op-12', ticket(12))
+      }
+      const next = await w.host.batch()
+      // The first round ends a review while it reads, so a second one follows.
+      if (round === 1) assert.ok(w.desk.acknowledge(review) && w.desk.returnEvidence(review, digest) && w.desk.release(review, digest))
+      return { ...next, batch: { ...next.batch, newWork: round === 1 ? 0 : places }, counted: [] }
+    }, current: () => round > 1, desk: { ...w.desk, lookup } })
+    // The desk must name the holder of op-12 before anything else starts.
+    const others = places === 2 && !missing.includes(2) ? ['op-13'] : []
+    assert.deepEqual(['op-12', 'op-13', 'op-14'].filter(op => w.desk.lookup(op)), ['op-12', ...others], [places, ...missing].join())
+  }
+})
+
+test('a repair that the desk refuses, because the same operation just started the ticket, takes the place', async t => {
+  const w = setup(t, { order: [12, 13] }), review = w.take('github-7', 'review-1', { workKey: 'review-1' })
+  w.facts.pulls.add(12)
+  w.facts.repairs.push(12)
+  let round = 0
+  await w.run({ async batch() {
+    const next = await w.host.batch()
+    if (++round === 1) assert.ok(w.desk.acknowledge(review) && w.desk.returnEvidence(review, digest) && w.desk.release(review, digest))
+    return { ...next, batch: { ...next.batch, newWork: round === 1 ? 0 : 1 }, counted: [] }
+  }, desk: { ...w.desk, reserve(input) {
+    // This lead ignores the lock.
+    if (input.op === 'op-12') w.take('D', 'op-12', ticket(12))
+    return w.desk.reserve(input)
+  } } })
+  assert.deepEqual([w.desk.lookup('op-12')?.assignment.holder, w.desk.lookup('op-13'), round >= 2], ['D', undefined, true])
+})
+
+test('a repair of this call takes no place, and a refused one only as long as the desk gives no answer about it', async t => {
+  for (const missing of [0, 1, 2]) {
+    const w = setup(t, { order: [12, 13] }), reviews = ['review-1', 'review-2'].map(workKey => w.take('D', workKey, { workKey, scopes: [workKey] }))
+    w.facts.pulls.add(12)
+    w.facts.repairs.push(12)
+    let round = 0
+    const lookup: typeof w.desk.lookup = op => { if (op === 'op-12' && round > 0 && round <= missing) throw Error('no answer'); return w.desk.lookup(op) }
+    await w.run({ async batch() {
+      // The repair is not in the later plans. Each round ends one review while it reads, so the next round follows.
+      if (++round === 2) w.facts.order = [13]
+      const next = await w.host.batch(), review = reviews[round - 1]
+      if (review) assert.ok(w.desk.acknowledge(review) && w.desk.returnEvidence(review, digest) && w.desk.release(review, digest))
+      return { ...next, batch: { ...next.batch, newWork: round > missing && round > 1 ? 1 : 0 }, counted: [] }
+    }, current: job => job.number === 13 || !missing, desk: { ...w.desk, lookup } })
+    assert.deepEqual(['op-12', 'op-13'].filter(op => w.desk.lookup(op)), missing ? ['op-13'] : ['op-12', 'op-13'], String(missing))
+  }
+})
+
 test('a rival that a failed reading showed keeps its place', async t => {
   const w = setup(t, { order: [12], offers: ['A'] }), rival = w.take('D', 'rival', { workKey: '90' })
   let round = 0

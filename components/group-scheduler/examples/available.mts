@@ -67,8 +67,8 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
   const ready = new Map<number, { item: Result['ready'][number], job: Job, until: number }>()
   /** Jobs of this call that the desk still has and that are not ready. Their worker and files stay taken. */
   const kept = new Map<number, Result['held'][number]>(), refused = new Map<number, string[]>()
-  /** Operations of this call and of the desk during it, and those that are known to need no place. */
-  const seen = new Set<string>(), free = new Set<string>()
+  /** Operations that the desk showed, those that it gave no answer about, and those that are known to need no place. */
+  const seen = new Set<string>(), unsure = new Set<string>(), free = new Set<string>()
   let held: Result['held'] = [], jobs = new Map<number, { job: Job, op?: string }>(), problem: string | undefined
   const attempt = <T,>(get: () => T) => { try { return get() } catch { return } }
   /** Remember everything that the desk shows, also if it ends before the next round or its holder has no name. */
@@ -80,11 +80,15 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
     }
     const holders = occupied(host, rows)
     // An own start may have ended before anybody read it. Without an answer it counts too.
-    for (const { op } of jobs.values()) if (op && reached(op)) seen.add(op)
+    for (const op of new Set([...unsure, ...[...jobs.values()].flatMap(row => row.op ?? [])])) {
+      const reached = attempt(() => host.desk.lookup(op) !== undefined)
+      if (reached === undefined) unsure.add(op)
+      else unsure.delete(op)
+      if (reached) seen.add(op)
+    }
     return holders
   }
   const named = (name: string) => attempt(() => host.worker(name))
-  const reached = (op: string) => { try { return host.desk.lookup(op) !== undefined } catch { return true } }
 
   for (let round = 0; round < rounds; round++) {
     let fresh: Awaited<ReturnType<AvailableHost['batch']>> | undefined
@@ -108,7 +112,7 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
       const { steps } = fresh, busy = new Set(before.map(row => row.worker))
       const { newWork } = fresh.batch, counted = new Set(fresh.counted)
       /** Places that the number does not include, in use by anything but this operation. Always worked out anew from what is known now. */
-      const taken = (own?: string) => [...seen].filter(op => op !== own && !free.has(op) && !counted.has(op)).length
+      const taken = (own?: string) => [...seen.union(unsure)].filter(op => op !== own && !free.has(op) && !counted.has(op)).length
       const batch: Batch = { ...fresh.batch,
         newWork: Math.max(0, newWork - taken()),
         claimed: [...new Set([...fresh.batch.claimed, ...before.flatMap(row => row.scopes)])],
@@ -126,9 +130,6 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
       function current(job: Job) {
         // The Scheduler asks for every job in the order of its plan before it reserves the first one.
         const op = ops.get(job.number)
-        // No repair starts a ticket. An operation that the desk showed before may be the start of this one.
-        if (job.operation !== 'code' && op && !seen.has(op)) free.add(op)
-        if (job.operation === 'code' && op) free.delete(op)
         const now = attempt(read), worker = named(job.worker)
         plan.set(job.number, { job, op })
         const reserved = now?.some(row => row.op === op), order = [...plan.keys()]
@@ -145,8 +146,15 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
         refused.set(job.number, [...refused.get(job.number) ?? [], worker])
         return false
       }
+      function reserve(task: Parameters<Host['desk']['reserve']>[0]) {
+        const claim = host.desk.reserve(task)
+        // Only this answer proves that the operation is no start. A plan or a lost reply does not: another lead may start the ticket with it.
+        if (typeof claim === 'object' && [...plan.values()].some(row => row.op === task.op && row.job.operation !== 'code')) free.add(task.op)
+        return claim
+      }
       // Call each method on the host itself. It can be a class with its own state.
-      const { desk, repoId, preflight } = host, team: Host = { desk, repoId, preflight, current,
+      const { repoId, preflight } = host, team: Host = { repoId, preflight, current,
+        desk: { ...host.desk, lookup: op => host.desk.lookup(op), reserve },
         queue: async () => join(await host.queue(), read()), now: () => host.now(), exclusive: decide => host.exclusive(decide),
         instructions: host.instructions && (input => host.instructions!(input)), workspace: (...job) => host.workspace(...job),
         publish: (...job) => host.publish(...job), verify: (...job) => host.verify(...job) }
