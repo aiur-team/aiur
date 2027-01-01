@@ -104,3 +104,55 @@ test('unrepresentable times and malformed batches do not become printable eviden
   const invalid = { ...saved, lost: false, events: [{ ...operation, atMs: 1, seq: 1n, outcome: 'running' }] }
   assert.equal(replay(context, [invalid as unknown as Batch], permit)?.incomplete, true)
 })
+
+/** Record these operations in one epoch with a fixed clock, then export each one in a batch of its own, as separate mirrors. */
+async function mirrors(epoch: string, steps: [key: string, atMs: number, takes?: number][]) {
+  let now = 0
+  const log = recordOperations(context, permit, () => now)
+  for (const [key, atMs, takes = 0] of steps) { now = atMs; await log.call({ ...operation, key }, () => { now += takes }) }
+  const saved = log.snapshot()!
+  return steps.map((_, i): Batch => ({ ...saved, epoch, events: saved.events.filter(({ seq }) => seq === i + 1) }))
+}
+const orders = <T,>(rows: T[]): T[][] => rows.length < 2 ? [rows] : rows.flatMap((row, i) => orders(rows.toSpliced(i, 1)).map(rest => [row, ...rest]))
+const handover: [string, number][] = [['claims.returnEvidence', 42], ['claims.release', 42], ['claims.confirm', 42]]
+
+test('operations of one millisecond keep their recorded order in every arrival order, also beside a second recorder', async () => {
+  const expected = handover.map(([key]) => key)
+  // The second recorder sorts before or after the first one. Neither may change what the first one recorded.
+  for (const other of [undefined, 'a', 'z']) {
+    const first = await mirrors('m', handover), second = other ? await mirrors(other, [['runner.start', 42], ['runner.stop', 42]]) : []
+    const views = new Set<string>(), arrivals = orders([...first, ...second])
+    for (const arrival of arrivals) for (const batches of [arrival, [...arrival, ...arrival], arrival.flatMap(batch => [batch, batch]), [...arrival, ...first.toReversed()]]) {
+      const { steps, incomplete } = replay(context, batches, permit)!
+      const keys = steps.map(({ key }) => key)
+      assert.equal(incomplete, false)
+      assert.deepEqual(keys.filter(key => key.startsWith('claims.')), expected)
+      assert.deepEqual(keys.filter(key => key.startsWith('runner.')), other ? ['runner.start', 'runner.stop'] : [])
+      views.add(JSON.stringify(steps))
+    }
+    assert.deepEqual([arrivals.length, views.size], [other ? 120 : 6, 1], 'every arrival order gives one timeline')
+    assert.doesNotMatch([...views][0]!, /epoch|seq/)
+  }
+  // The tenth operation comes after the ninth. Sequences are numbers, not text.
+  const many = Array.from({ length: 12 }, (_, i): [string, number] => ['runner.step' + (i + 1), 42])
+  assert.deepEqual(replay(context, (await mirrors('m', many)).reverse(), permit)!.steps.map(({ key }) => key), many.map(([key]) => key))
+})
+
+test('a missing operation of one millisecond leaves the replay incomplete in every arrival order', async () => {
+  const all = await mirrors('m', handover)
+  for (const missing of all) for (const arrival of orders(all.filter(batch => batch !== missing))) {
+    const { steps, incomplete } = replay(context, arrival, permit)!
+    assert.deepEqual([steps.map(({ key }) => key), incomplete], [handover.filter((_, i) => all[i] !== missing).map(([key]) => key), true])
+  }
+  // An older mirror that arrives last knew of one operation only. The largest count decides.
+  assert.equal(replay(context, [{ ...all[2]!, events: [] }, { ...all[0]!, started: 1 }], permit)!.incomplete, true)
+})
+
+test('distinct times come before the recorder and its sequence', async () => {
+  // The clock of the first recorder went back by one millisecond. Time alone is shown, not a corrected order.
+  // The start counts, so the first operation stays first although it ends last.
+  const all = [...await mirrors('m', [['claims.returnEvidence', 43], ['claims.release', 42]]), ...await mirrors('a', [['runner.start', 44], ['runner.stop', 44]]), ...await mirrors('z', [['intake.open', 41, 9]])]
+  for (const arrival of orders(all))
+    assert.deepEqual(replay(context, arrival, permit)!.steps.map(({ key, atMs }) => [key, atMs]),
+      [['intake.open', 41], ['claims.release', 42], ['claims.returnEvidence', 43], ['runner.start', 44], ['runner.stop', 44]])
+})
