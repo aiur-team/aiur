@@ -106,7 +106,7 @@ const ticket = /(?:https:\/\/github\.com\/aiur-team\/aiur\/issues\/|(?:aiur-team
 const links = String.raw`\b(?:refs?|references?|advances?|addresses|completes?|delivers?|work for|parts?(?: [\w,]+){0,4} of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:-]*`
 const before = new RegExp(links + String.raw`(?:(?:issues?|tickets?)\s+)?(?:\[[^\]]*\]?\(?)?$`, 'i')
 const opens = new RegExp(links + '$', 'i')
-const item = /^\s*(?:[-+]|\d{1,3}[.)])\s+(?:\[[ x]?\]\s+)?\[?$/i
+const first = /^\s*(?:(?:[-+]|\d{1,3}[.)])\s+(?:\[[ x]?\]\s+)?)?\[?$/i
 
 /**
  * The tickets that a pull request works on. Its branch, its title or a linking word says so, also for a list.
@@ -114,17 +114,20 @@ const item = /^\s*(?:[-+]|\d{1,3}[.)])\s+(?:\[[ x]?\]\s+)?\[?$/i
  */
 export function worksOn({ head, title, body }) {
   const found = [/^(?:donate|aiur)\/(\d+)(?:-|$)/.exec(head.ref)?.[1], ...[...(title ?? '').matchAll(ticket)].map(([,n]) => n)]
-  let list = false
-  for (const line of (body ?? '').replace(/^(\s*)\*(?=\s)/gm,'$1-').replace(/[*_<>`]/g,'').split('\n')) {
+  // A linking word or an unfinished list can end one line and continue on the next.
+  let open = false
+  for (const raw of (body ?? '').split('\n')) {
+    const line = raw.replace(/^(\s*)\*(?=\s)/,'$1-').replace(/[*_<>`]/g,'')
     let end = 0, linked = false
     for (const match of line.matchAll(ticket)) {
       const gap = line.slice(end, match.index), near = gap.slice(-120)
       const joined = linked && gap.length <= 120 && /^(?:[\s,;&+()[\]:-]|and\b)*$/i.test(gap.replace(/\([^()]*\)/g,' '))
-      linked = joined || before.test(near) || (list && !end && item.test(gap))
+      linked = joined || before.test(near) || (open && !end && first.test(gap.slice(0,120)))
       if (linked) found.push(match[1])
       end = match.index + match[0].length
     }
-    if (line.trim()) list = opens.test(line.slice(-120)) || (list && /^\s*(?:[-+]|\d{1,3}[.)])\s/.test(line))
+    if (line.trim()) open = opens.test(line.slice(-120)) || (open && /^\s*(?:[-+]|\d{1,3}[.)])\s/.test(line)) ||
+      (linked && line.length-end < 20 && /^[\s)]*(?:,|;|&|and)+\s*$/i.test(line.slice(end)))
   }
   return new Set(found.map(Number))
 }

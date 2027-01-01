@@ -279,6 +279,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     need(stopped === true && checked === true, 'First confirm that the donor stopped and check their work.')
     const { account } = load(op + '.pickup.json') as Entry
     const { work, issue, evidence } = load(op + '.return.json') as Return
+    finished(op)
     const row = desk.lookup(op)
     need(row && account, 'No such pickup at the desk.')
     need(row.assignment.workKey === String(issue), 'This pickup belongs to another ticket.')

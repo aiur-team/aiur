@@ -70,7 +70,7 @@ test('only a pull request that works on a ticket holds it, not one that mentions
   const first = b.issue, url = 'https://github.com/aiur-team/aiur/issues/'+first
   const pick = async patch => (await choose({},host([{number:20,title:'Other work',body:null,...patch,head:{ref:'aiur/900-other',sha:base,...patch.head}}],
     [{filename:'an/independent/file'}]))).task.issue
-  for (const patch of [{body:'Advances #900. Related: #'+first+', see '+url},{body:'#'+first+' stays open'},{body:'Advances #'+first+'0'},{body:'Advances #900, a follow-up to #'+first+' under #'+first},
+  for (const patch of [{body:'Advances #900. Related: #'+first+', see '+url},{body:'#'+first+' stays open'},{body:'Refs #900.\n#'+first+' stays open'},{body:'Advances #'+first+'0'},{body:'Advances #900, a follow-up to #'+first+' under #'+first},
     {head:{ref:'aiur/'+first+'0-more'}},{}])
     assert.equal(await pick(patch),first,JSON.stringify(patch))
   for (const patch of [{title:'Part one (#'+first+')'},{head:{ref:'aiur/'+first+'-part'}},{head:{ref:'donate/'+first}},{body:'Text.\n\nRefs #'+first},
@@ -78,16 +78,17 @@ test('only a pull request that works on a ticket holds it, not one that mentions
     {body:'Refs #900 and #'+first},{body:'Refs #900, #901, and #'+first+'.'},{body:'Parts A and B of #'+first},{body:'Closes:\n\n- #900\n- #'+first},
     {body:'Refs [the ticket]('+url+')'},{body:'Refs <'+url+'>'},{body:'Addresses #'+first},{head:{ref:'aiur/'+first}},
     {body:'Closes:\r\n\r\n- #900 One\r\n- [ ] #'+first+' Two'},{body:'Closes:\n1. #900 One\n2. #'+first+' Two'},{body:'* Refs #900; #'+first},
-    {body:'[Closes #'+first+']('+url+')'},{body:'Refs issue #'+first},{body:'Refs #900 (first part), #'+first}])
+    {body:'[Closes #'+first+']('+url+')'},{body:'Refs issue #'+first},{body:'Refs #900 (first part), #'+first},
+    {body:'This change closes\n#'+first},{body:'## Refs\n\n#'+first},{body:'Refs #900,\n#'+first+' too'}])
     assert.equal(await pick(patch),a.issue,JSON.stringify(patch))
 })
 
 test('hostile pull request text is read quickly', () => {
   const at = performance.now()
-  for (const part of [' ,','[','(',' and','()','refs ','parts a ','#1 ','Refs #1, ','- ','\n- #1','*','closes:\n','[](','https://github.com/aiur-team/aiur/issues/'])
+  for (const part of ['\n','\u2028',' ','\t','*\n',' ,','[','(',' and','()','refs ','parts a ','#1 ','Refs #1, ','- ','\n- #1','*','closes:\n','[](','https://github.com/aiur-team/aiur/issues/'])
     for (const start of ['','refs #1','Closes:\n- #1'])
       worksOn({head:{ref:'x'},title:part.repeat(100),body:start+part.repeat(65_000/part.length)+' #2'})
-  assert(performance.now()-at < 5000)
+  assert(performance.now()-at < 4000)
 })
 
 test('each missing or unreadable field holds its own ticket and leaves the next one free', async () => {
@@ -417,6 +418,20 @@ test('internal work that nobody announced steers donors and the internal planner
   assert.deepEqual([after.result,after.generation],['confirmed','2'])
 })
 
+test('work without a ticket that holds the first ticket does not stop the second', t => {
+  const w = setup(t), a = w.checkout('a',second.issue)
+  w.front(second)
+  assert(a.run('request',second.issue,'--post').ok)
+  w.front(first)
+  const desk = openDesk(w.location), op = '9'.repeat(64)
+  desk.reserve(assignment(w,'cleanup','r1',first.files))
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+  // An internal operation never appears under its own name, whatever it looks like.
+  assert(desk.acknowledge(desk.reserve(assignment(w,String(third.issue),op,third.files))))
+  const text = w.deskText('claims')
+  assert(text.includes('"issue":'+third.issue) && !text.includes(op))
+})
+
 test('an expired internal writer and a partner’s open PR stop both kinds of worker on one desk', async t => {
   const w = setup(t), a = w.checkout('a',first.issue), late = Date.now()+2*hour
   assert(a.run('request',first.issue,'--post').ok)
@@ -506,7 +521,9 @@ test('a draft that changes while it is checked gives no return', t => {
   assert(!existsSync(join(w.lead,op+'.return.json')))
   assert.equal(openDesk(w.location).lookup(op).status,'acknowledged')
   assert.deepEqual(claimed(w),[first.issue])
-  assert.deepEqual(w.deskAt(pr,'handback',90001).value,{op,pr:701,recorded:true})
+  // The lead can also release directly after a crash in this step.
+  assert(!w.deskAt({...pr,DIE:op+'.return.json'},'handback',90001).ok)
+  assert.equal(w.deskAt({...pr,PR_STATE:'closed'},'release',op,'--stopped','--checked').value.released,true)
 })
 
 test('internal work and a donor take turns on one lock', async t => {
