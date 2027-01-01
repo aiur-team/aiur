@@ -51,7 +51,7 @@ test('An independent reader after host loss can show a confirmed start without a
   assert.equal(await display(), 'unavailable')
   confirmation = { scope, ...cut, startConfirmed: true }
   assert.deepEqual(await display(), {
-    started: true, position: 0, phase: null, waitReasons: [], progress: null, exit: null, verified: null,
+    started: true, position: 0, phase: null, waitReasons: [], progress: null, terminalRecorded: false, exit: null, verified: null,
     coverage: 'partial', freshness: 'unknown', ageMs: null, reasons: [],
   })
   const pending = display()

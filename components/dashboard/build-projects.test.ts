@@ -821,7 +821,7 @@ test('List and the menu share one run reading in each paint', async t => {
         reads.push(key.ticket)
         const stamp = host.current()!, progress = { percent:reads.length,observedMs:host.now(),freshness:'fresh' as const }
         return { stamp,key,expiresAtMs:stamp.expiresAtMs,model:'Model ' + reads.length,
-          source:{ position:0,coverage:'complete',freshness:'fresh',progress,phase:'running',exit:null } }
+          source:{ position:0,coverage:'complete',freshness:'fresh',progress,phase:'running',terminalRecorded:false,exit:null } }
       },
     }
     return { ...host,runs,view:'List',views:{ List:buildList(runs) },read(filter) {

@@ -16,6 +16,7 @@ type Evidence = {
     freshness: Progress['freshness']
     progress: Progress | null
     phase: 'running' | 'waiting' | null
+    terminalRecorded?: boolean
     exit: number | null
   }
 }
@@ -23,6 +24,7 @@ type Evidence = {
 /**
  * Current ticket-to-attempt assignments and separately authorized Run Snapshots.
  * Bind each source to this mount. Cap the Build stamp to the earliest evidence expiry.
+ * Pass terminalRecorded from the snapshot at this position. Older readings without it cannot show live work.
  * Optionally provide the authorized public model display name for this same attempt.
  * Keep provider data and journal text outside the DOM.
  */
@@ -116,9 +118,9 @@ export function agentTags(view: Gate, row: Ticket, runs?: RunReads) {
 
 // A reader may reuse its objects for the next row. Keep only our own copy of the fields we check and show.
 function detach({ model, stamp, key, expiresAtMs, startedAtMs, source }: Evidence): Evidence {
-  const { position, coverage, freshness, progress, phase, exit } = source
+  const { position, coverage, freshness, progress, phase, terminalRecorded, exit } = source
   return { model, stamp: copyStamp(stamp), key: copyPin(key), expiresAtMs, startedAtMs, source: {
-    position, coverage, freshness, phase, exit, progress: progress && {
+    position, coverage, freshness, phase, terminalRecorded, exit, progress: progress && {
       percent: progress.percent, observedMs: progress.observedMs, freshness: progress.freshness,
     },
   } }
@@ -140,7 +142,8 @@ function readRun(view: Gate, row: Ticket, runs: RunReads, identity: Ticket['iden
         !count(proof.expiresAtMs) || proof.expiresAtMs < view.stamp.expiresAtMs) return
     const { source } = proof
     if (source.coverage !== 'complete' || source.freshness !== 'fresh' || source.position !== key.through ||
-        (source.phase !== 'running' && source.phase !== 'waiting') || source.exit !== null) return
+        source.terminalRecorded !== false || source.exit !== null ||
+        (source.phase !== 'running' && source.phase !== 'waiting')) return
     return proof
   } catch { return }
 }

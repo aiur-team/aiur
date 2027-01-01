@@ -139,6 +139,8 @@ host.view = 'Timeline'
 
 All tabs use the same authorized planning projection and ticket controller. For run progress, provide one scoped reader as `host.runs` for Kanban. Pass that same reader to List and Timeline, or as `runs` to Gantt and Build order. Kanban needs only the shared stylesheet. See `host.ts` for the binding and `owner.mts` for the Run Snapshots source. Pin the assignment independently of the observed run. Provide only the authorized fields shown. Cap the host stamp to the earliest owner and progress expiry, and advance generation whenever that evidence changes. Missing or mismatched readings leave progress unknown.
 
+Pass `terminalRecorded` from Run Snapshots alongside `exit` at the same position. An attempt can end without an exit code. Its last phase and percentage still describe the history. Build hides live worker details and progress once the end is recorded. A reader that omits this field also leaves live status unknown. Only the ticket owner can mark a ticket done.
+
 ## Show complexity, points and estimates
 
 Set `host.times` to show values your estimate owner has already resolved on Kanban cards. You can pass the same reader to Gantt.

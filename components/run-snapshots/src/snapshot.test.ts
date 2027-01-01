@@ -19,7 +19,7 @@ test('feature: a past view shows its gap and ignores a later correction', () => 
     event(4, 3, 'resume', { revision: 2 }), event(5, 2, 'progress', { percent: 10, step: 'build' })]
   const past = show(events, { through: 3 })
   assert.deepEqual(past, {
-    position: 3, phase: 'waiting', waitReasons: ['review'], progress: null, exit: null, verified: null,
+    position: 3, phase: 'waiting', waitReasons: ['review'], progress: null, terminalRecorded: false, exit: null, verified: null,
     coverage: 'partial', freshness: 'stale', ageMs: 7000, reasons: ['missing 2 from runner e1', 'no end from runner e1'],
   })
   assert.deepEqual(show(events.slice(0, 3), { through: 3 }), past)
@@ -79,10 +79,12 @@ test('an estimate can go down, keeps its own age and proves nothing', () => {
 
 test('an exit is shown apart from the phase and only once it was saved', () => {
   const events = [event(1, 1, 'start')], terminal = { scope: x, position: 5, exit: 0 }
-  assert.equal(show(events, { through: 4, terminal }).exit, null)
+  const before = show(events, { through: 4, terminal })
+  assert.deepEqual([before.terminalRecorded, before.exit], [false, null])
   const done = show(events, { through: 5, terminal })
-  assert.deepEqual([done.exit, done.verified, done.phase, done.coverage], [0, null, 'running', 'partial'])
-  assert.equal(show(events, { terminal: { ...terminal, exit: null } }).exit, null)
+  assert.deepEqual([done.terminalRecorded, done.exit, done.verified, done.phase, done.coverage], [true, 0, null, 'running', 'partial'])
+  const ended = show(events, { terminal: { ...terminal, exit: null } })
+  assert.deepEqual([ended.terminalRecorded, ended.exit, ended.phase, ended.verified], [true, null, 'running', null])
 })
 
 test('a missing or future time gives an unknown age without losing the attempt', () => {

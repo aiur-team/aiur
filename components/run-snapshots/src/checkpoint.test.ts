@@ -34,7 +34,7 @@ test('BO-32 · an empty machine knows only that this attempt started', async () 
   assert.ok(typeof answer === 'object' && answer.from === 'start only')
   assert.deepEqual(answer, {
     from: 'start only', checkpoint: null,
-    view: { started: true, position: 0, phase: null, waitReasons: [], progress: null, exit: null, verified: null,
+    view: { started: true, position: 0, phase: null, waitReasons: [], progress: null, terminalRecorded: false, exit: null, verified: null,
       coverage: 'partial', freshness: 'unknown', ageMs: null, reasons: [] },
   })
   // The weaker reader invents a journal event and concludes the attempt is active.
@@ -83,6 +83,18 @@ test('Changing a mismatched confirmation while checking a damaged checkpoint can
   const pending = resumeWithStart(ask, null, { ...checkpoint, prefixDigest: 'damaged' }, confirmation)
   confirmation.scope.attempt = x.attempt
   assert.equal(await pending, 'unavailable')
+})
+
+test('a disconnected view keeps the end at its saved position even without an exit code', async () => {
+  const source = { ...journal, terminal: { scope: x, position: 8, exit: null } }
+  const active = await read({ ...ask, through: 7 }, source)
+  const dated = await read(ask, null, active.checkpoint)
+  assert.deepEqual([dated.view.position, dated.view.terminalRecorded], [7, false])
+  const ended = await read(ask, source, active.checkpoint)
+  const offline = await read({ ...ask, through: 9 }, null, ended.checkpoint)
+  for (const { view } of [ended, offline]) {
+    assert.deepEqual([view.position, view.terminalRecorded, view.exit, view.phase], [8, true, null, 'running'])
+  }
 })
 
 test('A start cannot override a journal, its refusal, a dated wait or a terminal receipt', async () => {
