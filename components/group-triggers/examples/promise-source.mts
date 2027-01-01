@@ -77,8 +77,23 @@ function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
 }
 
 /**
+ * The key of the review or repair that Tickets names for this promise. It is only compared, never acted on. A finding that names another listed
+ * step is left out first, so it can neither hide a repair of this step nor show here. A finding that names no step, or one that is not listed,
+ * counts for every promise of the ticket, because nobody knows whose it is. Tickets still names one action, so a second finding of this step
+ * stays hidden while the first is open. A review can be named here while Tickets itself waits for the finding of another step.
+ */
+function decision(ticket: Ticket, atMs: number, { workKey }: Promised) {
+  const { evidence } = ticket, others = new Set(evidence.steps.map(({ id }) => id).filter(id => id !== workKey)), order = (row: unknown) => JSON.stringify(row)
+  const prs = evidence.prs.map(({ finding, ...pull }) => finding?.step !== undefined && others.has(finding.step) ? pull : { ...pull, finding })
+    .sort((a, b) => order(a) < order(b) ? -1 : 1)
+  const { action, key } = decide({ ...ticket, atMs, evidence: { ...evidence, prs } })
+  return action === 'requestReview' || action === 'repair' ? key : undefined
+}
+
+/**
  * Read the source for `runCheck`. Every linked promise that was not withdrawn or replaced is one item, also after its ticket is closed. Its ID binds the ticket and its
  * generation, the outcome and its version, the work key and the attempt, so a correction is a new item even with the same work key.
+ * Its digest also changes with the review or repair that Tickets names for it, so a new finding shows on an unchanged head.
  * `items` is null if anything is missing, withheld, stale or changed during the read. Only a complete empty list has no items.
  * Call it once for each run and never keep its answer for another one.
  */
@@ -107,8 +122,8 @@ export async function readPromiseSource({ project, actor, name = 'promises' }: {
       if (answer.status === 'withheld' || !known(ticket, atMs, promise)) return incomplete()
       if (answer.status === 'unresolved' && answer.reason === 'stale') return incomplete()
       const { scope, ref, generation, outcome, version, workKey, attempt } = asked
-      const pulls = answer.pulls.map(pull => JSON.stringify([pull.id, pull.head, pull.base])).sort()
-      items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls, proof: ticket.evidence.proof }), by: 'tickets' })
+      const pulls = answer.pulls.map(pull => JSON.stringify([pull.id, pull.head, pull.base])).sort(), next = decision(ticket, atMs, promise)
+      items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls, proof: ticket.evidence.proof, ...(next !== undefined && { next }) }), by: 'tickets' })
     }
     return { project, name, readMs, items }
   } catch { return incomplete() }
