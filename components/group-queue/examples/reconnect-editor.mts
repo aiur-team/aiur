@@ -36,7 +36,7 @@ function within(project: string, placed: readonly string[], { order, projects }:
 
 /**
  * Ask the queue's host whether it would take this review, and save nothing. A refused edit would replace the saved move, and an
- * invalid one would remove it. The local copy also allows only one edit for each revision of the queue.
+ * invalid one would be dropped. So the saved move changes only for a review that the queue would take now.
  */
 function check(edit: QueueCommit, { writer }: QueueAuthority) {
   let answer: ReturnType<typeof commitQueue> | undefined
@@ -57,8 +57,9 @@ function check(edit: QueueCommit, { writer }: QueueAuthority) {
  * names who to tell. Nothing is sent here. If this editor stops before it uses the receipt, only the queue's host still has it.
  * After `invalid` this move cannot be sent as it is. If the host refused it, it is no longer saved, because a saved invalid one would
  * block every other edit. The person makes it again.
- * `needs a newer queue` stands for any decision that changes while the queue revision stays the same. The local copy takes no second edit
- * for that revision, so nobody is asked, and the move stays saved until the next change of the queue.
+ * A decision about a priority can change while the queue revision stays the same. Then the person reviews that move again at this revision. The local
+ * copy keeps the refused move too, because its first send can arrive late. The queue accepts only one of them, and the receipt says which.
+ * `needs a newer queue` is only for a plain move that was refused at this revision. Nobody is asked, and it stays saved until the next change of the queue.
  */
 export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'nothing pending' | 'offline' | 'waiting' | 'needs review' | 'needs a newer queue' | 'task is gone' | 'denied' | 'unavailable' | 'invalid'> {
   const { choice, local, authority } = editor, move = { ...editor.move }
@@ -71,7 +72,7 @@ export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'n
   if (sent.submission !== 'conflict') return 'waiting'
   const { head, pending } = sent
   if (!head || pending?.change !== 'order') return 'needs review'
-  if (pending.expected === head.revision) return 'needs a newer queue'
+  if (pending.expected === head.revision && !pending.priority) return 'needs a newer queue'
   let order = place(head.order, move), full: Head | undefined
   if (!order) return 'task is gone'
   const { revision, weeklyBps, holds, weights, groups } = head, review: Review = { head: structuredClone({ revision, order: head.order, weeklyBps }), move: { ...move }, order }
@@ -91,10 +92,10 @@ export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'n
     const checked = check(proposal, authority)
     if (typeof checked === 'string') return checked === 'denied' ? checked : checked === 'unavailable' ? 'waiting' : 'needs review'
   }
-  const again = syncQueue({ ...choice, proposal, replay: true }, local, authority)
+  const again = syncQueue({ ...choice, proposal, replay: true, ...(full && { replaces: pending }) }, local, authority)
   if (typeof again === 'string') return again === 'conflict' ? 'needs review' : again
   if (typeof again.submission === 'object') return again.submission
   if (again.submission === 'denied' || again.submission === 'invalid') return again.submission
   if (again.submission !== 'conflict') return 'waiting'
-  return again.head?.revision === revision ? 'needs a newer queue' : 'needs review'
+  return again.head?.revision === revision && !full ? 'needs a newer queue' : 'needs review'
 }

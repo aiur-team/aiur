@@ -319,6 +319,82 @@ test('a confirmed conflict requires a fresh review and a new key. Receipt replay
   assert.deepEqual(head(), { ...main, revision: 'r6', order: move.order, weights })
 })
 
+/** Ada moved P/2 up at r4 and the queue refused it, because somebody else had decided again about both tasks. */
+function refused() {
+  const head = { ...main, order: ['P/1', 'P/2'], projects: { 'P/1': 'P', 'P/2': 'P' } as Record<string, string> }, receipts = new Map<string, QueueReceipt>()
+  const host = { decision: 'd2', revision: 'r4', hidden: '', denied: false }, { local, disk } = editor()
+  const authority: QueueAuthority = {
+    actor: 'Ada', allowed: () => true, read: () => ({ ...head, revision: host.revision }), compare: (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+    writer: { transact: (_, decide) => decide({
+      actor: 'Ada', allowed: () => !host.denied, read: () => ({ ...head, revision: host.revision }), nextRevision: 'r' + (Number(host.revision.slice(1)) + 1),
+      receipt: id => { if (host.hidden && id.includes(host.hidden)) throw Error('no answer'); return receipts.get(id) },
+      priorities: (project, keys) => keys.map(work => ({ project, work, generation: '1', decision: host.decision, setter: 'Cy' })),
+      save(id, next, receipt) { host.revision = next.revision; receipts.set(id, receipt) },
+    }) },
+  }
+  const change = (key: string, decision: string, more: Partial<QueueCommit> = {}): QueueCommit => ({ ...move, key, order: ['P/2', 'P/1'],
+    priority: { project: 'P', reason: 'Urgent', prior: { 'P/1': { generation: '1', decision }, 'P/2': { generation: '1', decision } } }, ...more })
+  const replay = { ...query, work: 'P/2', replay: true } as const, old = change('old', 'd1'), saved = () => disk.get('["main","Ada"]')!
+  read(syncQueue(replay, local, authority))
+  const first = read(syncQueue({ ...replay, proposal: old }, local, authority))
+  assert.deepEqual([first.submission, first.pending], ['conflict', old])
+  return { host, local, authority, change, replay, old, saved, receipts, send: (proposal: QueueCommit, replaces?: QueueCommit) => syncQueue({ ...replay, proposal, replaces }, local, authority) }
+}
+
+test('only a new review of exactly the refused move replaces it at the same queue revision', () => {
+  const { old, change, saved, send, receipts } = refused(), before = structuredClone(saved())
+  const { priority, ...plain } = change('plain', 'd2')
+  const wrong: [string, QueueCommit, QueueCommit?][] = [
+    ['no word of the older one', change('new', 'd2')], ['another older one', change('new', 'd2'), change('other', 'd1')], ['the used key', change('old', 'd2'), old],
+    ['the same evidence', change('new', 'd1'), old], ['no priority', plain, old], ['another project', change('new', 'd2', { priority: { ...priority!, project: 'Q' } }), old],
+    ['another kind of edit', { ...plain, change: 'hold', order: ['P/1', 'P/2'], holds: ['P/1'] }, old], ['another kind with a review', { ...change('new', 'd2'), change: 'hold' }, old],
+  ]
+  for (const [name, proposal, replaces] of wrong) {
+    assert.equal(send(proposal, replaces), 'conflict', name)
+    assert.deepEqual(saved(), before, name)
+  }
+  assert.equal(receipts.size, 0)
+  const done = read(send(change('new', 'd2'), old))
+  assert.ok(typeof done.submission === 'object')
+  assert.deepEqual([done.submission.key, done.pending, saved().replaced, receipts.size], ['new', undefined, undefined, 1])
+  // Nothing is saved any more, so there is nothing to replace.
+  assert.equal(send(change('third', 'd2', { expected: 'r5' }), old), 'conflict')
+})
+
+test('a refused move is only looked up, never sent again, also if the queue would take it now', () => {
+  const { host, local, authority, old, replay, saved, receipts } = refused()
+  host.decision = 'd1'
+  for (let i = 0; i < 2; i++) assert.equal(read(syncQueue(replay, local, authority)).submission, 'conflict')
+  assert.deepEqual([saved().pending, host.revision, receipts.size], [old, 'r4', 0])
+})
+
+test('an unsent or unclear replacement keeps both moves, and an invalid one gives the older one back', () => {
+  const { host, local, authority, old, change, replay, saved, receipts } = refused(), next = change('new', 'd2')
+  assert.equal(read(syncQueue({ ...query, work: 'P/2', proposal: next, replaces: old }, local)).submission, 'pending-local')
+  const both = () => assert.deepEqual([saved().pending, saved().replaced, saved().conflict, receipts.size], [next, [old], undefined, 0])
+  both()
+  // It is not refused yet, so it cannot be replaced.
+  assert.equal(syncQueue({ ...replay, proposal: change('third', 'd3'), replaces: next }, local, authority), 'conflict')
+  // The queue could take the new one now, but it cannot tell whether it has the older one.
+  for (const [fault, answer] of [[{ hidden: 'old' }, 'pending-local'], [{ hidden: 'new' }, 'pending-local'], [{ denied: true }, 'denied']] as const) {
+    Object.assign(host, fault)
+    assert.equal(read(syncQueue(replay, local, authority)).submission, answer)
+    both()
+    Object.assign(host, { hidden: '', denied: false })
+  }
+  host.decision = 'd3'
+  assert.equal(read(syncQueue(replay, local, authority)).submission, 'conflict')
+  assert.deepEqual([saved().pending, saved().replaced, saved().conflict], [next, [old], true])
+  const bad = change('bad', 'd3', { priority: { ...next.priority!, prior: { 'P/1': { generation: '1', decision: 'd3' } } } })
+  assert.equal(read(syncQueue({ ...replay, proposal: bad, replaces: next }, local, authority)).submission, 'invalid')
+  assert.deepEqual([saved().pending, saved().replaced, saved().conflict], [next, [old], true])
+  // The older ones can no longer be accepted once the queue has moved on.
+  host.revision = 'r5'
+  assert.equal(read(syncQueue(replay, local, authority)).submission, 'conflict')
+  assert.deepEqual([saved().pending, saved().replaced], [next, undefined])
+  assert.equal(receipts.size, 0)
+})
+
 test('a saved receipt for a different proposal cannot acknowledge the outbox', () => {
   const { connect } = shared()
   const { local } = editor()

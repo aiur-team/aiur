@@ -323,8 +323,7 @@ test('a priority move waits for a fresh review after a conflict, and then gives 
   for (const answer of [false, true]) assert.equal(await ada.reconnect({ confirm: async () => answer }), 'needs review')
   assert.deepEqual([pending(), w.head().order, w.receipts(), w.notices()], [draft, mixed.order, 1, []])
   // Both answers get lost, the one to the check and the one to the edit.
-  w.lose = 2
-  assert.equal(await ada.reconnect({ confirm }), 'waiting')
+  assert.equal(await ada.reconnect({ confirm: review => { w.lose = 2; return confirm(review) } }), 'waiting')
   const order = ['P/2', 'Q/1', 'P/1', 'P/3']
   assert.deepEqual(reviews, [{ head: { revision: 'r2', order: mixed.order, weeklyBps: first.weeklyBps }, move, order, priority: { project: 'P', reason: 'Urgent', affected: ['P/1', 'P/2'] } }])
   // The laptop starts again. It gets the receipt of the lost answer, asks nobody and changes nothing.
@@ -435,36 +434,185 @@ test('a priority move waits if the queue changes again, or if nothing is left to
   assert.deepEqual(done.w.notices().slice(1), ['P/2 to Bo'])
 })
 
-test('limit: any decision that changes while the queue revision stays the same keeps the move saved until the next revision', async t => {
-  const nobody = async () => assert.fail('asked for a review that cannot be saved')
-  const order = ['P/2', 'Q/1', 'P/1', 'P/3']
-  // The smallest case: only the setter changes while Ada is offline.
-  const { w, editor } = world(t, mixed), ada = editor('Ada', 'laptop'), draft = edit('Ada', 'move-1', { order, priority: w.fresh(['P/1', 'P/2'], 'Urgent') })
+/** Ada moved P/2 up offline. Meanwhile somebody else decided about P/1, which leaves the queue at its first revision. */
+async function decided(t: TestContext, change: Partial<Rank> = { decision: 'd2', setter: 'Cy' }) {
+  const all = world(t, mixed), { w, editor } = all, ada = editor('Ada', 'laptop'), reviews: Review[] = []
+  const draft = edit('Ada', 'move-1', { order: ['P/2', 'Q/1', 'P/1', 'P/3'], priority: w.fresh(['P/1', 'P/2'], 'Urgent') }), first = w.ranks()[0]
   ada.open()
   ada.draft(draft)
-  w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
-  for (let i = 0; i < 2; i++) assert.equal(await ada.reconnect({ confirm: nobody }), 'needs a newer queue')
-  assert.deepEqual([w.head().revision, w.receipts(), ada.open().pending], ['r1', 0, draft])
-
-  // Or after a confirmed edit that never reached the host, or between the check and the save.
-  for (const lost of [true, false]) {
-    const all = await urgent(t), { w, ada, bo, confirm } = all, store = all.connect('Ada'), change = () => w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
-    let sends = 0
-    const authority: QueueAuthority = { ...store, writer: { transact(queue, decide) {
-      // The saved move goes first, then the check, then the edit.
-      if (++sends === 3) { if (lost) throw Error('not reached'); change() }
-      return store.writer!.transact(queue, decide)
-    } } }
-    assert.equal(await ada.reconnect({ authority, confirm }), lost ? 'waiting' : 'needs a newer queue')
-    if (lost) change()
-    for (let i = 0; i < 2; i++) assert.equal(await ada.reconnect({ confirm: nobody }), 'needs a newer queue')
-    assert.deepEqual([w.receipts(), w.notices(), all.pending()?.priority?.reason], [1, [], 'Still urgent'])
-    bo.open()
-    bo.draft(edit('Bo', 'share-1', { expected: 'r2', change: 'weeklyBps', order: mixed.order, weights, weeklyBps: share }))
-    assert.equal(await bo.reconnect(), 'applied')
-    assert.equal(await ada.reconnect({ nextKey: () => 'move-4', confirm }), 'applied')
-    assert.deepEqual(w.notices(), ['P/1 to Cy'])
+  const decide = (change: Partial<Rank>) => w.rank({ ...first, ...change })
+  decide(change)
+  const confirm: Editor['confirm'] = async review => { reviews.push(review); return w.fresh(review.priority!.affected) }
+  /** The network of Ada's computer. It gets the number of each call, and what the call does at the queue. */
+  const through = (route: (call: number, arrive: () => QueueReceipt | string) => QueueReceipt | string): QueueAuthority => {
+    const real = all.connect('Ada')
+    let calls = 0
+    return { ...real, writer: { transact: (queue, decide) => route(++calls, () => real.writer!.transact(queue, decide)) as QueueReceipt } }
   }
+  return { ...all, ada, draft, reviews, decide, confirm, through, saved: () => ada.local.read(JSON.stringify(['main', 'Ada']))! }
+}
+
+test('another decision at the same queue revision asks for one fresh review, and the current setter gets the one notice', async t => {
+  for (const change of [{ setter: 'Cy', decision: 'd2' }, { decision: 'd2' }, { generation: '2' }]) {
+    const { w, ada, reviews, confirm, money } = await decided(t, change)
+    assert.equal(await ada.reconnect({ confirm }), 'applied')
+    assert.deepEqual([reviews.length, reviews[0].head.revision, w.head().revision, w.receipts(), w.notices()], [1, 'r1', 'r2', 1, ['P/1 to ' + (change.setter ?? 'creator of P/1')]])
+    assert.equal(await ada.reconnect({ confirm: async () => assert.fail('asked again') }), 'nothing pending')
+    money()
+  }
+})
+
+test('a refused, old or overtaken review at the same revision keeps the saved move', async t => {
+  const { w, editor, ada, draft, reviews, decide, confirm, saved } = await decided(t)
+  for (const answer of [false, true, draft.priority!]) assert.equal(await ada.reconnect({ confirm: async () => answer }), 'needs review')
+  // The decision changes again while she reads.
+  assert.equal(await ada.reconnect({ confirm: async review => { const old = await confirm(review); decide({ decision: 'd3', setter: 'Di' }); return old } }), 'needs review')
+  assert.deepEqual([saved().pending, saved().replaced, w.receipts()], [draft, undefined, 0])
+  // Another window of hers saved a newer review first. This one was made for the older edit and changes nothing.
+  const other = editor('Ada', 'laptop')
+  assert.equal(await ada.reconnect({ nextKey: () => 'late', confirm: async review => {
+    const newer = syncQueue({ ...other.choice, proposal: { ...draft, key: 'window-2', priority: w.fresh(['P/1', 'P/2'], 'From window 2') }, replaces: draft }, other.local)
+    assert.ok(typeof newer === 'object')
+    return confirm(review)
+  } }), 'needs review')
+  assert.deepEqual([saved().pending!.key, w.receipts()], ['window-2', 0])
+  assert.equal(await other.reconnect(), 'applied')
+  assert.deepEqual([w.receipts(), w.notices()], [1, ['P/1 to Di']])
+  assert.equal(reviews.length, 2)
+})
+
+test('a decision that changes between the check and the save needs one more review, also twice', async t => {
+  const { w, ada, decide, confirm, through, saved } = await decided(t)
+  for (const [i, setter] of ['Di', 'Ed'].entries()) {
+    // The saved move goes first, then the check, then the new edit.
+    const authority = through((call, arrive) => { if (call === 3) decide({ decision: 'd' + (3 + i), setter }); return arrive() })
+    assert.equal(await ada.reconnect({ authority, nextKey: () => 'again-' + i, confirm }), 'needs review')
+  }
+  assert.deepEqual([saved().pending!.key, saved().replaced!.map(edit => edit.key), w.receipts()], ['again-1', ['move-1', 'again-0'], 0])
+  assert.equal(await ada.reconnect({ nextKey: () => 'last', confirm }), 'applied')
+  assert.deepEqual([w.receipts(), w.notices(), saved().pending, saved().replaced], [1, ['P/1 to Ed'], undefined, undefined])
+})
+
+test('a lost answer to the fresh review gives one commit and one notice, also after a restart', async t => {
+  for (const reached of [false, true]) {
+    const { w, editor, ada, confirm, through, saved } = await decided(t)
+    const authority = through((call, arrive) => { if (call === 3) { if (reached) arrive(); throw Error('lost') } return arrive() })
+    assert.equal(await ada.reconnect({ authority, confirm }), 'waiting')
+    assert.deepEqual([saved().pending!.key, saved().replaced!.length, w.receipts()], ['move-2', 1, Number(reached)])
+    const again = editor('Ada', 'laptop')
+    assert.equal(await again.reconnect({ confirm: async () => assert.fail('asked again') }), 'applied')
+    assert.deepEqual([w.receipts(), w.notices(), saved().replaced], [1, ['P/1 to Cy'], undefined])
+  }
+})
+
+test('a first send that arrives late and wins is never lost', async t => {
+  for (const when of ['before the review', 'after it was saved', 'after both lost']) {
+    const all = await decided(t, {}), { w, editor, ada, draft, decide, confirm, through, saved } = all
+    // The first send is on its way. Then the decision changes, so sending it again is refused.
+    let arrive!: () => unknown
+    assert.equal(await ada.reconnect({ authority: through((_, send) => { arrive = send; throw Error('no answer') }) }), 'waiting')
+    decide({ decision: 'd2', setter: 'Cy' })
+    assert.equal(await ada.reconnect({ confirm: async () => false }), 'needs review')
+    /** The decision returns to the one that she reviewed first, and then her first send arrives. */
+    const late = () => { decide({}); assert.ok(typeof arrive() === 'object') }
+    if (when === 'before the review') late()
+    else {
+      const proposal = { ...draft, key: 'fresh', priority: w.fresh(['P/1', 'P/2'], 'Again') }
+      assert.ok(typeof syncQueue({ ...ada.choice, proposal, replaces: draft }, ada.local) === 'object')
+      if (when === 'after both lost') {
+        decide({ decision: 'd3', setter: 'Di' })
+        assert.equal(await ada.reconnect({ confirm: async () => false }), 'needs review')
+      }
+      late()
+      // An answer that gets lost settles nothing.
+      w.lose = 2
+      assert.equal(await ada.reconnect(), 'waiting')
+      assert.deepEqual([saved().pending!.key, saved().replaced!.map(edit => edit.key)], ['fresh', ['move-1']])
+      w.lose = 0
+    }
+    const receipt = await editor('Ada', 'laptop').receipt({ confirm: async () => assert.fail('asked again') })
+    assert.deepEqual([receipt.key, w.receipts(), w.notices()], ['move-1', 1, ['P/1 to creator of P/1']], when)
+    assert.deepEqual([saved().pending, saved().replaced], [undefined, undefined])
+    assert.equal(await ada.reconnect({ confirm }), 'nothing pending')
+  }
+})
+
+test('a late first send and a fresh review never both move the task, also if the queue moves on between two calls', async t => {
+  const { w, editor, connect, ada, decide, confirm, through, saved } = await decided(t, {}), bo = editor('Bo', 'desktop')
+  let arrive!: () => unknown
+  await ada.reconnect({ authority: through((_, send) => { arrive = send; throw Error('no answer') }) })
+  decide({ decision: 'd2', setter: 'Cy' })
+  assert.equal(await ada.reconnect({ confirm: async () => false }), 'needs review')
+  // The first send wins right after the queue said that it has not. Bo then moves the tasks back, so there is again something to move.
+  const authority = through((call, send) => {
+    const answer = send()
+    if (call === 1) {
+      decide({})
+      assert.ok(typeof arrive() === 'object')
+      bo.open()
+      bo.draft(edit('Bo', 'back', { expected: 'r2', order: mixed.order, priority: w.fresh(['P/1', 'P/2']) }))
+      assert.ok(typeof syncQueue({ ...bo.choice, replay: true }, bo.local, connect('Bo')) === 'object')
+    }
+    return answer
+  })
+  assert.equal((await ada.receipt({ authority, confirm })).key, 'move-1')
+  assert.deepEqual([w.head().revision, w.head().order, w.receipts(), saved().pending], ['r3', mixed.order, 2, undefined])
+})
+
+test('a review whose move another window has settled meanwhile changes nothing', async t => {
+  const { w, editor, ada, decide, confirm, through, saved } = await decided(t, {}), other = editor('Ada', 'laptop')
+  let arrive!: () => unknown
+  await ada.reconnect({ authority: through((_, send) => { arrive = send; throw Error('no answer') }) })
+  decide({ decision: 'd2', setter: 'Cy' })
+  assert.equal(await ada.reconnect({ nextKey: () => 'late', confirm: async review => {
+    decide({})
+    arrive()
+    assert.equal((await other.receipt()).key, 'move-1')
+    decide({ decision: 'd3' })
+    return confirm(review)
+  } }), 'needs review')
+  assert.deepEqual([w.receipts(), w.notices(), saved().pending], [1, ['P/1 to creator of P/1'], undefined])
+})
+
+test('an unchanged decision needs no review, also if its record names another setter', async t => {
+  for (const change of [{}, { setter: 'Cy' }]) {
+    const { w, ada } = await decided(t, change)
+    assert.equal(await ada.reconnect({ confirm: async () => assert.fail('asked') }), 'applied')
+    assert.deepEqual([w.head().revision, w.receipts(), w.notices()], ['r2', 1, ['P/1 to ' + (change.setter ?? 'creator of P/1')]])
+  }
+})
+
+test('a late first send changes nothing once the fresh review has won', async t => {
+  const { w, ada, decide, confirm, through } = await decided(t, {})
+  let arrive!: () => unknown
+  await ada.reconnect({ authority: through((_, send) => { arrive = send; throw Error('no answer') }) })
+  decide({ decision: 'd2', setter: 'Cy' })
+  assert.equal(await ada.reconnect({ confirm }), 'applied')
+  const head = w.head()
+  decide({})
+  assert.equal(arrive(), 'conflict')
+  assert.deepEqual([w.head(), w.receipts(), w.notices()], [head, 1, ['P/1 to Cy']])
+})
+
+test('a plain move that was refused at the same revision still waits for a newer queue', async t => {
+  const { w, editor } = world(t), ada = editor('Ada', 'laptop')
+  ada.open()
+  ada.draft(moved)
+  assert.equal(await ada.reconnect(), 'applied')
+  // The queue knows this key for another edit.
+  const plain = edit('Ada', 'move-1', { expected: 'r2' })
+  ada.draft(plain)
+  for (let i = 0; i < 2; i++) assert.equal(await ada.reconnect({ confirm: async () => assert.fail('asked') }), 'needs a newer queue')
+  assert.deepEqual([ada.open().pending, w.receipts()], [plain, 1])
+})
+
+test('a hold that advances the queue still leads to a review of the newer queue', async t => {
+  const { w, editor, ada, reviews, confirm } = await decided(t), bo = editor('Bo', 'desktop')
+  bo.open()
+  bo.draft(edit('Bo', 'hold-1', { change: 'hold', order: mixed.order, holds: ['Q/1', 'P/3'] }))
+  assert.equal(await bo.reconnect(), 'applied')
+  assert.equal(await ada.reconnect({ confirm }), 'applied')
+  assert.deepEqual([reviews[0].head.revision, w.head().revision, w.head().holds, w.notices()], ['r2', 'r3', ['Q/1', 'P/3'], ['P/1 to Cy']])
 })
 
 test('a first draft with a wrong review is reported as invalid, and the person can make it again', async t => {
@@ -503,36 +651,38 @@ test('a priority move keeps the current groups', async t => {
 })
 
 test('an editor, a store and a host with private state work', async t => {
-  const { w, ada, confirm, connect } = await urgent(t)
-  class Store implements QueueReplica {
-    actor = 'Ada'; #to = ada.local
-    allowed(queue: string) { return this.#to.allowed(queue) }
-    read(id: string) { return this.#to.read(id) }
-    save(id: string, state: ReplicaState) { this.#to.save(id, state) }
+  for (const start of [urgent, decided]) {
+    const { w, ada, confirm, connect } = await start(t)
+    class Store implements QueueReplica {
+      actor = 'Ada'; #to = ada.local
+      allowed(queue: string) { return this.#to.allowed(queue) }
+      read(id: string) { return this.#to.read(id) }
+      save(id: string, state: ReplicaState) { this.#to.save(id, state) }
+    }
+    type Decide = Parameters<QueueWriter['transact']>[1]
+    /** The transaction of a host can be an object with private state too. */
+    class Tx {
+      #to: Parameters<Decide>[0]; actor: string; nextRevision: string
+      constructor(to: Parameters<Decide>[0]) { this.#to = to; this.actor = to.actor; this.nextRevision = to.nextRevision }
+      allowed(queue: string) { return this.#to.allowed(queue) }
+      read(queue: string) { return this.#to.read(queue) }
+      receipt(id: string) { return this.#to.receipt(id) }
+      priorities(project: string, work: readonly string[]) { return this.#to.priorities!(project, work) }
+      save(...change: Parameters<Parameters<Decide>[0]['save']>) { this.#to.save(...change) }
+    }
+    class Writer implements QueueWriter { #to = connect('Ada').writer!; transact(queue: string, decide: Decide) { return this.#to.transact(queue, tx => decide(new Tx(tx))) } }
+    class Owner implements QueueAuthority {
+      actor = 'Ada'; writer = new Writer(); #to = connect('Ada')
+      allowed(queue: string) { return this.#to.allowed(queue) }
+      read(queue: string) { return this.#to.read(queue) }
+      compare(a: string, b: string) { return this.#to.compare(a, b) }
+    }
+    class Window implements Editor {
+      choice = ada.choice; move = move; local = new Store(); authority = new Owner(); #keys = 1; #ask = confirm
+      nextKey() { return 'move-' + ++this.#keys }
+      confirm(review: Review) { return this.#ask(review) }
+    }
+    const result = await reconnectEditor(new Window())
+    assert.deepEqual([typeof result, w.notices()], ['object', [start === urgent ? 'P/1 to creator of P/1' : 'P/1 to Cy']])
   }
-  type Decide = Parameters<QueueWriter['transact']>[1]
-  /** The transaction of a host can be an object with private state too. */
-  class Tx {
-    #to: Parameters<Decide>[0]; actor: string; nextRevision: string
-    constructor(to: Parameters<Decide>[0]) { this.#to = to; this.actor = to.actor; this.nextRevision = to.nextRevision }
-    allowed(queue: string) { return this.#to.allowed(queue) }
-    read(queue: string) { return this.#to.read(queue) }
-    receipt(id: string) { return this.#to.receipt(id) }
-    priorities(project: string, work: readonly string[]) { return this.#to.priorities!(project, work) }
-    save(...change: Parameters<Parameters<Decide>[0]['save']>) { this.#to.save(...change) }
-  }
-  class Writer implements QueueWriter { #to = connect('Ada').writer!; transact(queue: string, decide: Decide) { return this.#to.transact(queue, tx => decide(new Tx(tx))) } }
-  class Owner implements QueueAuthority {
-    actor = 'Ada'; writer = new Writer(); #to = connect('Ada')
-    allowed(queue: string) { return this.#to.allowed(queue) }
-    read(queue: string) { return this.#to.read(queue) }
-    compare(a: string, b: string) { return this.#to.compare(a, b) }
-  }
-  class Window implements Editor {
-    choice = ada.choice; move = move; local = new Store(); authority = new Owner(); #keys = 1; #ask = confirm
-    nextKey() { return 'move-' + ++this.#keys }
-    confirm(review: Review) { return this.#ask(review) }
-  }
-  const result = await reconnectEditor(new Window())
-  assert.deepEqual([typeof result, w.notices()], ['object', ['P/1 to creator of P/1']])
 })
