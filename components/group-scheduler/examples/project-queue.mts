@@ -82,12 +82,20 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
   /** The choices of the caller's plan by worker. The Scheduler asks `current` about each of them before the first reservation. */
   const chosen = new Map<string, Choice>()
 
-  /** The Scheduler's plan for these choices alone, without the tickets in `skip`. */
-  const plan = (batch: Batch, wanted: readonly Choice[], skip: ReadonlySet<number>) => planTeam({
-    ...batch, newWork: wanted.filter(job => job.operation === 'code').length,
-    offers: batch.offers.filter(row => wanted.some(job => job.worker === row.optionId)),
-    jobs: batch.jobs.map(job => ({ ...job, workers: skip.has(job.number) ? [] : wanted.find(row => row.number === job.number)?.workers ?? job.workers })),
-  }, catalog, host.now()).choices
+  /**
+   * The Scheduler's plan for these choices alone, without the tickets in `skip`. All other choices of this pass have used their shared
+   * budgets and limits. The offers are from the start of the pass, so they never contain that use and it counts once, as in the caller's plan.
+   */
+  const plan = (batch: Batch, wanted: readonly Choice[], skip: ReadonlySet<number>) => {
+    const working = (rows: readonly Choice[]) => batch.offers.filter(row => rows.some(job => job.worker === row.optionId))
+    const used = working([...chosen.values()].filter(job => !wanted.includes(job))).map(({ budget, limits = [] }) => new Set([budget, ...limits.map(({ id }) => id)]))
+    const left = (id: string, count: number | null) => count === null ? null : Math.max(0, count - used.filter(ids => ids.has(id)).length)
+    return planTeam({
+      ...batch, newWork: wanted.filter(job => job.operation === 'code').length,
+      offers: working(wanted).map(row => ({ ...row, slots: left(row.budget, row.slots), limits: row.limits?.map(limit => ({ ...limit, remaining: left(limit.id, limit.remaining) })) })),
+      jobs: batch.jobs.map(job => ({ ...job, workers: skip.has(job.number) ? [] : wanted.find(row => row.number === job.number)?.workers ?? job.workers })),
+    }, catalog, host.now()).choices
+  }
 
   function unchanged(job: Choice, fresh: Batch) {
     const { approved, planned } = pass!, all = [...chosen.values()], skip = new Set<number>()

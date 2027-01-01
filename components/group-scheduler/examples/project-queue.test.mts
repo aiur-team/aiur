@@ -353,6 +353,22 @@ test('a job that takes the last new work stops a later one, also after an earlie
   assert.deepEqual(assigned(lead), ['10/C'])
 })
 
+test('workers that share a budget or a limit get the whole plan, and never more than is left', async t => {
+  const workers: Record<number, string[]> = { 11: ['C'], 12: ['A', 'B'], 13: ['B'] }
+  const budget = (slots: number) => ({ budget: 'both', slots }), limit = (remaining: number) => ({ limits: [{ id: 'both', sampleId: 's', remaining }] })
+  // The budget of one worker can be a limit of another one. In the last row all three use it.
+  const shares: [number, (left: number) => Record<string, object>][] = [
+    [2, left => ({ B: budget(left), C: budget(left) })], [2, left => ({ B: budget(left), C: limit(left) })],
+    [3, left => ({ A: { slots: 9, ...limit(left) }, B: budget(left), C: limit(left) })],
+  ]
+  for (const [entry, run] of entries) for (const [enough, share] of shares) for (const [left, expected] of [[enough, ['11/C', '12/A', '13/B']], [enough - 1, ['11/C', '12/A']]] as const) {
+    const lead = setup(t, world(11, 12, 13), n => workers[n])
+    lead.edit = ({ batch }) => { for (const row of batch.offers) Object.assign(row, share(left)[row.optionId]) }
+    await run(lead)
+    assert.deepEqual(assigned(lead), expected, entry + JSON.stringify(share(left)))
+  }
+})
+
 test('the lead’s own live check still counts, and an approved ticket outside the page waits', async t => {
   const lead = setup(t, world(11, 12))
   lead.current = job => job.number !== 11
