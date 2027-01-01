@@ -178,17 +178,6 @@
       "9067": 9473
     }
   },
-  "10541": {
-    "files": [
-      "components/group-tickets/examples/served-evidence.mts",
-      "components/group-tickets/examples/served-evidence.test.mts"
-    ],
-    "needs": {
-      "9094": 9897,
-      "9276": 9746,
-      "9277": 9759
-    }
-  },
   "10544": {
     "files": [
       "docs/api.json"
@@ -308,17 +297,6 @@
       "9092": 9453,
       "9094": 9897,
       "10366": 10402
-    }
-  },
-  "10585": {
-    "files": [
-      "components/message-delivery/examples/repair-readback.mts",
-      "components/message-delivery/examples/repair-readback.test.mts"
-    ],
-    "needs": {
-      "9063": 9497,
-      "9253": 9902,
-      "10527": 10536
     }
   },
   "10586": {
@@ -464,6 +442,46 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
+    }
+  },
+  "10607": {
+    "files": [
+      "components/review-policy/findings.ts",
+      "components/review-policy/findings.test.ts"
+    ],
+    "needs": {
+      "9100": 9460,
+      "9101": 9885,
+      "9102": 9885,
+      "9103": 9900,
+      "9113": 9459,
+      "9114": 9878,
+      "9115": 9893
+    }
+  },
+  "10608": {
+    "files": [
+      "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
+    ],
+    "needs": {
+      "9063": 9497,
+      "9180": 9551
+    },
+    "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
+  },
+  "10609": {
+    "files": [
+      "components/group-triggers/examples/queue-refresh.mts",
+      "components/group-triggers/examples/queue-refresh.test.mts"
+    ],
+    "needs": {
+      "9124": 9526,
+      "9125": 9543,
+      "9126": 9926,
+      "9127": 9539,
+      "9128": 9548,
+      "9129": 9647,
+      "10378": 10395
     }
   }
 }

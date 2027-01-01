@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.71",
-  "base": "2dcb0bf3992227c01002ec486bb5d8c5317b53f8",
-  "taken": "2027-01-01 09:12:14 UTC",
+  "revision": "2027-01-01.72",
+  "base": "017f122fd470eda52012331fbcf89e0d08c7fc30",
+  "taken": "2027-01-01 09:23:46 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 101,
+    "queued": 102,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,11 +28,13 @@
     "10553",
     "10574",
     "10580",
-    "10585",
     "10593",
     "10596",
     "10597",
     "10603",
+    "10607",
+    "10608",
+    "10609",
     "10447",
     "10488",
     "10406",
@@ -56,7 +58,6 @@
     "10405",
     "10415",
     "10153",
-    "10541",
     "10544",
     "10555",
     "10559",
@@ -120,6 +121,7 @@
     "10456",
     "10494",
     "10487",
+    "10417",
     "10433",
     "10408",
     "10412",
@@ -130,9 +132,10 @@
     "10553",
     "10574",
     "10580",
-    "10585",
+    "10593",
     "10596",
     "10597",
+    "10603",
     "10447",
     "10488",
     "10406",
@@ -156,12 +159,13 @@
     "10405",
     "10415",
     "10153",
-    "10541",
     "10544",
+    "10555",
     "10559",
     "10561",
     "10583",
     "10584",
+    "10586",
     "10376",
     "10374",
     "10235",
@@ -283,7 +287,6 @@
     "10498": 3,
     "10512": 3,
     "10538": 1,
-    "10541": 2,
     "10544": 2,
     "10553": 1,
     "10555": 2,
@@ -294,7 +297,6 @@
     "10580": 1,
     "10583": 2,
     "10584": 2,
-    "10585": 1,
     "10586": 2,
     "10588": 2,
     "10593": 1,
@@ -305,7 +307,10 @@
     "10600": 1,
     "10601": 1,
     "10602": 1,
-    "10603": 1
+    "10603": 1,
+    "10607": 1,
+    "10608": 1,
+    "10609": 1
   },
   "waves": [
     [
@@ -343,7 +348,6 @@
       "10497",
       "10498",
       "10512",
-      "10541",
       "10544",
       "10553",
       "10555",
@@ -354,7 +358,6 @@
       "10580",
       "10583",
       "10584",
-      "10585",
       "10586",
       "10588",
       "10593",
@@ -363,6 +366,9 @@
       "10598",
       "10599",
       "10603",
+      "10607",
+      "10608",
+      "10609",
       "9318",
       "9321",
       "9349",
@@ -690,7 +696,8 @@
       10593,
       10600,
       10601,
-      10602
+      10602,
+      10609
     ],
     "10600": [
       10593
@@ -1410,7 +1417,7 @@
       "offered": true,
       "title": "Donate · make the courtesy notice test independent of suite duration",
       "scope": "Donate notice test",
-      "outcome": "Keep PR #10273 separate from pickup. Verify the controlled clock before, at and after the courtesy cutoff. A comment never grants a lease.",
+      "outcome": "The old timing fault reproduced at 60 seconds. The controlled clock fix in #10273 passed review. Await the human owner decision.",
       "holds": [
         "Awaiting exact return files",
         "PR #10273",
@@ -1620,7 +1627,7 @@
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
-      "outcome": "PR #10450 landed at 2843eb7b. Reconcile the saved display follow-up at 7d211610 before continuing. Bind each admission to its reviewed head and ticket.",
+      "outcome": "A confirmed the four saved paths at 7d211610, and the compatible result for #10607. Preserve that checkout while the independent Review change proceeds.",
       "holds": [
         "Awaiting exact return files",
         "reserved · Cloud A"
@@ -1675,8 +1682,10 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "Reapply the saved ID change at 85bdbdc0 in the two scoped files. Recover one original session on a late reply without giving back a turn. No live provider.",
-      "holds": [],
+      "outcome": "Generation 1 reserved for the original author to reapply 85bdbdc0 on current V1. No further work until acknowledgement.",
+      "holds": [
+        "reserved · cloud-v1-claude"
+      ],
       "files": [
         "components/group-runner/src/session.ts",
         "components/group-runner/src/session-open.test.ts"
@@ -1992,37 +2001,14 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "Use the shared decision in #10593. Project caller #10601 and lead #10600 can proceed together after it lands. Contributor commands #10602 follow #10600. Keep the trial fixed to one base.",
+      "outcome": "#10593 is the shared decision. #10600 and #10601 then proceed together. #10602 follows #10600. #10609 is a parallel trigger for refreshing the page.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10494, #10456, #10593, #10600, #10601, #10602",
+        "Waiting for #10494, #10456, #10593, #10600, #10601, #10602, #10609",
         "assessment · Cloud lead"
       ],
       "files": [],
       "needs": {}
-    },
-    "10541": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10541#issuecomment-8275086643"
-      ],
-      "question": "Can the first and last observation agree while the user saw another build during the check?",
-      "offered": true,
-      "title": "Tickets · Measure the served build across a user check before crediting delivery",
-      "scope": "Served evidence reader",
-      "outcome": "Repair the stale pass after rollback and clock catch-up on #10577. Reopen the observation file. Check delayed writes and another step separately.",
-      "holds": [
-        "PR #10577",
-        "active · Cloud G"
-      ],
-      "files": [
-        "components/group-tickets/examples/served-evidence.mts",
-        "components/group-tickets/examples/served-evidence.test.mts"
-      ],
-      "needs": {
-        "9094": 9897,
-        "9276": 9746,
-        "9277": 9759
-      }
     },
     "10544": {
       "question": "Which current declarations and links are missing from the stored reference?",
@@ -2049,10 +2035,10 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "Address the intake limit with a rival and preserve stateful host calls on #10594. Keep both files held.",
+      "outcome": "Capacity and class-host repairs on #10594 are under review. Recheck the rival, lost reservation and partial count cases.",
       "holds": [
         "PR #10594",
-        "active · Cloud C"
+        "review · Cloud C"
       ],
       "files": [
         "components/group-scheduler/examples/available.mts",
@@ -2072,7 +2058,9 @@
       "title": "Dashboard · Preserve the project when counting a creator review in Commands",
       "scope": "Commands count",
       "outcome": "The Inbox author confirmed both paths free. Correct the whole creator review count alongside a scalar question.",
-      "holds": [],
+      "holds": [
+        "active · Cloud G"
+      ],
       "files": [
         "components/dashboard/examples/build/commands.mts",
         "components/dashboard/build-commands.test.ts"
@@ -2186,9 +2174,10 @@
       "offered": true,
       "title": "Scheduler · Keep the full project preparation and contributor pickup on one desk in a regression test",
       "scope": "End-to-end selection",
-      "outcome": "Join the full preparation call with the existing contributor commands, desk and host. Test open PR files, changed priority, stale observations and one writer across two processes.",
+      "outcome": "Generation 2 on #10605. Bound the contributor process on a stalled run. Prove closure before a new decision starts.",
       "holds": [
-        "active · Cloud B"
+        "PR #10605",
+        "active · Cloud lead"
       ],
       "files": [
         "components/group-scheduler/examples/contributor.test.mts"
@@ -2241,33 +2230,15 @@
         "10366": 10402
       }
     },
-    "10585": {
-      "question": "If a writer stops between two delayed endpoint replies, does reversing the replies change which finding looks active?",
-      "offered": true,
-      "title": "Message Delivery · Show one writer state across delayed replies for the same repair attempt",
-      "scope": "Repair readback",
-      "outcome": "Read the same writer once per display after collecting repair replies. Keep independent delivery and missed deadlines on each finding.",
-      "holds": [
-        "PR #10604",
-        "active · Cloud F"
-      ],
-      "files": [
-        "components/message-delivery/examples/repair-readback.mts",
-        "components/message-delivery/examples/repair-readback.test.mts"
-      ],
-      "needs": {
-        "9063": 9497,
-        "9253": 9902,
-        "10527": 10536
-      }
-    },
     "10586": {
       "question": "Which independent read prevents a stale three-unit receipt from freeing two units after Usage corrected it to four?",
       "offered": true,
       "title": "Spend Limits · Recheck corrected Usage before returning a stopped attempt’s spare capacity",
       "scope": "Usage at settlement",
       "outcome": "Recover the current Usage receipt independently at the settlement writer across two projects and a restart. Keep conflicting capacity held.",
-      "holds": [],
+      "holds": [
+        "active · Cloud J"
+      ],
       "files": [
         "components/spend-limits/test/dispatch.test.ts"
       ],
@@ -2304,7 +2275,9 @@
       "title": "Scheduler · Decide once whether a confirmed worker can continue after V1 moves",
       "scope": "Shared continuation",
       "outcome": "Use the existing Scheduler and Work Claims to decide continue, fresh or hold after a landing. Preserve the first base and files. Require explicit coverage of all inputs.",
-      "holds": [],
+      "holds": [
+        "active · Cloud B"
+      ],
       "files": [
         "components/group-scheduler/examples/continuation.mts",
         "components/group-scheduler/examples/continuation.test.mts"
@@ -2320,9 +2293,9 @@
       "offered": true,
       "title": "Repository Events · Recover a ready review when a later sweep first supplies the PR head",
       "scope": "Incomplete review event",
-      "outcome": "Recheck an active PR when a later observation first names its head. Use the existing bounded correction path. Admit once only after confirmation.",
+      "outcome": "All three #10606 files match. The 53 landed checks passed. Confirm the reopened inbox admits one review after a missing head.",
       "holds": [
-        "active · Cloud J"
+        "assessment · integration"
       ],
       "files": [
         "components/repository-mirror/observe.ts",
@@ -2344,9 +2317,10 @@
       "offered": true,
       "title": "Game chat · Send exactly the screenshots still visible after two editors change one draft",
       "scope": "Game draft attachments",
-      "outcome": "Keep the visible screenshot list, pending uploads and submitted attachments identical for one shared game draft, including after a late upload.",
+      "outcome": "Compare the exact attachments visible in both game editors against #10610. Keep the lost-reply and failed-save case separate.",
       "holds": [
-        "active · Cloud A"
+        "PR #10610",
+        "review · Cloud A"
       ],
       "files": [
         "components/conversation-widget/examples/game-editor.ts",
@@ -2473,7 +2447,9 @@
       "title": "Scheduler · Prepare project work from the current ticket terms and the whole desk",
       "scope": "Project reservation inputs",
       "outcome": "Feed prepareTeam from the current queue, complete desk and approved inputs. Recheck files and delivered prerequisites inside the existing lock.",
-      "holds": [],
+      "holds": [
+        "active · Cloud F"
+      ],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
         "components/group-scheduler/examples/project-queue.test.mts",
@@ -2483,6 +2459,64 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
+      }
+    },
+    "10607": {
+      "question": "If the same PR and head are evaluated for two different assigned tickets, can a downstream reader distinguish the two results?",
+      "offered": true,
+      "title": "Review Policy · Report the exact ticket evaluated for the reviewed revision",
+      "scope": "Review identity",
+      "outcome": "Expose the evaluated repository and ticket alongside the landing review. Keep a missing assignment distinct from a linked ticket.",
+      "holds": [],
+      "files": [
+        "components/review-policy/findings.ts",
+        "components/review-policy/findings.test.ts"
+      ],
+      "needs": {
+        "9100": 9460,
+        "9101": 9885,
+        "9102": 9885,
+        "9103": 9900,
+        "9113": 9459,
+        "9114": 9878,
+        "9115": 9893
+      }
+    },
+    "10608": {
+      "question": "Does an exit of zero on the original turn become evidence of success after the follow-up was sent but never observed?",
+      "offered": true,
+      "title": "Runner · Distinguish an earlier successful exit from a missing follow-up in the installed reader",
+      "scope": "Interrupted turn evidence",
+      "outcome": "Reopen the installed journal after the second turn goes missing. Keep the latest progress visible without claiming the old answer for the new turn.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
+      ],
+      "needs": {
+        "9063": 9497,
+        "9180": 9551
+      },
+      "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
+    },
+    "10609": {
+      "question": "If two landings arrive while the first refresh is waiting on an answer, can the second head go unobserved after restart?",
+      "offered": true,
+      "title": "Triggers · Request one current queue refresh after repository changes and recover missed events",
+      "scope": "Queue refresh request",
+      "outcome": "Use Repo Events and Triggers to request a complete project refresh. Coalesce landings, retain changes during a pass and recover after a missed event.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/queue-refresh.mts",
+        "components/group-triggers/examples/queue-refresh.test.mts"
+      ],
+      "needs": {
+        "9124": 9526,
+        "9125": 9543,
+        "9126": 9926,
+        "9127": 9539,
+        "9128": 9548,
+        "9129": 9647,
+        "10378": 10395
       }
     }
   },
@@ -2523,27 +2557,6 @@
       "packetDigest": "5e43919dbbdd9ffb27968be3a1d1eb728dd71da7f30e293bbc0b3e4e88566420"
     },
     {
-      "issue": 10580,
-      "op": "edca5fc1a2ac48216345e07500dc1aed84b6f57e13fd3b8fe4e87fb2c971297c",
-      "generation": "1",
-      "expiresAtMs": 1798798480951,
-      "files": [
-        "components/group-scheduler/examples/contributor.test.mts"
-      ],
-      "packetDigest": "859b9c9d10fa6ac714d89f1df962f1454e549e51fb871fbafccb7291745deb74"
-    },
-    {
-      "issue": 10541,
-      "op": "32497c48f0fee4dfc75e72729b5649471f07939e0b9e113ae189243a66102174",
-      "generation": "3",
-      "expiresAtMs": 1798799825777,
-      "files": [
-        "components/group-tickets/examples/served-evidence.mts",
-        "components/group-tickets/examples/served-evidence.test.mts"
-      ],
-      "packetDigest": "21efd3c553b8fe4f717aa67a9b736d6dc184e165eb3d0bf23e68dcc0fb26d11c"
-    },
-    {
       "issue": 10584,
       "op": "9fca38643921506ad6f4202144d07243eb7e76a6674179046b240322bf3ad79c",
       "generation": "1",
@@ -2566,17 +2579,6 @@
       "packetDigest": "5cdae7250c0b7d31c5624b21416034ebdfb0be2547c699ba0ccfcf27b9126b61"
     },
     {
-      "issue": 10585,
-      "op": "41851b1bcebaea62c54ff5d386a732c944f131528641523e56dd6a9874f892f9",
-      "generation": "1",
-      "expiresAtMs": 1798800582462,
-      "files": [
-        "components/message-delivery/examples/repair-readback.mts",
-        "components/message-delivery/examples/repair-readback.test.mts"
-      ],
-      "packetDigest": "539e192952b738731ae401aaedd1c60f3e8b733c4345fe83033f2ca70f055215"
-    },
-    {
       "issue": 10553,
       "op": "28fdf546a03a8c7fd03e004850b64474221825e7654428fef502b13a3135d71a",
       "generation": "2",
@@ -2588,27 +2590,69 @@
       "packetDigest": "b0b30440309d28cdcbb90021224a33e3e72bcba643be3a094cf1cf3fa4dd5dea"
     },
     {
-      "issue": 10596,
-      "op": "0a6dc95c722e9da96b48ba6d88e2ab4e997980965f3ae5de698236eed0863eff",
+      "issue": 10417,
+      "op": "f44680f1b59af57080896b66f4fbc8b200eacb645add27f1f325224ef195f672",
       "generation": "1",
-      "expiresAtMs": 1798801173167,
+      "expiresAtMs": 1798801963096,
       "files": [
-        "components/repository-mirror/observe.test.ts",
-        "components/repository-mirror/observe.ts",
-        "components/repository-mirror/sweep.test.ts"
+        "components/group-runner/src/session-open.test.ts",
+        "components/group-runner/src/session.ts"
       ],
-      "packetDigest": "ef4d55e2a04ee11d38866e1b16f7e81c7e3ff810b711d79c0fa88aa8c380b6d7"
+      "packetDigest": "d45edaef16cd576e284a6148c6407514ab6ae3fd14eec0313750d40b788e7b87"
     },
     {
-      "issue": 10597,
-      "op": "b6d048f6874ba3d5fa85c46c15de9d4f57bd3e53adfc8f9611c2b7f6f9cc0331",
+      "issue": 10593,
+      "op": "c860f71e6162f4cd7beeeb57b3c03e05574e5fbbfc0e819dc4b7502119181f16",
       "generation": "1",
-      "expiresAtMs": 1798801348565,
+      "expiresAtMs": 1798802020046,
       "files": [
-        "components/conversation-widget/examples/game-editor.test.ts",
-        "components/conversation-widget/examples/game-editor.ts"
+        "components/group-scheduler/examples/continuation.mts",
+        "components/group-scheduler/examples/continuation.test.mts"
       ],
-      "packetDigest": "c31e6acc63a650fbfbb90521e704cccc7ade36f71d6753f32dedad99196fc204"
+      "packetDigest": "b192715092f8b51d5578496d17cea4d3dd5812ed1257238f5e659732103119c7"
+    },
+    {
+      "issue": 10603,
+      "op": "e354713df2762514c2063ddb6de99266bff3f3cd44983b4fe82d21854371b411",
+      "generation": "1",
+      "expiresAtMs": 1798802020183,
+      "files": [
+        "components/group-scheduler/examples/README.md",
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts"
+      ],
+      "packetDigest": "b36787a0a6d972c805323f1e1957f98a26a3ffe1d16340050b52bd49dff01676"
+    },
+    {
+      "issue": 10555,
+      "op": "f34c47754dd5e3c6a17709c9a23a144805ab194dcb3448712b7c67a512d8d457",
+      "generation": "1",
+      "expiresAtMs": 1798802101630,
+      "files": [
+        "components/dashboard/build-commands.test.ts",
+        "components/dashboard/examples/build/commands.mts"
+      ],
+      "packetDigest": "837bec457911749932358927f639c5bca282674d95556f8c03bb33eb4af4c7dc"
+    },
+    {
+      "issue": 10580,
+      "op": "fd14eb1af7f4d625f6a85e707a49875c90fd4e18595f626fc2b39f5bad5e0cea",
+      "generation": "2",
+      "expiresAtMs": 1798802256928,
+      "files": [
+        "components/group-scheduler/examples/contributor.test.mts"
+      ],
+      "packetDigest": "9ab54ee1e69ad3f600c44749875da14bddd1f0a0b7be4ee09f41791474a843a9"
+    },
+    {
+      "issue": 10586,
+      "op": "c0218f48fdea7d5af31624e938f4b07934062dc754f04830352d324c62072c0c",
+      "generation": "1",
+      "expiresAtMs": 1798802371232,
+      "files": [
+        "components/spend-limits/test/dispatch.test.ts"
+      ],
+      "packetDigest": "14b2271e3eaf1af13197683e39b5f37da395bbf2a44cc24b7fb3afa5ee746859"
     }
   ]
 }
