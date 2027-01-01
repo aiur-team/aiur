@@ -271,6 +271,18 @@ test('an unreadable fact beside a good one saves nothing and does not look like 
   assert.deepEqual([(await first.settle()).looks, first.f1()], [[look('failed', 'unknown', false)], before])
 })
 
+test('a host that fails at once, wrong settings or a damaged record is not taken for an empty answer', async t => {
+  const { world, first: { inbox, host } } = await start(t)
+  world.ms = 20
+  world.answer = key => [read(key, 15)]
+  assert.deepEqual(await saveReceipts(inbox, { ...host, observe() { throw Error('offline') } }), [look('unanswered', 'unknown', false)])
+  const now: typeof host.now = (state, id) => { const facts = host.now(state, id); return { ...facts, settings: { ...facts.settings, revision: NaN } } }
+  assert.deepEqual(await saveReceipts(inbox, { ...host, now }), [look('failed', 'unknown', false)])
+  // The time of the send is lost, so no read can be compared with it.
+  inbox.change(({ messages }) => { delete messages.get('F1')!.issued })
+  assert.deepEqual(await saveReceipts(inbox, host), [{ id: 'F1', look: 'failed', receipt: 'unavailable' }])
+})
+
 test('a second turn for the same message is a conflict that stays and stops every later finding', async t => {
   const { world, first, restart } = await start(t)
   world.ms = 33

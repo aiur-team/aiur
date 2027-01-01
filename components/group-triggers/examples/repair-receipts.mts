@@ -6,15 +6,16 @@ import { deliver, readReceipt, type DeliveryState, type Direction, type Observat
 import { openInbox, reconcileFindings, unresolved, type Host, type Inbox } from './feedback-inbox.mts'
 
 type Saved = NonNullable<DeliveryState['saved']>
-/** The inbox with the one saved delivery of each finding. `enqueue` of the host saves it with `keep`, together with the message. */
+/** The inbox with the one saved delivery of each finding. `enqueue` of the host saves it with `keep`, together with the message. A record must stay as long as its finding, or the message is sent again. */
 export type Receipts = Inbox & { messages: Map<string, Saved> }
+/** A plain object, because its methods are copied. */
 export type ReceiptHost<S extends Receipts> = Omit<Host<S>, 'delivery'> & {
   /** The same state that the host gives to `deliver` when it sends, at the present time. */
   now(state: S, id: string): Omit<DeliveryState, 'lookup' | 'saved' | 'observations'>
   /** Ask the endpoint about this message, with all that it knows under its ID. `deliver` decides which facts belong to this attempt. An empty list means that it knows nothing now. Use null or an error if it did not answer. Limit its time. */
   observe(key: Direction): Promise<readonly Observation[] | null>
 }
-/** `saved` means that this look added a fact. `unanswered` shows only what was known before. After `failed` the save is in doubt, so look again. It needs a person if it stays. */
+/** `saved` means that this look added a fact that can change what happens next. `unanswered` shows only what was known before. After `failed` the save is in doubt, so look again. It needs a person if it stays. */
 export type Look = { id: string, look: 'saved' | 'nothing new' | 'unanswered' | 'failed', receipt: ReturnType<typeof readReceipt> }
 
 const view = (saved: Saved, { nowMs, readUntilMs, origin }: ReturnType<ReceiptHost<Receipts>['now']>) =>
@@ -48,14 +49,14 @@ export async function saveReceipts<S extends Receipts>(inbox: ReturnType<typeof 
     try { looks.push(inbox.change((state): Look => {
       const saved = state.messages.get(id)!, now = host.now(state, id)
       if (!answer) return { id, look: 'unanswered', receipt: view(saved, now) }
-      let look: Look['look'] = 'nothing new'
-      const result = deliver({ ...saved.key, settingsRevision: now.settings.revision, operation: 'reconcile' }, { transact(_, __, decide) {
+      // A damaged record, an unreadable fact or wrong settings stay `failed`. Then nothing is saved, also if another fact in the answer was good.
+      let look: Look['look'] = 'failed'
+      deliver({ ...saved.key, settingsRevision: now.settings.revision, operation: 'reconcile' }, { transact(_, __, decide) {
         const { save, result } = decide({ ...now, lookup: 'existing', saved, observations: answer })
-        if (keep(state, id, save)) look = 'saved'
+        if (result !== 'unavailable') look = keep(state, id, save) ? 'saved' : 'nothing new'
         return result
       } })
-      // A damaged record or an unreadable fact gives this. Then nothing was saved, also if another fact in the answer was good.
-      return { id, look: result === 'unavailable' ? 'failed' : look, receipt: view(state.messages.get(id)!, now) }
+      return { id, look, receipt: view(state.messages.get(id)!, now) }
     })) } catch { looks.push({ id, look: 'failed', receipt: 'unavailable' }) }
   }
   return looks
