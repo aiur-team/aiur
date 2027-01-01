@@ -349,7 +349,7 @@ test('coverage names the project that is partial, and never calls an unexplained
   }
   const complete = 'complete', partial = 'partial', unknown = 'unknown'
   for (const [name, A, B, C, expected] of [
-    ['all current', live, idle, idle, [complete, complete, complete]],
+    ['all current', report({ items: [item('42', { child: kid('c1', 'one', 9800) })] }), idle, idle, [complete, complete, complete]],
     ['only A has no gateway', null, idle, idle, [partial, complete, complete]],
     ['A has no gateway and B has a claim after the snapshot', null, ahead, idle, [partial, partial, complete]],
     ['A has no gateway and B is incomplete', null, { ...idle, complete: false }, idle, [partial, partial, complete]],
@@ -393,5 +393,18 @@ test('a gap that no project explains, or a project that the binding cannot answe
     let calls = 0
     host.binding = { fleet(...input) { calls++; return { ...simple(...input), partial } } }
     assert.deepEqual([await states(), calls], [['A ' + (partial ? 'partial' : 'complete')], 1])
+  }
+})
+
+test('each project is judged by all of its gateways, at the one time of the read', async () => {
+  for (const [lost, kept] of [['A one', 'A two'], ['A two', 'A one']]) {
+    const { at, host, read } = world({ [kept]: report(), 'B two': report() }), { permitted } = host, asked = { grants: 0, clock: 0 }
+    at.grants = [one, two, other]
+    host.permitted = caller => { asked.grants++; return permitted(caller) }
+    host.now = () => { asked.clock++; return 10000 }
+    const got = await view(read({ ...request, projects: ['A', 'B'] }))
+    assert.deepEqual(got.coverage, [{ project: 'A', state: 'partial' }, { project: 'B', state: 'complete' }], lost)
+    // The grants before and after the reports, and one clock reading. The extra answers ask for neither.
+    assert.deepEqual([asked, at.calls.length], [{ grants: 2, clock: 1 }, 3], lost)
   }
 })
