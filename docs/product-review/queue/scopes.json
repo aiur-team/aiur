@@ -321,21 +321,6 @@
       "9345": 9690
     }
   },
-  "10707": {
-    "files": [
-      "components/request/request-widget/review.ts",
-      "components/request/request-service/review.test.ts",
-      "components/dashboard/src/build-ticket-request.ts",
-      "components/dashboard/build-ticket-request.test.ts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9118": 9532,
-      "9119": 9894,
-      "10501": 10546
-    }
-  },
   "10708": {
     "files": [
       "scripts/packages/cases/review-cycle.handoff.test.mjs"
@@ -350,17 +335,6 @@
     },
     "ownerAction": "The project writer handles the installed script. A second reader can check the event order independently."
   },
-  "10709": {
-    "files": [
-      "components/dashboard/src/build-ticket.ts",
-      "components/dashboard/build-ticket-saved-reading.test.ts"
-    ],
-    "needs": {
-      "9284": 9694,
-      "9285": 9934,
-      "10500": 10539
-    }
-  },
   "10710": {
     "files": [
       "docs/formal/BO-30.mts",
@@ -372,5 +346,70 @@
       "9174": 9712
     },
     "ownerAction": "The project writer updates the formal model. Independent readers can check the concrete tie and bounds without writing."
+  },
+  "10717": {
+    "files": [
+      "components/donate/host.mts",
+      "components/donate/host-answers.test.mts",
+      "components/donate/HOST.md"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10593": 10648
+    },
+    "ownerAction": "Project worker for the host after the preceding files are released. Independent readers can compare the matrix offline."
+  },
+  "10718": {
+    "files": [
+      "components/group-tickets/src/acceptance.ts",
+      "components/group-tickets/src/acceptance.test.ts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9094": 9897,
+      "10366": 10402,
+      "10541": 10577,
+      "10584": 10612,
+      "10679": 10685
+    }
+  },
+  "10719": {
+    "files": [
+      "components/group-triggers/examples/promise-source.mts",
+      "components/group-triggers/examples/promise-source.test.mts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9093": 9897,
+      "9127": 9539,
+      "9128": 9548,
+      "10558": 10575
+    }
+  },
+  "10720": {
+    "files": [
+      "components/dashboard/src/build-ticket-reading.ts",
+      "components/dashboard/build-reading.test.ts"
+    ],
+    "needs": {
+      "9284": 9694,
+      "9285": 9934,
+      "10500": 10539
+    }
+  },
+  "10722": {
+    "files": [
+      "docs/formal/BO-09/next-action.mts",
+      "docs/formal/BO-09/next-action.test.mts",
+      "components/group-tickets/src/decision-comparison.test.ts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9094": 9897,
+      "10496": 10519
+    },
+    "ownerAction": "Project writer for the model and a separate comparison reader."
   }
 }
