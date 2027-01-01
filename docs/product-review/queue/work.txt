@@ -1,5 +1,5 @@
 # issue|priority|writer scope|state|owner|requires (additional)|next outcome
-10456|1|Donate + queue|active|Cloud B||Read every current and new ticket in priority order. Verify a donor and a maintainer cannot both start the same work, a separate pickup succeeds and a returned item re-enters the queue.
+10456|1|Donate + queue|active|Cloud A and B||Read every current and new ticket in priority order. Verify a donor and a maintainer cannot both start the same work, a separate pickup succeeds and a returned item re-enters the queue.
 10417|1|Runner open|reserved|cloud-v1-claude||Reconcile the saved checkout at 09:00 UTC. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.
 10406|1|Runner receiver|assessment|lead||PC reproduced a gap after restart. Confirm the saved guide receipt on recovery or keep the result uncertain. Reconcile host compatibility with #10434 before editing.
 10434|1|Runner recovery|assessment|lead||Independent model comparison on #10442 matched 98,236 cases. Document how the host keeps the attempt stable until display. Check the distinct #10406 finding.
@@ -10,7 +10,7 @@
 10437|1|Repair transfer|assessment|integration||The 120 races each woke one original writer. Two interrupted paths delivered zero wakes. Track both through #10461 and retain original ownership.
 10380|1|Review events|waiting|integration|10413 10437 10461|Connect a ready review and a subsequent correction to the intended worker with no relay. Miss one event and recover it once after restart. Preserve the operator hold.
 10414|1|Attention Inbox|reserved|cloud-v1-claude|10434|Reconcile unpublished work. Show an uncertain operation and a failed read separately from zero in Inbox. Find the next owner without waking a second worker.
-10404|1|Factory evidence|reserved|independent reader||Read-only comparison allocated on #10404. Start with stages 2 and 6. Return the first two findings privately. The lead integrates the evidence and retains the existing branch.
+10404|1|Factory evidence|assessment|lead||Independent review delivered all 11 stages on #10404. Integrate the findings, distinguish actual runs from code inspection and compare the two-ticket trial.
 10291|1|OGM and delivery|active|Codex, NUC - GM||Compare a real development ticket at 09:00 UTC or later. Evaluate the first changed decision, manual rescue and rollback. Track the separate creator trial and freeze in the acceptance table.
 9064|1|Runner pilot|owner|operator|10417 10406 10434 10433|Keep live dispatch stopped. After explicit qualification, demonstrate one supervised attempt, caller loss, original receipt, actual output, stop and independent readback.
 9254|1|Message Delivery|owner|operator||Disconnect a real worker at the receipt boundary. Replay the retained handoff once and distinguish delivered, read, accepted and unfinished messages.
@@ -31,7 +31,7 @@
 10238|2|Abandoned work|check|contributor||Stop a worker with an open promise. Reopen from the exact branch, progress and PR. Distinguish missing evidence from a safe handoff to another worker.
 10239|2|Missed checks|waiting|integration|10234 10235 10237 10238|Run an independent observer across a missed window and restart. Report one missed check and recover all outstanding obligations without duplicated notices.
 10296|2|OGM ticket drawer|field|NUC - GM||Compare #10301 with the real busy screen and OGM #5021. Measure the initial jump separately from paging, lost history, anchoring and rollback.
-10405|2|Proof inventory|check|evidence lead||Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately.
+10405|2|Proof inventory|reserved|independent reader||Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately.
 10415|2|Proof replay|reserved|cloud-v1-claude||Recover the saved proof branch. Replay Tests and Work Claims with the independent controls. A missing case, empty comparison or unexplained mismatch must fail.
 10153|2|V1 verification|check|contributor||Compare required coverage, missing jobs and slowest files on exact revisions before any timing change. Count failures and reruns separately, including the workspace case.
 9095|2|Tickets worker|waiting|operator||After the pilot replay one real ticket using a standalone worker. Preserve ownership, evidence and closure across a restart. Its Donate label does not clear #9064.
@@ -49,7 +49,6 @@
 9349|3|Workflow display|assessment|product owner||Confirm the current consumer and version. Show the linked review and pending, approved or returned verdict after a reload.
 10262|3|Donate notice test|review|original author||Keep PR #10273 separate from pickup. Verify the controlled clock before, at and after the courtesy cutoff. A comment never grants a lease.
 10332|3|Website evidence|review|site owner||Reconcile main PR #10333 with the updated proof inventory. Distinguish candidate rules, tested implementations, bounded models and verified theorems.
-10392|3|Website CI|review|Cloud team||PR #10449 passed the rerun. Confirm the result on main and record the actual build outcome.
 10452|3|Website layout|owner|site owner||Obtain the minimum text size decision. Measure the subtitle at 320 and 390 px with a longer line and large text. Verify the result in a preview on the website branch.
 9258|4|Transcripts|owner|operator||Recover one decision through the offline viewer and reconcile it with the current conversation after access changes.
 9278|4|Release Manager|owner|operator||Restore a prior release and verify its actual served output. Do not declare recovery from a requested rollback alone.
@@ -73,4 +72,3 @@
 10458|2|Build Order test|waiting|Donate|10456|Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.
 10459|2|Ticket example|waiting|Donate|10456|Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.
 10460|3|Handover example|waiting|Donate|10456|Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.
-10462|2|Contributor guide|review|Codex||Review PR #10463. Confirm the contributor guide, public queue status and donor instructions lead to the same action.

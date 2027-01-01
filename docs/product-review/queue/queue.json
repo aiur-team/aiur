@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.10",
-  "base": "2843eb7be767ccf5b5bfcd0a98795958908f31a3",
-  "taken": "2027-01-01 03:04:30 UTC",
+  "revision": "2027-01-01.11",
+  "base": "72712664023a320eaef96ea7c4b850b75aa37c3b",
+  "taken": "2027-01-01 03:26:28 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 75,
+    "queued": 73,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Wait for #10456 before editing. A named read-only review can proceed in chat.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -44,7 +44,6 @@
     "10405",
     "10415",
     "10153",
-    "10462",
     "10374",
     "10235",
     "10295",
@@ -61,7 +60,6 @@
     "9349",
     "10262",
     "10332",
-    "10392",
     "10452",
     "10460",
     "9179",
@@ -114,8 +112,8 @@
     "10372",
     "10233",
     "10296",
+    "10405",
     "10415",
-    "10462",
     "10374",
     "10235",
     "10295",
@@ -132,7 +130,6 @@
     "9349",
     "10262",
     "10332",
-    "10392",
     "10452",
     "10460",
     "9179",
@@ -213,7 +210,6 @@
     "10374": 2,
     "10376": 2,
     "10380": 1,
-    "10392": 3,
     "10404": 1,
     "10405": 2,
     "10406": 1,
@@ -235,8 +231,7 @@
     "10458": 2,
     "10459": 2,
     "10460": 3,
-    "10461": 1,
-    "10462": 2
+    "10461": 1
   },
   "waves": [
     [
@@ -252,7 +247,6 @@
       "10371",
       "10372",
       "10376",
-      "10392",
       "10404",
       "10405",
       "10406",
@@ -270,7 +264,6 @@
       "10452",
       "10456",
       "10457",
-      "10462",
       "9318",
       "9321",
       "9349",
@@ -419,10 +412,6 @@
     [
       "10380",
       "10461"
-    ],
-    [
-      "10392",
-      "10452"
     ],
     [
       "10405",
@@ -1399,26 +1388,13 @@
       "files": [],
       "needs": {}
     },
-    "10392": {
-      "offered": true,
-      "title": "CI · keep website checks focused when the required decision log changes",
-      "scope": "Website CI",
-      "outcome": "PR #10449 passed the rerun. Confirm the result on main and record the actual build outcome.",
-      "holds": [
-        "Awaiting exact return files",
-        "PR #10449",
-        "review · Cloud team"
-      ],
-      "files": [],
-      "needs": {}
-    },
     "10404": {
       "offered": true,
       "title": "Factory · trace the 11 stages from the displayed actions to actual callers",
       "scope": "Factory evidence",
-      "outcome": "Read-only comparison allocated on #10404. Start with stages 2 and 6. Return the first two findings privately. The lead integrates the evidence and retains the existing branch.",
+      "outcome": "Independent review delivered all 11 stages on #10404. Integrate the findings, distinguish actual runs from code inspection and compare the two-ticket trial.",
       "holds": [
-        "reserved · independent reader"
+        "assessment · lead"
       ],
       "files": [
         "components/group-workflow/examples/FACTORY.md"
@@ -1434,7 +1410,9 @@
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
       "outcome": "Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately.",
-      "holds": [],
+      "holds": [
+        "reserved · independent reader"
+      ],
       "files": [
         "components/verify/examples/COVERAGE.md"
       ],
@@ -1617,7 +1595,8 @@
       "outcome": "Read every current and new ticket in priority order. Verify a donor and a maintainer cannot both start the same work, a separate pickup succeeds and a returned item re-enters the queue.",
       "holds": [
         "Awaiting exact return files",
-        "active · Cloud B"
+        "PR #10464",
+        "active · Cloud A and B"
       ],
       "files": [],
       "needs": {}
@@ -1693,19 +1672,6 @@
         "Awaiting exact return files",
         "Waiting for #10417",
         "waiting · integration"
-      ],
-      "files": [],
-      "needs": {}
-    },
-    "10462": {
-      "offered": true,
-      "title": "V1 · Consolidate contributor instructions in CONTRIBUTING.md",
-      "scope": "Contributor guide",
-      "outcome": "Review PR #10463. Confirm the contributor guide, public queue status and donor instructions lead to the same action.",
-      "holds": [
-        "Awaiting exact return files",
-        "PR #10463",
-        "review · Codex"
       ],
       "files": [],
       "needs": {}
