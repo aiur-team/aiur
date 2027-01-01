@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs'
-import { formatRequest, formatReturn, names, operationFor, ownPickup, prepare } from './pickup.ts'
+import { formatRequest, formatReturn, names, operationFor, ownPickup, packetFor, prepare } from './pickup.ts'
 import { eligible, free, requireThat, units } from './plan.mjs'
 import { readOrderPage } from './queue.ts'
 
@@ -35,20 +35,42 @@ export function pickups({ git, get, send, user }) {
 
   /** Make the only attempt to post one line. */
   async function publish(saved, line, sent, mark) {
-    if (await posted(saved,line)) { mark(); return 'Comment is on the ticket.' }
-    if (sent) return 'Comment unconfirmed. Check the ticket. It is never posted twice automatically. If it is missing there, post the printed line by hand.'
+    if (await posted(saved,line)) { mark(); return { there:true, text:'Comment is on the ticket.' } }
+    if (sent) return { text:'Comment unconfirmed. Check the ticket. It is never posted twice automatically. If it is missing there, post the printed line by hand.' }
     mark()
     try {
       const row = await send('issues/' + saved.issue + '/comments', line)
-      if (row?.user?.id === user.id && row.body === line) return 'Posted on the ticket.'
+      if (row?.user?.id === user.id && row.body === line) return { there:true, text:'Posted on the ticket.' }
     } catch {}
-    return 'Comment unconfirmed. Run the same command again to look for it.'
+    return { text:'Comment unconfirmed. Run the same command again to look for it.' }
   }
 
   /** Check the queue and live priority before a request, or for this checkout's own pickup. */
   async function available(task, base) {
     const saved = load()
     await free(units(await readOrderPage(get, base)), task.issue, get, saved?.account === user.id ? operationFor(user.id, saved) : undefined)
+  }
+
+  /** One text for every command while the lead has not answered. Silence is no refusal. */
+  const waiting = ({ issue, at }) => 'Your request for #' + issue + ' of ' + new Date(at).toISOString().slice(0,16).replace('T',' ') +
+    ' UTC is on its ticket and has no answer yet. Do not edit, and do not post again. The project usually answers within a few minutes. ' +
+    'If not, its host may be stopped. A refusal may not be shown here. Next: wait a few minutes, then run start ' + issue +
+    '. After 15 minutes without an answer, run return ' + issue + ' --post and ask again.'
+  const holds = (queue, issue, files = []) => queue.claims.some(pick => pick.issue === issue || pick.files.some(name => files.includes(name)))
+
+  /** Tell about this checkout's own open request before another ticket is offered. */
+  async function open(page) {
+    const saved = load()
+    if (!saved || saved.returned || saved.account !== user.id) return
+    const { issue } = saved, queue = units(page), { task } = queue.find(issue) ?? {}
+    const back = ' Next: run return ' + issue + ' --post, and name the PR if there is one.'
+    if (saved.base !== page.base) return 'V1 has a new commit, so your request for #' + issue + ' has ended.' + back
+    if (task && ownPickup(page, task, saved, Date.now())) return 'Your pickup of #' + issue + ' is confirmed for this checkout. Next: run ' + (saved.pr ? 'revise' : 'start ' + issue) +
+      '. If your work is finished, run stop, then return with its PR number.'
+    if (!task || names(page,saved) || holds(queue, issue, task.files)) return 'Your request for #' + issue + ' did not win or has ended. Do not edit.' + back
+    if (await posted(saved,formatRequest(saved))) return waiting(saved)
+    if (saved.sent) return 'Your request for #' + issue + ' is not on its ticket. Check the ticket. If it is missing, post this line by hand: ' + formatRequest(saved)
+    return 'Your request for #' + issue + ' is only saved in this checkout. Next: run request ' + issue + ' --post if the setup allows it, or return ' + issue + '.'
   }
 
   /** Require the lead's live confirmation for this checkout, its scope and the published queue. */
@@ -59,11 +81,13 @@ export function pickups({ git, get, send, user }) {
     const own = saved?.account === user.id ? ownPickup(page, task, saved, Date.now()) : undefined
     if (!own) {
       requireThat(!names(page,saved), 'Your pickup is for another scope or an earlier V1 commit, or has expired. Stop. Run return, then request again.')
-      const taken = queue.claims.some(pick => pick.issue === task.issue || pick.files.some(name => task.files.includes(name)))
-      throw Error(taken ? 'Another pickup holds this ticket or file. Do not start. Run return, then next.'
+      const asked = saved && !saved.returned && saved.issue === task.issue && saved.base === base && saved.account === user.id
+      throw Error(holds(queue, task.issue, task.files) ? 'Another pickup holds this ticket or file. Do not start. Run return, then next.'
+        : asked && await posted(saved,formatRequest(saved)) ? 'No confirmed pickup yet. ' + waiting(saved)
         : 'No confirmed pickup for this checkout. Do not start. Run request, then wait for the published queue.')
     }
-    await free(queue, task.issue, get, own.op)
+    const latest = await free(queue, task.issue, get, own.op)
+    requireThat(packetFor(latest.task,base) === saved.packet, 'The queue changed this task during the check. Stop and run the command again.')
     return own
   }
 
@@ -81,12 +105,14 @@ export function pickups({ git, get, send, user }) {
       'This checkout already has a pickup of #' + saved.issue + '. Run return first.')
     const { task } = await free(units(await readOrderPage(get, base)), issue, get, saved && operationFor(user.id, saved))
     await eligible(task, user, get, project, pr)
+    requireThat(!saved || saved.packet === packetFor(task,base), 'The queue changed the task of #' + issue + ' after this request. Run return, then request again.')
     if (!saved) replace(saved = prepare(task, base, user.id, Date.now(), pr))
     const line = formatRequest(saved)
     console.log(line)
-    console.log(flag ? await publish(saved, line, saved.sent, () => replace({...saved,sent:true}))
-      : 'Nothing posted. This line reserves nothing. Add --post only if the setup allows it.')
-    console.log('Do not edit until start accepts the published pickup.')
+    const result = flag ? await publish(saved, line, saved.sent, () => replace({...saved,sent:true}))
+      : { text:'Nothing posted. This line reserves nothing. Add --post only if the setup allows it.' }
+    console.log(result.text)
+    console.log(result.there ? waiting(saved) : 'Do not edit until start accepts the published pickup.')
   }
 
   /** Work that no PR shows must not disappear behind a return. */
@@ -112,15 +138,18 @@ export function pickups({ git, get, send, user }) {
         const pull = await get('pulls/' + pr)
         requireThat(pull.user?.id === user.id && pull.head?.sha === head && pull.head.ref === 'donate/' + issue,
           'This checkout differs from the PR. Keep the pickup.')
+        const files = await get('pulls/' + pr + '/files?per_page=100')
+        requireThat(Array.isArray(files) && files.length === saved.files.length && saved.files.every(name => files.some(row => row.filename === name)),
+          'The PR must change exactly ' + saved.files.join(', ') + '. Complete it first.')
       } else await unchanged(saved,head)
       const line = formatReturn({ issue, op:operationFor(user.id,saved), ...(pr && {work:{pr,head}}) })
       // Close this checkout first. It can never start again on the returned pickup.
       if (line !== saved.returned) replace(saved = {...saved, returned:line, returnSent:false})
     }
     console.log(saved.returned)
-    console.log(flag ? await publish(saved, saved.returned, saved.returnSent, () => replace({...saved,returnSent:true}))
+    console.log(flag ? (await publish(saved, saved.returned, saved.returnSent, () => replace({...saved,returnSent:true}))).text
       : 'Nothing posted. The files stay occupied until the lead checks this return.')
   }
 
-  return { available, confirmed, request: alone(request), giveBack: alone(giveBack) }
+  return { open, available, confirmed, request: alone(request), giveBack: alone(giveBack) }
 }

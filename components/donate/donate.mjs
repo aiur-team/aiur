@@ -65,7 +65,7 @@ function runCodexLogin() {
 /** Give a new contributor one reason and one next step. A candidate is never a claim. */
 async function showNext() {
   const again = 'then run next again.'
-  let base, page, offer
+  let base, page, offer, mine
   const skipped = []
   try {
     page = await readOrderPage(get)
@@ -74,18 +74,21 @@ async function showNext() {
       return console.log('Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/'+repo+'/issues/10456.')
     }
     base = get('git/ref/heads/v1').object.sha
-    if (git('rev-parse','HEAD') === base && page.base === base) offer = await nextOffer(api('user'), get, policy, page, skipped)
+    const user = api('user')
+    mine = await pickups({git,get,send:post,user}).open(page)
+    if (!mine && git('rev-parse','HEAD') === base && page.base === base) offer = await nextOffer(user, get, policy, page, skipped)
   } catch (error) {
     const reason = error.code || error instanceof SyntaxError || error instanceof TypeError ? 'Cannot read trusted local or provider state.' : error.message
     throw Error('A check failed, so no ticket is offered. '+reason+' Next: resolve this, '+again)
   }
-  requireThat(git('rev-parse','HEAD') === base, 'This checkout is not the current V1. Next: make a fresh V1 clone, '+again)
+  if (mine) return console.log(mine)
+  requireThat(git('rev-parse','HEAD') === base, 'This checkout is not the current V1. Next: make a fresh V1 clone beside this one and keep this one, '+again)
   requireThat(page.base === base, 'The queue does not cover the newest V1 commit yet. Your checkout is fine. Next: wait for the queue update, '+again)
   if (!offer) {
     const live = skipped.filter(row=>row.reason).map(row=>'#'+row.issue+' '+row.reason)
-    if (skipped.length && !live.length) return console.log('Every ticket that could start now is taken: '+
+    if (skipped.length && !live.length) return console.log('No available Donate task. Every ticket that could start now is taken: '+
       skipped.map(row=>'#'+row.issue).join(', ')+'. Do not start work. Next: wait for a return, '+again)
-    return console.log('No queued ticket can start now. Do not start work.'+(live.length ? ' On GitHub, '+live.join('; ')+'.' : '')+
+    return console.log('No available Donate task. No queued ticket can start now. Do not start work.'+(live.length ? ' On GitHub, '+live.join('; ')+'.' : '')+
       ' Next: run list to see why each other one waits.')
   }
   const { task, recent, position, priority } = offer
@@ -93,7 +96,7 @@ async function showNext() {
   if (recent) console.log('Someone posted a recent start. Check for overlap first.')
   console.log('https://github.com/'+repo+'/issues/'+task.issue, '\n'+task.title, '\nResult:', task.caller, '\nFiles:', task.files.join(', '))
   if (task.ownerAction) console.log('Left for the owner:', task.ownerAction)
-  console.log('Next: node components/donate/donate.mjs request '+task.issue)
+  console.log('Next: node components/donate/donate.mjs check '+task.issue)
 }
 
 async function main([action = 'list', value, consent, publicNotice, ...extra]) {
@@ -195,6 +198,7 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     await shared.available(task,base)
     console.log('Eligible issue. Check usage and the setup preferences for public start notes.')
     console.log(notice(current.model))
+    console.log('Next: node components/donate/donate.mjs request '+task.issue)
     return
   }
   // A start, every recheck and publication need the same live pickup. Only the lead's desk grants it.

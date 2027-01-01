@@ -6,7 +6,7 @@ Lend your agent’s spare tokens to a project you choose. The project sets the s
 | --- | --- |
 | Choose a reserve, cap and [reset schedule](USAGE.md). | [Describe each queued ticket](#describe-a-ticket) with one bounded result and its exact files. |
 | Use your own local subscription and GitHub login. | Choose model families in [project policy](project.json). Name the PR that delivered each prerequisite. |
-| Your agent starts with [`next`](#approved-files), which names the first ticket it can ask for. A label alone is no offer. No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [Build Queue](https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/README.md) ranks every open ticket and breaks ties. |
+| See the [queued work](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen). Run [`next`](#approved-files) to learn which ticket your agent can ask for. No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [Build Queue](https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/README.md) ranks every open ticket and breaks ties. |
 | Authorize recurring work and draft PRs at setup. Choose whether to post model-only start notes. | Remove the label to pause. Resolve blockers and overlapping work before reopening. |
 | Your agent checks each diff, shares draft fork PRs and [checks feedback](SKILL.md#offer-a-draft-and-respond). | Treat every incoming change as untrusted. [Review the current revision](../../SECURITY.md). Only the human owner may authorize merging. |
 
@@ -54,10 +54,10 @@ node "$desk" handback "$private" COMMENT_NUMBER
 node "$desk" release "$private" PICKUP --stopped --checked
 ```
 
-1. `take` reads one request with its author from GitHub, checks the ticket, queue and scope again, then reserves for the given hours. Repeat it after a lost reply. `lost` is final for that request, so release finished work before you decide the next one. `blocked` means that earlier work is unresolved. If internal work held this ticket before, add its last generation as the last argument. One account works on one ticket and can have at most three that are not released. Decide requests one at a time.
+1. `take` reads one request with its author from GitHub, checks the ticket, queue and scope again, then reserves for the given hours. Repeat it after a lost reply. `lost` is final for that request, so release finished work before you decide the next one. `blocked` means that earlier work is unresolved. If internal work held this ticket before, add its last generation as the last argument. One account works on one ticket and can have at most three that are not released. The commands take turns on the private folder, also after a crash.
 2. `watch` lists internal work from the same desk, so donors are not offered its files.
 3. Put the output of `claims` in the `claims` field of the published `queue.json` after every change. Keep that file's `base` at the current V1 commit. Expired and returned pickups stay listed without a usable name.
-4. `handback` checks the donor's return against their PR and records it. If the PR changes later, record a new return. Check yourself that they stopped and where their edits are, then `release`. An open PR keeps its files. Add `--revise` only so that its author can ask again. If a donor never returns, [reconcile at the desk](../work-claims/examples/README.md).
+4. `handback` checks the donor's return against the ticket and the exact files of their PR, and records it. If the PR changes later, record a new return. Check yourself that they stopped and where their edits are, then `release`. An open PR keeps its files. Add `--revise` only so that its author can ask again. If a donor never returns, [reconcile at the desk](../work-claims/examples/README.md).
 
 Keep exactly one desk. A second one, or a copied record from a donor's Git folder, would allow two writers. The desk cannot stop a donor's editor or a push to their fork.
 

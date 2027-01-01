@@ -10,7 +10,7 @@ export type PickupRequest = { issue: number, base: string, packet: string, check
 export type Handback = { issue: number, op: string, work?: { pr: number, head: string } }
 /** Keep this inside the donor's Git directory. Only the secret ties a pickup to this checkout. */
 export type Saved = PickupRequest & { account: number, secret: string,
-  at: number, sent?: boolean, returned?: string, returnSent?: boolean }
+  at: number, files: readonly string[], sent?: boolean, returned?: string, returnSent?: boolean }
 
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const sorted = (files: readonly string[]) => [...files].sort()
@@ -29,7 +29,7 @@ export function operationFor(account: number, { packet, checkout, pr }: PickupRe
 export function prepare(task: Scope, base: string, account: number, now: number, pr?: number): Saved {
   const secret = randomBytes(32).toString('hex')
   return { issue: task.issue, base, packet: packetFor(task, base), checkout: sha(['donate-checkout-v1', secret]),
-    ...(pr && { pr }), account, secret, at: now }
+    ...(pr && { pr }), account, secret, at: now, files: task.files }
 }
 
 const requestLine = /^Donate pickup request v1 · #([1-9]\d{0,8}) · base ([0-9a-f]{40}) · scope ([0-9a-f]{64}) · checkout ([0-9a-f]{64})(?: · PR ([1-9]\d{0,8}))?$/

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 const {env} = process
 const self = import.meta.filename
+let reads = 0
 const json = (file,otherwise) => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : otherwise
 
 function install() {
@@ -60,13 +61,20 @@ function github(api,write) {
   if (api==='user') return env.SIGNED_OUT ? {} : user
   if (api==='git/ref/heads/v1') return {object:{sha:env.BASE}}
   if (api==='contents/docs/product-review/queue/queue.json?ref=handoff%2Fv1-lead')
-    return {type:'file',encoding:'base64',content:readFileSync(join(env.REMOTE,'queue.json')).toString('base64')}
+    // A later read in the same command can see a newer queue.
+    return {type:'file',encoding:'base64',content:readFileSync(join(env.REMOTE,env.SWAP && reads++ ? env.SWAP : 'queue.json')).toString('base64')}
   const line = /^issues\/comments\/(\d+)$/.exec(api)
   if (line) return json(join(lines,line[1]+'.json'))
   const issue = issues.find(row=>api==='issues/'+row.number || api.startsWith('issues/'+row.number+'/'))
   if (issue && api==='issues/'+issue.number) return issue
   if (issue && api.startsWith('issues/'+issue.number+'/comments?per_page=100&since='))
     return env.HIDDEN ? [] : [...notes,...posted.filter(row=>row.issue_url.endsWith('/'+issue.number))]
+  // Several open drafts of one donor, each with its own branch and files.
+  const drafts = JSON.parse(env.PULLS ?? '[]').map(row => ({number:row.number,state:'open',merged:false,user:{...user,id:57},
+    title:'Draft',body:'Refs #'+row.issue,base:{ref:'v1'},head:{ref:'donate/'+row.issue,sha:row.head},files:row.files}))
+  const draft = drafts.find(row=>api==='pulls/'+row.number || api==='pulls/'+row.number+'/files?per_page=100')
+  if (draft) return api.endsWith('100') ? draft.files.map(filename=>({filename,status:'added'})) : draft
+  if (drafts.length && api==='pulls?state=open&base=v1&per_page=100') return drafts
   if (env.PUBLISHED) {
     const pr = {number:701,state:env.PR_STATE??'open',merged:false,auto_merge:null,user:{...user,id:57},comments:0,review_comments:0,
       base:{ref:'v1',sha:env.BASE,repo:{id:1241902373,full_name:'aiur-team/aiur'}},

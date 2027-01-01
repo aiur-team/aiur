@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, linkSync, readdirSync, unlinkSync, writeFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { openDesk, type Location, type Task } from '../work-claims/examples/desk.mts'
 // @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
 import * as source from './plan.mjs'
@@ -57,6 +58,24 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
   const location: Location = load('location.json')
   need(location.repoId === repoId, 'Wrong repository.')
   const desk = openDesk(location, clock)
+  let turn: Promise<unknown> = Promise.resolve()
+  /**
+   * Check and save as one step, also against another process on this folder. SQLite holds the file lock, so the
+   * system frees it when a process dies. Nobody has to guess whether an old lock is still in use.
+   */
+  function alone<A extends unknown[], R>(run: (...args: A) => Promise<R>) {
+    return (...args: A): Promise<R> => {
+      const mine = turn.then(async () => {
+        const lock = new DatabaseSync(join(dir, 'lead.lock'), { timeout: 60_000 })
+        try {
+          try { lock.exec('BEGIN EXCLUSIVE') } catch { throw Error('Another lead command still works in this folder. Run this one again.') }
+          return await run(...args)
+        } finally { lock.close() }
+      })
+      turn = mine.catch(() => undefined)
+      return mine
+    }
+  }
   const entries = (): Entry[] => readdirSync(dir).filter(name => name.endsWith('.pickup.json')).map(load)
 
   /** Read a comment with the account that GitHub authenticated. An edited comment is refused. */
@@ -142,7 +161,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
   }
 
   /** Publish the hold of internal work at the same desk, so nobody is offered its files. */
-  function watch(op: string) {
+  async function watch(op: string) {
     const row = desk.lookup(op)
     need(row && /^[1-9]\d*$/.test(row.assignment.workKey), 'No such operation for a numbered ticket.')
     const file = digest(op) + '.pickup.json'
@@ -176,13 +195,15 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     need(existsSync(join(dir, file)) && (load(file) as Entry).account === account, 'Not this donor’s pickup.')
     const row = desk.lookup(back.op)
     need(row, 'No such pickup at the desk.')
+    need(row.assignment.workKey === String(issue), 'This pickup belongs to another ticket.')
     if (back.work) {
       const { pr, head } = back.work
       need((await ownPull(pr, account, issue)).head.sha === head, 'The PR has another head.')
       const files = await get('pulls/' + pr + '/files?per_page=100')
-      need(Array.isArray(files) && files.length > 0 && files.length < 100 && files.every(change =>
-        ['added', 'modified'].includes(change.status) && row.assignment.scopes.includes(change.filename)),
-        'The PR changes other files.')
+      const { scopes } = row.assignment
+      need(Array.isArray(files) && new Set(files.map(change => change.filename)).size === scopes.length &&
+        files.every(change => ['added', 'modified'].includes(change.status) && scopes.includes(change.filename)),
+        'The PR does not change exactly the assigned files.')
     } else await noPull(account, issue)
     const saved = back.op + '.return.json', proof = digest(body)
     const first = existsSync(join(dir, saved)) ? load(saved) as Return : undefined
@@ -205,6 +226,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     const { work, issue, evidence } = load(op + '.return.json') as Return
     const row = desk.lookup(op)
     need(row && account, 'No such pickup at the desk.')
+    need(row.assignment.workKey === String(issue), 'This pickup belongs to another ticket.')
     if (work) {
       const pr = await ownPull(work.pr, account, issue)
       need(pr.head.sha === work.head, 'The PR changed after the return.')
@@ -215,7 +237,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       : desk.reconcile(row.assignment, { workerStopped: stopped, checkoutChecked: checked, digest: evidence })
   }
 
-  return { take, watch, claims, handback, release }
+  return { take: alone(take), watch: alone(watch), claims, handback: alone(handback), release: alone(release) }
 }
 
 async function main([action, dir, value, ...rest]: string[]) {
@@ -232,7 +254,7 @@ async function main([action, dir, value, ...rest]: string[]) {
   need(value, 'Missing comment or operation.')
   if (action === 'take' && rest.length <= 2) return lead.take(Number(value), rest[0] ? Number(rest[0]) : undefined, rest[1])
   if (action === 'handback' && !rest.length) return lead.handback(Number(value))
-  if (action === 'watch' && !rest.length) { lead.watch(value); return lead.claims() }
+  if (action === 'watch' && !rest.length) { await lead.watch(value); return lead.claims() }
   need(action === 'release' && rest.every(flag => ['--stopped', '--checked', '--revise'].includes(flag)), 'Unknown action.')
   const has = (flag: string) => rest.includes(flag)
   return { op: value, released: await lead.release(value, { stopped: has('--stopped'), checked: has('--checked'), revise: has('--revise') }) }
