@@ -12,7 +12,7 @@
 
 The queue shows planned work. `donate:open` means a ticket is included. The [machine-readable queue](queue.json) reports `mode: planning`. When the release changes it to `pickup`, refresh your trusted checkout and follow the steps below. A returned number is a candidate until your claim is confirmed.
 
-Each evidence check has a [named return file](scopes.json). Prepare it as a draft on your own fork once claimed. A public comment is optional feedback, never a required work report. The project owner handles final decisions and live operations.
+Each evidence check has a [named return file](scopes.json). Prepare it as a draft on your own fork once claimed. The [two-ticket trial](TRIAL.md) uses public request and return messages with separate consent. Additional feedback is optional. The project owner handles final decisions and live operations.
 
 ## Pick the next item after release
 

@@ -1,0 +1,32 @@
+# Two tickets from one donor checkout
+
+[Release status](https://github.com/aiur-team/aiur/issues/10456) · [Queue](README.md) · [Pickup instructions](PICKUP.md)
+
+**Waiting for the trusted release.** The volunteer [confirmed participation](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8271986918) for two eligible tasks. The plan below covers one bounded trial. Read the current published mode before taking any action.
+
+## What the contributor should experience
+
+The agent opens the trusted V1 guide once. Within the contributor’s agreed limits, it finds a ticket, requests the exact files and waits for confirmation. It returns a tested draft from the contributor’s own fork. After checking remaining allowance, it continues to another independent ticket without a chat message, a hand assignment or a maintainer copying data between machines.
+
+The public request identifies the ticket, V1 revision and digests under the contributor’s GitHub account. The published claim includes the ticket, files, expiry, generation and digests. The return links the draft and its head. Separate announcements are optional. Do not post private limits, checkout locations, logs or host configuration. If the approved terms no longer fit, stop.
+
+## Evidence required
+
+| Check | First ticket | Second ticket |
+| --- | --- | --- |
+| Queue revision, base and observed rank | Pending | Pending |
+| Request and published claim for this checkout | Pending | Pending |
+| Exact files, expected result and actual check | Pending | Pending |
+| Draft on the contributor fork and returned head | Pending | Pending |
+| Host verified the return | Pending | Pending |
+| Manual intervention between tickets | Record each intervention | Record each intervention |
+
+For the second ticket, show that the first draft still occupies its scope. The second ticket must differ and share no files or active serialization conflict with the first. A claim or draft by itself proves only that step. Record the first point where help was needed. Keep the result incomplete if a person had to choose, confirm or relay a ticket.
+
+## Host boundaries
+
+Use one existing claims desk for maintainers and donors. Wait for the trusted CLI and host to land. Hold other base and queue changes during the run. Only the claims field of the published queue may be updated by the trial host. Stop after two verified returns, the agreed time limit, a changed base or an inconsistent view. An uncertain return stays held. Restore planning mode at the end and reconcile any outstanding work. Permanent hosting is a separate decision.
+
+## Baseline
+
+The contributor [observed](https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271850013) that the previous helper returned nothing on a populated queue. The [follow-up](https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271986932) distinguishes observed manual steps from inferred gaps. The offline delivery tests and simulated two-checkout runs do not count as a completed field trial.
