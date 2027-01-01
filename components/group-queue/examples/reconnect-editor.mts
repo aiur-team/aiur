@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { commitQueue, type QueueCommit, type QueueReceipt } from '../src/commit.ts'
 import { syncQueue, type QueueAuthority, type QueueReplica } from '../src/replica.ts'
 
@@ -59,7 +60,7 @@ function check(edit: QueueCommit, { writer }: QueueAuthority) {
  * block every other edit. The person makes it again.
  * A decision about a priority can change while the queue revision stays the same. Then the person reviews that move again at this revision. The local
  * copy keeps the refused move too, because its first send can arrive late. The queue accepts only one of them, and the receipt says which.
- * `needs a newer queue` is only for a plain move that was refused at this revision. Nobody is asked, and it stays saved until the next change of the queue.
+ * `needs a newer queue` is for a plain move that was refused at this revision, and for a priority move to another place than the refused one. Nobody is asked, and it stays saved until the next change of the queue.
  */
 export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'nothing pending' | 'offline' | 'waiting' | 'needs review' | 'needs a newer queue' | 'task is gone' | 'denied' | 'unavailable' | 'invalid'> {
   const { choice, local, authority } = editor, move = { ...editor.move }
@@ -81,6 +82,8 @@ export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'n
     try { full = authority.read(choice.queue) } catch { return 'needs review' }
     if (full?.revision !== revision) return 'needs review'
     const next = order = within(project, order, full)
+    // The local copy takes only the same move again at this revision, so do not ask about another one.
+    if (pending.expected === revision && !isDeepStrictEqual(pending.order, next)) return 'needs a newer queue'
     review.priority = { project, reason, affected: full.order.filter((key, i) => key !== next[i]) }
   }
   const answer = await editor.confirm({ ...review, order: [...order] })

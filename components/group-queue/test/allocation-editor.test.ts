@@ -594,6 +594,25 @@ test('a late first send changes nothing once the fresh review has won', async t 
   assert.deepEqual([w.head(), w.receipts(), w.notices()], [head, 1, ['P/1 to Cy']])
 })
 
+test('a review with the same evidence is asked for once and saved, and another move at the same revision is not asked for', async t => {
+  // The decision returns to the reviewed one.
+  const back = await decided(t)
+  assert.equal(await back.ada.reconnect({ confirm: async () => false }), 'needs review')
+  back.decide({})
+  assert.equal(await back.ada.reconnect({ confirm: back.confirm }), 'applied')
+  assert.deepEqual([back.reviews.length, back.w.receipts(), back.w.notices()], [1, 1, ['P/1 to creator of P/1']])
+  // No decision changed, but the saved move leaves out the groups of the queue.
+  const groups = { revision: 'r1', names: { game: 'Game' }, byWork: { 'P/3': 'game' } }, { w, editor } = world(t, { ...mixed, groups }), reviews: Review[] = []
+  const ada = editor('Ada', 'laptop'), draft = edit('Ada', 'move-1', { order: ['P/2', 'Q/1', 'P/1', 'P/3'], priority: w.fresh(['P/1', 'P/2']) })
+  ada.open()
+  ada.draft(draft)
+  const other = { move: { work: 'P/3', to: 0 }, confirm: async () => assert.fail('asked') }
+  for (let i = 0; i < 2; i++) assert.equal(await ada.reconnect(other), 'needs a newer queue')
+  assert.deepEqual([ada.open().pending, w.receipts()], [draft, 0])
+  assert.equal(await ada.reconnect({ confirm: async review => { reviews.push(review); return w.fresh(review.priority!.affected) } }), 'applied')
+  assert.deepEqual([reviews.length, w.receipts(), w.head().groups, w.notices()], [1, 1, groups, ['P/1 to creator of P/1']])
+})
+
 test('a plain move that was refused at the same revision still waits for a newer queue', async t => {
   const { w, editor } = world(t), ada = editor('Ada', 'laptop')
   ada.open()

@@ -96,10 +96,10 @@ function current(state: ReplicaState, authority: QueueAuthority) {
   }
 }
 
-/** The same kind of move in the same project, with other evidence if it is for the same queue revision. */
+/** A priority move in the same project, and exactly the same one if it is for the same queue revision. The queue checks its evidence. */
 function reviewedAgain(old: QueueCommit, next: QueueCommit) {
   return old.change === 'order' && next.change === 'order' && !!old.priority && old.priority.project === next.priority?.project &&
-    (old.expected !== next.expected || !isDeepStrictEqual(old.priority.prior, next.priority.prior))
+    (old.expected !== next.expected || isDeepStrictEqual(old.order, next.order))
 }
 
 function stage(state: ReplicaState, proposal: QueueCommit, replaces?: QueueCommit) {

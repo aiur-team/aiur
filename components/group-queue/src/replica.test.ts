@@ -321,7 +321,7 @@ test('a confirmed conflict requires a fresh review and a new key. Receipt replay
 
 /** Ada moved P/2 up at r4 and the queue refused it, because somebody else had decided again about both tasks. */
 function refused() {
-  const head = { ...main, order: ['P/1', 'P/2'], projects: { 'P/1': 'P', 'P/2': 'P' } as Record<string, string> }, receipts = new Map<string, QueueReceipt>()
+  const head = { ...main, order: ['P/1', 'P/2', 'P/3'], projects: { 'P/1': 'P', 'P/2': 'P', 'P/3': 'P' } as Record<string, string> }, receipts = new Map<string, QueueReceipt>()
   const host = { decision: 'd2', revision: 'r4', hidden: '', denied: false }, { local, disk } = editor()
   const authority: QueueAuthority = {
     actor: 'Ada', allowed: () => true, read: () => ({ ...head, revision: host.revision }), compare: (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
@@ -332,7 +332,7 @@ function refused() {
       save(id, next, receipt) { host.revision = next.revision; receipts.set(id, receipt) },
     }) },
   }
-  const change = (key: string, decision: string, more: Partial<QueueCommit> = {}): QueueCommit => ({ ...move, key, order: ['P/2', 'P/1'],
+  const change = (key: string, decision: string, more: Partial<QueueCommit> = {}): QueueCommit => ({ ...move, key, order: ['P/2', 'P/1', 'P/3'],
     priority: { project: 'P', reason: 'Urgent', prior: { 'P/1': { generation: '1', decision }, 'P/2': { generation: '1', decision } } }, ...more })
   const replay = { ...query, work: 'P/2', replay: true } as const, old = change('old', 'd1'), saved = () => disk.get('["main","Ada"]')!
   read(syncQueue(replay, local, authority))
@@ -346,15 +346,18 @@ test('only a new review of exactly the refused move replaces it at the same queu
   const { priority, ...plain } = change('plain', 'd2')
   const wrong: [string, QueueCommit, QueueCommit?][] = [
     ['no word of the older one', change('new', 'd2')], ['another older one', change('new', 'd2'), change('other', 'd1')], ['the used key', change('old', 'd2'), old],
-    ['the same evidence', change('new', 'd1'), old], ['no priority', plain, old], ['another project', change('new', 'd2', { priority: { ...priority!, project: 'Q' } }), old],
-    ['another kind of edit', { ...plain, change: 'hold', order: ['P/1', 'P/2'], holds: ['P/1'] }, old], ['another kind with a review', { ...change('new', 'd2'), change: 'hold' }, old],
+    ['another move', change('new', 'd2', { order: ['P/2', 'P/3', 'P/1'] }), old], ['no priority', plain, old], ['another project', change('new', 'd2', { priority: { ...priority!, project: 'Q' } }), old],
+    ['another kind of edit', { ...plain, change: 'hold', order: ['P/1', 'P/2', 'P/3'], holds: ['P/1'] }, old], ['another kind with a review', { ...change('new', 'd2'), change: 'hold' }, old],
   ]
   for (const [name, proposal, replaces] of wrong) {
     assert.equal(send(proposal, replaces), 'conflict', name)
     assert.deepEqual(saved(), before, name)
   }
-  assert.equal(receipts.size, 0)
-  const done = read(send(change('new', 'd2'), old))
+  // The queue refuses the old evidence again, and the next review still replaces it.
+  const stale = change('stale', 'd1')
+  assert.equal(read(send(stale, old)).submission, 'conflict')
+  assert.deepEqual([saved().pending, saved().replaced, receipts.size], [stale, [old], 0])
+  const done = read(send(change('new', 'd2'), stale))
   assert.ok(typeof done.submission === 'object')
   assert.deepEqual([done.submission.key, done.pending, saved().replaced, receipts.size], ['new', undefined, undefined, 1])
   // Nothing is saved any more, so there is nothing to replace.
