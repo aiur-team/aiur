@@ -730,6 +730,46 @@ test('only terms that are there on both sides and differ prove a change, and a m
   }
 })
 
+test('the current approval still has to be the same code job, whatever its files, step and worker say', async t => {
+  const w = await confirmed(t), head = 'd'.repeat(40), { state } = w.lead
+  w.land('docs/a.md')
+  type Job = Approved['batch']['jobs'][number]
+  type Pull = NonNullable<Approved['batch']['issues'][number]['pull']>
+  const own: Pull = { number: 7, head, action: null, writer: 'w11' }, good = ['continue', w.tip]
+  const status = ['hold', 'check PR status'], ended = ['fresh', 'check operation'], stale = ['hold', 'refresh ticket']
+  const jobs: [string, Partial<Record<keyof Job, unknown>>, Partial<Record<keyof Pull, unknown>> | null | undefined, string[]][] = [
+    ['the same job', {}, null, good], ['the same job with its own draft', {}, own, good],
+    // Each of these is a complete approval of other work.
+    ['a review', { operation: 'review', pull: 7, head }, { ...own, action: 'review', writer: 'other' }, ended], ['a repair', { operation: 'repair', pull: 7, head }, { ...own, action: 'repair' }, ended],
+    // And these are not complete, or contradict the pull request.
+    ['no operation', { operation: undefined }, null, status], ['no operation with a pull request', { operation: undefined, pull: 7, head }, { ...own, action: undefined }, status], ['an unknown operation', { operation: 'merge', pull: 7, head }, { ...own, action: 'merge' }, status],
+    ...(['review', 'repair'] as const).flatMap((operation): typeof jobs => [
+      [operation + ' without a linked PR', { operation, pull: 7, head }, null, status], [operation + ' without its PR', { operation }, { ...own, action: operation }, status],
+      [operation + ' without any PR', { operation }, null, status], [operation + ' without numbers', { operation }, { action: operation, writer: 'w11' }, ['hold', 'cannot read page']], [operation + ' of another PR', { operation, pull: 8, head }, { ...own, action: operation }, status],
+      [operation + ' at another head', { operation, pull: 7, head: hash.slice(0, 40) }, { ...own, action: operation }, status], [operation + ' at no commit', { operation, pull: 7, head: 'x' }, { ...own, head: 'x', action: operation }, status],
+      [operation + ' that the PR does not wait for', { operation, pull: 7, head }, own, status], [operation + ' without a writer', { operation, pull: 7, head }, { ...own, action: operation, writer: undefined }, status],
+    ]),
+    // The Scheduler itself would give neither to this worker.
+    ['a review by the writer alone', { operation: 'review', pull: 7, head }, { ...own, action: 'review' }, status], ['a repair without its writer', { operation: 'repair', pull: 7, head }, { ...own, action: 'repair', writer: 'other' }, status],
+    ['code in a pull request', { pull: 7 }, own, status], ['code at a head', { head }, own, status], ['code beside the PR of another writer', {}, { ...own, writer: 'other' }, status],
+    ['code beside its PR in review', {}, { ...own, action: 'review' }, status], ['an unknown pull request', {}, undefined, status],
+    ['another ticket', { id: 'id-12' }, null, stale], ['another version of the ticket', { updated: 'r2' }, null, stale], ['no ID', { id: undefined }, null, stale], ['no version', { updated: undefined }, null, stale],
+  ]
+  for (const [name, job, pull, answer] of jobs) {
+    w.edit = ({ batch: { jobs: [current], issues: [ticket] } }) => {
+      Object.assign(current, job)
+      Object.assign(ticket, { pull }, 'id' in job && !job.id ? { id: undefined } : {}, 'updated' in job && !job.updated ? { updated: undefined } : {})
+    }
+    state.pulls = pull ? [{ number: 7, files: [file(11)] }, { number: 8, files: [file(11)] }] : []
+    assert.deepEqual(await w.ask(), answer, name)
+  }
+  state.pulls = []
+  // Two records of one ticket can contradict each other.
+  w.edit = ({ batch }) => { batch.issues.push({ ...batch.issues[0], clear: null }) }
+  assert.deepEqual(await w.ask(), ['hold', 'unresolved hold'])
+  assert.deepEqual(w.writes, [])
+})
+
 test('without the private record of this operation and generation, or its agreement, nobody goes on', async t => {
   const w = await confirmed(t), kept = w.kept!, { agreement, item } = kept
   w.land('docs/a.md')

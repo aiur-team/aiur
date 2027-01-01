@@ -168,7 +168,7 @@ export type Kept = {
 /** Read everything again on each call. An error is a missing fact, so the worker waits. */
 export type RecheckHost = Pick<ProjectHost, 'desk' | 'now' | 'exclusive' | 'published'> & Pick<ConfirmedHost, 'decide' | 'head' | 'returned'> & {
   /**
-   * Each refreshed approval keeps every ticket in progress: its job with this worker, its receipts, its first `op` in `steps` and `clear: true`.
+   * Each refreshed approval keeps every ticket in progress: its code job with this worker, its receipts, its first `op` in `steps` and `clear: true`.
    * The writer waits while one of them is gone, also if a hold on the page for work in progress makes `clear` false or the step goes to a review of the PR.
    */
   approved(): Promise<Approved>
@@ -212,17 +212,25 @@ export async function recheckProject(op: string, local: Parameters<typeof rechec
     /** The digest of the task now, or the name of a difference that no packet shows. */
     function task({ approved: { batch, steps, receipts: proofs }, page, off }: NonNullable<typeof look>) {
       const unclear = (reason: string) => { because = reason; return Error(reason) }, now = host.now()
-      const jobs = batch.jobs.filter(job => job.number === number), step = steps.get(number), [job] = jobs, ticket = batch.issues.find(row => row.number === number)
+      const jobs = batch.jobs.filter(job => job.number === number), step = steps.get(number), [job] = jobs, tickets = batch.issues.filter(row => row.number === number), [ticket] = tickets
       if (batch.revision !== page.base || !(batch.observedMs <= now && now < batch.validUntilMs)) throw unclear('refresh the approval')
       if (jobs.length !== 1 || step?.op !== op) throw unclear('no current approval of this operation')
-      if (ticket?.open !== true || ticket.clear !== true) throw unclear('unresolved hold')
+      if (tickets.length !== 1 || ticket.open !== true || ticket.clear !== true) throw unclear('unresolved hold')
       if (!job.workers.includes(assignment!.holder)) throw unclear('check worker')
       if (!job.scopes.length || job.original === undefined || ![step.scope, step.branch, step.stop, step.check].every(text => text?.trim())) throw unclear('incomplete approval')
+      if (!job.id || job.id !== ticket.id || !job.updated || job.updated !== ticket.updated) throw unclear('refresh ticket')
+      const code = job.operation === 'code', { pull } = ticket
+      // The writer's own draft leaves the job as it is. Any other link to a pull request has to match that one completely.
+      if (code ? job.pull !== undefined || job.head !== undefined || pull === undefined || (pull && (pull.writer !== assignment!.holder || pull.action !== null))
+        : !['review', 'repair'].includes(job.operation) || !pull || pull.number !== job.pull || !/^[0-9a-f]{40}$/.test(pull.head) ||
+          pull.head !== job.head || pull.action !== job.operation || !pull.writer ||
+          !job.workers.some(name => (name === pull.writer) === (job.operation === 'repair'))) throw unclear('check PR status')
       const { files, needs } = (page.donations[number] ?? {}) as { files?: unknown, needs?: unknown }, approved = Object.fromEntries(job.needs.map(n => [n, proofs[n]]))
       if (!Array.isArray(files) || !files.length) throw unclear('check published files')
       const agreed = [agree(needs, approved), agree(approved, receipts)]
       if (agreed.includes(undefined)) throw unclear('check prerequisite receipts')
-      because = off ?? (agreed.includes(false) ? 'check prerequisite receipts' : undefined)
+      // A complete approval of a review or a repair has replaced the code job. Its packet would be another one.
+      because = !code ? 'check operation' : off ?? (agreed.includes(false) ? 'check prerequisite receipts' : undefined)
       if (because) return because
       const asked: Brief = {
         ...input, original: job.original, scope: step.scope + ' Branch ' + step.branch + '.',
