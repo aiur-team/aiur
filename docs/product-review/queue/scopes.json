@@ -136,12 +136,8 @@
       "components/donate/dispatch.mjs",
       "components/donate/donate.mjs",
       "components/donate/preview.mjs",
-      "components/donate/feedback.mjs",
-      "components/donate/queue.ts",
       "components/donate/README.md",
-      "components/donate/feedback.test.mjs",
       "components/donate/cli.test.mjs",
-      "components/donate/queue.test.mjs",
       "docs/spec/volunteer-agents.md"
     ],
     "needs": {
@@ -322,19 +318,6 @@
       "10500": 10539
     }
   },
-  "10722": {
-    "files": [
-      "docs/formal/BO-09/next-action.mts",
-      "docs/formal/BO-09/next-action.test.mts",
-      "components/group-tickets/src/decision-comparison.test.ts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9094": 9897,
-      "10496": 10519
-    },
-    "ownerAction": "Project writer for the model and a separate comparison reader."
-  },
   "10724": {
     "files": [
       "components/group-scheduler/examples/team.mts",
@@ -360,16 +343,6 @@
       "9102": 9885,
       "9103": 9900,
       "10607": 10611
-    }
-  },
-  "10726": {
-    "files": [
-      "components/group-delivery/examples/activity.mts",
-      "components/group-delivery/examples/activity.test.mts"
-    ],
-    "needs": {
-      "9142": 9656,
-      "9185": 9677
     }
   },
   "10732": {
@@ -434,6 +407,60 @@
       "10603": 10628,
       "10671": 10676,
       "10700": 10706
+    }
+  },
+  "10740": {
+    "files": [
+      "components/donate/feedback.mjs",
+      "components/donate/feedback.test.mjs"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10593": 10648
+    },
+    "ownerAction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
+  },
+  "10741": {
+    "files": [
+      "components/donate/queue.ts",
+      "components/donate/queue.test.mjs"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10593": 10648
+    },
+    "ownerAction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
+  },
+  "10743": {
+    "files": [
+      "components/group-triggers/examples/request-source.mts",
+      "components/group-triggers/examples/request-source.test.mts",
+      "components/group-triggers/examples/AUDIT.md"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9127": 9539,
+      "9128": 9548,
+      "10506": 10552,
+      "10583": 10614,
+      "10663": 10670
+    }
+  },
+  "10744": {
+    "files": [
+      "components/build-activity-board/src/views.ts",
+      "components/build-activity-board/src/views.test.ts"
+    ],
+    "needs": {
+      "9214": 9913,
+      "9279": 9670,
+      "9280": 9681,
+      "9281": 9681
     }
   }
 }
