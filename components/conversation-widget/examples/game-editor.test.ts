@@ -461,8 +461,13 @@ test('the last screenshot can be removed in the other editor, and wanted ones al
   assert.deepEqual(sent(), [['ann', 'Only words']])
   // Each editor adds one. Both stay, and each editor has both.
   await act(type, 'Two pictures')
+  await act(() => { kit.w.failUpload = true; return null })
   await act(chooseIn, 1, 'two.png')
+  await act(() => { kit.w.failUpload = false; return null })
   await act(chooseIn, 0, 'three.png')
+  // The first one is uploaded last, and it still comes first.
+  await act(pressIn, 0, 'Try again')
+  await act(pressIn, 1, 'Try again')
   assert.deepEqual((await page.run(editors)).map(({ files, send }) => [files, send]), Array(2).fill([['two.png', 'three.png'], true]))
   await act(pressIn, 0, 'Send')
   assert.deepEqual(sent().at(-1), ['ann', 'Two pictures', 'ann/two.png', 'ann/three.png'])
@@ -487,6 +492,56 @@ test('a lost reply is settled from either editor, and a later removal is another
     assert.deepEqual((await page.run(editors)).map(({ text, files }) => [text, files]), [['', []], ['', []]])
     await page.close()
   }
+})
+
+test('a change in one editor while the other one sends or asks waits for its own message', async () => {
+  for (const held of ['send', 'lookup']) {
+    const { page, w, act, open, resume, sent } = await world()
+    await open('ann', false)
+    await act(mountSecond)
+    await act(type, 'Look')
+    await act(chooseIn, 0, 'keep.png')
+    await act(chooseIn, 0, 'drop.png')
+    if (held === 'lookup') {
+      w.lose = new Set(['send'])
+      await act(pressIn, 0, 'Send')
+      w.lose = new Set()
+    }
+    w.hold = held
+    await act(pressIn, 0, 'Send')
+    await act(pressIn, 1, 'Remove drop.png')
+    await resume()
+    const first = ['ann', 'Look', 'ann/keep.png', 'ann/drop.png']
+    assert.deepEqual(sent(), [first], held)
+    assert.deepEqual((await page.run(editors)).map(({ text, files, send }) => [text, files, send]), Array(2).fill(['Look', ['keep.png'], true]), held)
+    await act(pressIn, 0, 'Send')
+    assert.deepEqual(sent(), [first, first.slice(0, 3)], held)
+    await page.close()
+  }
+})
+
+test('the list, the uploads and Send agree after a change that nobody announced, and after a full storage', async () => {
+  const { page, act, open, sent } = await world()
+  await open('ann', false)
+  await act(type, 'Look')
+  await act(choose, 'one.png', '1')
+  // Something else paints the editor after the storage gained one and lost one.
+  await act(() => { const { screenshots } = kit.w.storage.get('ann')!, [id] = screenshots.keys(); screenshots.set(id, [{ slot: 'new', file: new File(['2'], 'two.png') }]); return null })
+  await act(press, 'Dictate')
+  const painted = await act(press, 'Cancel dictation')
+  assert.deepEqual([painted.files, painted.send], [['two.png'], true])
+  assert.deepEqual(await page.run(() => [kit.w.uploads.length, kit.w.releases]), [2, ['ann/one.png']])
+  // The draft cannot be saved now, but the person sees the own change at once. Later it is sent.
+  const full = (on: boolean) => { const { drafts } = kit.w.storage.get('ann')!; if (on) drafts.set = () => { throw new Error('full') }; else delete (drafts as Partial<typeof drafts>).set; return null }
+  await act(full, true)
+  const added = await act(choose, 'three.png', '3')
+  assert.deepEqual([added.files, added.send], [['two.png', 'three.png'], true])
+  assert.deepEqual((await act(press, 'Remove two.png')).files, ['three.png'])
+  await act(full, false)
+  await act(type, 'Look again')
+  await act(press, 'Send')
+  assert.deepEqual(sent(), [['ann', 'Look again', 'ann/three.png']])
+  await page.close()
 })
 
 test('a late upload for a closed editor changes no other account, and a new mount has the saved screenshots again', async () => {

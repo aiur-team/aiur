@@ -69,17 +69,14 @@ export function mountReviewThread(root: HTMLElement, host: ReviewHost) {
   const saved = (draftId = draft?.draftId) => (draftId && screenshots.get(draftId)) || []
   const slots = (draftId?: string) => String(saved(draftId).map(({ slot }) => slot))
   const uploaded = (slot: string) => media.state.attachments.find(one => one.slot === slot)
-  /** Is exactly every saved screenshot ready? One that failed is never left out in silence, and a removed one never goes along. */
-  function whole(draftId: string) {
-    const wanted = saved(draftId)
-    return wanted.length === media.state.attachments.length && wanted.every(({ slot }) => !!uploaded(slot)?.id)
-  }
+  /** Is every saved screenshot ready? One that failed is never left out in silence. */
+  function whole(draftId: string) { return saved(draftId).every(({ slot }) => !!uploaded(slot)?.id) }
   const tried = new Set<string>()
-  /** Another open editor can change the same draft. Each one uploads for itself, and a failed upload waits for "Try again". */
+  /** Keep exactly the saved screenshots, also when another open editor changed them. Each one uploads for itself, and a failed upload waits for "Try again". */
   function match() {
     const wanted = saved()
     for (const { slot } of media.state.attachments) if (!wanted.some(one => one.slot === slot)) media.removeAttachment(slot)
-    if (host.upload) for (const { slot, file } of wanted) if (!tried.has(slot)) {
+    for (const { slot, file } of wanted) if (!tried.has(slot)) {
       tried.add(slot)
       void media.attach(slot, file)
     }
@@ -102,11 +99,14 @@ export function mountReviewThread(root: HTMLElement, host: ReviewHost) {
       return row
     }))
   }
+  const refresh = () => { match(); paint() }
   /** Another picture is another version of the draft, as other words are. So every open editor of this draft follows. */
   function keep(next: readonly { slot: string, file: File }[]) {
     if (next.length) screenshots.set(draft!.draftId, next)
     else screenshots.delete(draft!.draftId)
     changed()
+    // A full storage can refuse the new version. This editor still shows its own list.
+    refresh()
   }
   const changed = () => { input.dispatchEvent(new (doc.defaultView!.Event)('input')) }
 
@@ -134,10 +134,10 @@ export function mountReviewThread(root: HTMLElement, host: ReviewHost) {
   })
 
   // The bindings report at once, so every control exists before them.
-  const media = bindMedia({ dictation: host.dictation, upload: host.upload, onChange: paint,
+  const media = bindMedia({ dictation: host.dictation, upload: host.upload, onChange: refresh,
     onError: action => { words = action === 'upload' ? 'The screenshot was not added' : 'Dictation stopped'; paint() } })
   const composer = bindComposer({ input, scope, drafts, lookup: host.lookup,
-    onState(state) { draft = state; media.update({ scope, draftId: state.draftId, version: state.version, text: state.text }); match(); paint() },
+    onState(state) { draft = state; media.update({ scope, draftId: state.draftId, version: state.version, text: state.text }); refresh() },
     // Nothing left this page yet, so a message that is not complete is surely refused.
     async onSend(message) {
       const ready = media.compose(message)
