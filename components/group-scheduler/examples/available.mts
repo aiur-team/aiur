@@ -125,6 +125,7 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
         const op = ops.get(job.number)
         // No repair starts a ticket. An operation that the desk showed before may be the start of this one.
         if (job.operation !== 'code' && op && !seen.has(op)) free.add(op)
+        if (job.operation === 'code' && op) free.delete(op)
         const now = attempt(read), worker = named(job.worker)
         plan.set(job.number, { job, op })
         const reserved = now?.some(row => row.op === op), order = [...plan.keys()]

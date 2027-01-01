@@ -479,6 +479,24 @@ test('the repair of a ticket does not give back the place of its start', async t
   assert.deepEqual([w.desk.lookup('op-13'), why, round], [undefined, { 12: 'recover existing operation', 13: 'intake limit' }, 3])
 })
 
+test('an operation that was planned for a repair takes a place when it starts the ticket', async t => {
+  for (const answer of [true, false]) {
+    const w = setup(t, { order: [12, 13] }), reviews = ['review-1', 'review-2'].map(workKey => w.take('D', workKey, { workKey, scopes: [workKey] }))
+    w.facts.pulls.add(12)
+    w.facts.repairs.push(12)
+    let round = 0
+    const lookup: typeof w.desk.lookup = op => { if (!answer && round === 1 && op === 'op-12') throw Error('no answer'); return w.desk.lookup(op) }
+    await w.run({ async batch() {
+      // The host refuses the repair, and its PR is gone after the first round. Each round ends one review while it reads, so the next round follows.
+      if (++round === 2) { w.facts.pulls.clear(); w.facts.repairs.length = 0 }
+      const next = await w.host.batch(), review = reviews[round - 1]
+      if (review) assert.ok(w.desk.acknowledge(review) && w.desk.returnEvidence(review, digest) && w.desk.release(review, digest))
+      return { ...next, batch: { ...next.batch, newWork: round === 1 ? 0 : 1 }, counted: [] }
+    }, current: () => round > 1, desk: { ...w.desk, lookup } })
+    assert.deepEqual([['op-12', 'op-13'].filter(op => w.desk.lookup(op)), round], [['op-12'], 3], String(answer))
+  }
+})
+
 test('a place that somebody takes after the batch is gone, but a review takes none', async t => {
   for (const [workKey, picked] of [['90', {}], ['chore', {}], ['review-90', { 12: 'A' }]] as const) for (const rounds of [1, 2]) {
     const w = setup(t, { order: [12], offers: ['A'] })
