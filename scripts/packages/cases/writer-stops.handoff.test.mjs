@@ -353,9 +353,9 @@ async function raceCallers(root, prior, next) {
     assert.deepEqual(effects(), sent)
   }
 
-  // Without the lock Runner still admits once and Message Delivery sends once. But the wake follows a saved pause.
-  {
-    const { copy, effects, call } = row('unlocked'), options = { stops: ['admitting', 'deciding'], unlocked: true }
+  // Without the lock Runner still admits once. The message transaction reads the ticket itself, so a pause that is saved first stops both.
+  for (const paused of [true, false]) {
+    const { copy, effects, call } = row('unlocked ' + paused), options = { stops: ['admitting', 'deciding'], unlocked: true }
     const first = call(options), second = call(options)
     await first.says('admitting')
     await second.says('admitting')
@@ -363,12 +363,71 @@ async function raceCallers(root, prior, next) {
       caller.go()
       await caller.says('deciding')
     }
-    run(copy, 'control', '42', 'pause')
-    first.go()
-    assert.equal((await first.result()).status, 'sent')
+    if (paused) run(copy, 'control', '42', 'pause')
+    for (const [caller, status] of [[first, 'sent'], [second, 'recorded']]) {
+      caller.go()
+      assert.equal((await caller.result()).status, paused ? 'withheld' : status)
+    }
+    assert.deepEqual(effects(), paused ? admitted : sent)
+  }
+
+  // Two tickets save into the same messages. Nobody can save between the read and the save of another caller.
+  {
+    const { copy, effects, call } = row('tickets'), other = { ref: '45', record: run(copy, 'launch', '45', '5') }
+    const second = begin(copy, 'repair', '45', { stops: ['deciding'] })
+    await second.says('deciding')
+    const first = call({ stops: ['messages read'] })
+    await first.says('messages read')
+    assert.equal(canSave(copy), false)
     second.go()
-    assert.equal((await second.result()).status, 'recorded')
-    assert.deepEqual(effects(), sent)
+    first.go()
+    for (const caller of [first, second]) assert.equal((await caller.result()).status, 'sent')
+    await keeps(copy, effects, next, other)
+  }
+
+  // Two successors, without the lock. Writer 9 takes the ticket while a caller for writer 6 is ready to save. Only writer 9 is woken.
+  {
+    const { copy, effects, call } = row('successors'), other = { ref: '45', record: run(copy, 'launch', '45', '5') }
+    const older = call({ stops: ['deciding'], unlocked: true })
+    await older.says('deciding')
+    const last = { ref: '42', record: run(copy, 'launch', '42', '9') }
+    run(copy, 'observe', '42', 'H3')
+    const newer = call({ stops: ['messages read'], unlocked: true })
+    await newer.says('messages read')
+    assert.equal(canSave(copy), false)
+    const third = begin(copy, 'repair', '45', { unlocked: true })
+    older.go()
+    newer.go()
+    assert.equal((await newer.result()).status, 'sent')
+    assert.equal((await older.result()).status, 'held')
+    assert.equal((await third.result()).status, 'sent')
+    assert.deepEqual(effects(), admitted)
+    await keeps(copy, effects, last, other)
+  }
+
+  // Each ticket has one woken successor. New processes find both messages and send nothing.
+  async function keeps(copy, effects, ...writers) {
+    for (const _ of ['reopened', 'reopened again']) for (const writer of writers) {
+      assert.equal(run(copy, 'repair', writer.ref).status, 'recorded')
+      assert.deepEqual(effects(writer), { ...sent, wakes: [[writer.ref, writer.record.attempt, 'wake']] })
+    }
+    // Count by ticket too, so a second successor cannot hide behind the expected one.
+    for (const { ref, record } of writers) {
+      const woken = logged(copy, 'wakes').filter(([at, attempt]) => at === ref && attempt !== prior.record.attempt)
+      assert.deepEqual(woken, [[ref, record.attempt, 'wake']])
+    }
+  }
+}
+
+// Whether another connection could save at this moment. It does not wait.
+function canSave(root) {
+  using db = new DatabaseSync(join(root, 'host.sqlite'), { timeout: 0 })
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    return true
+  } catch (error) {
+    if (error.errcode !== 5) throw error
+    return false
   }
 }
 
@@ -546,22 +605,38 @@ async function hasStopped(host, attempt) {
   return recovered !== 'uncertain' && recovered.disposition === 'Terminal' && recovered.attempt === attempt
 }
 
-// The rule from review-cycle for another writer. Installed cases cannot share a file.
-async function mustWait(host, ref, attempt) {
-  for (const { key, issued } of host.get('messages', new Map()).values()) {
-    if (issued && key.channel === thread(ref) && key.targetAttempt !== attempt && !await hasStopped(host, key.targetAttempt)) return true
-  }
-  return false
+// The writers of this ticket's earlier messages that have a saved end. Runner answers outside any transaction.
+async function stopsOf(host, ref) {
+  const stops = new Set()
+  for (const attempt of earlierWriters(host.get('messages', new Map()), ref)) if (await hasStopped(host, attempt)) stops.add(attempt)
+  return stops
 }
 
-function record(host, key, change, entered) {
+function earlierWriters(messages, ref) {
+  return new Set([...messages.values()].filter(row => row.issued && row.key.channel === thread(ref)).map(row => row.key.targetAttempt))
+}
+
+// The rule from review-cycle for another writer. Installed cases cannot share a file.
+function mustWait(messages, ref, attempt, stops) {
+  return [...earlierWriters(messages, ref)].some(other => other !== attempt && !stops.has(other))
+}
+
+// The stop belongs to the read. Wherever the read moves, a test can stand right after it.
+function readMessages(host, at) {
+  const messages = host.get('messages', new Map())
+  at('messages read')
+  return messages
+}
+
+function record(host, key, change, { at = () => {}, refuses = () => false } = {}) {
   return deliver({ ...key, operation: change.observations ? 'reconcile' : 'dispatch', settingsRevision: 3 }, {
     transact(_, __, decide) {
-      entered?.()
+      at('deciding')
       let added
       const reply = host.sessions.transact(key.targetAttempt, () => {
-        // Read the messages inside this transaction. All tickets share them.
-        const messages = host.get('messages', new Map()), saved = messages.get(key.messageId)
+        // Read the messages and decide inside this transaction. All tickets share them. A refusal saves nothing.
+        const messages = readMessages(host, at), saved = messages.get(key.messageId)
+        if (refuses(messages)) return {}
         const step = decide({
           lookup: saved ? 'existing' : 'first', saved, origin: key, current: key,
           nowMs: 10, readByMs: 30, readUntilMs: 40, hold: false, target: 'idle', observations: [],
@@ -625,7 +700,7 @@ async function deliverRepair(root, ref, { stops = [], unlocked } = {}) {
   const refused = await oneStep(async () => {
     const booked = host.get('intent/' + id)
     if (booked && inspectAdmission(booked.intent, host.runner, booked.binding) === 'admitted') return
-    if (await mustWait(host, ref, attempt)) return 'held'
+    if (mustWait(host.get('messages', new Map()), ref, attempt, await stopsOf(host, ref))) return 'held'
     if (!mayRepair(host, wake)) return 'withheld'
     at('admitting')
     admit(host, id, coordinated, wake.pull.head, unlocked)
@@ -637,12 +712,13 @@ async function deliverRepair(root, ref, { stops = [], unlocked } = {}) {
     source: 'repo-7', channel: thread(ref), messageId: id, digest: hash(id), recipient: 'writer', account: binding.account,
     session, targetAttempt: attempt, route: binding.route, addressed: true, fromAgent: true,
   }
-  let action
+  let action, refusal
   const kept = await oneStep(async () => {
-    // Read every stop and the ticket again before this part reserves the message.
-    if (await mustWait(host, ref, attempt)) return 'held'
-    if (!mayRepair(host, wake)) return 'withheld'
-    const { receipt } = record(host, key, { sendUntilMs: 40, dispatched: value => { action = value } }, () => at('deciding'))
+    // Read every stop again just before the transaction. Inside it a writer without one of these stops still holds the message.
+    const stops = await stopsOf(host, ref)
+    const refuses = messages => refusal = mustWait(messages, ref, attempt, stops) ? 'held' : !mayRepair(host, wake) && 'withheld'
+    const { receipt } = record(host, key, { sendUntilMs: 40, dispatched: value => { action = value } }, { at, refuses })
+    if (refusal) return refusal
     // Without a receipt nothing is known to be saved.
     assert.ok(receipt)
     if (!action) return 'recorded'
