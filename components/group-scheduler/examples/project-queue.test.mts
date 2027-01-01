@@ -8,7 +8,8 @@ import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { pickupQueue, type OrderPage } from '../../donate/queue.ts'
 import { createDesk, openDesk, type Location } from '../../work-claims/examples/desk.mts'
-import type { Batch } from './maintainers.mts'
+import { prepareAvailable } from './available.mts'
+import { planTeam, type Batch } from './maintainers.mts'
 import { prepareProject, projectHost, type Approved, type ProjectHost, type Published } from './project-queue.mts'
 import { prepareTeam, type Host } from './team.mts'
 
@@ -241,6 +242,115 @@ test('an earlier ticket that became free comes first, also when this job did not
   const other = setup(t, { ...world(11, 12), pulls: [{ number: 7, files: [file(11)] }] })
   other.on[2] = () => { other.state.pulls = [] }
   assert.deepEqual(await other.run(), { ready: [12], why: { 11: 'overlapping work' } })
+})
+
+/** Both ways to use this host. The second one keeps busy workers out and chooses again after a change. */
+const entries: [string, (lead: Lead) => Promise<unknown>][] = [
+  ['prepareProject', lead => prepareProject([], lead)],
+  ['prepareAvailable', lead => {
+    const project = projectHost([], lead)
+    return prepareAvailable([], { ...project, worker: name => name,
+      batch: async () => ({ ...await project.batch(), counted: lead.desk.snapshot().outstanding.map(row => row.op) }) })
+  }],
+]
+/** The whole desk, opened again: each ticket with its worker. */
+function assigned({ location, time }: Lead) {
+  const desk = openDesk(location, () => time)
+  return desk.snapshot().outstanding.map(row => row.workKey + '/' + desk.lookup(row.op)!.assignment.holder).sort()
+}
+const busy = { pulls: [{ number: 7, files: [file(11)] }] }
+/** Only A can do 11. Both can do the others. An unrelated pull request holds a file of 11. */
+const shared = (t: TestContext, state: World = { ...world(11, 12, 13), ...busy }) => setup(t, state, n => n === 11 ? ['A'] : ['A', 'B'])
+
+test('a worker that moves to an earlier ticket leaves its own ticket to the next worker', async t => {
+  const wrong = world(11, 12, 13)
+  wrong.terms[11].files = [file(50)]
+  const changes: [string, World, (state: World) => void][] = [
+    ['the pull request is gone', { ...world(11, 12, 13), ...busy }, state => { state.pulls = [] }],
+    ['the published files are right again', wrong, state => { state.terms[11].files = [file(11), file(111)] }],
+    ['the ticket ranks first now', world(12, 13, 11), state => { state.order = [11, 12, 13] }],
+  ]
+  for (const [entry, run] of entries) for (const [name, state, change] of changes) {
+    const control = shared(t, structuredClone(state)), lead = shared(t, structuredClone(state))
+    await run(control)
+    assert.deepEqual(assigned(control), ['12/A', '13/B'], name)
+    lead.on[2] = () => change(lead.state)
+    await run(lead)
+    // One pass alone reserves nothing here. The next one starts from an empty desk.
+    if (entry === 'prepareProject') {
+      assert.deepEqual(assigned(lead), [], name)
+      lead.on = {}
+      await run(lead)
+    }
+    const clean = planTeam((await projectHost([], shared(t, lead.state)).batch()).batch, [], 10).choices.map(job => job.number + '/' + job.worker)
+    assert.deepEqual([assigned(lead), clean], [['11/A', '12/B'], ['11/A', '12/B']], entry + ', ' + name)
+  }
+})
+
+test('an earlier ticket moves nobody if its worker is taken, if it is still not ready or if the caller passes over it', async t => {
+  for (const [entry, run] of entries) {
+    // A has 12 already when 11 becomes free.
+    const late = shared(t)
+    late.on[3] = () => { late.state.pulls = [] }
+    await run(late)
+    assert.deepEqual(assigned(late), ['12/A', '13/B'], entry)
+    const stale = shared(t)
+    stale.on[2] = () => { stale.state.pulls = []; stale.state.terms[11].needs = { 9069: 9999 } }
+    await run(stale)
+    assert.deepEqual(assigned(stale), ['12/A', '13/B'], entry)
+    const alone = setup(t, { ...world(11, 12, 13), ...busy }, () => ['A'])
+    alone.on[2] = () => { alone.state.pulls = [] }
+    await run(alone)
+    assert.deepEqual(assigned(alone), entry === 'prepareProject' ? [] : ['11/A'])
+    // The lead refuses A for 11. Then A gets another ticket, and B keeps its own.
+    const refused = shared(t, world(11, 12, 13))
+    refused.current = job => job.number !== 11
+    await run(refused)
+    assert.deepEqual(assigned(refused), entry === 'prepareProject' ? ['12/B'] : ['12/B', '13/A'])
+  }
+  const lead = shared(t, world(11, 12, 13)), project = projectHost([], lead), { batch, steps } = await project.batch()
+  await prepareTeam({ ...batch, jobs: batch.jobs.map(job => job.number === 11 ? { ...job, workers: [] } : job) }, [], steps, project)
+  assert.deepEqual(assigned(lead), ['12/A', '13/B'])
+})
+
+test('the recheck repeats the caller’s own plan: its workers, its latest choice and its latest pass', async t => {
+  const lead = shared(t, world(12)), project = projectHost([], lead), first = await project.batch()
+  const only = (batch: Batch, ...names: string[]) => ({ ...batch, offers: batch.offers.filter(row => names.includes(row.optionId)) })
+  lead.current = () => false
+  await prepareTeam(first.batch, [], first.steps, project)
+  // The same pass again. Now the caller gives 12 to B alone.
+  lead.current = () => true
+  const jobs = first.batch.jobs.map(job => ({ ...job, workers: ['B'] }))
+  await prepareTeam({ ...first.batch, jobs }, [], first.steps, project)
+  assert.deepEqual(assigned(lead), ['12/B'])
+
+  const both = shared(t, world(12, 13)), host = projectHost([], both), plan = await host.batch()
+  await prepareTeam({ ...plan.batch, jobs: plan.batch.jobs.map(job => job.number === 12 ? { ...job, workers: ['B'] } : job) }, [], plan.steps, host)
+  assert.deepEqual(assigned(both), ['12/B', '13/A'])
+
+  const later = shared(t, world(11, 12)), again = projectHost([], later), before = await again.batch()
+  later.current = () => false
+  await prepareTeam(before.batch, [], before.steps, again)
+  // A has no part in the next pass, so its refused choice no longer counts.
+  later.current = () => true
+  later.state.pulls = busy.pulls
+  const { batch, steps } = await again.batch()
+  await prepareTeam(only(batch, 'B'), [], steps, again)
+  assert.deepEqual(assigned(later), ['12/B'])
+})
+
+test('a job that takes the last new work stops a later one, also after an earlier reservation', async t => {
+  const head = 'd'.repeat(40), workers: Record<number, string[]> = { 10: ['C'], 11: ['A'], 12: ['A'], 13: ['B'] }
+  const lead = setup(t, { ...world(10, 11, 12, 13), pulls: [{ number: 7, files: [file(11), file(111)] }] }, n => workers[n])
+  lead.edit = ({ batch }) => {
+    batch.newWork = 2
+    Object.assign(batch.jobs[1], { operation: 'repair', pull: 7, head })
+    batch.issues[1].pull = { number: 7, head, action: 'repair', writer: 'A' }
+  }
+  // The repair comes first and stops. Its worker is free for 12, so after 10 there is no new work left for 13.
+  lead.on[2] = () => { lead.state.terms[11].files = [file(50)] }
+  await lead.run()
+  assert.deepEqual(assigned(lead), ['10/C'])
 })
 
 test('the lead’s own live check still counts, and an approved ticket outside the page waits', async t => {
