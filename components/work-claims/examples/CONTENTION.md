@@ -33,7 +33,7 @@ The desk has no handover operation. So the example runs twice, first with the le
 
 ### Look up the lost result
 
-Save the whole request before you send it. After a lost reply, send it again with nothing changed, including `op`:
+Save the whole request before you send it. After a lost reply, send it again with nothing changed, including `op`. Here `store` is the shared lease store:
 
 ```ts
 changeHolder({
@@ -68,10 +68,10 @@ Here 101 starts with Ada again, and her lease runs out before she returns the wo
 | 100 s | Ada's return arrives | refused | same | Nobody |
 | 101 s | The lead knows that Ada stopped, but has not checked her checkout | refused, Ben still `blocked` | same | Nobody |
 | 110 s | The lead has checked both and calls `reconcile` | accepted | same | Nobody yet |
-| 110 s | Eve asks for 101 after generation 1 | generation 2, until 210 s | same | Eve |
+| 110 s | Eve asks for 101 after generation 1 and confirms | generation 2, until 210 s | same | Eve |
 | 111 s | Ben asks for 102 | `lost` | same | Eve |
 
-`lost` means that somebody has the file now, or that the request names an old generation, the wrong holder or a lease that is over. `blocked` means that no lease is in the way, but an earlier checkout is unresolved.
+`lost` means that somebody has the file now, or that the request names an old generation, the wrong holder or a lease that is over. `blocked` means that an earlier checkout is unresolved. Another lease may be in the way, too.
 
 **The end of a lease is not a return.** It does not show that Ada stopped or that her edits are safe. The desk cannot see either and trusts the lead's word, so the lead must really check both. Use `desk.lookup(op)` to read the original delivery. Do not reserve again just to look.
 
