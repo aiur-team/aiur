@@ -66,15 +66,6 @@
     },
     "ownerAction": "Maintainer only. Offline host and simulated service. No trial or live publication."
   },
-  "10460": {
-    "files": [
-      "components/work-claims/examples/CONTENTION.md"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9070": 9465
-    }
-  },
   "10461": {
     "files": [
       "components/group-triggers/review.ts",
@@ -87,6 +78,17 @@
       "9129": 9647
     },
     "ownerAction": "The installed test needs a maintainer. The second case stays held under #10417."
+  },
+  "10470": {
+    "files": [
+      "scripts/packages/cases/corrected-worker.handoff.test.mjs"
+    ],
+    "needs": {
+      "9063": 9497,
+      "9088": 9450,
+      "10345": 10353
+    },
+    "ownerAction": "One installed consumer check for the worker prompt. Keep the two existing correction files and #10661 with their writers."
   },
   "10488": {
     "files": [
@@ -149,7 +151,8 @@
   "10593": {
     "files": [
       "components/group-scheduler/examples/continuation.mts",
-      "components/group-scheduler/examples/continuation.test.mts"
+      "components/group-scheduler/examples/continuation.test.mts",
+      "components/group-scheduler/examples/continuation-join.mts"
     ],
     "needs": {
       "9069": 9445,
@@ -229,16 +232,6 @@
       "9172": 9701
     }
   },
-  "10626": {
-    "files": [
-      "components/group-queue/examples/planning-refresh.mts",
-      "components/group-queue/test/planning-refresh.test.mts"
-    ],
-    "needs": {
-      "9168": 9700,
-      "10344": 10355
-    }
-  },
   "10633": {
     "files": [
       "components/group-runner/src/session.ts",
@@ -272,29 +265,6 @@
       "9067": 9473
     },
     "ownerAction": "A project worker updates the reference. The local comparison can be checked independently within existing contributor terms."
-  },
-  "10641": {
-    "files": [
-      "scripts/packages/cases/ticket-history.handoff.test.mjs"
-    ],
-    "needs": {
-      "9284": 9694,
-      "10500": 10539
-    },
-    "ownerAction": "The installed consumer test is a project worker change. The local trace is available for independent comparison within existing terms."
-  },
-  "10642": {
-    "files": [
-      "components/group-triggers/examples/audit-observer.mts",
-      "components/group-triggers/examples/audit-observer.test.mts"
-    ],
-    "needs": {
-      "9127": 9539,
-      "9128": 9548,
-      "9191": 9546,
-      "9193": 9653,
-      "10583": 10614
-    }
   },
   "10643": {
     "files": [
@@ -372,5 +342,16 @@
       "9088": 9450
     },
     "ownerAction": "A project worker edits the tracker and the installed check together. A separate Intake replay will follow this handback."
+  },
+  "10663": {
+    "files": [
+      "components/group-triggers/examples/request-source.mts",
+      "components/group-triggers/examples/request-source.test.mts"
+    ],
+    "needs": {
+      "9127": 9539,
+      "9128": 9548,
+      "10583": 10614
+    }
   }
 }
