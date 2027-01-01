@@ -55,19 +55,33 @@
     "needs": {
       "9063": 9497
     },
-    "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
+    "ownerAction": "Wait for the confirmed late reply slice of #10417 and separate the shared session path before continuing. The installed case needs a maintainer."
   },
   "10408": {
     "files": [
       "components/group-intake/examples/OUTCOMES.md",
       "components/group-intake/src/submit.ts",
       "components/group-tracker/src/submission.ts",
-      "scripts/packages/cases/correction-notices.handoff.test.mjs"
+      "scripts/packages/cases/correction-notices.handoff.test.mjs",
+      "components/group-intake/src/outcomes.ts",
+      "components/group-intake/src/outcomes.test.ts",
+      "scripts/packages/cases/correction.handoff.test.mjs",
+      "components/group-intake/examples/outcomes.mts"
     ],
     "needs": {
       "9088": 9450
     },
-    "ownerAction": "These four files are the unresolved reservation. The six files of PR #10439 are held independently. Reconcile both before any edit or reassignment."
+    "ownerAction": "Preserve the stopped writer and original branch. Six correction paths for the handback. Keep the tracker and outcomes example from the prior PR held and unchanged."
+  },
+  "10417": {
+    "files": [
+      "components/group-runner/src/session.ts",
+      "components/group-runner/src/session-open.test.ts"
+    ],
+    "needs": {
+      "9063": 9497
+    },
+    "ownerAction": "Project worker resumes the saved local revision only after confirmation. No live provider or publication."
   },
   "10456": {
     "files": [

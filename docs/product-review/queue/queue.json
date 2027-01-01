@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.69",
+  "revision": "2027-01-01.70",
   "base": "2dcb0bf3992227c01002ec486bb5d8c5317b53f8",
-  "taken": "2027-01-01 09:05:51 UTC",
+  "taken": "2027-01-01 09:11:02 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -18,7 +18,6 @@
     "10494",
     "10487",
     "10417",
-    "10406",
     "10433",
     "10408",
     "10412",
@@ -36,14 +35,15 @@
     "10603",
     "10447",
     "10488",
-    "9064",
+    "10406",
     "10600",
     "10601",
     "10461",
     "10380",
-    "9254",
+    "9064",
     "10602",
     "10538",
+    "9254",
     "10457",
     "9906",
     "10371",
@@ -121,7 +121,6 @@
     "10494",
     "10487",
     "10417",
-    "10406",
     "10433",
     "10408",
     "10412",
@@ -137,14 +136,15 @@
     "10597",
     "10447",
     "10488",
-    "9064",
+    "10406",
     "10600",
     "10601",
     "10461",
     "10380",
-    "9254",
+    "9064",
     "10602",
     "10538",
+    "9254",
     "10457",
     "9906",
     "10371",
@@ -159,7 +159,6 @@
     "10153",
     "10541",
     "10544",
-    "10555",
     "10559",
     "10561",
     "10583",
@@ -324,7 +323,6 @@
       "10371",
       "10372",
       "10405",
-      "10406",
       "10408",
       "10412",
       "10413",
@@ -380,12 +378,12 @@
       "10237",
       "10374",
       "10376",
+      "10406",
       "10461",
       "10470",
       "10488",
       "10600",
       "10601",
-      "9064",
       "9319",
       "9322"
     ],
@@ -394,6 +392,10 @@
       "10239",
       "10380",
       "10602",
+      "9064"
+    ],
+    [
+      "10538",
       "9095",
       "9133",
       "9179",
@@ -403,7 +405,6 @@
       "9422"
     ],
     [
-      "10538",
       "9183",
       "9187",
       "9206",
@@ -669,6 +670,9 @@
       10413,
       10437,
       10461
+    ],
+    "10406": [
+      10417
     ],
     "10461": [
       10417
@@ -1564,10 +1568,11 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Save the guide list with the counted turn. Recover jobs saved before the change. Reconcile session.ts with #10417 before editing.",
+      "outcome": "Keep session.ts with #10417 until its late reply change is verified. Then save the guide list with the counted turn and recover earlier jobs.",
       "holds": [
+        "Waiting for #10417",
         "Check #10434 handback",
-        "reserved · Runner team"
+        "waiting · Runner team"
       ],
       "files": [
         "components/group-runner/src/session.ts",
@@ -1580,7 +1585,7 @@
       "needs": {
         "9063": 9497
       },
-      "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
+      "ownerAction": "Wait for the confirmed late reply slice of #10417 and separate the shared session path before continuing. The installed case needs a maintainer."
     },
     "10408": {
       "reports": [
@@ -1589,7 +1594,7 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "09:00 handback requested on #10447. Preserve #10439 and the three saved commits. Prove the actual worker received the changed check. Replay a change that remains blocked.",
+      "outcome": "Three local commits through e80891c3 preserved. Confirm the stopped generation before continuing six paths on #10439. Hold the other two PR paths.",
       "holds": [
         "PR #10439",
         "reserved · cloud-v1-claude"
@@ -1598,12 +1603,16 @@
         "components/group-intake/examples/OUTCOMES.md",
         "components/group-intake/src/submit.ts",
         "components/group-tracker/src/submission.ts",
-        "scripts/packages/cases/correction-notices.handoff.test.mjs"
+        "scripts/packages/cases/correction-notices.handoff.test.mjs",
+        "components/group-intake/src/outcomes.ts",
+        "components/group-intake/src/outcomes.test.ts",
+        "scripts/packages/cases/correction.handoff.test.mjs",
+        "components/group-intake/examples/outcomes.mts"
       ],
       "needs": {
         "9088": 9450
       },
-      "ownerAction": "These four files are the unresolved reservation. The six files of PR #10439 are held independently. Reconcile both before any edit or reassignment."
+      "ownerAction": "Preserve the stopped writer and original branch. Six correction paths for the handback. Keep the tracker and outcomes example from the prior PR held and unchanged."
     },
     "10412": {
       "reports": [
@@ -1641,10 +1650,10 @@
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
       "scope": "Attention Inbox",
-      "outcome": "Reader #10442 and #10545 landed. Reconcile parked checkout before edits. Keep uncertain activity separate from zero.",
+      "outcome": "Preserve the stopped reference study. Recheck what #10442 and #10545 already deliver before scoping remaining Inbox work. Commands files released.",
       "holds": [
         "Awaiting exact return files",
-        "reserved · cloud-v1-claude"
+        "assessment · cloud-v1-claude"
       ],
       "files": [],
       "needs": {}
@@ -1653,7 +1662,7 @@
       "offered": true,
       "title": "Verify · retain the Tests and Work Claims proofs and guard against missed regressions",
       "scope": "Proof replay",
-      "outcome": "Recover the saved proof branch. Replay Tests and Work Claims with the independent controls. A missing case, empty comparison or unexplained mismatch must fail.",
+      "outcome": "Keep saved 3a4296b7. Verify both comparison scripts catch missing and empty traces on current V1. Confirm all paths first.",
       "holds": [
         "Awaiting exact return files",
         "reserved · cloud-v1-claude"
@@ -1668,14 +1677,18 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "09:00 handback requested on #10447. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.",
+      "outcome": "Reapply the saved ID change at 85bdbdc0 in the two scoped files. Recover one original session on a late reply without giving back a turn. No live provider.",
       "holds": [
-        "Awaiting exact return files",
-        "Check #10434 handback",
-        "reserved · cloud-v1-claude"
+        "Check #10434 handback"
       ],
-      "files": [],
-      "needs": {}
+      "files": [
+        "components/group-runner/src/session.ts",
+        "components/group-runner/src/session-open.test.ts"
+      ],
+      "needs": {
+        "9063": 9497
+      },
+      "ownerAction": "Project worker resumes the saved local revision only after confirmation. No live provider or publication."
     },
     "10431": {
       "reports": [
@@ -2062,10 +2075,8 @@
       "offered": true,
       "title": "Dashboard · Preserve the project when counting a creator review in Commands",
       "scope": "Commands count",
-      "outcome": "Confirm the two Commands files are clear with the #10414 writer. Then fix the missing project on whole creator reviews.",
-      "holds": [
-        "waiting · available worker"
-      ],
+      "outcome": "The Inbox author confirmed both paths free. Correct the whole creator review count alongside a scalar question.",
+      "holds": [],
       "files": [
         "components/dashboard/examples/build/commands.mts",
         "components/dashboard/build-commands.test.ts"
