@@ -109,9 +109,15 @@ function complete(tree: Tree): Tree {
   return result
 }
 
+/** Visit what a node holds, with the types in its comments. */
+function inside(ts: typeof Compiler, node: Compiler.Node, visit: (node: Compiler.Node) => void) {
+  for (const note of (node as { jsDoc?: Compiler.Node[] }).jsDoc ?? []) visit(note)
+  ts.forEachChild(node, visit)
+}
+
 /**
- * What one file outside components names. `imports` are values, types, later imports and files beside it. `near` is every other
- * text that can be the path of a file beside it. `open` says that it computes a name, so it can use anything.
+ * What one file outside components names. `imports` are values, types, later imports and files beside it. `near` is every
+ * text that can be the path of a file, from this folder or from the root. `open` says that it computes a name, so it can use anything.
  */
 function links(ts: typeof Compiler, file: string, code: string) {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true), imports: string[] = [], near: string[] = []
@@ -119,14 +125,13 @@ function links(ts: typeof Compiler, file: string, code: string) {
   function visit(node: Compiler.Node) {
     const call = ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || /^(?:require(?:\.resolve)?|import\.meta\.resolve)$/.test(node.expression.getText()))
     const beside = ts.isNewExpression(node) && node.expression.getText() === 'URL' && node.arguments?.[1]?.getText() === 'import.meta.url'
-    const name = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier : ts.isExternalModuleReference(node) ? node.expression :
+    const name = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isJSDocImportTag(node) ? node.moduleSpecifier : ts.isExternalModuleReference(node) ? node.expression :
       ts.isImportTypeNode(node) ? ts.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument : call || beside ? node.arguments?.[0] : undefined
-    if (name && ts.isStringLiteralLike(name)) beside && !name.text.startsWith('.') ? near.push('./' + name.text) : imports.push(name.text)
+    // A file beside it can have a name without a dot in front. That one is found by its text.
+    if (name && ts.isStringLiteralLike(name)) { if (!beside || name.text.startsWith('.')) imports.push(name.text) }
     else if (call || name) open = true
-    if (ts.isStringLiteralLike(node) && /^\.{1,2}\//.test(node.text)) near.push(node.text)
-    // A type in a comment counts too.
-    for (const note of (node as { jsDoc?: Compiler.Node[] }).jsDoc ?? []) visit(note)
-    ts.forEachChild(node, visit)
+    if (ts.isStringLiteralLike(node) && /^\S+$/.test(node.text) && /^\.{1,2}\/|\.\w+$/.test(node.text)) near.push(node.text)
+    inside(ts, node, visit)
   }
   visit(source)
   for (const { fileName } of source.referencedFiles) imports.push(fileName.startsWith('.') ? fileName : './' + fileName)
@@ -140,7 +145,7 @@ const last = new Map<string, ReturnType<typeof links>>()
  * `lost` says what such a file imports and nobody finds in V1, and `open` which files can import anything.
  */
 function follow(affectedBy: Graph, ts: typeof Compiler, tree: Tree) {
-  const inside = affectedBy(tree), edges = new Map<string, Set<string>>(), lost: [string, string][] = [], open = new Set<string>()
+  const graph = affectedBy(tree), edges = new Map<string, Set<string>>(), lost: [string, string][] = [], open = new Set<string>()
   for (const [path, { code }] of tree) {
     if (!outside(path)) continue
     if (last.get(path)?.code !== code) last.set(path, links(ts, path, code))
@@ -159,14 +164,14 @@ function follow(affectedBy: Graph, ts: typeof Compiler, tree: Tree) {
         if (/^(?:[#/]|file:)/.test(name)) open.add(path)
       }
     }
-    for (const name of found.near) if (tree.has(at(name))) edge(at(name))
+    for (const name of found.near) for (const file of [at(name), name]) if (tree.has(file)) edge(file)
   }
   function reached(changed: string[]) {
-    let found = inside(changed)
+    let found = graph(changed)
     for (let size = -1; size !== found.size;) {
       size = found.size
       const more = [...found].flatMap(path => [...edges.get(path) ?? []]).filter(path => !found.has(path))
-      if (more.length) found = inside([...found, ...more])
+      if (more.length) found = graph([...found, ...more])
     }
     return found
   }
@@ -235,8 +240,10 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
   }
   const feeds = (path: string) => used(path) || manifest(path, used)
   const landed = compare(before, after)
-  // Code outside components can also open an assigned file by its path from the root.
-  const callers = users([...files, ...all.filter(path => outside(path) && trees.some(tree => files.some(file => tree.get(path)?.code.includes(file))))])
+  // Code can also open an assigned file by its path. From a component to a file outside, each path has the whole path from the root in it.
+  // CI's graph knows what one component opens in another.
+  const opens = (path: string, file: string) => script.test(path) && (outside(path) || !file.startsWith('components/')) && trees.some(tree => tree.get(path)?.code.includes(file))
+  const callers = users([...files, ...all.filter(path => files.some(file => opens(path, file)))])
   return {
     feeds, inputs: () => all.filter(path => !files.includes(path) && feeds(path)).sort(),
     changed: landed.find(path => callers.has(path) || (own ? feeds(path) : firm(path))), reached: landed.find(feeds),
@@ -260,7 +267,7 @@ function imported(ts: typeof Compiler, text: string) {
   function visit(node: Compiler.Node) {
     const name = ts.isStringLiteralLike(node) && /^@aiur\/[\w-]+(?=\/|$)/.exec(node.text)?.[0]
     if (name) names.add(name)
-    ts.forEachChild(node, visit)
+    inside(ts, node, visit)
   }
   visit(ts.createSourceFile('code.mts', text, ts.ScriptTarget.Latest, true))
   return [...names]

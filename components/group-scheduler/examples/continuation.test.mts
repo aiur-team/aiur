@@ -213,7 +213,7 @@ test('each kind of caller outside components counts when a landing adds, changes
   const name = 'components/a/package.json', lib = { [name]: '{"name":"@aiur/a"}\n' }
   const places = ['docs/u.mts', 'scripts/deep/u.mjs', 'checks/u.cjs', '.github/u.js', 'u.mts'], up = (file: string) => '../'.repeat(file.split('/').length - 1) || './'
   const forms = ["import '~'\n", "export * from '~'\n", "import type { T } from '~'\n", "type T = import('~').T\n", "await import('~')\n", "require('~')\n", "import o = require('~')\n", "new URL('~', import.meta.url)\n", "import.meta.resolve('~')\n",
-    "const load = createRequire(import.meta.url)\nload('~')\n", "require.resolve('~')\n", "/** @type {import('~').T} */\nlet x\n", "import '~?x'\n", "import '~#x'\n", "readFileSync('" + target + "')\n", "import '@aiur/a'\n", "import('@aiur/a/target')\n"]
+    "const load = createRequire(import.meta.url)\nload('~')\n", "require.resolve('~')\n", "/** @type {import('~').T} */\nlet x\n", "import '~?x'\n", "import '~#x'\n", "readFileSync('" + target + "')\n", "import '@aiur/a'\n", "import('@aiur/a/target')\n", "/** @type {import('@aiur/a/target').T} */\nlet x\n", "/** @import { T } from '@aiur/a/target' */\n"]
   const w = setup(t, { extra: lib })
   async function counts(before: Record<string, string>, after: Record<string, string>, file: string, gone?: string) {
     const first = w.only({ ...before })
@@ -244,6 +244,14 @@ test('each kind of caller outside components counts when a landing adds, changes
   const chain = { 'docs/1.mts': code, 'docs/2.mts': "import './1.mts'\n", 'docs/3.mts': "import './2.mts'\nimport './4.mts'\n", 'docs/4.mts': "import './3.mts'\n" }
   for (const file of ['docs/3.mts', 'docs/4.mts']) await counts(chain, { [file]: chain[file as keyof typeof chain] + '// changed\n' }, file)
   await counts({ ...chain, 'components/e/y.ts': "import '../../docs/3.mts'\n" }, { 'components/e/y.ts': "import '../../docs/3.mts' // changed\n" }, 'components/e/y.ts')
+})
+
+test('a component that opens an assigned file outside components by its path is a caller', async t => {
+  const model = 'docs/formal/X/s.mts', user = 'components/e/z.ts', w = setup(t, { files: [model], extra: { [model]: 'export {}\n' } }), local = w.own({ work: { [model]: 'export {}\n' } })
+  for (const [file, code] of [[user, `readFileSync('${model}')\n`], [user, `join(import.meta.dirname, '../../${model}')\n`], [user, `import.meta.resolve('../../${model}')\n`],
+    [user, `const load = createRequire(import.meta.url)\nload('../../${model}')\n`], ['components/e/z.mjs', `/** @type {import('../../${model}').T} */\nlet x\n`]])
+    for (const side of [local, 'elsewhere' as const]) assert.deepEqual(await w.ask(w.only({ [file]: code }), { local: side }), changed(file), code)
+  assert.equal((await w.ask(w.only({ [user]: "readFileSync('docs/formal/X/other.mts')\n" }), { local })).decision, 'continue')
 })
 
 test('a landed file outside components with a computed import can use the work, so it holds', async t => {
@@ -344,7 +352,7 @@ test('code outside components counts with what it imports', async t => {
 test('each way to import a file outside components counts, and one that nobody can follow holds', async t => {
   const leaf = 'scripts/two.mts', work = { [target]: "import '../../../scripts/two.mts'\n" }
   for (const code of ["export * from './x.mts'\n", "require('./x.mts')\n", "import('./x.mts')\n", 'import(`./x.mts`)\n', "import o = require('./x.mts')\n", "type T = import('./x.mts').T\n", "new URL('./x.mts', import.meta.url)\n", "new URL('x.mts', import.meta.url)\n",
-    '/// <reference path="./x.mts" />\n', '/// <reference path="x.mts" />\n']) {
+    '/// <reference path="./x.mts" />\n', "/** @import { T } from './x.mts' */\n", "join(import.meta.dirname, 'x.mts')\n", '/// <reference path="x.mts" />\n']) {
     const w = setup(t, { extra: { [leaf]: code, 'scripts/x.mts': 'export {}\n' } }), local = w.own({ work })
     assert.equal((await w.ask(w.only({ 'docs/new.md': 'x' }), { local })).decision, 'continue', code)
     assert.deepEqual(await w.ask(w.only({ 'scripts/x.mts': '// changed\n' }), { local }), changed('scripts/x.mts'), code)
@@ -355,13 +363,20 @@ test('each way to import a file outside components counts, and one that nobody c
     assert.deepEqual(await w.ask(w.only({ 'scripts/x.mts': '// changed\n' }), { local }), changed('scripts/x.mts'), name)
     assert.deepEqual(await w.ask(w.only({ 'docs/new.md': 'x' }), { local }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [leaf + ' imports scripts/' + name.slice(2)] }, name)
   }
+  // The run can miss a part that opens a file later. Its path in the text is enough.
+  for (const code of ["export const f = () => readFileSync('docs/formal/X/d.json')\n", "export const f = () => readFileSync(join(import.meta.dirname, '../docs/formal/X/d.json'))\n"]) {
+    const late = setup(t, { extra: { [leaf]: code, 'docs/formal/X/d.json': '{}\n' } })
+    assert.deepEqual(await late.ask(late.only({ 'docs/formal/X/d.json': '{"a":1}\n' }), { local: late.own({ work }) }), changed('docs/formal/X/d.json'), code)
+    assert.equal((await late.ask(late.only({ 'docs/new.md': 'x' }), { local: late.own({ work }) })).decision, 'continue')
+  }
   // The landing brings the file that was missing, and an import cycle ends.
   const bring = setup(t, { extra: { [leaf]: "import './gone.mts'\n" } })
   assert.deepEqual(await bring.ask(bring.only({ 'scripts/gone.mts': 'export {}\n' }), { local: bring.own({ work }) }), changed('scripts/gone.mts'))
   const ring = setup(t, { extra: { [leaf]: "import './x.mts'\n", 'scripts/x.mts': "import './two.mts'\n" } })
   assert.deepEqual(await ring.ask(ring.only({ 'docs/new.md': 'x' }), { local: ring.own({ work }) }), { decision: 'continue', inputs: [leaf, 'scripts/x.mts'] })
   const gone = leaf + ' imports scripts/gone.mts', hidden = leaf + ' has a computed import or path'
-  for (const [code, why] of [["import './gone.mts'\n", gone], ["type T = import('./gone.mts').T\n", gone], ['import(name)\n', hidden], ["require('./' + name)\n", hidden], ['import()\n', hidden], ["import './one.mts'\nimport(name)\n", hidden], ['new URL(name, import.meta.url)\n', hidden],
+  for (const [code, why] of [["import './gone.mts'\n", gone], ["type T = import('./gone.mts').T\n", gone], ["export * from './gone.mts'\n", gone], ["import o = require('./gone.mts')\n", gone],
+    ["/** @type {import('./gone.mts').T} */\nlet x\n", gone], ["/** @import { T } from './gone.mts' */\n", gone], ['import(name)\n', hidden], ["require('./' + name)\n", hidden], ['import()\n', hidden], ["import './one.mts'\nimport(name)\n", hidden], ['new URL(name, import.meta.url)\n', hidden],
     ["import 'preact'\n", leaf + ' imports preact'], ["import '@aiur/none'\n", leaf + ' imports @aiur/none']]) {
     const answer = { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [why] }, w = setup(t, { extra: { [leaf]: code } }), docs = w.only({ 'docs/new.md': 'x' })
     assert.deepEqual(await w.ask(docs, { local: w.own({ work }) }), answer, code)
