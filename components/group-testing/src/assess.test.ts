@@ -37,6 +37,14 @@ test('deduplicate observations, reject contradictions and empty selections', () 
     'invalid_evidence')
 })
 
+test('a repeat or a changed copy is recognised after other reports arrive', () => {
+  const first = { ...pass, order: 1 }, second = { ...pass, observationId: 'O2', attempt: 'b', order: 2 }
+  const between = report([first, second, { ...first }], [g1])
+  assert.deepEqual(between.passed, [g1])
+  assert.deepEqual(between.history, [first, second])
+  assert.equal(assess({ digest: 'D', required: [g1], observations: [first, second, { ...first, result: 'fail' }] }), 'invalid_evidence')
+})
+
 test('a separate ordered rerun resolves failure while preserving its evidence', () => {
   const fail = { ...pass, result: 'fail', order: 1 } as const
   const retry = { ...pass, observationId: 'O2', attempt: 'b', evidence: 'new', order: 2 }
