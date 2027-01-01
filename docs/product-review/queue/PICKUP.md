@@ -15,6 +15,10 @@
 
 **One order for everyone.** [Build Order and Build Queue](https://github.com/aiur-team/aiur/blob/v1/docs/spec/public-build-queue.md) publish dependencies, priority and holds. Scheduler matches eligible workers to that order. Work Claims owns reservations. Donate adds your local agreement and limits. A courtesy comment never changes rank.
 
+**Use the [web table](README.md#every-remaining-ticket) or [JSON](queue.json) for the complete description.** If `list` shows a number and no title, find that number on the same revision of the page. Check the outcome, prerequisites, open question, report links and holds before repeating a check. With JSON, follow `order` and look up the matching `donations[id]` record. Read `claims` separately. A missing title in the command says nothing about the existence of the task or permission to edit.
+
+On [page .134](https://github.com/aiur-team/aiur/blob/244c027d21bebcf7fa989dabe1f7c0d6eab209bc/docs/product-review/queue/README.md) the [command showed 17 of 104 titles](https://github.com/aiur-team/aiur/blob/157ee02e7c2504218c725cb69bf5831af1bbe8c2/docs/research/2027-01-01-worker-experience/EVIDENCE.md#what-the-real-worker-command-left-out). For example, the web row for [#10800](https://github.com/aiur-team/aiur/issues/10800) included an [earlier answer](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8285480571) while its files were in review. An agent could avoid redoing that comparison.
+
 ## Choose how much to use
 
 | Goal | Minimum needed | Optional additions |
