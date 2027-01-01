@@ -127,8 +127,6 @@
       "components/group-scheduler/examples/maintainers.test.mts",
       "components/group-scheduler/examples/selection.mts",
       "components/group-scheduler/examples/selection.test.mts",
-      "components/group-scheduler/examples/team.mts",
-      "components/group-scheduler/examples/team.test.mts",
       "components/group-scheduler/examples/prepare.test.mts",
       "components/group-scheduler/examples/pickup.test.mts",
       "components/group-scheduler/examples/README.md"
@@ -274,18 +272,6 @@
     },
     "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
   },
-  "10576": {
-    "files": [
-      "docs/formal/BO-23.mts",
-      "docs/formal/BO-23/pools.mts",
-      "components/group-quota/test/pool-comparison.test.ts"
-    ],
-    "needs": {
-      "9144": 9659,
-      "9145": 9673
-    },
-    "ownerAction": "The model edit requires a project worker. Independent comparisons can use the same evidence within existing permissions."
-  },
   "10580": {
     "files": [
       "components/group-scheduler/examples/contributor.test.mts"
@@ -294,17 +280,6 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
-    }
-  },
-  "10582": {
-    "files": [
-      "components/group-quota/examples/ordered-windows.mts",
-      "components/group-quota/test/listener.test.ts"
-    ],
-    "needs": {
-      "9144": 9659,
-      "9145": 9673,
-      "10557": 10578
     }
   },
   "10583": {
@@ -429,5 +404,52 @@
       "9131": 9550,
       "10540": 10549
     }
+  },
+  "10600": {
+    "files": [
+      "components/donate/desk.mts",
+      "components/donate/pickup.ts",
+      "components/donate/pickup.test.mjs",
+      "components/donate/test-services.mjs"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    },
+    "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+  },
+  "10601": {
+    "files": [
+      "components/group-scheduler/examples/team.mts",
+      "components/group-scheduler/examples/team.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    },
+    "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+  },
+  "10602": {
+    "files": [
+      "components/donate/dispatch.mjs",
+      "components/donate/donate.mjs",
+      "components/donate/preview.mjs",
+      "components/donate/feedback.mjs",
+      "components/donate/queue.ts",
+      "components/donate/README.md",
+      "components/donate/SKILL.md",
+      "components/donate/feedback.test.mjs",
+      "components/donate/cli.test.mjs",
+      "components/donate/queue.test.mjs",
+      "docs/spec/volunteer-agents.md"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    },
+    "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
   }
 }

@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.66",
-  "base": "4cb167345800dbe7dd7c44b7b280e7839bd53ae4",
-  "taken": "2027-01-01 08:52:11 UTC",
+  "revision": "2027-01-01.67",
+  "base": "2dcb0bf3992227c01002ec486bb5d8c5317b53f8",
+  "taken": "2027-01-01 08:59:08 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 100,
+    "queued": 101,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -31,17 +31,19 @@
     "10553",
     "10574",
     "10580",
-    "10582",
     "10585",
     "10593",
     "10596",
     "10597",
     "10447",
-    "10538",
     "9064",
+    "10600",
+    "10601",
     "10461",
     "10380",
     "9254",
+    "10602",
+    "10538",
     "10457",
     "9906",
     "10371",
@@ -60,7 +62,6 @@
     "10559",
     "10561",
     "10567",
-    "10576",
     "10583",
     "10584",
     "10586",
@@ -133,14 +134,16 @@
     "10553",
     "10574",
     "10580",
-    "10582",
     "10585",
     "10447",
-    "10538",
     "9064",
+    "10600",
+    "10601",
     "10461",
     "10380",
     "9254",
+    "10602",
+    "10538",
     "10457",
     "9906",
     "10371",
@@ -158,8 +161,6 @@
     "10555",
     "10559",
     "10561",
-    "10567",
-    "10576",
     "10583",
     "10584",
     "10376",
@@ -292,9 +293,7 @@
     "10561": 2,
     "10567": 2,
     "10574": 1,
-    "10576": 2,
     "10580": 1,
-    "10582": 1,
     "10583": 2,
     "10584": 2,
     "10585": 1,
@@ -304,7 +303,10 @@
     "10596": 1,
     "10597": 1,
     "10598": 2,
-    "10599": 2
+    "10599": 2,
+    "10600": 1,
+    "10601": 1,
+    "10602": 1
   },
   "waves": [
     [
@@ -353,9 +355,7 @@
       "10561",
       "10567",
       "10574",
-      "10576",
       "10580",
-      "10582",
       "10583",
       "10584",
       "10585",
@@ -382,7 +382,8 @@
       "10376",
       "10461",
       "10470",
-      "10538",
+      "10600",
+      "10601",
       "9064",
       "9319",
       "9322"
@@ -391,6 +392,7 @@
       "10236",
       "10239",
       "10380",
+      "10602",
       "9095",
       "9133",
       "9179",
@@ -400,6 +402,7 @@
       "9422"
     ],
     [
+      "10538",
       "9183",
       "9187",
       "9206",
@@ -675,7 +678,19 @@
     "10538": [
       10494,
       10456,
+      10593,
+      10600,
+      10601,
+      10602
+    ],
+    "10600": [
       10593
+    ],
+    "10601": [
+      10593
+    ],
+    "10602": [
+      10600
     ]
   },
   "donations": {
@@ -1885,8 +1900,6 @@
         "components/group-scheduler/examples/maintainers.test.mts",
         "components/group-scheduler/examples/selection.mts",
         "components/group-scheduler/examples/selection.test.mts",
-        "components/group-scheduler/examples/team.mts",
-        "components/group-scheduler/examples/team.test.mts",
         "components/group-scheduler/examples/prepare.test.mts",
         "components/group-scheduler/examples/pickup.test.mts",
         "components/group-scheduler/examples/README.md"
@@ -1982,10 +1995,10 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "First shared decision in #10593. Hook project and lead callers to it independently after landing. Keep the two-return trial fixed to one base.",
+      "outcome": "Use the shared decision in #10593. Project caller #10601 and lead #10600 can proceed together after it lands. Contributor commands #10602 follow #10600. Keep the trial fixed to one base.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10494, #10456, #10593",
+        "Waiting for #10494, #10456, #10593, #10600, #10601, #10602",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2042,7 +2055,7 @@
       "outcome": "Address the intake limit with a rival and preserve stateful host calls on #10594. Keep both files held.",
       "holds": [
         "PR #10594",
-        "review · Cloud C"
+        "active · Cloud C"
       ],
       "files": [
         "components/group-scheduler/examples/available.mts",
@@ -2131,9 +2144,7 @@
       "title": "Project Setup · Invalidate an installed preview when an inherited default changes",
       "scope": "Setup preview",
       "outcome": "Bind the proposed inherited setting and owner revision to the Setup preview. Check stale with no writes and fresh approval without a partial result.",
-      "holds": [
-        "active · Cloud C"
-      ],
+      "holds": [],
       "files": [
         "scripts/packages/cases/setup.test.mjs"
       ],
@@ -2175,30 +2186,6 @@
       },
       "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
     },
-    "10576": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10576#issuecomment-8276658654"
-      ],
-      "question": "Can the model claim 64 points for an unidentified pool even when the aggregate correctly stays unknown?",
-      "offered": true,
-      "title": "Verify · Compare each Quota pool with the implementation when account identity is unknown",
-      "scope": "Quota pool comparison",
-      "outcome": "Verify #10591 on landing. Compare individual pools, known aliases and withheld readings as well as the aggregate.",
-      "holds": [
-        "PR #10591",
-        "review · Cloud D"
-      ],
-      "files": [
-        "docs/formal/BO-23.mts",
-        "docs/formal/BO-23/pools.mts",
-        "components/group-quota/test/pool-comparison.test.ts"
-      ],
-      "needs": {
-        "9144": 9659,
-        "9145": 9673
-      },
-      "ownerAction": "The model edit requires a project worker. Independent comparisons can use the same evidence within existing permissions."
-    },
     "10580": {
       "question": "Does the entire prepareTeam path agree with contributor pickup when an open PR names no ticket and two processes compete?",
       "offered": true,
@@ -2215,26 +2202,6 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
-      }
-    },
-    "10582": {
-      "question": "With two weekly limits and different resets, does the configured plan or the first sorted limit set the schedule?",
-      "offered": true,
-      "title": "Quota · Preserve the designated weekly limit when two windows have the same duration",
-      "scope": "Quota window identity",
-      "outcome": "Verify the same-duration schedule, account and period identity in #10595 after landing. Real provider measurements stay open.",
-      "holds": [
-        "PR #10595",
-        "review · Cloud F"
-      ],
-      "files": [
-        "components/group-quota/examples/ordered-windows.mts",
-        "components/group-quota/test/listener.test.ts"
-      ],
-      "needs": {
-        "9144": 9659,
-        "9145": 9673,
-        "10557": 10578
       }
     },
     "10583": {
@@ -2425,6 +2392,80 @@
         "9131": 9550,
         "10540": 10549
       }
+    },
+    "10600": {
+      "question": "After V1 moves, can the same confirmed operation be distinguished from an unrelated or unresolved pickup without a second ledger?",
+      "offered": true,
+      "title": "Donate · Report the Scheduler decision for a confirmed pickup after an unrelated landing",
+      "scope": "Confirmed claim read",
+      "outcome": "Report the shared Scheduler result through the existing lead read. Keep original identity and uncertain claims. Fixed terms stay fixed.",
+      "holds": [
+        "Waiting for #10593",
+        "waiting · available worker"
+      ],
+      "files": [
+        "components/donate/desk.mts",
+        "components/donate/pickup.ts",
+        "components/donate/pickup.test.mjs",
+        "components/donate/test-services.mjs"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      },
+      "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+    },
+    "10601": {
+      "question": "Can project and contributor callers observing the same changed input disagree on whether the current confirmed operation can continue?",
+      "offered": true,
+      "title": "Scheduler · Recheck a confirmed project worker on the same desk after a landing",
+      "scope": "Project continuation",
+      "outcome": "Use the shared decision when a project worker reaches a command boundary. Keep the first operation and return route intact.",
+      "holds": [
+        "Waiting for #10593",
+        "waiting · available worker"
+      ],
+      "files": [
+        "components/group-scheduler/examples/team.mts",
+        "components/group-scheduler/examples/team.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      },
+      "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+    },
+    "10602": {
+      "question": "Does a confirmed contributor resume only work proven unaffected while keeping the originally agreed terms and a valid return?",
+      "offered": true,
+      "title": "Donate · Show the shared decision at command boundaries and preserve the same return",
+      "scope": "Command continuation",
+      "outcome": "Use the confirmed shared result for opted-in work. Keep new pickup, fixed terms, reviewed revisions and returns distinct.",
+      "holds": [
+        "Waiting for #10600",
+        "waiting · available worker"
+      ],
+      "files": [
+        "components/donate/dispatch.mjs",
+        "components/donate/donate.mjs",
+        "components/donate/preview.mjs",
+        "components/donate/feedback.mjs",
+        "components/donate/queue.ts",
+        "components/donate/README.md",
+        "components/donate/SKILL.md",
+        "components/donate/feedback.test.mjs",
+        "components/donate/cli.test.mjs",
+        "components/donate/queue.test.mjs",
+        "docs/spec/volunteer-agents.md"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      },
+      "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
     }
   },
   "claims": [
@@ -2530,14 +2571,15 @@
       "packetDigest": "539e192952b738731ae401aaedd1c60f3e8b733c4345fe83033f2ca70f055215"
     },
     {
-      "issue": 10567,
-      "op": "c6fc793d9e79658cf943e71bea023c6c67223fdc946f22699577c2189efc60f1",
-      "generation": "1",
-      "expiresAtMs": 1798800582636,
+      "issue": 10553,
+      "op": "28fdf546a03a8c7fd03e004850b64474221825e7654428fef502b13a3135d71a",
+      "generation": "2",
+      "expiresAtMs": 1798800800723,
       "files": [
-        "scripts/packages/cases/setup.test.mjs"
+        "components/group-scheduler/examples/available.mts",
+        "components/group-scheduler/examples/available.test.mts"
       ],
-      "packetDigest": "ada31e8d2fc6b445aad8832e46bbc00a103169e3148b2749a725d4b806cf0712"
+      "packetDigest": "b0b30440309d28cdcbb90021224a33e3e72bcba643be3a094cf1cf3fa4dd5dea"
     }
   ]
 }
