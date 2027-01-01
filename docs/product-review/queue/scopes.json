@@ -296,19 +296,6 @@
       "10500": 10539
     }
   },
-  "10725": {
-    "files": [
-      "components/merge-queue/src/resume.ts",
-      "components/merge-queue/test/shared-landing.test.mts"
-    ],
-    "needs": {
-      "9100": 9460,
-      "9101": 9885,
-      "9102": 9885,
-      "9103": 9900,
-      "10607": 10611
-    }
-  },
   "10735": {
     "files": [
       "components/donate/SKILL.md"
@@ -422,6 +409,48 @@
       "10540": 10549,
       "10599": 10631,
       "10732": 10747
+    }
+  },
+  "10755": {
+    "files": [
+      "docs/formal/BO-19/run.mts",
+      "docs/formal/BO-19/run.test.mts",
+      "components/group-workflow/instance-comparison.test.ts"
+    ],
+    "needs": {
+      "9130": 9542,
+      "9131": 9550
+    },
+    "ownerAction": "A project writer for the formal files. Independent reader to compare the actual runtime result. Owner decides on the reviewed revision."
+  },
+  "10756": {
+    "files": [
+      "scripts/packages/cases/queue-idle.handoff.test.mjs"
+    ],
+    "needs": {
+      "9127": 9539,
+      "9128": 9548,
+      "9167": 9742,
+      "9168": 9700,
+      "9192": 9653,
+      "10343": 10351,
+      "10344": 10355
+    },
+    "ownerAction": "Project writer on the installed case. Have a separate reader check the episode counts and the reloaded observations."
+  },
+  "10757": {
+    "files": [
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9172": 9701,
+      "10553": 10594,
+      "10603": 10628,
+      "10671": 10676,
+      "10700": 10706,
+      "10724": 10742
     }
   }
 }
