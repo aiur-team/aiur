@@ -14,15 +14,14 @@ export type ReceiptHost<S extends Receipts> = Omit<Host<S>, 'delivery'> & {
   /** Ask the endpoint about this message, with all that it knows under its ID. `deliver` decides which facts belong to this attempt. An empty list means that it knows nothing now. Use null or an error if it did not answer. Limit its time. */
   observe(key: Direction): Promise<readonly Observation[] | null>
 }
-/** `saved` means that this look added a fact. Every other line is only a view, and `unanswered` says that even the view is old. */
-export type Look = { id: string, look: 'saved' | 'nothing new' | 'unanswered', receipt: ReturnType<typeof readReceipt> }
+/** `saved` means that this look added a fact. `unanswered` shows only what was known before. After `failed` the save is in doubt, so look again. It needs a person if it stays. */
+export type Look = { id: string, look: 'saved' | 'nothing new' | 'unanswered' | 'failed', receipt: ReturnType<typeof readReceipt> }
 
 const view = (saved: Saved, { nowMs, readUntilMs, origin }: ReturnType<ReceiptHost<Receipts>['now']>) =>
   readReceipt(saved.key, { lookup: 'existing', saved, origin, nowMs, readUntilMs, observations: [] })
 
-/** What is known about the message, without the deadline. Time alone also changes `missed`. */
-const known = ({ status: { receipt, turn, acceptedTask, ...more }, issued, deliveredAtMs, consumedAtMs }: Saved) =>
-  [receipt, turn, acceptedTask, 'taskConflict' in more, issued, deliveredAtMs, consumedAtMs]
+/** The facts that decide what may happen next. `missed` is not one of them, because time alone also changes it. */
+const known = ({ status: { receipt, acceptedTask, ...more }, issued }: Saved) => [receipt, acceptedTask, 'taskConflict' in more, issued]
 
 /**
  * Save what `deliver` decided only if it has a new fact. A look or a repeated send after the deadline would else record a miss,
@@ -38,28 +37,34 @@ export function keep({ messages }: Receipts, id: string, save: Saved | undefined
 
 /**
  * Save the evidence for every saved message, each in its own transaction. Repeat it after a lost reply: the same evidence changes nothing.
- * A delivery that is first seen after the deadline is a new fact, so it also records the miss.
+ * Any new fact short of a read, such as `queued` or `delivered`, also records the miss if it is first seen after the deadline.
  */
 export async function saveReceipts<S extends Receipts>(inbox: ReturnType<typeof openInbox<S>>, host: ReceiptHost<S>) {
   const looks: Look[] = []
   for (const [id, { key }] of inbox.read().messages) {
-    const answer = await host.observe(key).catch(() => null)
-    looks.push(inbox.change((state): Look => {
+    let answer: Awaited<ReturnType<typeof host.observe>> = null
+    try { answer = await host.observe(key) } catch { /* The same as no answer. */ }
+    // A fault with one message is reported, and the next one is still saved.
+    try { looks.push(inbox.change((state): Look => {
       const saved = state.messages.get(id)!, now = host.now(state, id)
       if (!answer) return { id, look: 'unanswered', receipt: view(saved, now) }
       let look: Look['look'] = 'nothing new'
-      deliver({ ...saved.key, settingsRevision: now.settings.revision, operation: 'reconcile' }, { transact(_, __, decide) {
+      const result = deliver({ ...saved.key, settingsRevision: now.settings.revision, operation: 'reconcile' }, { transact(_, __, decide) {
         const { save, result } = decide({ ...now, lookup: 'existing', saved, observations: answer })
         if (keep(state, id, save)) look = 'saved'
         return result
       } })
-      return { id, look, receipt: view(state.messages.get(id)!, now) }
-    }))
+      // A damaged record or an unreadable fact gives this. Then nothing was saved, also if another fact in the answer was good.
+      return { id, look: result === 'unavailable' ? 'failed' : look, receipt: view(state.messages.get(id)!, now) }
+    })) } catch { looks.push({ id, look: 'failed', receipt: 'unavailable' }) }
   }
   return looks
 }
 
-/** What is saved about the message of this finding, or undefined if it was never issued. Use it as `delivery` of the inbox. */
+/**
+ * What is saved about the message of this finding, or undefined if it was never issued. Use it as `delivery` of the inbox.
+ * After `readUntilMs` also a saved read is `locked`. Its finding is open again and holds the later ones until the host renews the right to read.
+ */
 export function savedDelivery<S extends Receipts>(state: S, id: string, host: Pick<ReceiptHost<S>, 'now'>) {
   const saved = state.messages.get(id)
   if (!saved) return
@@ -71,6 +76,9 @@ export function savedDelivery<S extends Receipts>(state: S, id: string, host: Pi
 
 /** One pass: save the evidence, read it again, then give each finding that is still open its try. A `conflict` needs a person, and no later finding passes it. */
 export async function settleFindings<S extends Receipts>(inbox: ReturnType<typeof openInbox<S>>, host: ReceiptHost<S>) {
-  const looks = await saveReceipts(inbox, host), full: Host<S> = { ...host, delivery: (state, id) => savedDelivery(state, id, host) }
+  const looks = await saveReceipts(inbox, host), full: Host<S> = { ...host, delivery(state, id) {
+    // Without an answer of the host the finding stays open, and a later one still waits for it.
+    try { return savedDelivery(state, id, host) } catch { return 'unavailable' }
+  } }
   return { looks, tried: await reconcileFindings(inbox, full), open: unresolved(inbox.read(), full) }
 }

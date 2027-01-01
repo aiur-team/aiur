@@ -33,8 +33,8 @@ function initial(): State {
 }
 
 type Answer = readonly Observation[] | null
-/** One process. `world` is outside it: the clock and what the endpoint answers about F1. */
-type World = { ms: number, answer: (key: Direction) => Answer, save?: typeof keep, settings?: number, refuse: number }
+/** One process. `world` is outside it: the clock, and what the endpoint answers about F1 and about a later finding. Every message is due at 30, so one that is sent later is missed from the start. */
+type World = { ms: number, answer: (key: Direction) => Answer, second?: (key: Direction) => Answer, broken?: string, save?: typeof keep, settings?: number, refuse: number }
 function open(root: string, world: World) {
   const inbox = openInbox(join(root, 'host.sqlite'), initial())
   const host: ReceiptHost<State> = {
@@ -50,6 +50,7 @@ function open(root: string, world: World) {
     }),
     lookup: async key => inbox.read().booked.find(row => row.key === key) ?? null,
     now({ messages }, id) {
+      if (world.broken === id) throw Error('no facts')
       const origin = messages.get(id)?.key ?? address(id)
       return { origin, current: origin, nowMs: world.ms, readByMs: DUE, readUntilMs: CLOSED, sendUntilMs: CLOSED, hold: false, target: 'idle', event: { attention: 'immediate', revision: 2 },
         settings: { channel: 'review', listener: 'writer', revision: 2, mode: 'sync', locked: true }, adapter: { verified: true, ping: true, queue: true, wake: true, steer: false } }
@@ -65,7 +66,7 @@ function open(root: string, world: World) {
       } })
       return typeof result === 'string' ? result : result.receipt
     },
-    observe: async key => key.messageId === 'F1' ? world.answer(key) : [],
+    observe: async key => (key.messageId === 'F1' ? world.answer : world.second ?? (() => []))(key),
   }
   return {
     inbox, host,
@@ -79,12 +80,14 @@ const address = (id: string): Direction => ({ source: 'repo-7', channel: 'review
 const read = (key: Direction, atMs: number, turn = 'turn 1'): Observation => ({ key, kind: 'consumed', turn, atMs })
 const look = (look: string, receipt: string, missed: boolean) => ({ id: 'F1', look, receipt: { receipt, missed } })
 
+const receive = ({ inbox }: ReturnType<typeof open>, id: string) => assert.equal(inbox.receive(id, { repoId: '7', scope: 'game', visibility: 'private', kind: 'comment', objectId: id, version: '2026-06-24T12:01:00Z', normalizedHash: id, head: 'H1', source: 'sweep' }), true)
+
 /** F1 is sent at 10 and due at 30. F2 is saved and waits for the read of F1. */
 async function start(t: TestContext, more: Partial<World> = {}, f1 = 'unknown', f2 = 'held') {
   const root = mkdtempSync(join(tmpdir(), 'receipts-')), world: World = { ms: SENT, answer: () => [], refuse: 0, ...more }, first = open(root, world)
   const opened = [first.inbox]
   t.after(() => { for (const inbox of opened) inbox.close(); rmSync(root, { recursive: true, force: true }) })
-  for (const id of ['F1', 'F2']) assert.equal(first.inbox.receive(id, { repoId: '7', scope: 'game', visibility: 'private', kind: 'comment', objectId: id, version: '2026-06-24T12:01:00Z', normalizedHash: id, head: 'H1', source: 'sweep' }), true)
+  for (const id of ['F1', 'F2']) receive(first, id)
   assert.deepEqual((await first.settle()).tried, [{ id: 'F1', status: f1 }, { id: 'F2', status: f2 }])
   return { world, first, /** A new process over the same file. */ restart() { const next = open(root, world); opened.push(next.inbox); return next } }
 }
@@ -103,6 +106,25 @@ test('a late read stays consumed and missed after a restart, an empty answer and
     assert.deepEqual([again.looks[0], again.open], [look('nothing new', 'consumed', true), ['F2']])
     assert.deepEqual([next.f1(), next.sent()], [saved, ['F1', 'F2']])
   }
+})
+
+test('each read lets only the next finding go, once, also with two passes at the same time', async t => {
+  const { world, first, restart } = await start(t), other = restart(), both = () => Promise.all([first.settle(), other.settle()])
+  receive(first, 'F3')
+  world.ms = 33
+  world.answer = key => [read(key, 32)]
+  // The endpoint offers the read of F1 for F2 too. It proves nothing there.
+  world.second = () => [read(address('F1'), 33)]
+  for (let i = 0; i < 2; i++) {
+    await both()
+    assert.deepEqual([first.sent(), (await first.settle()).open], [['F1', 'F2'], ['F2', 'F3']])
+  }
+  world.second = key => [read(key, 34, 'turn ' + key.messageId)]
+  world.ms = 34
+  await both()
+  assert.deepEqual(first.sent(), ['F1', 'F2', 'F3'])
+  await both()
+  assert.deepEqual([first.sent(), (await first.settle()).open], [['F1', 'F2', 'F3'], []])
 })
 
 test('control: a view that is not saved opens F1 again after an empty answer and holds F2', async t => {
@@ -169,13 +191,15 @@ test('a delivery without a read is saved and keeps F1 open and F2 held', async t
   const next = restart(), { looks, tried, open } = await next.settle()
   assert.deepEqual([looks, tried, open], [[look('nothing new', 'delivered', false)], [{ id: 'F1', status: 'delivered' }, { id: 'F2', status: 'held' }], ['F1', 'F2']])
   assert.deepEqual(next.sent(), ['F1'])
-  // First seen after the deadline, a delivery also records the miss.
-  const late = await start(t)
-  late.world.ms = 33
-  late.world.answer = key => [{ key, kind: 'delivered', atMs: 15 }]
-  await late.first.settle()
-  late.world.answer = key => [read(key, 20)]
-  assert.deepEqual((await late.first.settle()).looks, [look('saved', 'consumed', true)])
+  // First seen after the deadline, each of these facts also records the miss.
+  for (const fact of [{ kind: 'delivered', atMs: 15 }, { kind: 'queued' }] as const) {
+    const late = await start(t)
+    late.world.ms = 33
+    late.world.answer = key => [{ key, ...fact }]
+    await late.first.settle()
+    late.world.answer = key => [read(key, 20)]
+    assert.deepEqual((await late.first.settle()).looks, [look('saved', 'consumed', true)], fact.kind)
+  }
 })
 
 const wrong: [string, (key: Direction) => Observation][] = [
@@ -217,6 +241,36 @@ test('a lookup that fails proves no read, clears none, and does not stop the nex
   }
 })
 
+test('a fault with one message is shown, and the evidence of the next one is still saved', async t => {
+  const { world, first } = await start(t)
+  world.ms = 20
+  world.answer = key => [read(key, 15)]
+  await first.settle()
+  assert.deepEqual(first.sent(), ['F1', 'F2'])
+  world.ms = 25
+  world.second = key => [read(key, 22)]
+  world.broken = 'F1'
+  const { looks, open } = await first.settle()
+  assert.deepEqual([looks.map(({ id, look }) => [id, look]), open], [[['F1', 'failed'], ['F2', 'saved']], ['F1']])
+  delete world.broken
+  assert.deepEqual((await first.settle()).open, [])
+})
+
+test('a finding whose state cannot be read holds the next one', async t => {
+  const { world, first } = await start(t)
+  world.broken = 'F1'
+  const { looks, tried, open } = await first.settle()
+  assert.deepEqual([looks, tried, open, first.sent()], [[{ id: 'F1', look: 'failed', receipt: 'unavailable' }],
+    [{ id: 'F1', status: 'Error: no facts' }, { id: 'F2', status: 'held' }], ['F1', 'F2'], ['F1']])
+})
+
+test('an unreadable fact beside a good one saves nothing and does not look like an empty answer', async t => {
+  const { world, first } = await start(t), before = first.f1()
+  world.ms = 20
+  world.answer = key => [read(key, 15), null as never]
+  assert.deepEqual([(await first.settle()).looks, first.f1()], [[look('failed', 'unknown', false)], before])
+})
+
 test('a second turn for the same message is a conflict that stays and stops every later finding', async t => {
   const { world, first, restart } = await start(t)
   world.ms = 33
@@ -241,9 +295,17 @@ test('a task that the same turn accepts later is saved with the read', async t =
   assert.deepEqual((await first.settle()).looks[0], look('saved', 'consumed', true))
   const { status, consumedAtMs } = first.f1()
   assert.deepEqual([status.acceptedTask, status.turn, consumedAtMs], ['fix F1', 'turn 1', 32])
+  // Two tasks at once prove none, and that stays too.
+  const other = await start(t)
+  other.world.ms = 33
+  other.world.answer = key => [read(key, 32)]
+  await other.first.settle()
+  other.world.answer = key => ['a', 'b'].map(task => ({ key, kind: 'accepted', turn: 'turn 1', task }))
+  await other.first.settle()
+  assert.equal('taskConflict' in other.first.f1().status, true)
 })
 
-test('a look sends nothing for a message that was never issued, and a trace of an older send stops it for good', async t => {
+test('a look sends nothing for a message that was never issued, and a trace of an older send stops it', async t => {
   // Old settings refuse both messages. So nothing of F1 is out, and F2 does not wait for it.
   const { world, first } = await start(t, { settings: 1 }, 'stale', 'stale')
   delete world.settings
@@ -252,6 +314,11 @@ test('a look sends nothing for a message that was never issued, and a trace of a
   world.answer = key => [read({ ...key, targetAttempt: 'W0' }, SENT)]
   const { looks, tried } = await first.settle()
   assert.deepEqual([looks[0].receipt, tried, first.sent()], ['conflict', [{ id: 'F1', status: 'conflict' }, { id: 'F2', status: 'locked' }], []])
+  // Without such a trace the message goes out with the new settings, and only once.
+  const clean = await start(t, { settings: 1 }, 'stale', 'stale')
+  delete clean.world.settings
+  for (let i = 0; i < 2; i++) await clean.first.settle()
+  assert.deepEqual(clean.first.sent(), ['F1'])
 })
 
 test('a finding whose booking was refused has no message, so a later one does not wait for it', async t => {
@@ -266,7 +333,7 @@ test('a stop around the save keeps nothing or the exact record, and a retry chan
     world.answer = key => [read(key, 32)]
     const stop = (): never => { throw Error('stopped') }
     const broken: typeof first.inbox = { ...first.inbox, change: edit => point === 'before' ? first.inbox.change(state => { edit(state); return stop() }) : (first.inbox.change(edit), stop()) }
-    await assert.rejects(saveReceipts(broken, first.host), /stopped/)
+    assert.deepEqual(await saveReceipts(broken, first.host), [{ id: 'F1', look: 'failed', receipt: 'unavailable' }])
     const next = restart(), saved = next.f1()
     if (point === 'before') assert.deepEqual(saved, empty)
     else assert.deepEqual([saved.status.receipt, saved.status.turn, saved.consumedAtMs, saved.status.missed, saved.issued], ['consumed', 'turn 1', 32, true, empty.issued])
