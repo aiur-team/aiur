@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.28",
+  "revision": "2027-01-01.29",
   "base": "2f8652aa83421e2e6ab313e6f7418cbd9845d7df",
-  "taken": "2027-01-01 05:56:27 UTC",
+  "taken": "2027-01-01 05:57:05 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -110,7 +110,6 @@
     "9343"
   ],
   "holds": [
-    "10456",
     "10494",
     "10487",
     "10417",
@@ -1766,14 +1765,12 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8273185650"
       ],
-      "question": "Can the same host recover an edit between pages and an interrupted delivery without a second comment register?",
+      "question": "Does another user of the same desk moving its clock ahead stop a stale host from publishing?",
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Compare #10499 and #10494 with both callers before the two-ticket trial.",
-      "holds": [
-        "active · Cloud A"
-      ],
+      "outcome": "Resume the clean offline host checkpoint with its existing writer. Compare published claims with desk.snapshot() and test clocks across processes. Join both callers after #10494.",
+      "holds": [],
       "files": [
         "components/donate/host.mts",
         "components/donate/host.test.mts",
