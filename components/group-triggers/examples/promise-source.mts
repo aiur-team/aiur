@@ -77,8 +77,26 @@ function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
 }
 
 /**
+ * The key of the review or repair that Tickets names now, if it concerns this promise. It is only compared, never acted on. Tickets names one
+ * for the whole ticket, so a second finding stays hidden while the first is open, and a change elsewhere shows here if it changes the decision.
+ * A review concerns every promise of the ticket. So does a repair whose finding names no step, or one that is not listed, because nobody
+ * knows whose it is. The repair of another listed step concerns only the promises of that step.
+ */
+function decision(ticket: Ticket, atMs: number, { workKey }: Promised) {
+  const { evidence } = ticket, order = (row: unknown) => JSON.stringify(row)
+  // Two pulls can have one ID. Then the order of the list must not pick the answer.
+  const prs = evidence.prs.toSorted((a, b) => order(a) < order(b) ? -1 : 1), { action, key } = decide({ ...ticket, atMs, evidence: { ...evidence, prs } })
+  if (key === undefined || action !== 'repair') return action === 'requestReview' ? key : undefined
+  const others = new Set(evidence.steps.map(({ id }) => id).filter(id => id !== workKey))
+  // The key ends with the pull and the revision of the finding. Without a match the repair counts for everybody.
+  const chosen = evidence.prs.filter(({ id, base, head, finding }) => finding && key.endsWith(',' + JSON.stringify([id, base, head, finding.revision]).slice(1)))
+  return chosen.length && chosen.every(({ finding }) => finding?.step !== undefined && others.has(finding.step)) ? undefined : key
+}
+
+/**
  * Read the source for `runCheck`. Every linked promise that was not withdrawn or replaced is one item, also after its ticket is closed. Its ID binds the ticket and its
  * generation, the outcome and its version, the work key and the attempt, so a correction is a new item even with the same work key.
+ * Its digest also changes with the review or repair that Tickets names for it, so a new finding shows on an unchanged head.
  * `items` is null if anything is missing, withheld, stale or changed during the read. Only a complete empty list has no items.
  * Call it once for each run and never keep its answer for another one.
  */
@@ -107,8 +125,8 @@ export async function readPromiseSource({ project, actor, name = 'promises' }: {
       if (answer.status === 'withheld' || !known(ticket, atMs, promise)) return incomplete()
       if (answer.status === 'unresolved' && answer.reason === 'stale') return incomplete()
       const { scope, ref, generation, outcome, version, workKey, attempt } = asked
-      const pulls = answer.pulls.map(pull => JSON.stringify([pull.id, pull.head, pull.base])).sort()
-      items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls, proof: ticket.evidence.proof }), by: 'tickets' })
+      const pulls = answer.pulls.map(pull => JSON.stringify([pull.id, pull.head, pull.base])).sort(), next = decision(ticket, atMs, promise)
+      items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls, proof: ticket.evidence.proof, ...(next !== undefined && { next }) }), by: 'tickets' })
     }
     return { project, name, readMs, items }
   } catch { return incomplete() }

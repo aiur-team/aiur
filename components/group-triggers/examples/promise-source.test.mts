@@ -188,6 +188,9 @@ test('two tickets with equal work keys and versions stay two items in any order'
   for (const change of [{ head: 'h3' }, { base: 'next' }]) assert.notDeepEqual(await pulled(torn), await pulled([pulls[0], { ...torn[1], ...change }]))
   const named = torn.map(row => ({ ...row, id: '6' }))
   assert.notDeepEqual(await pulled(torn), await pulled(named))
+  // Tickets sorts pulls by ID only, so the order of two with one ID must not pick its answer.
+  const open = [found(), found({ revision: 'r2' })]
+  assert.deepEqual(await items(new Tickets(waiting(open))), await items(new Tickets(waiting(open.toReversed()))))
   // The same closed ticket with another end is a change.
   const ends = await Promise.all((['noChange', 'cancelled'] as const).map(proof => items(new Tickets(done({ proof, prs: [] })))))
   assert.deepEqual([ends[0][0].id === ends[1][0].id, ends[0][0].digest === ends[1][0].digest], [true, false])
@@ -198,6 +201,99 @@ const evidence = (change: Partial<Ticket['evidence']>, row = interrupted('T')): 
 const report = (change: Partial<NonNullable<Ticket['report']>>): Ticket => ({ ...interrupted('T'), report: { ...interrupted('T').report!, ...change } })
 const pull = { id: '4', head: 'h1', base: 'main', contribution: 'c', state: 'review' } as const
 const steps = [{ id: 'paint', prerequisiteCoverage: 'unavailable', prerequisites: [] }] as const
+
+type Finding = NonNullable<Ticket['evidence']['prs'][number]['finding']>
+const finding = (change: Partial<Finding> = {}): Finding => ({ revision: 'r1', head: 'h1', base: 'main', contribution: 'c', actionable: true, handled: false, step: 'paint', ...change })
+const both = [interrupted('T').evidence.steps[0], { ...interrupted('T').evidence.steps[0], id: 'sound' }]
+/** An attempt that waits at its pull. The ticket has a second step, without a promise. */
+const waiting = (prs: Ticket['evidence']['prs'], change: Partial<Ticket['evidence']> = {}): Ticket =>
+  ({ ...evidence({ attempt: 'waiting', owner: 'self', steps: both, prs, ...change }, report({ stop: null })), publishedHead: 'h1' })
+/** The earlier digest: it knew only the ID, the head and the base of a pull. */
+const byHead = (tickets: Tickets) => {
+  const plain = new Tickets(...tickets.rows.map(row => ({ ...row, evidence: { ...row.evidence, prs: row.evidence.prs.map(({ finding: _, ...pull }) => ({ ...pull, state: 'checks' as const })) } })))
+  return read(Object.assign(plain, { ms: tickets.ms, list: tickets.list }))
+}
+const checks = { ...pull, state: 'checks' } as const, found = (change?: Partial<Finding>) => ({ ...checks, finding: finding(change) }), second = { ...checks, id: '5' }
+
+test('a new review or repair on the same head shows once on Wednesday after a missed Tuesday', async t => {
+  const sound = (change: object) => ({ steps: [both[0], { ...both[1], ...change }] }), ready = { ...checks, state: 'readyForReview' } as const
+  const file = folder(t), once = 'changed missed changed unchanged', quiet = 'changed missed unchanged unchanged'
+  const changes: [string, Ticket, Ticket][] = [
+    ['checks passed', waiting([checks]), waiting([ready])],
+    ['a first finding', waiting([checks]), waiting([found()])],
+    ['a second revision of the finding', waiting([found()]), waiting([found({ revision: 'r2' })])],
+    ['a handled finding', waiting([found()]), waiting([found({ handled: true })])],
+    ['a finding without a step', waiting([checks]), waiting([found({ step: undefined })])],
+    ['a second revision without a step', waiting([found({ step: undefined })]), waiting([found({ step: undefined, revision: 'r2' })])],
+    ['a finding with a step that is not listed', waiting([checks]), waiting([found({ step: 'pain' })])],
+    ['a second finding after the first is handled', waiting([found(), { ...second, finding: finding() }]), waiting([found({ handled: true }), { ...second, finding: finding() }])],
+    // Tickets then holds this repair back, so its decision for this promise did change.
+    ['a pause of another step beside a finding without a step', waiting([found({ step: undefined })]), waiting([found({ step: undefined })], sound({ paused: 'wait' }))],
+    // Tickets names one action. Here the repair of the other step takes the place of the review.
+    ['a finding of another step instead of a review', waiting([ready]), waiting([{ ...found({ step: 'sound' }), state: 'readyForReview' }])],
+  ]
+  for (const [name, before, after] of changes) {
+    const tickets = new Tickets(before), control = new Tickets(before)
+    assert.deepEqual(await week(file(name), tickets, replace(tickets, after)), { days: once, found: [1, 1, 1] }, name)
+    assert.deepEqual(await week(file('control ' + name), control, replace(control, after), byHead), { days: quiet, found: [1, 1, 1] }, name)
+  }
+  // Control: another head shows with both.
+  const moved = { ...waiting([{ ...found({ head: 'h2' }), head: 'h2' }]), publishedHead: 'h2' }
+  for (const source of [read, byHead]) {
+    const tickets = new Tickets(waiting([found()]))
+    assert.equal((await week(file('head ' + source.name), tickets, replace(tickets, moved), source)).days, once)
+  }
+  const row = waiting([found(), second])
+  const same: [string, Ticket, Ticket][] = [
+    ['a new ticket revision', row, { ...row, revision: 'r9', report: { ...row.report!, revision: 'r9' } }],
+    ['pulls in another order', waiting([found(), { ...second, finding: finding() }]), waiting([{ ...second, finding: finding() }, found()])],
+    ['a finding of another step', waiting([checks]), waiting([found({ step: 'sound' })])],
+    ['a second revision for another step', waiting([found({ step: 'sound' })]), waiting([found({ step: 'sound', revision: 'r2' })])],
+    ['a pause of another step', row, waiting([found(), second], sound({ paused: 'wait' }))],
+    ['a pause of another step that would resume first', waiting([], { steps: both.toReversed() }), waiting([], { steps: [{ ...both[1], paused: 'wait' }, both[0]] })],
+    ['unread prerequisites of another step', row, waiting([found(), second], sound({ prerequisiteCoverage: 'unavailable' }))],
+  ]
+  // A known gap: the finding of the second pull hides behind the first one, because the decision stays the same. It shows when the first is handled.
+  same.push(['a second revision behind the first finding', waiting([found(), { ...second, finding: finding() }]), waiting([found(), { ...second, finding: finding({ revision: 'r2' }) }])])
+  for (const [name, before, after] of same) {
+    const tickets = new Tickets(before)
+    assert.deepEqual(await week(file(name), tickets, replace(tickets, after)), { days: quiet, found: [1, 1, 1] }, name)
+  }
+})
+
+test('a finding belongs to the promise of its step, and the identity of the promise stays', async () => {
+  const two = (prs: Ticket['evidence']['prs']) => { const row = waiting(prs); return items(new Tickets({ ...row, promises: [...row.promises, { ...row.promises[0], workKey: 'sound' }] })) }
+  const changed = async (before: Ticket['evidence']['prs'], after: Ticket['evidence']['prs']) => {
+    const [a, b] = [await two(before), await two(after)]
+    assert.deepEqual(a.map(({ id }) => id), b.map(({ id }) => id))
+    return a.map(({ digest }, i) => digest !== b[i].digest)
+  }
+  assert.deepEqual(await changed([checks], [found()]), [true, false])
+  assert.deepEqual(await changed([found({ step: 'sound' })], [found({ step: 'sound', revision: 'r2' })]), [false, true])
+  assert.deepEqual(await changed([checks], [found({ step: undefined })]), [true, true])
+  assert.deepEqual(await changed([checks], [{ ...checks, state: 'readyForReview' }]), [true, true])
+  // Tickets names no repair for these, so they are no news here either.
+  for (const old of [found({ head: 'h0' }), found({ base: 'next' }), found({ actionable: false }), found({ handled: true })]) assert.deepEqual(await changed([checks], [old]), [false, false])
+  // While the ticket is held Tickets names nothing. The end of the hold shows with the finding of that time.
+  const held = (row: Ticket): Ticket => ({ ...row, holds: { pause: { version: '1', actor: 'owner', reason: 'wait' } } }), digest = async (row: Ticket) => (await items(new Tickets(row)))[0].digest
+  assert.equal(await digest(held(waiting([found()]))), await digest(held(waiting([found({ revision: 'r2' })]))))
+  assert.equal(new Set(await Promise.all([held(waiting([found()])), waiting([found()]), waiting([found({ revision: 'r2' })])].map(digest))).size, 3)
+})
+
+test('a repeated request after a new repair gives the first receipt, also after a lost reply', async t => {
+  const tickets = new Tickets(waiting([found()])), file = folder(t)('repair'), before = open(file, tickets)
+  before.lose = true
+  await assert.rejects(before.run('wake'), /lost reply/)
+  before.close()
+  replace(tickets, waiting([found({ revision: 'r2' })]))()
+  const after = open(file, tickets), { kind, ...first } = await after.run('wake')
+  assert.deepEqual([kind, first.result, first.found, after.reads], ['already saved', 'changed', 1, 0])
+  tickets.ms += DAY
+  const { kind: saved, ...next } = await after.run('tuesday')
+  assert.deepEqual([saved, next.result, next.found], ['saved', 'changed', 1])
+  assert.deepEqual([await after.run('tuesday'), after.reads], [{ kind: 'already saved', ...next }, 1])
+  after.close()
+})
 
 /** A ticket that is done: closed, merged and without a step left. Its promise stays linked. */
 const merged = { ...pull, state: 'merged' } as const
