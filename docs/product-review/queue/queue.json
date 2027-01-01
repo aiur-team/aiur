@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.40",
-  "base": "e070e58acb2fd34e3029f58103ac04b303edbd96",
-  "taken": "2027-01-01 06:44:14 UTC",
+  "revision": "2027-01-01.41",
+  "base": "0ff75dc58cec07bfe5a7dc187148015ce86ff89d",
+  "taken": "2027-01-01 06:51:08 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 99,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -27,7 +27,6 @@
     "10437",
     "10404",
     "10291",
-    "10521",
     "10526",
     "10543",
     "10540",
@@ -47,12 +46,12 @@
     "10372",
     "10233",
     "10431",
+    "10295",
     "10238",
     "10296",
     "10405",
     "10415",
     "10153",
-    "10501",
     "10506",
     "10507",
     "10508",
@@ -70,7 +69,6 @@
     "10376",
     "10374",
     "10235",
-    "10295",
     "10237",
     "10234",
     "10470",
@@ -128,7 +126,6 @@
     "10437",
     "10404",
     "10291",
-    "10521",
     "10526",
     "10543",
     "10540",
@@ -148,17 +145,16 @@
     "10372",
     "10233",
     "10431",
+    "10295",
     "10238",
     "10296",
     "10405",
     "10415",
     "10153",
-    "10501",
     "10544",
     "10376",
     "10374",
     "10235",
-    "10295",
     "10237",
     "10234",
     "10470",
@@ -278,7 +274,6 @@
     "10494": 1,
     "10497": 3,
     "10498": 3,
-    "10501": 2,
     "10506": 2,
     "10507": 2,
     "10508": 2,
@@ -286,7 +281,6 @@
     "10510": 2,
     "10511": 2,
     "10512": 3,
-    "10521": 1,
     "10523": 2,
     "10524": 1,
     "10526": 1,
@@ -308,6 +302,7 @@
       "10238",
       "10262",
       "10291",
+      "10295",
       "10296",
       "10332",
       "10371",
@@ -335,7 +330,6 @@
       "10494",
       "10497",
       "10498",
-      "10501",
       "10506",
       "10507",
       "10508",
@@ -343,7 +337,6 @@
       "10510",
       "10511",
       "10512",
-      "10521",
       "10523",
       "10526",
       "10528",
@@ -365,7 +358,6 @@
       "10234",
       "10235",
       "10237",
-      "10295",
       "10374",
       "10376",
       "10414",
@@ -655,9 +647,6 @@
       10235,
       10237,
       10238
-    ],
-    "10295": [
-      10501
     ],
     "10374": [
       10417
@@ -1428,11 +1417,10 @@
       "offered": true,
       "title": "Requests · keep one complete review when a creator rates several options",
       "scope": "OGM choices",
-      "outcome": "Compare a real multi-option review across three views. Retain feedback, conflicts and missing verdicts after reload. Keep the old writer.",
+      "outcome": "#10546 landed. Compare a real review in three views. Show a single favorite, several chosen options and a missing verdict after reload. Keep the old writer.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10501",
-        "waiting · NUC - GM"
+        "field · NUC - GM"
       ],
       "files": [],
       "needs": {}
@@ -2025,29 +2013,6 @@
         "9186": 9677
       }
     },
-    "10501": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10501#issuecomment-8274268005"
-      ],
-      "question": "Can somebody reject every suggestion and reload the Build view without a recommended item turning into an approval?",
-      "offered": true,
-      "title": "Dashboard · Display a whole creator review without inferring approval from one choice",
-      "scope": "Creator verdict",
-      "outcome": "#10546 needs to distinguish a single chosen favorite from multiple selections with the same likes and primary. Show both after a reload.",
-      "holds": [
-        "PR #10546",
-        "active · Cloud E"
-      ],
-      "files": [
-        "components/dashboard/src/build-ticket-request.ts",
-        "components/dashboard/build-ticket-request.test.ts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9118": 9532,
-        "9119": 9894
-      }
-    },
     "10506": {
       "question": "Does a restarted coordinator discover A2 without taking A1 or stealing an unrelated author’s case?",
       "offered": true,
@@ -2186,32 +2151,6 @@
         "9067": 9473
       }
     },
-    "10521": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10521#issuecomment-8274561704"
-      ],
-      "question": "Does an old held finding block unrelated eligible feedback even after the newest head is known?",
-      "offered": true,
-      "title": "Triggers · Let a later finding reach the host when an older one stays held",
-      "scope": "Feedback handoff",
-      "outcome": "Keep issued messages visible. Resolve an earlier unknown wake for the same writer before admitting another repair.",
-      "holds": [
-        "PR #10532",
-        "active · PC-Aiurv1"
-      ],
-      "files": [
-        "components/group-triggers/examples/feedback-inbox.mts",
-        "components/group-triggers/examples/feedback-inbox.test.mts"
-      ],
-      "needs": {
-        "9093": 9897,
-        "9125": 9543,
-        "9128": 9548,
-        "9129": 9647,
-        "9253": 9902,
-        "10505": 10517
-      }
-    },
     "10523": {
       "question": "Can a replay recover an edit without guessing who was moved from the final permutation?",
       "offered": true,
@@ -2262,10 +2201,10 @@
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
-      "outcome": "Hold #10545 for read-only and missing store recovery. Generation 3 covers only the example and its test. Keep the selected file list unchanged.",
+      "outcome": "Review the two-file repair on #10545 against unwritable or missing stores. Keep the test-selection entry unchanged.",
       "holds": [
         "PR #10545",
-        "reserved · Cloud lead"
+        "review · Cloud lead"
       ],
       "files": [
         "components/group-runner/examples/recover-report.mts",
@@ -2362,6 +2301,9 @@
       }
     },
     "10541": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10541#issuecomment-8275086643"
+      ],
       "question": "Can the first and last observation agree while the user saw another build during the check?",
       "offered": true,
       "title": "Tickets · Measure the served build across a user check before crediting delivery",
@@ -2379,6 +2321,9 @@
       }
     },
     "10542": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10542#issuecomment-8275086911"
+      ],
       "question": "Does an open tracker row still justify a new repair claim after the promised behavior has returned?",
       "offered": true,
       "title": "Intake · Recheck that a shared repair is still needed when the worker claims it",

@@ -189,17 +189,6 @@
       "9186": 9677
     }
   },
-  "10501": {
-    "files": [
-      "components/dashboard/src/build-ticket-request.ts",
-      "components/dashboard/build-ticket-request.test.ts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9118": 9532,
-      "9119": 9894
-    }
-  },
   "10506": {
     "files": [
       "components/attention-inbox/test/changed-answer-restart.test.ts"
@@ -282,20 +271,6 @@
     ],
     "needs": {
       "9067": 9473
-    }
-  },
-  "10521": {
-    "files": [
-      "components/group-triggers/examples/feedback-inbox.mts",
-      "components/group-triggers/examples/feedback-inbox.test.mts"
-    ],
-    "needs": {
-      "9093": 9897,
-      "9125": 9543,
-      "9128": 9548,
-      "9129": 9647,
-      "9253": 9902,
-      "10505": 10517
     }
   },
   "10523": {
