@@ -8,6 +8,7 @@ export { probeDue, spend } from './BO-02/allowance.mts'
 // Domain of the cache: one resource, texts A and B, one edit, two accounts of which one can lose access, two requests in flight, every order.
 // Domain of the allowance: five calls (two actors, one sweep, two pools), 0 to 3 core requests known or unknown, one GraphQL point, a reply that takes longer than a minute, every order in one window.
 // Domain of the wait: one refusal on a fixed clock in whole seconds, with a delay, a reset and a remaining count that are each absent or known.
+// The wait is for the next call of one unit in the same pool.
 export const contract = {
   owner: 'BO-02',
   scope: 'Reads of one GitHub resource by two accounts around one edit, and the shared request allowance they spend.',
