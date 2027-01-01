@@ -45,27 +45,31 @@ function isReview(read:Exclude<Read,string>): read is Review {
   return ('review' in read && read.review!==undefined) || ('reviewCommand' in read && read.reviewCommand!==undefined)
 }
 
-/** Show what the reviewer saved. Only an explicit verdict is a decision. A like or a favorite is not. */
+/** Show what the reviewer saved. Only an approval chooses: the favorite in single mode, every liked option in multiple mode. */
 function reviewView(doc:Document, row:Review) {
   const card = reviewCard(row), {user,executor} = row.responder
   if (!card || (card.answer && ![user,executor].includes(card.answer.responder))) return
   const el = (tag:string, text='') => Object.assign(doc.createElement(tag),{textContent:text})
-  const {answer} = card, saved = answer?.review
-  const verdict = saved?.verdict==='approve' ? 'Approved' : saved?.verdict==='revise' ? 'Changes requested' : 'No decision yet'
+  const {answer} = card, saved = answer?.review, single = card.mode==='single', approved = saved?.verdict==='approve'
+  // These count only with an approval.
+  const chosen = card.cards.filter(({rating,primary})=>rating?.like && (primary || !single))
+  const verdict = approved ? 'Approved · '+chosen.map(({label})=>label).join(', ') : saved?.verdict==='revise' ? 'Changes requested' : 'No decision yet'
   const result = saved && verdict+(saved.reviewAgain ? ' · Another review requested' : '')
   const status = el('div',result ?? 'Waiting for a review · Read only')
   status.setAttribute('role','status')
   const list = el('ul')
-  for (const {label,primary,rating} of card.cards) {
+  for (const option of card.cards) {
+    const {label,primary,rating} = option, choice = !approved ? '' : chosen.includes(option) ? ' · Chosen' : ' · Not chosen'
     const item = el('li'), words = rating?.like ? rating.note : rating?.reason
     item.append(el('strong',label))
-    if (saved) item.append(el('div',!rating ? 'Not rated' : !rating.like ? 'Disliked' : primary ? 'Liked · Favorite' : 'Liked'))
+    if (saved) item.append(el('div',!rating ? 'Not rated' : !rating.like ? 'Disliked' : (primary ? 'Liked · Favorite' : 'Liked')+choice))
     if (words) item.append(el('div',(rating?.like ? 'Note: ' : 'Reason: ')+words))
     list.append(item)
   }
   const owner = answer ? 'Reviewed by '+answer.responder : 'Review by '+[user,executor].filter(Boolean).join(' or ')
   const notes = saved?.notes ? [el('div','General note: '+saved.notes)] : []
-  return {result, nodes:[el('small','Revision '+card.revision+' · '+owner), el('strong',card.question), list, ...notes, status]}
+  return {result, nodes:[el('small','Revision '+card.revision+' · '+owner), el('strong',card.question),
+    el('small',single ? 'One option can be chosen' : 'Several options can be chosen'), list, ...notes, status]}
 }
 
 /**

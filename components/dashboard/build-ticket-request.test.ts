@@ -235,7 +235,7 @@ const unavailable=['Request','Request unavailable']
 test('a saved review shows each rating and reason after a reload, and only an explicit verdict as a decision',async t=>{
   const liked=[{id:'a',note:'Clear'},{id:'b'}], rest=[{id:'c',reason:'Too crowded'}]
   const shortlist=['Compact','Liked','Note: Clear','Wide','Liked','Split','Disliked','Reason: Too crowded']
-  const favorite=shortlist.with(1,'Liked · Favorite')
+  const favorite=shortlist.with(1,'Liked · Favorite'), several='Several options can be chosen'
   for(const [answer,rows,result] of [
     [{...nothing,likes:liked,dislikes:rest},shortlist,'No decision yet'],
     [{...nothing,likes:liked,dislikes:rest,primary:'a'},favorite,'No decision yet'],
@@ -245,15 +245,31 @@ test('a saved review shows each rating and reason after a reload, and only an ex
     [nothing,unseen,'No decision yet'],
     [{...nothing,likes:liked,dislikes:rest,reviewAgain:true},shortlist,'No decision yet · Another review requested'],
     [{...nothing,likes:liked,dislikes:rest,verdict:'revise'},shortlist,'Changes requested'],
-    [{...nothing,likes:liked,dislikes:rest,primary:'a',verdict:'approve'},favorite,'Approved'],
   ] as const) {
     assert.deepEqual(await reviewed(t,answer).show(),
-      ['Request · '+result,'Revision 1 · Reviewed by creator','Which layout?',...rows,result])
+      ['Request · '+result,'Revision 1 · Reviewed by creator','Which layout?',several,...rows,result])
   }
-  const single={...nothing,likes:liked,dislikes:rest,primary:'a'}
-  assert((await reviewed(t,single,'single').show()).includes('Liked · Favorite'))
   assert.deepEqual(await reviewed(t).show(),
-    ['Request','Revision 1 · Review by creator','Which layout?','Compact','Wide','Split','Waiting for a review · Read only'])
+    ['Request','Revision 1 · Review by creator','Which layout?',several,'Compact','Wide','Split','Waiting for a review · Read only'])
+})
+
+test('the same approval chooses only the favorite in single mode and every liked option in multiple mode',async t=>{
+  const answer={...nothing,likes:[{id:'a'},{id:'b'}],dislikes:[{id:'c'}],primary:'a'}
+  const lines=(result:string,rule:string,a:string,b:string)=>['Request · '+result,'Revision 1 · Reviewed by creator','Which layout?',
+    rule,'Compact',a,'Wide',b,'Split','Disliked',result]
+  const one='One option can be chosen', several='Several options can be chosen'
+  const approved={...answer,verdict:'approve'} as const
+  assert.deepEqual(await reviewed(t,approved,'single').show(),
+    lines('Approved · Compact',one,'Liked · Favorite · Chosen','Liked · Not chosen'))
+  assert.deepEqual(await reviewed(t,approved,'multiple').show(),
+    lines('Approved · Compact, Wide',several,'Liked · Favorite · Chosen','Liked · Chosen'))
+  assert.deepEqual(await reviewed(t,{...approved,primary:undefined}).show(),
+    lines('Approved · Compact, Wide',several,'Liked · Chosen','Liked · Chosen'))
+  // Without an approval the same ratings choose nothing in either mode.
+  for(const [mode,rule] of [['single',one],['multiple',several]] as const) {
+    assert.deepEqual(await reviewed(t,answer,mode).show(),lines('No decision yet',rule,'Liked · Favorite','Liked'))
+    assert.deepEqual(await reviewed(t,{...answer,verdict:'revise'},mode).show(),lines('Changes requested',rule,'Liked · Favorite','Liked'))
+  }
 })
 
 test('an unknown or damaged review is unavailable and never becomes a choice',async t=>{
@@ -285,7 +301,7 @@ test('a review of an older revision never replaces the current one',async t=>{
   assert.deepEqual(root.all().map(item=>item.textContent).filter(Boolean),current)
   assert.deepEqual(stale.all().map(item=>item.textContent).filter(Boolean),['Request'])
   assert.deepEqual(await show({link:()=>link,read:()=>old}),unavailable)
-  assert(!find('Approved'))
+  assert(!root.all().some(item=>item.textContent.includes('Approved')))
 })
 
 test('a review leaves with its access or its card, also while it is read',async t=>{
