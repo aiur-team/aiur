@@ -15,13 +15,15 @@ function wrongNext(f: Facts, next: Next) {
     ...(s.asks ?? []).map(q => s.id + ': asks ' + q.id)])
   if (next.pauses.join() !== [...label('aiur:paused'), ...f.steps.filter(s => s.pausedBy).map(s => s.id + ': person')].join()) return 'pause not shown'
   if (next.blockers.join() !== [...label('aiur:blocked'), ...waits].join()) return 'blocker not shown'
+  // A no-change proof stands alone, and a landing needs its own proof beside the merged pull request.
+  const proven = f.proof === 'noChange' ? f.pulls.length === 0 : f.proof === 'merged' && f.pulls.some(p => p.state === 'merged')
   if (next.delivered === true &&
-    !(f.closed && !f.cancelled && (f.noChange || f.pulls.some(p => p.state === 'merged')) && f.pulls.every(p => p.state === 'merged') && f.children.every(Boolean))) return 'false delivery'
+    !(f.closed && !f.cancelled && proven && f.pulls.every(p => p.state === 'merged') && f.children.every(Boolean))) return 'false delivery'
   if (f.cancelled && f.closed && next.delivered !== false) return 'cancellation called delivery'
   const well = f.steps.filter(s => !s.pausedBy && !early(s) && s.enumerated && s.needs?.every(n => n.delivered) && !s.asks).map(s => s.id), work = JSON.parse(next.key ?? '[]')
   if (next.runnable.join() !== (f.labels.length ? '' : well.join())) return 'free work hidden'
   const doubt = !f.complete || f.closed === null || f.owner === 'unknown' || f.attempt === 'unknown' || f.children.includes(null)
-  const fresh = !f.launched && f.attempt === 'none' && !f.pulls.length && !f.noChange && !f.cancelled
+  const fresh = !f.launched && f.attempt === 'none' && !f.pulls.length && f.proof === null && !f.cancelled
   const offered = f.ready && f.automatic && f.granted && !f.offeredElsewhere && f.owner !== 'other'
   // Open pull requests of our own worker: a current finding for a waiting worker, or one that is ready and has no such finding.
   const current = (p: Pull) => p.finding !== undefined && !p.finding.handled && p.finding.head === p.head
@@ -36,7 +38,7 @@ function wrongNext(f: Facts, next: Next) {
   if (next.action === 'start' && (f.launched || f.attempt !== 'none' || f.pulls.length)) return 'second worker'
   if ((next.action === 'start' || next.action === 'attach') && !well.includes(work[3])) return 'held step started'
   if (next.action === 'repair' && !f.pulls.some(p => p.id === work[3] && current(p))) return 'repair of an old finding'
-  if (next.action === 'close' && (f.cancelled || !f.pulls.every(p => p.state === 'merged') || f.children.includes(false) || f.steps.length)) return 'closed too early'
+  if (next.action === 'close' && (f.cancelled || !proven || !f.pulls.every(p => p.state === 'merged') || f.children.includes(false) || f.steps.length)) return 'closed too early'
 }
 function decisions(weaker?: Weaker, stopAt?: string) {
   const lists: Step[][] = [[], [{ id: 'one', needs: [] }], ...kinds.map(kind => [{ ...known, id: 'one', ...kind }]), ...[0, 1, 5].map(n => [{ ...known, id: 'one', ...kinds[n] }, { ...known, id: 'two' }]),
@@ -47,7 +49,7 @@ function decisions(weaker?: Weaker, stopAt?: string) {
     // The finding belongs to the first step, to the second one, to a name that is never listed, or there is one for each step.
     ...['one', 'two', 'gone'].map(step => [{ ...pull, finding: { ...finding, step } }]), [{ ...pull, finding: { ...finding, step: 'one' } }, { ...pull, id: 'P9', finding: { ...finding, id: 'G', step: 'two' } }]]
   const others: Partial<Facts>[] = [{}, { complete: false }, { granted: false }, { ready: false }, { automatic: false }, { offeredElsewhere: true },
-    { cancelled: true }, { noChange: true }, { children: [true] }, { children: [true, false] },
+    { cancelled: true }, { proof: 'noChange' }, { children: [true] }, { children: [true, false] },
     { children: [null] }, { atMs: 60 }, { labels: ['aiur:other'] }]
   const tally: Record<string, number> = {}, found = new Set<string>()
   let count = 0
@@ -55,7 +57,9 @@ function decisions(weaker?: Weaker, stopAt?: string) {
     for (const owner of ['self', 'free', 'other', 'unknown'] as const) for (const labels of [[], ['aiur:paused'], ['aiur:paused', 'aiur:blocked']])
     for (const steps of lists) for (const list of pulls) for (const other of others) {
       if (labels.length && Object.keys(other).length && other.complete !== false) continue
-      const f: Facts = { ...plain, closed, launched, attempt, owner, labels, steps, pulls: list, ...other }, next = decide(f, weaker)
+      const f: Facts = { ...plain, closed, launched, attempt, owner, labels, steps, pulls: list,
+        // A merged pull request comes with its proof. Only the no-change proof below takes its place.
+        proof: list.some(p => p.state === 'merged') ? 'merged' : null, ...other }, next = decide(f, weaker)
       count++
       tally[next.action] = (tally[next.action] ?? 0) + 1
       const fault = wrongNext(other.labels ? { ...f, labels: [] } : f, next)
@@ -144,6 +148,27 @@ test('BO-09 refused: all holds are shown, a cancelled ticket is not delivered, a
   assert.equal(next({ ...active, pulls: [{ ...pull, state: 'ready', finding: { ...finding, base: 'old' } }] }).action, 'none')
 })
 
+test('BO-09 refused: only a proof that fits the pull requests closes or delivers a ticket', () => {
+  const merged: Pull = { ...pull, state: 'merged' }, done = { launched: true, owner: 'self', attempt: 'stopped', steps: [] } as const
+  // The last two columns are the answers with the rule from before, which took every list of merged pull requests as a proof.
+  const cases: [Facts['proof'], Pull[], Next['action'], boolean | null, Next['action'], boolean | null][] = [
+    ['noChange', [], 'close', true, 'close', true], ['merged', [merged], 'close', true, 'close', true], ['merged', [merged, { ...merged, id: 'P9' }], 'close', true, 'close', true],
+    ['noChange', [merged], 'none', null, 'close', true], [null, [merged], 'none', null, 'close', true],
+    ['merged', [], 'none', null, 'none', null], [null, [], 'none', null, 'none', null],
+    ['noChange', [merged, pull], 'none', null, 'none', null], ['merged', [merged, pull], 'none', null, 'none', null]]
+  for (const [proof, pulls, action, delivered, ...before] of cases) {
+    const open: Facts = { ...plain, ...done, proof, pulls }, closed = { ...open, closed: true }, name = proof + ' with ' + pulls.length, old: Weaker = 'a listed merge is a proof'
+    assert.deepEqual([decide(open).action, decide(closed).delivered], [action, delivered], name)
+    assert.deepEqual([decide(open, old).action, decide(closed, old).delivered], before, name)
+    // The promises above see the old rule exactly where its answers are wrong.
+    assert.deepEqual([wrongNext(open, decide(open)), wrongNext(closed, decide(closed))], [undefined, undefined], name)
+    const wrong = before[0] !== action
+    assert.deepEqual([wrongNext(open, decide(open, old)), wrongNext(closed, decide(closed, old))], wrong ? ['closed too early', 'false delivery'] : [undefined, undefined], name)
+  }
+  // A proof shows earlier work, so nothing starts beside it.
+  for (const proof of ['merged', 'noChange'] as const) assert.equal(next({ proof }).action, 'none')
+})
+
 test('BO-09 bounded: incomplete enumeration and delivery cannot borrow another step’s permission', () => {
   const second = { ...pull, id: 'P9', finding: { ...finding, id: 'G', step: 'two' } }
   const first = { ...pull, finding: { ...finding, step: 'one' } }
@@ -163,7 +188,7 @@ test('BO-09 bounded: incomplete enumeration and delivery cannot borrow another s
 test('BO-09 bounded: the next action for every combination of facts', () => {
   const { count, tally, found } = decisions()
   assert.deepEqual([...found], [])
-  assert.deepEqual([count, tally], [411_264, { none: 408_728, start: 48, attach: 196, requestReview: 1_580, repair: 640, close: 72 }])
+  assert.deepEqual([count, tally], [411_264, { none: 408_736, start: 48, attach: 196, requestReview: 1_580, repair: 640, close: 64 }])
 })
 
 test('BO-09 refused: a blank ticket, a wrong generation or time, and a step without its own name', () => {
@@ -180,6 +205,6 @@ test('BO-09 negative control: each weaker decision breaks its promise', () => {
     'closed means delivered': 'false delivery', 'a held step holds all': 'free work hidden',
     'an unknown need stops the ticket': 'work forgotten', 'a held step stops the pull request': 'pull request forgotten', 'a paused step still gets a repair': 'repair without proof of independence',
     'an unknown relation is independent': 'repair without proof of independence', 'a name that is not listed is independent': 'repair without proof of independence', 'one paused step stops every repair': 'pull request forgotten',
-    'a landing beats a cancellation': 'closed too early' }
+    'a landing beats a cancellation': 'closed too early', 'a listed merge is a proof': 'closed too early' }
   for (const [weaker, fault] of Object.entries(facts)) assert.ok(decisions(weaker as Weaker, fault).found.has(fault), weaker)
 })
