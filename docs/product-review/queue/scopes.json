@@ -513,7 +513,8 @@
   },
   "10790": {
     "files": [
-      "scripts/packages/cases/assigned-landing.handoff.test.mjs"
+      "scripts/packages/cases/assigned-landing.handoff.test.mjs",
+      "scripts/ci/plan.test.mts"
     ],
     "needs": {
       "9084": 9452,
@@ -553,6 +554,55 @@
       "10506": 10552,
       "10707": 10715,
       "10780": 10787
+    }
+  },
+  "10795": {
+    "files": [
+      "components/attention-inbox/src/inbox.ts",
+      "components/attention-inbox/examples/publications.mts",
+      "components/attention-inbox/examples/publications.test.mts",
+      "components/group-triggers/examples/request-source.mts"
+    ],
+    "needs": {
+      "9195": 9662,
+      "9196": 9682,
+      "9223": 9716,
+      "9224": 9745,
+      "9225": 9745,
+      "9226": 9982,
+      "10688": 10692
+    }
+  },
+  "10796": {
+    "files": [
+      "components/group-queue/examples/filed-repair.mts",
+      "components/group-queue/examples/filed-repair.test.mts"
+    ],
+    "needs": {
+      "9088": 9450,
+      "9089": 9476,
+      "9094": 9897,
+      "9168": 9700,
+      "9169": 9720,
+      "10367": 10387,
+      "10508": 10551,
+      "10542": 10581
+    }
+  },
+  "10797": {
+    "files": [
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9172": 9701,
+      "10553": 10594,
+      "10603": 10628,
+      "10671": 10676,
+      "10700": 10706,
+      "10724": 10742,
+      "10738": 10766
     }
   }
 }
