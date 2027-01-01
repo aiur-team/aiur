@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.68",
+  "revision": "2027-01-01.69",
   "base": "2dcb0bf3992227c01002ec486bb5d8c5317b53f8",
-  "taken": "2027-01-01 09:00:48 UTC",
+  "taken": "2027-01-01 09:05:51 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -15,9 +15,7 @@
   },
   "order": [
     "10456",
-    "10488",
     "10494",
-    "10493",
     "10487",
     "10417",
     "10406",
@@ -35,7 +33,9 @@
     "10593",
     "10596",
     "10597",
+    "10603",
     "10447",
+    "10488",
     "9064",
     "10600",
     "10601",
@@ -118,9 +118,7 @@
   ],
   "holds": [
     "10456",
-    "10488",
     "10494",
-    "10493",
     "10487",
     "10417",
     "10406",
@@ -136,7 +134,9 @@
     "10580",
     "10585",
     "10596",
+    "10597",
     "10447",
+    "10488",
     "9064",
     "10600",
     "10601",
@@ -280,7 +280,6 @@
     "10470": 2,
     "10487": 1,
     "10488": 1,
-    "10493": 1,
     "10494": 1,
     "10497": 3,
     "10498": 3,
@@ -307,7 +306,8 @@
     "10599": 2,
     "10600": 1,
     "10601": 1,
-    "10602": 1
+    "10602": 1,
+    "10603": 1
   },
   "waves": [
     [
@@ -342,8 +342,6 @@
       "10459",
       "10460",
       "10487",
-      "10488",
-      "10493",
       "10494",
       "10497",
       "10498",
@@ -367,6 +365,7 @@
       "10597",
       "10598",
       "10599",
+      "10603",
       "9318",
       "9321",
       "9349",
@@ -383,6 +382,7 @@
       "10376",
       "10461",
       "10470",
+      "10488",
       "10600",
       "10601",
       "9064",
@@ -675,6 +675,11 @@
     ],
     "10470": [
       10408
+    ],
+    "10488": [
+      10580,
+      10553,
+      10603
     ],
     "10538": [
       10494,
@@ -1754,10 +1759,10 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Generation 7 for the existing #10587 repair. Verify a corrected return after an unknown PR number and an unresolved latest head. Do not start the trial.",
+      "outcome": "Generation 7 returned clean at d4cd45d0 on #10587. Verify corrected and unresolved returns. Keep the three files held. No trial.",
       "holds": [
         "PR #10587",
-        "active · Cloud A"
+        "review · Cloud A"
       ],
       "files": [
         "components/donate/host.mts",
@@ -1890,8 +1895,9 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "#10580 compares two real callers. #10553 checks busy workers. #10593 adds a shared decision on a changed base. Keep the trial on one base.",
+      "outcome": "#10603 feeds prepareTeam with the actual ticket terms and a complete snapshot. #10580 checks the callers. #10553 checks capacity. #10593 covers later movement.",
       "holds": [
+        "Waiting for #10580, #10553, #10603",
         "assessment · integration"
       ],
       "files": [
@@ -1902,31 +1908,12 @@
         "components/group-scheduler/examples/selection.mts",
         "components/group-scheduler/examples/selection.test.mts",
         "components/group-scheduler/examples/prepare.test.mts",
-        "components/group-scheduler/examples/pickup.test.mts",
-        "components/group-scheduler/examples/README.md"
+        "components/group-scheduler/examples/pickup.test.mts"
       ],
       "needs": {
         "9172": 9701
       },
       "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
-    },
-    "10493": {
-      "offered": true,
-      "title": "Work Claims · Let every worker see unresolved assignments from the same desk",
-      "scope": "Work Claims view",
-      "outcome": "Desk and adapter landed. Reconcile the host with every outstanding assignment including non-ticket operations. Test the two real callers.",
-      "holds": [
-        "assessment · integration"
-      ],
-      "files": [
-        "components/work-claims/examples/desk.mts",
-        "components/work-claims/examples/desk.test.mts",
-        "components/work-claims/examples/README.md"
-      ],
-      "needs": {
-        "9069": 9445
-      },
-      "ownerAction": "Maintain the private desk interface. Release after a verified handback."
     },
     "10494": {
       "question": "Does a withdrawal that arrives just before or just after confirmation result in at most one live writer?",
@@ -2350,7 +2337,9 @@
       "title": "Game chat · Send exactly the screenshots still visible after two editors change one draft",
       "scope": "Game draft attachments",
       "outcome": "Keep the visible screenshot list, pending uploads and submitted attachments identical for one shared game draft, including after a late upload.",
-      "holds": [],
+      "holds": [
+        "active · Cloud A"
+      ],
       "files": [
         "components/conversation-widget/examples/game-editor.ts",
         "components/conversation-widget/examples/game-editor.test.ts"
@@ -2469,6 +2458,24 @@
         "9172": 9701
       },
       "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+    },
+    "10603": {
+      "question": "Can a second page with the same first ticket and base change its files or its prerequisite receipts and still reserve the old scope?",
+      "offered": true,
+      "title": "Scheduler · Prepare project work from the current ticket terms and the whole desk",
+      "scope": "Project reservation inputs",
+      "outcome": "Feed prepareTeam from the current queue, complete desk and approved inputs. Recheck files and delivered prerequisites inside the existing lock.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts",
+        "components/group-scheduler/examples/README.md"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      }
     }
   },
   "claims": [
@@ -2551,18 +2558,6 @@
       "packetDigest": "5cdae7250c0b7d31c5624b21416034ebdfb0be2547c699ba0ccfcf27b9126b61"
     },
     {
-      "issue": 10456,
-      "op": "78dde55cac13279596516c0e57eb05a37a57939a97748c95a9b68be44b610569",
-      "generation": "7",
-      "expiresAtMs": 1798800465215,
-      "files": [
-        "components/donate/HOST.md",
-        "components/donate/host.mts",
-        "components/donate/host.test.mts"
-      ],
-      "packetDigest": "1320e8e408eb3ecc684f6d9419ee57f46c963214419cd980183f4cee1071c7aa"
-    },
-    {
       "issue": 10585,
       "op": "41851b1bcebaea62c54ff5d386a732c944f131528641523e56dd6a9874f892f9",
       "generation": "1",
@@ -2595,6 +2590,17 @@
         "components/repository-mirror/sweep.test.ts"
       ],
       "packetDigest": "ef4d55e2a04ee11d38866e1b16f7e81c7e3ff810b711d79c0fa88aa8c380b6d7"
+    },
+    {
+      "issue": 10597,
+      "op": "b6d048f6874ba3d5fa85c46c15de9d4f57bd3e53adfc8f9611c2b7f6f9cc0331",
+      "generation": "1",
+      "expiresAtMs": 1798801348565,
+      "files": [
+        "components/conversation-widget/examples/game-editor.test.ts",
+        "components/conversation-widget/examples/game-editor.ts"
+      ],
+      "packetDigest": "c31e6acc63a650fbfbb90521e704cccc7ade36f71d6753f32dedad99196fc204"
     }
   ]
 }

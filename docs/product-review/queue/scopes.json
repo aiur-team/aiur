@@ -128,24 +128,12 @@
       "components/group-scheduler/examples/selection.mts",
       "components/group-scheduler/examples/selection.test.mts",
       "components/group-scheduler/examples/prepare.test.mts",
-      "components/group-scheduler/examples/pickup.test.mts",
-      "components/group-scheduler/examples/README.md"
+      "components/group-scheduler/examples/pickup.test.mts"
     ],
     "needs": {
       "9172": 9701
     },
     "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
-  },
-  "10493": {
-    "files": [
-      "components/work-claims/examples/desk.mts",
-      "components/work-claims/examples/desk.test.mts",
-      "components/work-claims/examples/README.md"
-    ],
-    "needs": {
-      "9069": 9445
-    },
-    "ownerAction": "Maintain the private desk interface. Release after a verified handback."
   },
   "10497": {
     "files": [
@@ -451,5 +439,17 @@
       "9172": 9701
     },
     "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
+  },
+  "10603": {
+    "files": [
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts",
+      "components/group-scheduler/examples/README.md"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    }
   }
 }
