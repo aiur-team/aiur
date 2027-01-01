@@ -319,9 +319,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   }
 
   async function publish() {
+    // This list is another look at the desk. It fails as well if the clock has moved back since the check.
     const checked = await check(), claims = lead.claims().sort((a, b) => a.issue - b.issue)
-    // The clock can also move back after the check.
-    desk.snapshot()
     await write(checked, claims)
     position.published = claims.map(name)
     save()
@@ -403,8 +402,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (row.kind === 'return') {
         const text = await handback(row)
         done()
-        // The desk never goes back to an older return, so that one would stay open.
-        position.waiting = position.waiting.filter(({ kind, op, id }) => kind === 'request' || op !== row.op || id > row.id)
+        // Earlier lines of this pickup are settled with it. The desk never goes back to an older return, so that one would stay open.
+        position.waiting = position.waiting.filter(({ op, id }) => op !== row.op || id > row.id)
         log(label + text)
       } else {
         const result = await take(row)
