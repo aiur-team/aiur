@@ -10,9 +10,11 @@ type Promised = PromiseJournal['promises'][number]
 type Asked = Parameters<typeof recoverPromise>[0]
 
 /**
- * One page of all tickets with saved promises that this reader may see, also settled ones. `revision` is the version of the whole list.
- * It must change with every change of a ticket, a promise or the list. Set `complete` only if this page has all its tickets with all
- * their saved links. `next` is null only on the last page.
+ * One page of all tickets with saved promises, also closed ones. `revision` is the version of the whole list. It must change with every
+ * change of a ticket, a promise, the list or a permission of this reader. Set `complete` only if this page has all its tickets with all
+ * their saved links. If this reader may not see one of them, the page is not complete. `next` is null only on the last page.
+ * A live attempt needs a report with `stop: null`. No report means that it could not be read. While a ticket is open, list the step of
+ * each active promise. Without it nobody can tell whether the step is done or was not read.
  */
 export type PromisePage = { project: string, revision: string, readMs: number, complete: boolean, tickets: readonly Ticket[], next: string | null }
 export type PromiseHost = {
@@ -32,9 +34,10 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 
 /** All tickets of one version of the list, or null if any part is missing, torn or from elsewhere. */
 async function readList(project: string, actor: string, host: PromiseHost) {
-  const tickets: Ticket[] = [], cursors = new Set<string>(), refs = new Set<string>()
-  let cursor: string | null = null, revision: string | undefined, readMs = Infinity
+  const tickets: Ticket[] = [], refs = new Set<string>()
+  let cursor: string | null = null, revision: string | undefined, readMs = Infinity, pages = 0
   do {
+    if (++pages > maxPages) return null
     // Copy it, because the host may change its own objects while the next page is read.
     const page: PromisePage | null = structuredClone(await host.page(project, actor, cursor))
     if (!page || page.project !== project || page.complete !== true || !text(page.revision) || !Number.isSafeInteger(page.readMs) || !Array.isArray(page.tickets)) return null
@@ -46,22 +49,26 @@ async function readList(project: string, actor: string, host: PromiseHost) {
       tickets.push(ticket)
     }
     cursor = page.next
-    if (cursor !== null && (cursors.has(cursor) || cursors.size >= maxPages)) return null
-    if (cursor !== null) cursors.add(cursor)
   } while (cursor !== null)
   return { tickets, revision, readMs }
+}
+
+/** A closed ticket whose owner says that it was delivered or cancelled has no steps left. Its link stays until its owner settles it. */
+function ended(ticket: Ticket, atMs: number) {
+  return decide({ ...ticket, atMs }).delivered !== null && !ticket.evidence.steps.length
 }
 
 /** Whether nothing that decides this promise is unknown. `recoverPromise` names only its first reason, so a gap can hide behind it. */
 function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
   const { evidence, report, publishedHead } = ticket, steps = evidence.steps.filter(({ id }) => id === workKey)
-  return report !== null && steps.length === 1 && decide({ ...ticket, atMs, evidence: { ...evidence, steps } }).coverage.complete &&
+  return report !== null && (steps.length === 1 || ended(ticket, atMs)) && decide({ ...ticket, atMs, evidence: { ...evidence, steps } }).coverage.complete &&
+    evidence.children.every(child => typeof child === 'boolean') &&
     evidence.prs.every(({ id, head, base }) => [id, head, base].every(text)) &&
     [report.progress, report.branch, publishedHead].every(value => value === null || text(value))
 }
 
 /**
- * Read the source for `runCheck`. Every open promise is one item, also if its outcome is not settled. Its ID binds the ticket and its
+ * Read the source for `runCheck`. Every linked promise that was not withdrawn or replaced is one item, also after its ticket is closed. Its ID binds the ticket and its
  * generation, the outcome and its version, the work key and the attempt, so a correction is a new item even with the same work key.
  * `items` is null if anything is missing, withheld, stale or changed during the read. Only a complete empty list has no items.
  * Call it once for each run and never keep its answer for another one.
@@ -81,15 +88,15 @@ export async function readPromiseSource({ project, actor, name = 'promises' }: {
       open.push({ ticket, promise, asked, grant: structuredClone(await host.grant({ ...asked })) })
     }
     if (await host.revision(project, actor) !== list.revision) return incomplete()
-    // From here on nothing waits. So every answer is about one version and one time.
+    // From here on nothing waits. So every answer is about one version of the list and one time.
     const atMs = host.nowMs(), items: NonNullable<Reading['items']>[number][] = []
     if (list.tickets.some(({ evidence }) => evidence.granted !== true)) return incomplete()
     for (const { ticket, promise, asked, grant } of open) {
       const answer = recoverPromise(asked, { ...ticket, atMs }, grant && { ...grant, notify: false })
       if (answer.status === 'withheld' || !known(ticket, atMs, promise)) return incomplete()
-      if (answer.status === 'unresolved' && ['stale', 'coverage'].includes(answer.reason)) return incomplete()
+      if (answer.status === 'unresolved' && (answer.reason === 'stale' || (answer.reason === 'coverage' && !ended(ticket, atMs)))) return incomplete()
       const { scope, ref, generation, outcome, version, workKey, attempt } = asked
-      const pulls = answer.pulls.toSorted((a, b) => a.id < b.id ? -1 : 1)
+      const pulls = answer.pulls.map(pull => JSON.stringify([pull.id, pull.head, pull.base])).sort()
       items.push({ id: hash([scope, ref, generation, outcome, version, workKey, attempt]), digest: hash({ ...answer, pulls }), by: 'tickets' })
     }
     return { project, name, readMs, items }

@@ -38,7 +38,8 @@ class Tickets implements PromiseHost {
   }
   async grant(asked: Parameters<PromiseHost['grant']>[0]): ReturnType<PromiseHost['grant']> {
     const row = this.rows.find(({ ref }) => ref === asked.ref)!
-    return { ...asked, recipient: 'creator', destination: 'inbox-1', revision: row.revision, expiresAtMs: this.ms + HOUR, notify: this.notify }
+    const { recipient, destination } = row.promises[0]
+    return { ...asked, recipient, destination, revision: row.revision, expiresAtMs: this.ms + HOUR, notify: this.notify }
   }
   async revision(): Promise<string | null> { return this.list }
   nowMs() { return this.ms }
@@ -164,6 +165,15 @@ test('two tickets with equal work keys and versions stay two items in any order'
   for (const other of [await changed(() => ({ outcome: 'gate' })), await changed(() => ({ version: 2 })), await changed(() => ({ workKey: 'sand' })),
     await changed(() => ({}), 'B'), ...await items(new Tickets(interrupted('U'))), ...await items(new Tickets(interrupted('T', { generation: '2' })))]) assert.notEqual(other.id, base.id)
   assert.deepEqual(await changed(() => ({})), base)
+  // Who is told, and under which claim, is no part of the promise.
+  assert.deepEqual(await changed(() => ({ recipient: 'second', destination: 'inbox-2' })), base)
+  const row = interrupted('T')
+  assert.deepEqual(await items(new Tickets({ ...row, promises: [{ ...row.promises[0], claimGeneration: 'c2' }], report: { ...row.report!, claimGeneration: 'c2' } })), [base])
+  // The same ticket, outcome and key in another project is another promise.
+  const harbor = interrupted('T'), move = { scope: 'harbor' }
+  const away = await readPromiseSource({ project: 'harbor', actor }, new Tickets({ ...harbor, ...move, promises: [{ ...harbor.promises[0], ...move }], report: { ...harbor.report!, ...move } }))
+  assert.equal(away.items?.length, 1)
+  assert.notEqual(away.items![0].id, base.id)
   const loud = new Tickets(interrupted('T'))
   loud.notify = true
   assert.deepEqual(await items(loud), [base])
@@ -172,6 +182,9 @@ test('two tickets with equal work keys and versions stay two items in any order'
   const pulled = async (prs: typeof pulls) => { const row = interrupted('T'); return items(new Tickets({ ...row, publishedHead: 'h1', evidence: { ...row.evidence, prs } })) }
   const [forth] = await pulled(pulls), [back] = await pulled(pulls.toReversed())
   assert.deepEqual([forth, forth.id, forth.digest === base.digest], [back, base.id, false])
+  const torn = [pulls[0], { ...pulls[0], head: 'h2' }]
+  assert.deepEqual(await pulled(torn), await pulled(torn.toReversed()))
+  assert.notDeepEqual(await pulled(torn), await pulled([pulls[0], { ...pulls[0], head: 'h3' }]))
 })
 
 const gone = { ...interrupted('T').promises[0], status: 'withdrawn' as const }
@@ -180,11 +193,18 @@ const report = (change: Partial<NonNullable<Ticket['report']>>): Ticket => ({ ..
 const pull = { id: '4', head: 'h1', base: 'main', contribution: 'c', state: 'review' } as const
 const steps = [{ id: 'paint', prerequisiteCoverage: 'unavailable', prerequisites: [] }] as const
 
-test('a complete empty source has no items, and an unsettled promise is still one', async () => {
+/** A ticket that is done: closed, merged and without a step left. Its promise stays linked. */
+const merged = { ...pull, state: 'merged' } as const
+const done = (change: Partial<Ticket['evidence']> = {}) => ({ ...evidence({ closed: true, proof: 'merged', prs: [merged], steps: [], ...change }), publishedHead: 'h1' })
+
+test('a complete empty source has no items, and a promise that is not settled is still one', async () => {
   for (const [name, rows, count] of [
     ['no ticket', [], 0], ['no promise', [{ ...interrupted('T'), promises: [] }], 0], ['only a withdrawn one', [{ ...interrupted('T'), promises: [gone] }], 0],
     ['only a replaced one', [{ ...interrupted('T'), promises: [{ ...gone, status: 'replaced' }] }], 0],
     ['a stop that nobody confirmed', [report({ stop: null })], 1], ['a claim that is not clear', [evidence({ competingOffer: true })], 1],
+    ['a delivered ticket', [done()], 1], ['a cancelled ticket', [done({ proof: 'cancelled', prs: [] })], 1],
+    ['a delivered ticket beside an open one', [done(), interrupted('U')], 2],
+    ['a live attempt', [evidence({ attempt: 'running' }, report({ stop: null }))], 1],
     ['gaps of another step', [evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: 'sound' }] })], 1],
   ] as [string, Ticket[], number][]) assert.equal((await items(new Tickets(...rows))).length, count, name)
 })
@@ -205,7 +225,17 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
     ['a missing part behind an unclear claim', evidence({ complete: false, competingOffer: true })],
     ['unread prerequisites behind an unconfirmed stop', evidence({ steps }, report({ stop: null }))],
     ['a missing step behind an unconfirmed stop', evidence({ steps: [] }, report({ stop: null }))],
-    ['a pull without a head behind an unconfirmed stop', evidence({ prs: [{ ...pull, head: '' }] }, report({ stop: null }))],
+    ...(['id', 'head', 'base'] as const).map((field): [string, Ticket] =>
+      ['a pull without its ' + field + ' behind an unconfirmed stop', evidence({ prs: [{ ...pull, [field]: '' }] }, report({ stop: null }))]),
+    ['blank progress behind an unconfirmed stop', report({ stop: null, progress: '' })],
+    ['a closed ticket without a proof', done({ proof: null })],
+    ['a delivered ticket with a missing part', done({ complete: false })],
+    ['a cancelled ticket with a missing part', done({ proof: 'cancelled', prs: [], complete: false })],
+    ['a cancelled ticket that still has another step', done({ proof: 'cancelled', prs: [], steps: [{ ...steps[0], id: 'sound', prerequisiteCoverage: 'complete' }] })],
+    ['a cancelled ticket with a child that is no answer', done({ proof: 'cancelled', prs: [], children: ['yes' as never] })],
+    ['a delivered ticket with an older report', { ...done(), report: { ...done().report!, revision: 'r0' } }],
+    ['an open ticket whose step is gone', evidence({ steps: [], prs: [pull] })],
+    ['another step that is listed twice', evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: 'sound' }, { ...steps[0], id: 'sound' }] })],
     ['a blank branch behind an unconfirmed stop', report({ stop: null, branch: ' ' })],
     ['a blank published head behind an unclear claim', { ...evidence({ competingOffer: true }), publishedHead: '' }],
     ['a child that is no answer', evidence({ children: ['yes' as never] })],
@@ -264,13 +294,19 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
   host.close()
 })
 
+const state: AuditState = { checks: new Map([[check, { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['promises'], runs: [], looks: new Map(), clockMs: 0 }]]) }
+
 test('the time of the source is its oldest page, and a host that changes its own objects cannot change the answer', async () => {
   const tickets = new Tickets(interrupted('T'), interrupted('U')), page = tickets.page.bind(tickets), expected = await items(new Tickets(interrupted('T'), interrupted('U')))
   const given: PromisePage[] = [], shared = {}, grant = tickets.grant.bind(tickets)
-  tickets.grant = async asked => Object.assign(shared, await grant(asked)) as Awaited<ReturnType<typeof grant>>
+  tickets.grant = async asked => {
+    Object.assign(shared, await grant(asked))
+    asked.ref = 'later'
+    return shared as Awaited<ReturnType<typeof grant>>
+  }
   tickets.page = async (...args) => {
     for (const { tickets } of given) for (const row of tickets) Object.assign(row, { promises: [], generation: 'later' })
-    const row = (await page(...args))!
+    const row = structuredClone((await page(...args))!)
     given.push(row)
     return { ...row, readMs: args[2] === null ? tickets.ms - 5 : tickets.ms }
   }
@@ -280,4 +316,3 @@ test('the time of the source is its oldest page, and a host that changes its own
   const answer = await runCheck({ project, check, windowUtcMs: MONDAY, run: 'r' }, { transact: (_, decide) => decide(state, { ms: tickets.ms, access: 'write', caller: 'timer', grant: '1', independent: false }) }, async () => [await read(tickets)])
   assert.ok('receipt' in answer && answer.receipt.result === 'incomplete')
 })
-const state: AuditState = { checks: new Map([[check, { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['promises'], runs: [], looks: new Map(), clockMs: 0 }]]) }
