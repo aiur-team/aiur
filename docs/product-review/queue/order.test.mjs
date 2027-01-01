@@ -86,7 +86,14 @@ test('the PR file inventory follows each current V1 head, including renamed path
   const current = input.pulls.filter(([,target]) => target === 'v1')
   assert.deepEqual(Object.keys(input.pullFiles).sort(),current.map(([n]) => String(n)).sort())
   for (const [n,,head] of current) {
-    const {sha,paths} = input.pullFiles[n]
+    const {sha,paths,tickets} = input.pullFiles[n]
+    assert(Array.isArray(tickets))
+    const review = doc.split('\n').find(line => line.startsWith('| [#' + n + '](https://github.com/aiur-team/aiur/pull/'))
+    assert(review, 'missing PR #' + n)
+    for (const issue of tickets) {
+      assert(review.includes('/issues/' + issue + ')'))
+      if (page.order.includes(String(issue))) assert(page.holds.includes(String(issue)))
+    }
     assert.equal(sha,head)
     assert.equal(new Set(paths).size,paths.length)
     for (const id of page.order.filter(n => !page.holds.includes(n))) {
@@ -205,8 +212,8 @@ test('the project reader rechecks the independently recorded files, deliveries a
   const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
   const { projectPass } = await import('./start.mjs')
   const scopes = JSON.parse(read('scopes.json'))
-  const pulls = input.pulls.filter(([,target]) => target === 'v1')
-    .map(([number]) => ({number,files:input.pullFiles[number].paths}))
+  const { reviewFacts } = await import('./start.mjs')
+  const pulls = reviewFacts(input)
   const pass = async (current, others=pulls, desk=page.claims) => {
     const { batch,off } = await projectPass(root,current,scopes,others,desk)
     const result = planTeam(batch,[],1)
@@ -238,4 +245,60 @@ test('the project reader rechecks the independently recorded files, deliveries a
   const late = await pass(page,pulls,[...page.claims,{issue:first,files:scopes[first].files}])
   assert(!late.selected.includes(first))
   assert.deepEqual((await pass(page,pulls.toReversed())).selected,marked)
+})
+
+test('a PR linked to a later or held job preserves its approved scope and its coordination edge', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const root = pathToFileURL(process.cwd() + '/components/')
+  const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
+  const { projectPass } = await import('./start.mjs')
+  const head = 'b'.repeat(40), x='components/demo/x.ts', y='components/demo/y.ts', z='components/demo/z.ts'
+  const scope = (...files) => ({files,needs:{}})
+  const prior = {number:41,head,files:[y],tickets:[2]}
+  async function first({ order=['1','2','3'], holds=['2'], pulls=[prior], files=[x,y], conflicts=[] }={}) {
+    const donations={1:scope(x),2:scope(...files),3:scope(z)}
+    const page={queue:'demo/v1',project:'demo',base:'a'.repeat(40),revision:'rev',taken:'time',
+      priorities:{1:1,2:1,3:1},claims:[],dependencies:{},order,holds,conflicts,donations}
+    const {batch,off}=await projectPass(root,page,donations,pulls)
+    assert.equal(off.size,0)
+    const result=planTeam({...batch,newWork:1},[],1)
+    assert.equal(result.problem,undefined)
+    return result.choices.map(c=>c.number)
+  }
+  for (const order of [['1','2','3'],['2','1','3']]) {
+    assert.deepEqual(await first({order}),[3])
+    assert.deepEqual(await first({order,holds:[]}),[3])
+  }
+  assert.deepEqual(await first({files:[y],conflicts:[['1','2']]}),[3])
+  assert.deepEqual(await first({files:[y]}),[1])
+  assert.deepEqual(await first({pulls:[]}),[1])
+  assert.deepEqual(await first({pulls:[{...prior,tickets:[]}]}),[1])
+  assert.deepEqual(await first({pulls:[{...prior,files:[x,y],tickets:[]}]}),[3])
+  assert.deepEqual(await first({holds:['1','2','3']}),[])
+})
+
+
+test('the live PR inventory follows work links even when the head is unchanged and keeps both sides of a rename', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const { pullInventory,reviewFacts,projectRows } = await import('./start.mjs')
+  const root = pathToFileURL(process.cwd() + '/components/')
+  const sha = 'b'.repeat(40), head = { sha,ref:'aiur/12-planning' }, file = { status:'renamed',filename:'new',previous_filename:'old' }
+  const row = { number:46,head,title:'Closes #13',body:'Fixes #12 and #18. Background #20',changed:1,files:[file] }
+  const read = (...rows) => pullInventory(root,rows)
+  const pullFiles = await read(row)
+  assert.deepEqual(pullFiles[46],{ sha,paths:['new','old'],tickets:[12,13,18] })
+  assert.deepEqual((await read({...row,body:'Background #18'}))[46].tickets,[12,13])
+  const pulls = [[46,'v1',sha],[50,'main',sha]]
+  const active = reviewFacts({ pulls,pullFiles })
+  assert.deepEqual(active,[{ number:46,head:sha,files:['new','old'],tickets:[12,13,18] }])
+  const queue = {order:['12','13','15'],holds:['12','13','15']}
+  const {issues} = projectRows(queue,{},[...active,{...active[0],number:12,tickets:[13]}])
+  assert.deepEqual(issues.map(({number,clear,pull}) => [number,clear,pull?.number]),[[12,null,46],[13,null,12]])
+  assert.throws(() => reviewFacts({pulls,pullFiles:{}}))
+  assert.throws(() => reviewFacts({pulls,pullFiles:{46:{...pullFiles[46],sha:'a'.repeat(40)}}}))
+  assert.throws(() => projectRows(queue,{},[{...active[0],head:''}]))
+  await assert.rejects(read(row,row))
+  for (const change of [{changed:2},{changed:2,files:[file,file]},{files:[]},{files:[{...file,previous_filename:undefined}]},{files:[{...file,status:'pending'}]}]) {
+    await assert.rejects(read({...row,...change}))
+  }
 })

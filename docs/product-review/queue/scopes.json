@@ -51,9 +51,10 @@
       "scripts/packages/cases/worker-receiver.handoff.test.mjs"
     ],
     "needs": {
-      "9063": 9497
+      "9063": 9497,
+      "10633": 10662
     },
-    "ownerAction": "Check turn evidence after its storage change and release of the stopped #10414 study. An installed handoff needs a project maintainer."
+    "ownerAction": "Receiver evidence for the counted turn and one installed case. The #10414 reference is frozen. No native pilot."
   },
   "10415": {
     "files": [
@@ -267,22 +268,6 @@
       "10560": 10579
     }
   },
-  "10653": {
-    "files": [
-      "components/group-queue/src/replica.ts",
-      "components/group-queue/src/replica.test.ts",
-      "components/group-queue/examples/reconnect-editor.mts",
-      "components/group-queue/test/allocation-editor.test.ts"
-    ],
-    "needs": {
-      "9168": 9700,
-      "9169": 9720,
-      "9170": 9720,
-      "9171": 9924,
-      "10343": 10351,
-      "10588": 10637
-    }
-  },
   "10659": {
     "files": [
       "components/donate/plan.mjs",
@@ -295,16 +280,6 @@
       "10603": 10628
     },
     "ownerAction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently."
-  },
-  "10661": {
-    "files": [
-      "components/group-tracker/src/submission.ts",
-      "scripts/packages/cases/correction-notices.handoff.test.mjs"
-    ],
-    "needs": {
-      "9088": 9450
-    },
-    "ownerAction": "A project worker edits the tracker and the installed check together. A separate Intake replay will follow this handback."
   },
   "10671": {
     "files": [
@@ -349,10 +324,12 @@
       "components/group-intake/src/outcomes.ts",
       "components/group-intake/src/outcomes.test.ts",
       "components/group-tracker/src/submission.ts",
-      "scripts/packages/cases/correction-notices.handoff.test.mjs"
+      "scripts/packages/cases/correction-notices.handoff.test.mjs",
+      "components/group-intake/examples/OUTCOMES.md"
     ],
     "needs": {
-      "9088": 9450
+      "9088": 9450,
+      "10661": 10675
     },
     "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
   }

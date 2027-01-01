@@ -18,19 +18,77 @@ export function projectPairs(pairs, open) {
   return {conflicts,waiting}
 }
 
+/** Record only the project relationships and files. A title edit can change a link without changing the commit. */
+export async function pullInventory(root, reviews) {
+  const { worksOn } = await import(new URL('donate/plan.mjs',root))
+  const result = {}
+  for (const row of reviews) {
+    const { number,head,files,changed } = row
+    assert(Number.isSafeInteger(number) && number > 0 && !Object.hasOwn(result,number))
+    assert(typeof head.ref==='string' && head.ref && /^[0-9a-f]{40}$/.test(head.sha))
+    assert(Array.isArray(files) && files.length === changed && files.length > 0 && files.length < 100)
+    assert.equal(new Set(files.map(f => f.filename)).size, changed)
+    const paths = new Set()
+    for (const {filename,status,previous_filename:prior} of files) {
+      assert(['added','removed','modified','renamed','copied','changed','unchanged'].includes(status))
+      assert(typeof filename === 'string' && filename.trim())
+      paths.add(filename)
+      if (status === 'renamed' || prior !== undefined) {
+        assert(typeof prior === 'string' && prior.trim())
+        paths.add(prior)
+      }
+    }
+    const tickets = [...worksOn(row)].sort((a,b) => a-b)
+    assert(tickets.every(n => Number.isSafeInteger(n) && n > 0))
+    result[number] = { sha:head.sha, paths:[...paths].sort(), tickets }
+  }
+  return result
+}
+
+/** Ignore PRs into other branches. Reject a missing or stale observation before planning. */
+export function reviewFacts({pulls,pullFiles}) {
+  const active = pulls.filter(([,target]) => target==='v1')
+  assert.deepEqual(Object.keys(pullFiles).sort(),active.map(([n]) => String(n)).sort())
+  return active.map(([number,,head]) => {
+    const {sha,paths:files,tickets} = pullFiles[number]
+    assert.equal(sha,head,'PR head changed #' + number)
+    assert(Array.isArray(tickets) && Array.isArray(files) && files.length)
+    return { number,head,files,tickets }
+  })
+}
+
+/** Retain PR facts even for held tickets without a file approval. A linked scope can block an earlier job. */
+export function projectRows(page, scopes, pulls) {
+  const linked = new Map()
+  for (const {number,head,tickets=[]} of pulls) {
+    assert(Array.isArray(tickets) && new Set(tickets).size===tickets.length)
+    for (const n of tickets) {
+      assert(Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(number) && number > 0)
+      assert(typeof head === 'string' && /^[0-9a-f]{40}$/.test(head),'check linked PR head')
+      // Two open PRs both hold the scope. Use one stable reference irrespective of arrival order.
+      if (!linked.has(n) || number < linked.get(n).number) linked.set(n,{number,head,action:null,writer:'other'})
+    }
+  }
+  const open = page.order.map(Number).filter(n => !page.holds.includes(String(n)))
+  for (const n of open) assert(scopes[n]?.files?.length,'missing approval #' + n)
+  const issues = page.order.map(Number).filter(n => open.includes(n) || linked.has(n))
+    .map(number => ({number,open:true,clear:open.includes(number) ? true : null,pull:linked.get(number) ?? null}))
+  return { open,issues }
+}
+
 /** One dry pass using the shipped project reader. Only the independently saved scopes supply the approved jobs. */
 export async function projectPass(root,page,scopes,pulls,claims=page.claims ?? []) {
   const { projectHost } = await import(new URL('group-scheduler/examples/project-queue.mts',root))
-  const open = page.order.map(Number).filter(n => !page.holds.includes(String(n)))
+  const { open,issues } = projectRows(page,scopes,pulls)
   const ids = open.map(n => 'example-' + n)
   const offers = ids.map(optionId => ({
     gateway:'local', optionId, budget:optionId, sampleId:optionId + '-ready', slots:1,
     binding:{service:'peer', tenantRef:'example', projectRef:page.project, connectionRevision:page.base},
     observedMs:1, validUntilMs:2, capabilities:['code'],
   }))
-  const keys = open.map(number => ({number,id:'fixture-' + number,updated:page.taken}))
-  const jobs = keys.map(key => ({
-    ...key, workers:ids, original:null, operation:'code',
+  const keys = issues.map(({number}) => ({number,id:'fixture-' + number,updated:page.taken}))
+  const jobs = keys.filter(key => scopes[key.number]?.files?.length).map(key => ({
+    ...key, workers:open.includes(key.number) ? ids : [], original:null, operation:'code',
     needs:Object.keys(scopes[key.number].needs).map(Number), scopes:scopes[key.number].files,
   }))
   const receipts = {}
@@ -43,7 +101,7 @@ export async function projectPass(root,page,scopes,pulls,claims=page.claims ?? [
   const batch = {
     revision:page.base, offers, jobs,
     observedMs:1, validUntilMs:2, newWork:offers.length,
-    issues:keys.map(key => ({...key,open:true,clear:true,pull:null})),
+    issues:issues.map((row,i) => ({...keys[i],...row})),
   }
   const outstanding = claims.map(row => ({workKey:String(row.issue),scopes:row.files}))
   return projectHost([],{
@@ -64,8 +122,8 @@ export async function observeCapacity(root, page, scopes, pulls) {
   const { batch,off } = await projectPass(root,page,scopes,pulls)
   assert.deepEqual([...off],[], 'check the project files and delivery receipts')
   const { jobs,offers } = batch
-  const open = jobs.map(job => job.number)
-  if (!jobs.length) return {count:0, readable:0, selected:[], maintainerOnly:[]}
+  const open = jobs.map(job => job.number).filter(n => !page.holds.includes(String(n)))
+  if (!open.length) return {count:0, readable:0, selected:[], maintainerOnly:[]}
   const plan = planTeam(batch,[],1)
   assert.equal(plan.problem,undefined)
   const selected = plan.choices.map(choice => choice.number)

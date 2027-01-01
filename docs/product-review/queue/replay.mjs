@@ -1,4 +1,4 @@
-import { checkProjection, selectionNote, describeBatch, observeCapacity, projectPairs } from './start.mjs'
+import { reviewFacts, checkProjection, selectionNote, describeBatch, observeCapacity, projectPairs } from './start.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -32,15 +32,15 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
   all.set(+n,{pr:+pr,sha})
 }
 assert.equal(originalOpen.length+all.size,285)
-const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10581,10542],[10579,10560],[10578,10557],[10577,10541],[10575,10558],[10572,10531],[10571,10566],[10570,10523],[10569,10511],[10568,10510],[10565,10524],[10564,10528],[10563,10554],[10556,10509],[10552,10506],[10551,10508],[10549,10540],[10548,10543],[10547,10525],[10546,10501],[10545,10526],[10539,10500],[10537,10153],[10536,10527],[10535,10514],[10534,10456],[10533,10494],[10532,10521],[10530,10513],[10529,10522],[10520,10409],[10519,10496],[10518,10495],[10517,10505],[10516,10504],[10515,10461],[10503,10492],[10502,10491],[10499,10493],[10490,10488],[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const reviewPaths=reviewFacts(src)
+const linked = new Map(reviewPaths.map(({number,tickets}) => [number,tickets]))
+// These older website PRs target main. They never contribute V1 file holds.
+const website = new Map([[10132,10133],[10333,10332]])
+const references = (pr,target) => target==='v1' ? linked.get(pr) : website.has(pr) ? [website.get(pr)] : []
 const scopes=JSON.parse(local('scopes.json'))
 const {conflicts,waiting} = projectPairs(JSON.parse(local('conflicts.json')), records)
 const inReview = new Map()
-for(const [n,target,head] of pulls) {
-  if(target!=='v1') continue
-  const {sha,paths} = src.pullFiles[n]
-  assert.equal(sha,head,'PR paths changed '+n)
+for(const {number:n,files:paths} of reviewPaths) {
   for(const path of paths) inReview.set(path,[...new Set([...(inReview.get(path)??[]),n])])
 }
 const lines=local('work.txt').trim().split('\n').slice(1)
@@ -62,7 +62,7 @@ const rows=lines.map((s,i)=>{
   if (orig) assert.deepEqual(saved.filter(k=>records.has(k)).sort((a,b)=>a-b),native, 'resolve '+n)
   const requires=[...new Set([...native,...needs.split(' ').filter(Boolean).map(Number)])]
   assert(requires.every(x=>x!==n&&records.has(x)), 'unknown input '+id)
-  const related=[...map].filter(([pr,x])=>x===n&&linked.has(pr)).map(([pr])=>pr)
+  const related=pulls.filter(([pr,target])=>references(pr,target).includes(n)).map(([pr])=>pr)
   const overlap=(scopes[n]?.files??[]).flatMap(path=>inReview.get(path)??[])
   const prs=[...new Set([...related,...overlap])]
   assert.equal(tags.length,1,'missing queue priority '+id)
@@ -169,7 +169,6 @@ if (src.claimsDigest !== undefined) {
   const records = process.argv[3] ? JSON.parse(readFileSync(process.argv[3],'utf8')) : JSON.parse(local('queue.json')).claims
   publicPage.claims = checkProjection(publicPage,records,src.claimsDigest,pickupQueue)
 }
-const reviewPaths=pulls.filter(([,target])=>target==='v1').map(([number])=>({number,files:src.pullFiles[number].paths}))
 const capacity=await observeCapacity(root,publicPage,scopes,reviewPaths)
 const md=[
   '# Aiur V1 build order and queue',
@@ -213,7 +212,7 @@ for (const p of [1,2,3,4]) {
   }
 }
 md.push('','## Open PRs','','Numbers identify observed revisions. A new head or a changed target needs a fresh review. No PR status grants permission to merge.','','| Review | Branch | Head | Related issue |','|---|---|---|---|')
-for(const [pr,target,head] of pulls) md.push('| '+link(pr,'pull')+' | '+target+' | `'+head.slice(0,10)+'` | '+(map.has(pr)?link(map.get(pr)):'Separate website work')+' |')
+for(const [pr,target,head] of pulls) md.push('| '+link(pr,'pull')+' | '+target+' | `'+head.slice(0,10)+'` | '+links(references(pr,target))+' |')
 md.push('','## Shared paths','','These pairs require extra coordination before editing. They are a planning aid. Always compare the full current file sets and the active Work Claims journal.','',...conflicts.map(([x,y])=>'- '+links([x,y])),'')
 files['README.md']=md.join('\n')
 files['queue.json']=JSON.stringify(publicPage,null,2)+'\n'

@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.91",
-  "base": "4276c5dbd13833d37b203e82e5918cff6ba7673a",
-  "taken": "2027-01-01 11:20:16 UTC",
+  "revision": "2027-01-01.92",
+  "base": "448b501f82d35c44d250a7e0fb835539ee9e7246",
+  "taken": "2027-01-01 11:25:57 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 88,
+    "queued": 86,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -26,21 +26,20 @@
     "10613",
     "10616",
     "10659",
-    "10661",
     "10671",
     "10672",
     "10673",
+    "10674",
     "10447",
     "10461",
     "10488",
     "10494",
+    "10408",
     "10437",
     "9064",
     "10600",
     "10601",
     "10643",
-    "10674",
-    "10408",
     "10380",
     "9254",
     "10602",
@@ -61,17 +60,16 @@
     "10544",
     "10559",
     "10634",
-    "10653",
     "10470",
     "10376",
     "10235",
     "10237",
+    "10234",
     "9095",
     "9133",
-    "10234",
-    "9346",
     "10236",
     "10239",
+    "9346",
     "9351",
     "9349",
     "10262",
@@ -106,7 +104,6 @@
   "holds": [
     "10456",
     "10487",
-    "10406",
     "10433",
     "10412",
     "10413",
@@ -116,7 +113,6 @@
     "10613",
     "10616",
     "10659",
-    "10661",
     "10671",
     "10672",
     "10673",
@@ -124,13 +120,12 @@
     "10461",
     "10488",
     "10494",
+    "10408",
     "10437",
     "9064",
     "10600",
     "10601",
     "10643",
-    "10674",
-    "10408",
     "10380",
     "9254",
     "10602",
@@ -151,16 +146,16 @@
     "10544",
     "10559",
     "10634",
-    "10653",
+    "10470",
     "10376",
     "10235",
     "10237",
+    "10234",
     "9095",
     "9133",
-    "10234",
-    "9346",
     "10236",
     "10239",
+    "9346",
     "9351",
     "9349",
     "10262",
@@ -274,9 +269,7 @@
     "10616": 1,
     "10634": 2,
     "10643": 1,
-    "10653": 2,
     "10659": 1,
-    "10661": 1,
     "10671": 1,
     "10672": 1,
     "10673": 1,
@@ -318,12 +311,11 @@
       "10613",
       "10616",
       "10634",
-      "10653",
       "10659",
-      "10661",
       "10671",
       "10672",
       "10673",
+      "10674",
       "9318",
       "9321",
       "9349",
@@ -336,20 +328,20 @@
       "10235",
       "10237",
       "10376",
+      "10408",
       "10437",
       "10488",
       "10494",
       "10600",
       "10601",
       "10643",
-      "10674",
       "9064",
       "9319",
       "9322"
     ],
     [
+      "10234",
       "10380",
-      "10408",
       "10602",
       "9095",
       "9133",
@@ -360,7 +352,8 @@
       "9422"
     ],
     [
-      "10234",
+      "10236",
+      "10239",
       "10538",
       "9183",
       "9187",
@@ -369,8 +362,6 @@
       "9346"
     ],
     [
-      "10236",
-      "10239",
       "9210",
       "9278",
       "9282",
@@ -623,8 +614,7 @@
       10461
     ],
     "10408": [
-      10674,
-      10661
+      10674
     ],
     "10437": [
       10672
@@ -657,9 +647,6 @@
     ],
     "10643": [
       10613
-    ],
-    "10674": [
-      10661
     ]
   },
   "donations": {
@@ -1526,10 +1513,8 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Guide history landed in #10662. Check the worker receipt through the installed path on the same turn. Preserve unknown outcomes for older jobs.",
-      "holds": [
-        "assessment · Runner team"
-      ],
+      "outcome": "Compare owner-reported guides against the counted turn. Reopen with a different setup and preserve missing evidence. Require no new effects.",
+      "holds": [],
       "files": [
         "components/group-runner/src/recovery.ts",
         "components/group-runner/src/recovery.test.ts",
@@ -1537,9 +1522,10 @@
         "scripts/packages/cases/worker-receiver.handoff.test.mjs"
       ],
       "needs": {
-        "9063": 9497
+        "9063": 9497,
+        "10633": 10662
       },
-      "ownerAction": "Check turn evidence after its storage change and release of the stopped #10414 study. An installed handoff needs a project maintainer."
+      "ownerAction": "Receiver evidence for the counted turn and one installed case. The #10414 reference is frozen. No native pilot."
     },
     "10408": {
       "reports": [
@@ -1548,10 +1534,10 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Prove Tracker settlement first, then supply the right earlier keys and confirm a notice after completion with #10674.",
+      "outcome": "#10675 settled the keys passed by the caller. Verify the actual earlier keys and the lost ordinary notice on #10674.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10674, #10661",
+        "Waiting for #10674",
         "assessment · Intake owner"
       ],
       "files": [],
@@ -1778,8 +1764,10 @@
       "offered": true,
       "title": "Intake · Verify the worker receives a replacement need when the work key stays the same",
       "scope": "Request Intake",
-      "outcome": "Continue the stopped 7fe351ed consumer and update only three affected package lists. Keep selection logic unchanged.",
-      "holds": [],
+      "outcome": "Generation 2 through 13:20 UTC. Verify the corrected worker prompt and update three expected package lists only.",
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "scripts/packages/cases/corrected-worker.handoff.test.mjs",
         "scripts/ci/plan.test.mts"
@@ -1858,6 +1846,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10494, #10456, #10593, #10600, #10601, #10602",
+        "PR #10648",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2090,31 +2079,6 @@
         "10560": 10579
       }
     },
-    "10653": {
-      "question": "If A’s setter changes while an offline editor moves B, can the editor request review before anyone changes the queue itself?",
-      "offered": true,
-      "title": "Build Queue · Review a changed priority decision without waiting for an unrelated queue edit",
-      "scope": "Reviewed priority conflict",
-      "outcome": "Generation 2 through 12:52 UTC. #10668 needs unchanged evidence and same-project different move checks before another read.",
-      "holds": [
-        "PR #10668",
-        "active · Cloud J"
-      ],
-      "files": [
-        "components/group-queue/src/replica.ts",
-        "components/group-queue/src/replica.test.ts",
-        "components/group-queue/examples/reconnect-editor.mts",
-        "components/group-queue/test/allocation-editor.test.ts"
-      ],
-      "needs": {
-        "9168": 9700,
-        "9169": 9720,
-        "9170": 9720,
-        "9171": 9924,
-        "10343": 10351,
-        "10588": 10637
-      }
-    },
     "10659": {
       "question": "If B has a PR for y and its ticket also needs x, may an earlier contributor take x when the project worker would skip it?",
       "offered": true,
@@ -2137,25 +2101,6 @@
       },
       "ownerAction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently."
     },
-    "10661": {
-      "question": "After one notice settles another, can a second move or a plain retry make the same person hear the same correction again?",
-      "offered": true,
-      "title": "Tracker · Keep every settled notice key when a correction moves to a second ticket",
-      "scope": "Tracker notice settlement",
-      "outcome": "Reviewed #10675 for stored duties and older host limits. Keep #10674 separate until this checkout releases.",
-      "holds": [
-        "PR #10675",
-        "review · cloud-intake"
-      ],
-      "files": [
-        "components/group-tracker/src/submission.ts",
-        "scripts/packages/cases/correction-notices.handoff.test.mjs"
-      ],
-      "needs": {
-        "9088": 9450
-      },
-      "ownerAction": "A project worker edits the tracker and the installed check together. A separate Intake replay will follow this handback."
-    },
     "10671": {
       "question": "With two workers and a new top choice, will the second worker still take the best remaining ticket?",
       "offered": true,
@@ -2163,6 +2108,7 @@
       "scope": "Scheduler reassignment",
       "outcome": "Through 13:17 UTC. Compare both rechecks after the first ticket becomes free. Inspect the reopened desk for two reservations.",
       "holds": [
+        "PR #10676",
         "active · Cloud C"
       ],
       "files": [
@@ -2182,7 +2128,7 @@
       "offered": true,
       "title": "Triggers · Recover an admitted second finding after restart without a fresh event",
       "scope": "Saved repair on restart",
-      "outcome": "Through 13:17 UTC. Verify F2 after restart from the ledger alone. Use the existing installed entry points.",
+      "outcome": "One writer on the installed F2 check through 13:17 UTC. The package and ledger remain unchanged.",
       "holds": [
         "reserved · cloud-request"
       ],
@@ -2222,21 +2168,19 @@
       "offered": true,
       "title": "Intake · Reconcile the actual earlier notices after repeated moves or a finished ticket",
       "scope": "Intake prior notices",
-      "outcome": "After #10661, reconcile prior keys across moves and retry a lost notice on an ordinary finished ticket. Separate the saved change from confirmation of its notice.",
-      "holds": [
-        "Waiting for #10661",
-        "PR #10675",
-        "waiting · available worker"
-      ],
+      "outcome": "Supply the earlier notice keys and reconcile a lost ordinary notice after completion. Document unknowns and older hosts.",
+      "holds": [],
       "files": [
         "components/group-intake/src/submit.ts",
         "components/group-intake/src/outcomes.ts",
         "components/group-intake/src/outcomes.test.ts",
         "components/group-tracker/src/submission.ts",
-        "scripts/packages/cases/correction-notices.handoff.test.mjs"
+        "scripts/packages/cases/correction-notices.handoff.test.mjs",
+        "components/group-intake/examples/OUTCOMES.md"
       ],
       "needs": {
-        "9088": 9450
+        "9088": 9450,
+        "10661": 10675
       },
       "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
     }
@@ -2252,30 +2196,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10653,
-      "op": "6edfb76800d0d47649a1fbf678684f247bdcb694b8a987439b25c648f3ad7db3",
-      "generation": "2",
-      "expiresAtMs": 1798807957943,
-      "files": [
-        "components/group-queue/examples/reconnect-editor.mts",
-        "components/group-queue/src/replica.test.ts",
-        "components/group-queue/src/replica.ts",
-        "components/group-queue/test/allocation-editor.test.ts"
-      ],
-      "packetDigest": "96d866cf12fc53ac8cdd44e83843518c3691ea1653ab684694fe5934e61a8129"
-    },
-    {
-      "issue": 10661,
-      "op": "986e62eb91a8a6be18006ff4bd96693896af465124e193905275861151ec52ab",
-      "generation": "1",
-      "expiresAtMs": 1798807985144,
-      "files": [
-        "components/group-tracker/src/submission.ts",
-        "scripts/packages/cases/correction-notices.handoff.test.mjs"
-      ],
-      "packetDigest": "26b27c25760a5ce0fe49905f164c337baae7afe55b5e5efb32fec7881c8ff8e3"
     },
     {
       "issue": 10593,
@@ -2369,6 +2289,17 @@
         "components/donate/donate.mjs"
       ],
       "packetDigest": "12afd3d435d357c8894939074d6b6c0047280f684471e177d8b6f03666de6a33"
+    },
+    {
+      "issue": 10470,
+      "op": "041889543f77d0553828449d964d195e9aa3aa48d97b4b5b60427c75212ffded",
+      "generation": "2",
+      "expiresAtMs": 1798809632970,
+      "files": [
+        "scripts/ci/plan.test.mts",
+        "scripts/packages/cases/corrected-worker.handoff.test.mjs"
+      ],
+      "packetDigest": "64a7649cdbe8dc2fc5ea39b4526bc6faabafe44cb72b22923541e74066c3117c"
     }
   ]
 }
