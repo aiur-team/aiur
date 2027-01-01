@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.129",
+  "revision": "2027-01-01.130",
   "base": "f50cada08a68a586928693f44841044ab0890297",
-  "taken": "2027-01-01 15:31:42 UTC",
+  "taken": "2027-01-01 15:34:48 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -146,6 +146,7 @@
     "10775",
     "10781",
     "10782",
+    "10795",
     "10447",
     "10461",
     "10488",
@@ -2416,10 +2417,10 @@
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "Generation 3 on #10761 through 17:23 UTC. Recheck the winner after a lost save. G reads.",
+      "outcome": "Returned on #10761 at c4166c58. Check the combined lost reply and changed saved record. G read.",
       "holds": [
         "PR #10761",
-        "active · cloud-a"
+        "review · cloud-a"
       ],
       "files": [
         "components/group-runner/examples/attempt-source.mts",
@@ -2505,10 +2506,10 @@
       "offered": true,
       "title": "Merge Queue · Confirm a failing half before its sibling and retain the shared test limit",
       "scope": "Failed group comparison",
-      "outcome": "Generation 2 on #10772. Avoid a third test of an already confirmed half. audit-unresolved reads. Return by 16:52 UTC.",
+      "outcome": "Returned on #10772 at 2abda293. Compare the confirmed halves, contradictory findings and limited slots.",
       "holds": [
         "PR #10772",
-        "active · proof-p3"
+        "review · proof-p3"
       ],
       "files": [
         "components/merge-queue/test/queue-consumer.mts",
@@ -2658,10 +2659,10 @@
       "offered": true,
       "title": "Intake · Deliver every corrected check to the same installed worker on a shared ticket",
       "scope": "Multi-outcome handoff",
-      "outcome": "Generation 3 on #10793 through 17:24 UTC. D and B check a departed last outcome and a lost reply before withdrawal.",
+      "outcome": "Returned on #10793 at 006f6249. Check withdrawal after a lost reply and prevent reassignment of the existing session. Owner decides.",
       "holds": [
         "PR #10793",
-        "active · cloud-d"
+        "review · cloud-d"
       ],
       "files": [
         "scripts/packages/cases/corrected-worker.handoff.test.mjs"
@@ -2769,8 +2770,10 @@
       "offered": true,
       "title": "Attention Inbox · Show unresolved targets from known publication plans without implying the project is clear",
       "scope": "Unresolved publications",
-      "outcome": "Show the owner’s unresolved targets and keep an explicit gap without full project coverage. Preserve exact target identity and unknown age.",
-      "holds": [],
+      "outcome": "Reserved with test-t5. Verify the exact links and retain a gap without a full project inventory. Return by 17:32 UTC.",
+      "holds": [
+        "active · cloud-proof"
+      ],
       "files": [
         "components/attention-inbox/src/inbox.ts",
         "components/attention-inbox/examples/publications.mts",
@@ -2859,17 +2862,6 @@
       "packetDigest": "00cdf723f148c1c081283b53fc6ac6dbe38b0b4bbb9311f6e5fad7cb022492fd"
     },
     {
-      "issue": 10768,
-      "op": "7ed1f6f82ec9a4f289fec72db9844481e63e09647c37b1e52dc8ac94a713ced8",
-      "generation": "2",
-      "expiresAtMs": 1798822334611,
-      "files": [
-        "components/merge-queue/test/queue-consumer.mts",
-        "components/merge-queue/test/queue-consumer.test.mts"
-      ],
-      "packetDigest": "48a835513a333ac886347ce1a3edede46112d6bf95e5791ad7eff58bf9f6cf91"
-    },
-    {
       "issue": 10613,
       "op": "55117f8ba135d8e667f7b9b0039dd9308349082f22cf807012d49901331f5814",
       "generation": "5",
@@ -2882,17 +2874,6 @@
         "components/documentation-site/test/public-site.spec.ts"
       ],
       "packetDigest": "0d9bbbad1f01c7aab176009de23d52a42f9e1baa59ce64f68f69ba4209999d99"
-    },
-    {
-      "issue": 10753,
-      "op": "184ed0e7b762eb20f3636f969909d91838f740e4103bbcd90c7e6fd1988470cf",
-      "generation": "3",
-      "expiresAtMs": 1798824238589,
-      "files": [
-        "components/group-runner/examples/attempt-source.mts",
-        "components/group-runner/examples/attempt-source.test.mts"
-      ],
-      "packetDigest": "357b79af5dc4f6cf4ee7ee55abe81db20594628f8f910f4578dd48ae0767d5a7"
     },
     {
       "issue": 10757,
@@ -2927,14 +2908,17 @@
       "packetDigest": "ca4ecd50d3ace9d54767c3891c2c024170eab741ad494db128da94ecba7fc557"
     },
     {
-      "issue": 10782,
-      "op": "3342896494675aa3fa452ad5d81430baf00be9ac14ceac86b68fb29ccb89958b",
-      "generation": "3",
-      "expiresAtMs": 1798824298118,
+      "issue": 10795,
+      "op": "277d9540a4b9ebc42261e440a0c5130c26148f646bbf995e65af326ab48348c2",
+      "generation": "1",
+      "expiresAtMs": 1798824752334,
       "files": [
-        "scripts/packages/cases/corrected-worker.handoff.test.mjs"
+        "components/attention-inbox/examples/publications.mts",
+        "components/attention-inbox/examples/publications.test.mts",
+        "components/attention-inbox/src/inbox.ts",
+        "components/group-triggers/examples/request-source.mts"
       ],
-      "packetDigest": "ca303ff71354348dddd6b95b9feb09e7befcde155c6308067fcdcb68990b926e"
+      "packetDigest": "2033836743ede94979dc227a2db90044d8a222be42a6c43ed5aece6fed9f58db"
     }
   ]
 }
