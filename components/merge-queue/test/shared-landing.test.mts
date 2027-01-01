@@ -989,12 +989,12 @@ test('one report has to name every request that the others name, even one that i
     for (const name of order) { await report(name); await report(name, true) }
     assert.deepEqual(await report('U@V'), state, order.join())
   }
-  // A group with X ends this dispute and proves no landing here. Only a receipt from before it still counts.
+  // A group with X ends this dispute and proves no landing here. Only the receipt from 8+9 before it still counts, and it alone justifies 8b.
   for (const [order, state] of [['8+9 9+X 8+X 8+9+X', 'landed'], ['9+X 8+X 8+9 8+9+X', 'queued']]) {
-    const { q, report } = await overlap()
-    for (const name of order.split(' ')) await report(name)
-    const before = q.record(), lines = await q.observe(() => undefined, [ask('8b', [8])])
-    assert.deepEqual([...states(lines).slice(0, 2), before.operations.get('8')!.settlement?.kind, q.sent.includes('8b')],
-      ['8 ' + state, '9 ' + state, ...state === 'landed' ? ['landed', true] : [undefined, false]], order)
+    const { q, report } = await overlap(), seen: unknown[] = [], receipt = () => q.record().operations.get('8')!.settlement
+    for (const name of order.split(' ')) { await report(name); seen.push((await report(name, true))[0], receipt()) }
+    const first = state === 'landed' ? seen[1] : undefined, lines = await q.observe(() => undefined, [ask('8b', [8])])
+    assert.deepEqual([...seen.slice(4), ...states(lines).slice(0, 2), q.sent.includes('8b'), q.record().operations.has('X')], ['8 contested', first, '8 ' + state, first, '8 ' + state, '9 ' + state, !!first, false], order)
+    assert.deepEqual(await report('8@T', true), ['8 contested', '9 contested', '10 queued', '11 queued'], order)
   }
 })
