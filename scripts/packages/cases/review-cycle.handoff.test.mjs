@@ -900,9 +900,9 @@ async function writerState(root, d, raise, _, { first, next, sent, read, order }
   for (const attempt of ['running', 'stopped', 'waiting'])
     for (const reading of ['active', 'idle', null, 'unclear'])
       if (attempt !== 'waiting' || reading !== 'active') await held(attempt, reading, 'consumed')
-  // Parked anew and active in another session, this writer has not read the first finding there.
-  for (const at of [others.at(-1), key]) {
-    d.sessions.transact('W1', row => ({ save: { ...row, session: at.session } }))
+  // Parked anew and active under another account, route or session, this writer has not read the first finding there.
+  for (const at of [others[0], others[3], others[4], key]) {
+    d.sessions.transact('W1', row => ({ save: { ...row, session: at.session, binding: { ...row.binding, account: at.account, route: at.route } } }))
     d.change('view/42', null, ({ parked }) => { parked.place = place(at) })
     if (at !== key) await held('waiting', 'active', 'consumed')
   }
