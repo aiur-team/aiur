@@ -34,13 +34,15 @@ function project() {
     async page() { return { ...world.page } },
     async read(asked) {
       world.log.push('read')
-      const facts = world.facts(), readMs = ++ms, items = (rows: object) => Object.entries(rows).map(([id, digest]) => ({ id, digest, by: 'owner' }))
-      const sources = { base: items({ [main]: facts.base }), pulls: items(facts.pulls), issues: items(facts.issues), claims: items(Object.fromEntries(claims.map(id => [id, 'held']))) }
+      const facts = world.facts(), readMs = ++ms, items = (rows: object, kind = '') =>
+        Object.entries(rows).map(([id, value]) => ({ id, digest: JSON.stringify([value, objects.get(kind + id)?.version]), by: 'owner' }))
+      const sources = { base: items({ [main]: facts.base }), pulls: items(facts.pulls, 'pullRequest'), issues: items(facts.issues, 'issue'), claims: items(Object.fromEntries(claims.map(id => [id, 'held']))) }
       return { facts, readings: Object.entries(sources).map(([name, items]) => ({ project: 'game', name, readMs, items })), seen: asked.map(row => objects.get(row.kind + row.objectId)!) }
     },
-    // The real publisher pushes only over the revision that it saw. Each page is a commit on a branch of the same repository.
+    // The real publisher pushes only over the revision that it saw, with the base and the claims of now. Each page is a commit on a branch of the same repository.
     async publish({ facts }, { evidence, revision }) {
-      if (world.page.revision !== revision || world.page.held) return null
+      const now = world.facts()
+      if (world.page.revision !== revision || world.page.held || facts.base !== now.base || String(facts.claims) !== String(now.claims)) return null
       world.page = { revision: 'p' + (Number(revision.slice(1)) + 1), evidence, held: false }
       world.shows = facts
       world.log.push('publish')
@@ -111,21 +113,44 @@ test('a change during the refresh stays open until a later one shows it, and set
     const { w, start, run } = await setup(t), other = start(), name = when + settleAll
     w.put(branch(main, 'c2'))
     await run.sweep()
-    /** The facts of this refresh are read. Then the next landing arrives and another process sweeps it. */
-    const arrive = async () => { w.put(branch(main, 'c3'), pull('8', 'H2', 3)); await other.sweep() }
-    const more: Partial<RefreshHost<Snapshot>> = when === 'read' ? { async read(asked) { const read = await w.host.read(asked); await arrive(); return read } } :
-      { async publish(read, order) { await arrive(); return w.host.publish(read, order) } }
-    assert.equal(await run.refresh(undefined, more), 'published 2', name)
+    /** The facts of this refresh are read or published. Then the next change arrives and another process sweeps it. */
+    const arrive = async (...rows: Observation[]) => { w.put(...rows); await other.sweep() }, next = pull('8', 'H2', 3)
+    const more: Partial<RefreshHost<Snapshot>> = when === 'read' ? { async read(asked) { const read = await w.host.read(asked); await arrive(next); return read } } :
+      { async publish(read, order) { const page = await w.host.publish(read, order); await arrive(next, branch(main, 'c3')); return page } }
+    assert.equal(await run.refresh(undefined, more), when === 'read' ? 'published 1' : 'published 2', name)
     assert.deepEqual([w.shows!.base, w.shows!.pulls], ['c2', { 8: 'H1' }], name)
     // The control: a host that takes each open request for done after the first refresh.
     if (settleAll) run.inbox.change(({ refresh }) => refresh.open.clear())
     assert.equal(await start().refresh(), settleAll ? 'quiet 0' : 'published 0', name)
-    assert.equal(w.shows!.base, settleAll ? 'c2' : 'c3', name)
+    assert.deepEqual(w.shows!.pulls, { 8: settleAll ? 'H1' : 'H2' }, name)
     await run.sweep()
     assert.equal(await run.refresh(), 'quiet 0', name)
     // Only the next checkpoint finds what the control lost.
     assert.deepEqual([await run.refresh('hour 1'), w.shows], [settleAll ? 'published 0' : 'current 0', w.facts()], name)
   }
+})
+
+test('a landing or a claim between the read and the publication refuses the page, and the next call has both', async t => {
+  const { w, run } = await setup(t)
+  w.put(branch(main, 'c2'))
+  await run.sweep()
+  for (const change of [() => w.put(branch(main, 'c3')), () => w.claims.push('42')]) {
+    assert.equal(await run.refresh(undefined, { async read(asked) { const read = await w.host.read(asked); change(); await run.sweep(); return read } }), 'refused 1')
+  }
+  assert.deepEqual([await run.refresh(), w.published(), w.shows], ['published 0', 1, w.facts()])
+})
+
+test('a change that is undone while a slower refresh still wants to publish it does not stay on the page', async t => {
+  const { w, start, run } = await setup(t), other = start()
+  w.put(issue('42', 'P1', 2))
+  await run.sweep()
+  assert.equal(await run.refresh(undefined, { async publish(read, order) {
+    w.put(issue('42', 'P2', 3))
+    await other.sweep()
+    assert.equal(await other.refresh(), 'published 0')
+    return w.host.publish(read, order)
+  } }), 'refused 0')
+  assert.deepEqual([w.shows, await run.refresh('hour 1')], [w.facts(), 'current 0'])
 })
 
 test('a change that arrives during the refresh and is already in its read needs no second one', async t => {
@@ -240,16 +265,16 @@ test('after a lost answer the page is found and not published again', async t =>
 
 test('a read that is behind closes only what it shows', async t => {
   const { w, run } = await setup(t), old = new Map(w.objects)
-  w.put(branch(main, 'c2'), pull('8', 'H2', 2), issue('42', 'P1', 2))
+  w.put(pull('8', 'H2', 2), issue('42', 'P1', 2))
   await run.sweep()
-  // The issue is current in this read. The branch and the pull request are not, and one answer leaves the pull request out.
-  const behind = (left: Observation[]) => ({ async read(asked: readonly Observation[]) {
-    const read = await w.host.read(asked), pulls = { 8: 'H1' }
-    return { facts: { ...read.facts, base: 'c1', pulls }, seen: [...left, w.objects.get('issue42')!],
-      readings: read.readings.map(row => row.name === 'base' ? { ...row, items: [{ id: main, digest: 'c1', by: 'owner' }] } : row.name === 'pulls' ? { ...row, items: [{ id: '8', digest: 'H1', by: 'owner' }] } : row) }
+  // The issue is current in this read, and the pull request is not. The second answer leaves it out.
+  const behind = (...left: Observation[]) => ({ async read(asked: readonly Observation[]) {
+    const read = await w.host.read(asked)
+    return { facts: { ...read.facts, pulls: { 8: 'H1' } }, seen: [...left, w.objects.get('issue42')!],
+      readings: read.readings.map(row => row.name === 'pulls' ? { ...row, items: [{ id: '8', digest: 'H1', by: 'owner' }] } : row) }
   } })
-  assert.equal(await run.refresh(undefined, behind([old.get('branch' + main)!, old.get('pullRequest8')!])), 'published 2')
-  assert.equal(await run.refresh(undefined, behind([old.get('branch' + main)!])), 'current 2')
+  assert.equal(await run.refresh(undefined, behind(old.get('pullRequest8')!)), 'published 1')
+  assert.equal(await run.refresh(undefined, behind()), 'current 1')
   // A later state of the pull request also shows the change that was asked for.
   w.put(pull('8', 'H3', 3))
   assert.deepEqual([await run.refresh(), w.shows], ['published 0', w.facts()])
@@ -260,6 +285,22 @@ test('a read that is behind closes only what it shows', async t => {
   assert.deepEqual([await run.refresh(), w.shows!.base], ['published 1', 'c4'])
   await run.sweep()
   assert.deepEqual([await run.refresh(), w.published()], ['current 0', 3])
+})
+
+test('the limit: a read behind the page puts older facts of a closed request back until the next tick', async t => {
+  const { w, run } = await setup(t), old = w.objects.get('pullRequest8')!
+  w.put(pull('8', 'H2', 2))
+  await run.sweep()
+  assert.equal(await run.refresh(), 'published 0')
+  w.put(issue('42', 'P1', 3))
+  await run.sweep()
+  assert.equal(await run.refresh(undefined, { async read(asked) {
+    const now = w.objects.get('pullRequest8')!
+    w.put(old)
+    try { return await w.host.read(asked) } finally { w.put(now) }
+  } }), 'published 0')
+  assert.deepEqual([await run.refresh(), w.shows!.pulls], ['quiet 0', { 8: 'H1' }])
+  assert.deepEqual([await run.refresh('hour 1'), w.shows], ['published 0', w.facts()])
 })
 
 test('an older event does not replace the newer one, and a hook that knows more than the read is settled too', async t => {
@@ -278,9 +319,9 @@ test('a slow refresh with older facts cannot replace a newer page', async t => {
     const { w, start, run } = await setup(t), other = start()
     w.put(branch(main, 'c2'))
     await run.sweep()
-    /** The facts of the slow one are read. The next landing and its refresh are faster than its publication. */
+    /** The facts of the slow one are read. The next change and its refresh are faster than its publication. */
     const overtake = async () => {
-      w.put(branch(main, 'c3'))
+      w.put(pull('8', 'H2', 2))
       await other.sweep()
       assert.equal(await other.refresh(), 'published 0')
     }

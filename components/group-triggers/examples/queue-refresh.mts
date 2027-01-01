@@ -21,7 +21,10 @@ export type Queue = Pick<Observation, 'repoId' | 'scope' | 'visibility'> & { bas
 export type Page = { revision: string, evidence: string | null, held: boolean }
 /**
  * One complete new read. A source that moved meanwhile, or has a page missing, has `items: null`. The digests cover all that the page shows
- * and nothing that the publisher itself writes. `seen` has each asked object once, as this read found it and as Repository Events would save it, also if it is deleted.
+ * and nothing that the publisher itself writes. Put the version of each pull request and issue into its digest. Otherwise a change that is undone
+ * looks like no change, and a slower refresh can still publish it.
+ * `seen` has each asked object once, as this read found it and as Repository Events would save it, also if it is deleted.
+ * The limit: a read that is behind the page can put older facts back. A closed request does not open again, so they stay until the next tick.
  */
 export type Read = { readings: readonly Reading[], seen: readonly Observation[] }
 
@@ -31,7 +34,7 @@ export type RefreshHost<R extends Read> = {
   page(): Promise<Page | null>
   read(asked: readonly Observation[]): Promise<R>
   /**
-   * Publish exactly these facts with their `evidence`, only over `revision`. Under your own lock check the claims, the hold and the branch again.
+   * Publish exactly these facts with their `evidence`, only over `revision`. Under your own lock check the base, the claims, the hold and the branch of the page again.
    * Return the page as it stands then, or null if anything differs.
    */
   publish(read: R, order: { evidence: string, revision: string }): Promise<Page | null>
@@ -68,7 +71,7 @@ function shows(known: Observation, change: Observation) {
 /**
  * Give the page at most one refresh. A request closes only if the page has the facts of this read, and the read shows that change or a later one.
  * So a change during the refresh stays open for the next call, and after a lost answer the next call finds the page already there.
- * @param tick - The name of a checkpoint. It closes with the first complete refresh that started after it.
+ * @param tick - The name of a checkpoint, used only once. It closes with the first complete refresh that started after it.
  * @returns `open` is the number of requests that are left. The next call reads again for them. Do not loop on it, because a request can wait for a later event.
  */
 export async function refreshQueue<S extends RefreshInbox, R extends Read>(inbox: Store<S>, queue: Queue, host: RefreshHost<R>, tick?: string) {
