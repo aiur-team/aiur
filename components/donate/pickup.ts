@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
+import { join, type Continuation } from '../group-scheduler/examples/continuation-join.mts'
 import type { OrderPage, Pick } from './queue.ts'
 
 /** One reviewed scope. Both sides read it from their own trusted checkout, never from a comment. */
@@ -10,7 +11,9 @@ export type PickupRequest = { issue: number, base: string, packet: string, check
 export type Handback = { issue: number, op: string, work?: { pr: number, head: string } }
 /** Keep this inside the donor's Git directory. Only the secret ties a pickup to this checkout. */
 export type Saved = PickupRequest & { account: number, secret: string,
-  at: number, files: readonly string[], sent?: boolean, returned?: string, returnSent?: boolean }
+  at: number, files: readonly string[], sent?: boolean, returned?: string, returnSent?: boolean,
+  /** The donor agreed to go on after unrelated landings, for exactly this confirmed pickup. */
+  landings?: { terms: 'unrelated', op: string, generation: string } }
 
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const sorted = (files: readonly string[]) => [...files].sort()
@@ -68,4 +71,44 @@ export function ownPickup(page: OrderPage, task: Scope, saved: Saved | undefined
   const own = page.claims.find(pick => pick.op === op)
   if (own && own.issue === task.issue && own.packetDigest === saved.packet && same(sorted(own.files), sorted(task.files)) &&
       now < own.expiresAtMs) return own
+}
+
+/** What the lead says about a confirmed pickup after V1 moved. Each one keeps the checkout and the files. */
+const leadAnswers = ['allowed', 'fresh', 'hold'] as const
+/** The public name of a pickup with the lead's answer for one V1 commit. An older helper does not know it and stops. */
+export const answerName = (op: string, tip: string, answer: typeof leadAnswers[number]) => sha(['donate-answer-v1', op, tip, answer])
+
+/** Save the donor's agreement with this pickup. It needs the confirmed claim, so it never covers a request or an earlier pickup. */
+export function agree(page: OrderPage, task: Scope, saved: Saved, now: number): Saved {
+  const own = ownPickup(page, task, saved, now)
+  return own ? { ...saved, landings: { terms: 'unrelated', op: own.op, generation: own.generation } } : saved
+}
+
+/**
+ * Whether this checkout may go on at the newest V1 commit. After a landing both sides have to agree: the lead for
+ * the project, and this checkout for the files that it really uses and for the donor's agreement.
+ * @param tip - The newest V1 commit, read for this check.
+ * @param local - The Scheduler's answer for this checkout. Leave it out if nobody could tell.
+ * @returns Nothing if the queue names no confirmed pickup of this checkout. A request from before the landing takes the usual way.
+ */
+export function goesOn(page: OrderPage, task: Scope, saved: Saved, tip: string, now: number, local?: Continuation): Continuation | undefined {
+  const op = operationFor(saved.account, saved), { landings } = saved
+  // Without a landing the exact claim is enough, as always.
+  if (saved.base === tip) return ownPickup(page, task, saved, now) && { op, tip, decision: 'continue', inputs: [] }
+  if (saved.returned || page.mode !== 'pickup') return
+  const named = (answer: typeof leadAnswers[number]) => page.claims.find(pick => pick.op === answerName(op, page.base, answer))
+  const answer = leadAnswers.find(named)
+  // The name can be for another commit than the page. The agreement still finds the claim, and then there is no answer yet.
+  const own = answer ? named(answer) : page.claims.find(pick => pick.issue === saved.issue &&
+    pick.packetDigest === saved.packet && pick.generation === landings?.generation)
+  if (!own) return
+  const say = (decision: 'fresh' | 'hold', reason: string, at = tip): Continuation => ({ op, tip: at, decision, reason })
+  const lead: Continuation | undefined = answer === 'allowed' ? { op, tip: page.base, decision: answer, inputs: [] }
+    : answer && say(answer, answer === 'fresh' ? 'the lead found a change that reaches this work' : 'the lead has no clear answer yet', page.base)
+  const exact = saved.issue === task.issue && saved.packet === packetFor(task, saved.base) && saved.checkout === sha(['donate-checkout-v1', saved.secret]) &&
+    own.issue === task.issue && own.packetDigest === saved.packet && same(sorted(own.files), sorted(task.files)) && now < own.expiresAtMs
+  return join(op, tip, lead, !landings ? say('fresh', 'the agreement covers only the first V1 commit')
+    : !exact ? say('hold', 'the claim is not the confirmed one, or it has expired')
+    : landings.terms !== 'unrelated' || landings.op !== op || landings.generation !== own.generation ? say('hold', 'the agreement is for another pickup')
+    : local)
 }
