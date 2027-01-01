@@ -180,6 +180,70 @@ test('two live promises on one target are accepted only from the same revision, 
   assert.deepEqual(answer(pair({ ...forBell, target: 'beta' }), doorNow(live()), bellNow(rings(9, 'b9', {}, 'beta'))), [true, 'met', 'met'])
 })
 
+test('in one place, one receipt names one run, so two promises cannot both use it for different checks', () => {
+  const split = 'conflicting evidence', { receipt } = live().use!
+  /** The bell passes, and its check gives this receipt. */
+  const claims = (change: object = {}, target = 'prod', cohort = 'players') => { const facts = rings(5, 'b1', {}, target, cohort); return { ...facts, use: { ...facts.use!, receipt, ...change } } }
+  const three = { ...pair(), steps: [...pair().steps, { ...guide, status: 'active' as const }], agreements: [...pair().agreements, both().agreements[1]] }
+  const lamp = { ...guide, workKey: 'lamp' }, forLamp = { ...forPlayers, check: 'lamp is on' }
+  const four = { ...three, steps: [...three.steps, { ...lamp, status: 'active' as const }], agreements: [...three.agreements, { ...lamp, end: forLamp, agreedMs: 10 }] }
+  const lampNow = { ...lamp, observedMs: 20, facts: live(5, { use: { ...live().use!, check: 'lamp is on', receipt: 'lamp-5' } }) }
+  const rows = [doorNow(live()), bellNow(claims()), guideNow(), lampNow]
+  assert.deepEqual([answer(one(), rows[0]), answer(one(forBell), { ...rows[1], ...door })], [[true, 'met'], [true, 'met']])
+  // A later read, a copy after a restart and every order change nothing. Other promises on this target keep their result.
+  for (const evidence of [rows, rows.toReversed(), [...rows, ...structuredClone(rows)], [rows[0], bellNow(claims(), 25), ...rows.slice(2)]]) {
+    const { w, close } = host()
+    Object.assign(w, { set: four, evidence })
+    for (let i = 0; i < 2; i++) assert.deepEqual([close(), w.writes, w.closed.size], [{ status: 'withheld', delivered: null }, 0, 0])
+    const { accepted, steps } = acceptance(ticket, four, structuredClone(evidence))
+    assert.deepEqual([accepted, steps.slice(0, 2)], [null, [{ ...door, met: null, reason: split }, { ...bell, met: null, reason: split }]])
+    assert.deepEqual(steps.slice(2).map(step => step.met), [true, true])
+  }
+  // A result that is missing something, or failed, names its run too.
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow({ ...claims(), exposure: null })), [null, split, 'no evidence'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(claims({ passed: false }))), [null, split, split])
+  assert.deepEqual(answer(three, doorNow(live()), bellNow(rings()), guideNow()), [true, 'met', 'met', 'met'])
+
+  // The same check can serve several promises. It has one result.
+  const again = (passed: boolean) => bellNow(live(5, { use: { ...live().use!, passed } }), 25)
+  assert.deepEqual(answer(pair(forPlayers), doorNow(live()), again(true)), [true, 'met', 'met'])
+  assert.deepEqual(answer(pair(forPlayers), doorNow(live()), again(false)), [null, split, split])
+  // Another audience or target can number its runs alike. So can the check of a file, which has no place.
+  for (const [target, cohort] of [['prod', 'staff'], ['beta', 'players']])
+    assert.deepEqual(answer(pair({ ...forBell, target, cohort }), doorNow(live()), bellNow(claims({}, target, cohort))), [true, 'met', 'met'], target)
+  const file = pdf as Facts & { kind: 'file' }
+  assert.deepEqual(answer(both(), doorNow(live()), guideNow({ ...file, use: { ...file.use!, receipt } })), [true, 'met', 'met'])
+  // A promise that is no longer owed, and a row that does not fit its own promise, name no run.
+  assert.deepEqual(answer({ ...pair(), steps: [pair().steps[0], { ...bell, status: 'withdrawn' }] }, rows[0], rows[1]), [true, 'met'])
+  assert.deepEqual(answer(pair(), doorNow(live()), bellNow(claims({ independent: false }))), [null, 'met', 'evidence does not match'])
+})
+
+test('acceptance and repair agree on which runs one receipt can name', () => {
+  // repair reads the run again after a failure. Beside it, a second promise or a second run claims the same receipt.
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }, { use } = live(8)
+  const failure = { ...door, target: 'prod', cohort: 'players', source: 'probe', receipt: 'seen', at: 8, failedMs: 30 }
+  const run = { target: 'prod', cohort: 'players', check: use!.check, receipt: use!.receipt, at: 8, ranMs: 40 }
+  for (const [change, compatible] of [[{}, true], [{ check: 'bell rings' }, false], [{ at: 9 }, false], [{ check: 'bell rings', cohort: 'staff' }, true], [{ check: 'bell rings', target: 'beta', at: 9 }, true], [{ check: 'bell rings', receipt: 'bell-8' }, true]] as const) {
+    const other = { ...run, ...change }, { target, cohort, check, receipt, at } = other
+    const fixed = repair({ original: earned, failures: [failure], restored: [], reserved: [] }, one(), { evidence: [doorNow(live(8), 50)], elsewhere: [], runs: [run, other] })
+    assert.equal(fixed.state === 'restored', compatible, JSON.stringify(change))
+    const facts = rings(at, 'b1', {}, target, cohort), end = { ...forPlayers, target, cohort, check }
+    assert.equal(acceptance(ticket, pair(end), [doorNow(live(8)), bellNow({ ...facts, use: { ...facts.use!, check, receipt } })]).accepted, compatible || null, JSON.stringify(change))
+  }
+})
+
+test('two receipts from two revisions are history for repair, but not one current state for acceptance', () => {
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }, { use } = live(8)
+  const failure = { ...door, target: 'prod', cohort: 'players', source: 'probe', receipt: 'seen', at: 7, failedMs: 30 }
+  const r1 = { target: 'prod', cohort: 'players', check: use!.check, receipt: 'r1', at: 8, ranMs: 40 }, r2 = { ...r1, receipt: 'r2', at: 7, ranMs: 25 }
+  const facts = ({ at, receipt }: typeof r1) => live(at, { use: { ...live(at).use!, receipt } }), split = 'conflicting evidence'
+  for (const runs of [[r1, r2], [r2, r1]])
+    assert.equal(repair({ original: earned, failures: [failure], restored: [], reserved: [] }, one(), { evidence: [doorNow(facts(r1), 50)], elsewhere: [], runs }).state, 'restored')
+  // Each is fine alone. Two current promises on this target need one revision, whatever their receipts are.
+  for (const run of [r1, r2]) assert.deepEqual(answer(one(), doorNow(facts(run))), [true, 'met'])
+  for (const [first, second] of [[r1, r2], [r2, r1]]) assert.deepEqual(answer(pair(forPlayers), doorNow(facts(first)), bellNow(facts(second))), [null, split, split])
+})
+
 test('evidence that does not count cannot put a good proof in doubt', () => {
   for (const status of ['replaced', 'withdrawn'] as const) {
     const set = { ...pair(), steps: [{ ...door, status: 'active' as const }, { ...bell, status }] }
