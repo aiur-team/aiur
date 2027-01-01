@@ -67,6 +67,8 @@ export function connect(exec: Exec): GitHub {
 type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string, pass: number, failed: number }
 /** What waits for the desk. Losing it costs another read, never a second decision. */
 type Position = { waiting: Waiting[], pass: number, published: Claim[], returned: string[] }
+/** The desk's last words on a request. After any other answer, also one that is new here, the request waits and is tried again. */
+const final: ReadonlySet<string> = new Set(['confirmed', 'ended', 'lost', 'withdrawn'])
 type Claim = [issue: number, generation: string, packetDigest: string]
 
 /** The run has to end and a person has to look. */
@@ -301,9 +303,8 @@ export async function run(dir: string, setting: Setting): Promise<{ person: bool
         log(label + (recorded ? 'checked.' : 'not recorded and not counted, because this pickup had expired or ended.') + ' Its files stay held.')
       } else {
         const { result } = await lead.take(row.id)
-        // Blocked is no decision. Earlier work on these files is unresolved. A conflict can come from the desk's clock.
-        if (result === 'conflict') row.failed++
-        else if (result !== 'blocked') done()
+        if (final.has(result)) done()
+        else row.failed++
         log(label + result + '.')
       }
     } catch (error) {

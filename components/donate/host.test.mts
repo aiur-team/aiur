@@ -532,7 +532,7 @@ test('the set time ends a run, an unordered list is not believed, and a blocked 
   await v.host([], { clock: () => start + 2000 })
   assert(v.log.includes('Request on #10238: blocked.'))
   openDesk(v.location, () => start + 3000).reconcile(held, { workerStopped: true, checkoutChecked: true, digest: 'e'.repeat(64) })
-  await v.host([], { clock: () => start + 4000 })
+  await v.host([() => {}, () => {}], { clock: () => start + 4000 })
   assert.deepEqual(v.claims().map(row => row.issue), [first.issue])
 })
 
