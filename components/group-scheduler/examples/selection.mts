@@ -16,6 +16,9 @@ type Pending = (number: number) => 'recover existing operation' | 'check operati
 
 type Changes = Map<string, History | null>
 
+/** What the final plan was made from. Repeat it with a fresh queue page before each reservation. */
+export type Basis = { batch: Batch, pending?: ReadonlyMap<number, string> }
+
 function check(ticket: Ticket, base: string, policy: Preflight, pending: Pending, changes: Changes) {
   const { pass, history, threshold = 3, cooldown = 3 } = policy
   const { id, number, updated } = ticket
@@ -45,7 +48,7 @@ function check(ticket: Ticket, base: string, policy: Preflight, pending: Pending
 export function selectTeam(
   snapshot: Batch, catalog: Parameters<typeof planTeam>[1], now: () => number,
   policy: Preflight, pending: Pending,
-) {
+): ReturnType<typeof planTeam> & { basis?: Basis } {
   const { pass, threshold = 3, cooldown = 3 } = policy
   if (![pass, threshold, cooldown].every(Number.isSafeInteger) || pass < 1 || threshold < 1 || cooldown < 0) {
     const problem = 'check selection settings'
@@ -58,6 +61,8 @@ export function selectTeam(
   const pinned = new Map<number, string>()
   let plan = planTeam(batch, order, now())
   if (plan.problem) return plan
+  const inputs = (): Basis => ({ batch: structuredClone(batch), pending: new Map(pinned) })
+  let basis = inputs()
   for (;;) {
     let retry = false
     for (const job of plan.choices) {
@@ -81,11 +86,13 @@ export function selectTeam(
       }
     }
     if (!retry) break
+    const used = inputs()
     const next = planTeam(batch, order, now(), pinned)
     if (next.problem) return next
     // An uncertain choice must keep its exact worker, shared debits and intake place.
     if ([...pinned].some(([number, worker]) => !next.choices.some(c => c.number === number && c.worker === worker))) break
     plan = next
+    basis = used
   }
   const end = now()
   if (!Number.isSafeInteger(end) || end < batch.observedMs || end >= batch.validUntilMs) {
@@ -101,5 +108,5 @@ export function selectTeam(
     if (reason) plan.held.push({ number, reason })
     return !reason
   })
-  return plan
+  return { ...plan, basis }
 }

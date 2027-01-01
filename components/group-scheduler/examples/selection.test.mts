@@ -7,8 +7,14 @@ import test, { type TestContext } from 'node:test'
 import { recordSignal, type Incidents, type Signal } from '../../incident-alerts/src/signal.ts'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { type Batch } from './maintainers.mts'
+import type { QueuePage } from './queue.mts'
 import { selectTeam } from './selection.mts'
 import { type Host, type Step, prepareTeam } from './team.mts'
+
+const queued = (base: string, order: number[]): QueuePage => ({
+  queue: 'aiur/v1', project: 'aiur', base: base, revision: 'q1', order: order.map(String), holds: [], dependencies: {}, conflicts: [],
+  priorities: Object.fromEntries(order.map(n => [n, 1])), claims: [],
+})
 
 function setup(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'selection-'))
@@ -18,6 +24,8 @@ function setup(t: TestContext) {
   const keys = [11, 12].map(number => ({ number, id: 'ticket-' + number, updated: 'r1' }))
   const batch: Batch = {
     revision, observedMs: 1, validUntilMs: 100, newWork: 1, claimed: [], checked: [9175],
+    // Every ticket of a case stands in the queue in the order it was added.
+    get queue() { return queued(revision, this.issues.map(issue => issue.number)) },
     issues: keys.map(key => ({ ...key, open: true, clear: true, pull: null })),
     jobs: keys.map(key => ({ ...key, operation: 'code', original: 9175,
       workers: ['one'], needs: [], scopes: ['src/' + key.number] })),
@@ -39,6 +47,7 @@ function setup(t: TestContext) {
   }
   const host: Host = {
     now, repoId, desk: openDesk(location, now), current: job => job.number !== 11, preflight,
+    queue: async () => batch.queue!, exclusive: decide => decide(),
     instructions(input) {
       const text = JSON.stringify(input)
       return text + '\n\nPacket · sha256 ' + createHash('sha256').update(text).digest('hex')
@@ -51,7 +60,7 @@ function setup(t: TestContext) {
     async publish() { return true },
     async verify() { return true },
   }
-  const run = () => prepareTeam(batch, [{ original: 9175, order: 1, needs: [] }], steps, host)
+  const run = () => prepareTeam(batch, [{ original: 9175, needs: [] }], steps, host)
   return { batch, host, steps, preflight, probed, prepared, run, reopen: () => openDesk(location, now) }
 }
 
@@ -309,13 +318,14 @@ test('releasing a file does not displace a pending worker or waste an independen
 
 test('with Y pending, only the first independent ticket for X can take its place', t => {
   const { batch: source } = fourJobs(t)
-  const catalog = [{ original: 9175, order: 1, needs: [] }, { original: 9176, order: 2, needs: [] }]
+  const catalog = [{ original: 9175, needs: [] }]
   const workers = ['one', 'two']
   const constraints = ['free', 'claimed', 'overlap', 'blocked']
   let cases = 0
   for (const first of [12, 14]) for (const x of workers) for (const y of workers) {
     for (const a of constraints) for (const b of constraints) {
       const batch = structuredClone(source)
+      batch.queue = queued(source.revision, first === 14 ? [11, 13, 14, 12] : [11, 12, 13, 14])
       batch.checked.push(9176)
       batch.jobs[2].scopes.push('src/shared')
       const offers = [{ number: 12, worker: x, limit: a }, { number: 14, worker: y, limit: b }]
@@ -323,7 +333,6 @@ test('with Y pending, only the first independent ticket for X can take its place
       for (const { number, worker, limit } of offers) {
         const job = batch.jobs.find(j => j.number === number)!
         job.workers = [worker]
-        if (number !== first) job.original = 9176
         if (limit === 'overlap') job.scopes.push('src/shared')
         if (limit === 'blocked') job.needs = [11]
         if (limit === 'claimed') {

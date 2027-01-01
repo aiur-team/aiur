@@ -162,6 +162,9 @@ function standaloneCase(t: TestContext) {
   const times = { observedMs: Date.now(), validUntilMs: Date.now() + 600_000 }
   const batch: Batch = {
     ...times, revision: base, checked: [9400], claimed: [], newWork: 1,
+    queue: {
+      queue: 'aiur/v1', project: 'aiur', base, revision: 'q1', order: [], holds: [], priorities: {}, dependencies: {}, conflicts: [], claims: [],
+    },
     issues: [{ ...key, open: true, clear: true, pull: null }],
     jobs: [{ ...key, operation: 'code', scopes, original: 9400, needs: [9400], workers: [holder] }],
     offers: [{ ...times, gateway: 'local', optionId: holder, budget: holder, sampleId: 'one', slots: 1,
@@ -171,6 +174,7 @@ function standaloneCase(t: TestContext) {
   const effects: string[] = []
   const host: StandaloneHost = {
     repoId, trustedRoot: trusted, desk: f.desk(), now: Date.now, current: () => true, approval: () => grant,
+    queue: async () => batch.queue!, exclusive: decide => decide(),
     async workspace() {
       effects.push('workspace')
       return { base, path: f.repo, branch, ready: true }
@@ -185,6 +189,7 @@ test('a standalone follow-up survives a lost preparation reply without entering 
   const f = standaloneCase(t)
   const { batch, step, source, host } = f
   assert.equal(planTeam(batch, [], Date.now()).held[0].reason, 'unknown original')
+  assert.equal(planTeam({ ...batch, jobs: [{ ...batch.jobs[0], original: null }] }, [], Date.now()).held[0].reason, 'not in the queue')
   const retained = (kind: string) => join(dirname(f.envelope), step.op + '-' + kind + '.json')
   const { reserve } = host.desk, verify = host.verify
   host.desk.reserve = task => {
@@ -245,6 +250,16 @@ test('each standalone operation needs the exact current approval, scope, depende
     { issues: [{ ...batch.issues[0], clear: false }] }, { jobs: [job, { ...job, number: 10264 }] },
   ]) assert.equal((await prepareStandalone({ ...batch, ...patch }, step, source, host)).ready.length, 0)
   assert.equal((await prepareStandalone(batch, step, source, { ...host, approval: () => undefined })).ready.length, 0)
+  // A queued ticket cannot pass the others through this route, and a claimed file still counts.
+  const empty = batch.queue!
+  for (const [page, reason] of [
+    [{ ...empty, order: ['10262'], priorities: { 10262: 1 } }, 'select from the queue'],
+    [{ ...empty, claims: [{ issue: 99, files: batch.jobs[0].scopes }] }, 'overlapping work'],
+    [{ ...empty, base: 'f'.repeat(40) }, 'refresh queue'],
+  ] as const) {
+    const { ready, held } = await prepareStandalone(batch, step, source, { ...host, queue: async () => page })
+    assert.deepEqual([ready, held[0].reason], [[], reason])
+  }
   assert.equal((await prepareStandalone(batch, { ...step, check: 'skip' }, source, host)).ready.length, 0)
   assert.equal((await prepareStandalone(batch, step, 'docs/spec/aiur.md', host)).ready.length, 0)
   assert.deepEqual(effects, [])
