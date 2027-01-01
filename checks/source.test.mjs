@@ -91,8 +91,8 @@ test('contributors and the planning, work and review skills link to one source s
   const read = path => readFileSync(path, 'utf8')
   assert.match(read('CONTRIBUTING.md'), /^## Source standards$/m)
   const target = 'CONTRIBUTING.md#source-standards'
-  for (const path of ['AGENTS.md', 'CONTRIBUTORS.md'])
-    assert(read(path).includes('](' + target + ')'), path)
+  assert(read('AGENTS.md').includes('](' + target + ')'))
+  assert(read('CONTRIBUTING.md').includes('](#source-standards)'))
   for (const skill of ['ponytail', 'tdd', 'code-review']) {
     const path = '.agents/skills/aiur-' + skill + '/SKILL.md'
     assert(read(path).includes('](../../../' + target + ')'), path)

@@ -1,6 +1,6 @@
 # Engineering skills for contributors
 
-26 December 2026 · [Contributor route](../../../CONTRIBUTORS.md) · [Earlier comparison](../2026-12-15-aiur-v1-component-review/studies/skill-ecosystem.md)
+26 December 2026 · [Contributor route](../../../CONTRIBUTING.md#engineering-skills) · [Earlier comparison](../2026-12-15-aiur-v1-component-review/studies/skill-ecosystem.md)
 
 **Decision.** Keep a small, reviewed set of instructions on the trusted V1 branch. The earlier comparison already covered installation, handoffs and the product skill directory. These guides serve people building Aiur. They add no runtime skills to the catalog.
 

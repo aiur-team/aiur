@@ -13,7 +13,7 @@ const procedure = 'components/verify/SKILL.md'
 const maxBytes = 32_768
 const maxText = 600
 
-// CONTRIBUTORS.md names one skill for each step. A role without a row gets its card only.
+// CONTRIBUTING.md#engineering-skills names one skill for each step. A role without a row gets its card only.
 const steps: Record<string, readonly string[]> = {
   lead: ['aiur-ponytail'], research: ['aiur-ponytail'],
   code: ['aiur-ponytail', 'aiur-tdd', 'aiur-verify'], review: ['aiur-code-review', 'aiur-verify'],
@@ -263,7 +263,7 @@ export function assign(file: string | undefined, planner: Planner) {
   }
   let value: unknown
   try { value = JSON.parse(readFileSync(file ?? '', 'utf8')) }
-  catch { return refuse('Give one readable JSON file. See CONTRIBUTORS.md#hand-over-a-follow-up.') }
+  catch { return refuse('Give one readable JSON file. See CONTRIBUTING.md#hand-over-a-follow-up.') }
   const result = prepareAssignment(value, {
     ...localCheckout(root),
     // Same bytes as node docs/v1.mts role prints, so both digests agree.
