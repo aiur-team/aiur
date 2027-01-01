@@ -14,7 +14,7 @@ import { request, type Project } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import type { Review } from '../../request/request-service/review.ts'
 import { readGateReview, type GateReader } from '../review.ts'
-import { evidenceOf, handOver, keyOf, type Design, type Host, type Order, type Receipt, type Refusal, type Writer } from './chosen-input.mts'
+import { consume, evidenceOf, findReceipt, handOver, keyOf, refuse, type Design, type Host, type Order, type Receipt, type Refusal, type Writer } from './chosen-input.mts'
 
 const gate = { project: 'game', run: 'run-1', definition: 'def-1', step: 'build' }
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -363,6 +363,75 @@ test('two hosts at once build one order', async t => {
   assert.equal(first.kind, 'consumed')
   assert.deepEqual(second, first)
   assert.deepEqual([env.calls, env.built()], [['find', 'take', 'take'], ['two1']])
+})
+
+const busy = { code: 'ERR_SQLITE_ERROR', errcode: 5 }
+/**
+ * One order and the writer's file for several connections in this process. None of them waits, so a locked file answers at once.
+ * `entered` counts each start of a build, also of one that is rolled back. The build changes nothing else.
+ */
+function contenders(t: TestContext) {
+  const env = setup(t), order = orderOf(env, 1, env.decide(1, both('two'))), entered: string[] = []
+  return { env, order, key: keyOf(order), entered, text: '<title>round 1 two</title>',
+    open: () => new DatabaseSync(join(env.dir, 'writer.db'), { timeout: 0 }),
+    /** `during` runs inside the build, before its receipt is saved. */
+    build: (db: DatabaseSync, name: string, during = () => {}) => consume(db, order, env.file(order.design), file => {
+      entered.push(name + ' ' + file)
+      during()
+      return name + ' built ' + file
+    }) }
+}
+
+test('a second writer cannot enter the build before the first receipt is saved, nor after it', async t => {
+  const { env, order, key, entered, text, open, build } = contenders(t)
+  using a = open(), b = open()
+  let host: ReturnType<typeof env.run> | undefined
+  const receipt = build(a, 'A', () => {
+    // Busy is an error and nobody has answered yet. Neither is a refusal, and neither saves one.
+    assert.throws(() => build(b, 'B'), busy)
+    assert.throws(() => refuse(b, key), busy)
+    assert.deepEqual([findReceipt(b, key), b.isTransaction], ['none', false])
+    // The host calls the writer before it first waits, so this attempt is inside A's build, too.
+    host = env.run({ take: async () => build(b, 'B') })
+  })
+  assert.deepEqual(receipt, { key, digest: sha(text), bytes: text.length, output: 'A built ' + text })
+  assert.deepEqual(await host, held('unresolved'))
+  using reopened = open()
+  for (const db of [b, reopened]) {
+    for (const answer of [build(db, 'B'), refuse(db, key), findReceipt(db, key)]) assert.deepEqual(answer, receipt)
+  }
+  assert.deepEqual(await env.run(), { kind: 'consumed', order, receipt })
+  assert.deepEqual(entered, ['A ' + text])
+})
+
+test('comparison: a second writer that begins deferred builds again, and the receipt does not show it', t => {
+  const { key, entered, text, open, build } = contenders(t)
+  using a = open(), b = open()
+  // Only this connection is weaker. The code of the writer is the real one.
+  const exec = b.exec.bind(b), begun: string[] = []
+  b.exec = sql => {
+    if (sql.includes('BEGIN IMMEDIATE')) begun.push(sql)
+    exec(sql.replace('BEGIN IMMEDIATE', 'BEGIN DEFERRED'))
+  }
+  const receipt = build(a, 'A', () => {
+    assert.throws(() => build(b, 'B'), busy)
+    assert.equal(begun.length, 1)
+  })
+  assert.deepEqual(receipt, { key, digest: sha(text), bytes: text.length, output: 'A built ' + text })
+  assert.deepEqual(build(b, 'B'), receipt)
+  assert.deepEqual(entered, ['A ' + text, 'B ' + text])
+})
+
+test('a refusal that is saved first keeps every later writer out of the build', t => {
+  const { key, entered, open, build } = contenders(t)
+  using a = open(), b = open()
+  const refusal: Refusal = { key, refused: true }
+  assert.deepEqual(refuse(a, key), refusal)
+  using reopened = open()
+  for (const db of [a, b, reopened]) {
+    for (const answer of [build(db, 'B'), refuse(db, key), findReceipt(db, key)]) assert.deepEqual(answer, refusal)
+  }
+  assert.deepEqual(entered, [])
 })
 
 test('an open transaction on the host file stops the handoff and stays as it is', async t => {
