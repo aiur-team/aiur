@@ -1,10 +1,11 @@
 // A daily check reads the open promises. It must not report "nothing open" when it could not look.
 // recoverPromise, runCheck and auditChecks are real. The ticket facts, the grants, the clock, the logins, the host's reader and the saved bytes are simulated.
-// A restart is a new host over the same bytes. No process, timer or service runs.
+// One ticket, and a grant that always fits it: only its expiry and a revoked right are tried. A restart is a new host over the same bytes. No process, timer or service runs.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
+import { decide } from '../../group-tickets/src/decide.ts'
 import { recoverPromise, type PromiseJournal } from '../../group-tickets/src/promises.ts'
 import { auditChecks, runCheck, type AuditState, type AuditStore, type Reading } from '../audit.ts'
 import { windowStart } from '../plan.ts'
@@ -26,6 +27,8 @@ function interrupted(): Facts {
   } }
 }
 const status = (value: Promised['status']) => (facts: Facts) => { facts.journal.promises = [{ ...binding, status: value }] }
+const evidence = (change: Partial<PromiseJournal['evidence']>) => (facts: Facts) => { facts.journal.evidence = { ...facts.journal.evidence, ...change } }
+const pull = { id: '4', head: 'h1', base: 'main', contribution: 'c', state: 'review' } as const
 const report = (change: Partial<Report>) => (facts: Facts) => { facts.journal.report = { ...facts.journal.report!, ...change } }
 
 type Items = Reading['items']
@@ -37,14 +40,17 @@ function ask({ journal, grantUntilMs }: Facts, atMs: number, promise: Promised) 
 const item = ({ outcome, workKey }: Promised, answer: object) =>
   ({ id: JSON.stringify([outcome, workKey]), digest: createHash('sha256').update(JSON.stringify(answer)).digest('hex'), by: 'tickets' })
 
-/** The rule under test: a known open promise is an item, also when its outcome is unresolved. Anything that could not be read makes the whole source unread. */
+/**
+ * What a host must do: a known open promise is an item, also when its outcome is unresolved. A gap in its evidence makes the whole source unread.
+ * The answer names only its first reason, so a gap can hide behind it. The coverage of `decide` still shows that gap. A list without an open promise needs no evidence.
+ */
 const honest: Convert = (facts, atMs) => {
   if (!facts.listed || facts.journal.evidence.granted !== true || atMs >= facts.grantUntilMs) return null
   const found: NonNullable<Items>[number][] = []
   for (const promise of facts.journal.promises) {
     if (promise.status === 'withdrawn' || promise.status === 'replaced') continue
     const answer = ask(facts, atMs, promise)
-    if (answer.status === 'withheld' || facts.journal.report === null) return null
+    if (answer.status === 'withheld' || facts.journal.report === null || !decide({ ...facts.journal, atMs }).coverage.complete) return null
     if (answer.status === 'unresolved' && ['stale', 'coverage'].includes(answer.reason)) return null
     found.push(item(promise, answer))
   }
@@ -101,16 +107,24 @@ const cases: [name: string, change: (facts: Facts) => void, answer: Want, result
   ['only a replaced promise', status('replaced'), 'withheld', 'unchanged', 0],
   ['an interrupted promise', () => {}, 'interrupted', 'changed', 1],
   ['a stop that nobody confirmed', report({ stop: null }), 'unresolved', 'changed', 1],
-  ['a claim that is not clear', facts => { facts.journal.evidence.competingOffer = true }, 'unresolved', 'changed', 1],
+  ['a claim that is not clear', evidence({ competingOffer: true }), 'unresolved', 'changed', 1],
+  ['a proof that is not settled', evidence({ proof: 'merged' }), 'unresolved', 'changed', 1],
+  ['a pull with another head', evidence({ prs: [pull] }), 'unresolved', 'changed', 1],
   ['a reader that expired', facts => { facts.grantUntilMs = MONDAY + HOUR }, 'withheld', 'incomplete'],
   ['a reader that expired, over a list with nothing open', facts => { facts.grantUntilMs = MONDAY + HOUR; status('withdrawn')(facts) }, 'withheld', 'incomplete'],
-  ['a right that was revoked', facts => { facts.journal.evidence.granted = false }, 'withheld', 'incomplete'],
+  ['a right that was revoked', evidence({ granted: false }), 'withheld', 'incomplete'],
+  ['a right that was revoked, over a list with nothing open', facts => { evidence({ granted: false })(facts); status('withdrawn')(facts) }, 'withheld', 'incomplete'],
   ['a link that is not settled', status('unsettled'), 'withheld', 'incomplete'],
   ['a promise list with a missing part', facts => { facts.listed = false }, 'interrupted', 'incomplete'],
   ['an empty promise list with a missing part', facts => { facts.listed = false; facts.journal.promises = [] }, null, 'incomplete'],
   ['a report that could not be read', facts => { facts.journal.report = null }, 'unresolved', 'incomplete'],
   ['a report of an older revision', report({ revision: 'r0' }), 'unresolved', 'incomplete'],
-  ['evidence with a missing part', facts => { facts.journal.evidence.complete = false }, 'unresolved', 'incomplete'],
+  ['evidence with a missing part', evidence({ complete: false }), 'unresolved', 'incomplete'],
+  ['a pull without a head', evidence({ prs: [{ ...pull, head: '' }] }), 'unresolved', 'incomplete'],
+  ['a missing part behind a claim that is not clear', evidence({ complete: false, competingOffer: true }), 'unresolved', 'incomplete'],
+  ['unread prerequisites behind a stop that nobody confirmed', facts => { evidence({ steps: [{ id: 'paint', prerequisiteCoverage: 'unavailable', prerequisites: [] }] })(facts); report({ stop: null })(facts) }, 'unresolved', 'incomplete'],
+  ['an owner that could not be read', evidence({ owner: 'unknown' }), 'unresolved', 'incomplete'],
+  ['nothing open, and evidence that nobody needs is missing', facts => { evidence({ complete: false })(facts); status('withdrawn')(facts) }, 'withheld', 'unchanged', 0],
 ]
 async function first([, change]: typeof cases[number], convert: Convert) {
   const facts = interrupted()
@@ -137,7 +151,8 @@ test('control: a host that drops what it could not read reports these gaps as no
     }
   }
   assert.deepEqual(wrong, [
-    'a reader that expired', 'a reader that expired, over a list with nothing open', 'a right that was revoked', 'a link that is not settled', 'an empty promise list with a missing part'])
+    'a reader that expired', 'a reader that expired, over a list with nothing open', 'a right that was revoked',
+    'a right that was revoked, over a list with nothing open', 'a link that is not settled', 'an empty promise list with a missing part'])
 })
 
 test('a reader that gets its right back completes the same window, and the gap stays visible', async () => {
@@ -158,8 +173,12 @@ test('a reader that gets its right back completes the same window, and the gap s
   facts.grantUntilMs = MONDAY + 30 * DAY
   const quiet = receipt(await host.run('wake-4'))
   assert.deepEqual([quiet.result, quiet.found], ['unchanged', 1])
+  // The same promise with another answer is a change. Its number is not.
+  facts.journal.report!.progress = 'checkpoint'
+  const moved = receipt(await host.at(2).run('wake-5'))
+  assert.deepEqual([moved.result, moved.found], ['changed', 1])
   facts.journal.promises = [{ ...binding, status: 'withdrawn' }]
-  const empty = receipt(await host.at(2).run('wake-5'))
+  const empty = receipt(await host.at(3).run('wake-6'))
   assert.deepEqual([empty.result, empty.found], ['changed', 0])
 })
 
@@ -196,19 +215,20 @@ test('a skipped window is missed once, also after a lost look, a restart and a g
   assert.throws(() => tuesday.look(1), /lost reply/)
 
   const wednesday = tuesday.restart(2)
-  // The reader saves `seen` and the keys with its report. So a repeated page gives no second report.
-  const reported = new Map<string, number>()
-  let seen = 1
-  const page = (host: Host) => { for (const row of host.look(seen)) { if (row.result === 'missed') reported.set(row.key, (reported.get(row.key) ?? 0) + 1); seen = row.position } }
-  page(wednesday)
+  const reported = new Set<string>()
+  /** A simulated reader. It saves each key with its report, so the same row in another page gives no second report. */
+  function news(host: Host, after: number) {
+    const keys = host.look(after).filter(({ result }) => result === 'missed').map(({ key }) => key).filter(key => !reported.has(key))
+    for (const key of keys) reported.add(key)
+    return keys
+  }
   const key = JSON.stringify([project, check, MONDAY + DAY])
-  assert.deepEqual([...reported], [[key, 1]])
+  assert.deepEqual(news(wednesday, 1), [key])
   assert.equal(receipt(await wednesday.run('wake-3')).result, 'unchanged')
-
+  // The reader restarts and lost its position. The row has the same key. After its position the row does not come again.
   const later = wednesday.restart(2, 6)
-  page(later)
-  page(later.restart(2, 7))
-  assert.deepEqual([[...reported], seen], [[[key, 1]], 3])
+  assert.deepEqual([news(later, 1), news(later, 0)], [[], []])
+  assert.deepEqual(later.look(2).map(({ position, result }) => [position, result]), [[3, 'unchanged']])
   // A look from the start shows the same row at the same place, and Wednesday did not repair it.
   const rows = later.look()
   assert.deepEqual(rows.map(({ position, result }) => [position, result]), [[1, 'changed'], [2, 'missed'], [3, 'unchanged']])
