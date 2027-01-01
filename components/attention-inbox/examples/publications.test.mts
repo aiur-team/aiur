@@ -74,8 +74,8 @@ test('a verified sibling takes off only itself, and a target that nobody tried i
 test('one exact target is one row, and any other part of it makes another', async () => {
   const plan = await known([target('game')], { game: null })
   same(look(host([plan, plan, await known([target('game'), target('tools')], { game: 'game', tools: null })])), [row('game'), row('tools')])
-  const parts: Partial<ArtifactTarget>[] = [{}, { registry: 'crates.io' }, { name: 'tools' }, { version: '1.2.1' }, { platform: 'linux' }, { platform: 'null' },
-    { digest: target('other').digest }]
+  const parts: Partial<ArtifactTarget>[] = [{}, { registry: 'crates.io' }, { name: 'tools' }, { version: '1.2.1' }, { version: '1.2.0+a' }, { version: '1.2.0+b' },
+    { platform: 'linux' }, { platform: 'null' }, { platform: 'undefined' }, { digest: target('other').digest }]
   const rows = parts.map(more => row('game', 'game', more))
   assert.equal(new Set(rows.map(({ link }) => link.object)).size, parts.length)
   same(look(host(await Promise.all(parts.map(more => known([target('game', 'game', more)], {}))))), rows)
@@ -99,7 +99,9 @@ test('a viewer without the right learns nothing, also if it ends during the read
   const plan = await known([target('game')], { game: null })
   let right = true
   const lost = { ...plan, previous: () => { right = false; return null } }
-  for (const from of [host([plan], { allowed: () => false }), host([lost], { allowed: () => right }), { transact: () => 'forbidden' } as PublicationHost]) {
+  // A host that answers with a promise has not said yes.
+  const later = host([plan], { allowed: (async () => false) as unknown as () => boolean })
+  for (const from of [host([plan], { allowed: () => false }), later, host([lost], { allowed: () => right }), { transact: () => 'forbidden' } as PublicationHost]) {
     right = true
     assert.deepEqual(look(from), { rows: [], gaps: [] })
     right = true
