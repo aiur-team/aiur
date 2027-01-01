@@ -29,6 +29,9 @@ function setup(t: TestContext, { scope = 'game', agreedMs = 5, first = A, shared
   const last = () => log.at(-1)!
   /** Change the target. Its revision goes up unless the controller misses the change. */
   const change = (state: Partial<Served>, missed = false) => { log.push({ ...last(), at: last().at + (missed ? 0 : 1), ...state, ms: ++ms }) }
+  /** B was there and went away again in this one millisecond, and the controller missed both. */
+  const flicker = (at: number) => { for (const build of ['B', 'A']) log.push({ ...last(), build, ms: at }) }
+  const setClock = (to: number) => { ms = to }
   /** An ordinary session opens the file of the build that it is sent to. `during` happens while it plays. */
   async function play(during = () => {}): Promise<Run> {
     const startedMs = ++ms, { build } = last(), page = readFileSync(join(root, build), 'utf8')
@@ -61,7 +64,7 @@ function setup(t: TestContext, { scope = 'game', agreedMs = 5, first = A, shared
     const { result: { steps: [row] }, continuity } = judge(other)
     return [row.met, row.met === true ? row.earned?.at : row.reason, continuity]
   }
-  return { root, step, set, log, last, change, play, owners, look, judge, now }
+  return { root, step, set, log, last, change, flicker, setClock, play, owners, look, judge, now }
 }
 type World = ReturnType<typeof setup>
 
@@ -100,6 +103,16 @@ test('A to B and back to A during the check earns nothing, and the endpoints alo
     await w.look()
     assert.deepEqual(w.now(), [true, w.last().at, 'steady'])
   }
+})
+
+test('a change in the same millisecond as the start or the end of the check is not lost', async t => {
+  const start = setup(t), run = await start.play(() => start.flicker(start.owners.nowMs() - 1))
+  await start.look({ check: async () => run })
+  assert.deepEqual(start.now(), unproven('changed'))
+  // It comes right after the history of the check was read.
+  const end = setup(t)
+  await end.look({ history(...range) { const found = end.owners.history(...range); end.flicker(range[3]); return found } })
+  assert.deepEqual(end.now(), unproven('changed'))
 })
 
 test('of all short histories during a check only the steady ones earn', async t => {
@@ -142,9 +155,9 @@ test('each fact counts alone when it changes and comes back unnoticed', async t 
 
 test('another form of the same facts is no change', async t => {
   const w = setup(t, { first: { ...A, changes: ['c1', 'c2'] } }), { history, controller } = w.owners
-  // As node:sqlite returns a row: without a prototype. The changes come in another order, and a field is added.
+  // As node:sqlite returns a row: without a prototype. The changes come in another order and one comes twice, and a field is added.
   const other = <T extends Served | NonNullable<ReturnType<Owners['controller']>>>(row: T): T =>
-    Object.assign(Object.create(null), row, { changes: [...row.changes].reverse(), note: 'extra' })
+    Object.assign(Object.create(null), row, { changes: [...row.changes, 'c2'].reverse(), note: 'extra' })
   const forms: Partial<Owners>[] = [{ controller: target => other(controller(target)!) },
     { history: (...range) => { const found = history(...range)!, [first] = found.states; return { ...found, states: [first, other(first)] } } }]
   for (const form of forms) {
@@ -186,6 +199,9 @@ test('incomplete history is unknown, during the check and after it', async t => 
     ['not complete', h => ({ ...h, complete: false })], ['no answer', () => null], ['no state', h => ({ ...h, states: [] })],
     ['starts too late', h => ({ ...h, fromMs: h.fromMs + 1 })], ['ends too early', h => ({ ...h, toMs: h.toMs - 1 })],
     ['another target', h => ({ ...h, target: 'staging' })], ['another audience', h => ({ ...h, cohort: 'staff' })], ['reader fails', down],
+    ['a lost state', h => ({ ...h, states: [null!] })], ['lost states', h => ({ ...h, states: null! })],
+    ...(['deployment', 'at', 'build', 'changes', 'enabled'] as const).map((fact): [string, (h: History) => History] =>
+      ['no ' + fact, h => ({ ...h, states: h.states.map(state => ({ ...state, [fact]: null })) })]),
   ]
   for (const [name, damage] of broken) {
     const w = setup(t), history: Owners['history'] = (...range) => damage(w.owners.history(...range)!)
@@ -214,6 +230,12 @@ test('a disabled feature is known, and an unreadable one is not', async t => {
   for (const reader of ['controller', 'exposure'] as const) {
     for (const answer of [() => null, down]) assert.deepEqual(on.now({ [reader]: answer }), unproven('unknown'), reader)
   }
+  // A fact that both sides miss is not the same fact.
+  const anonymous: Partial<Owners> = { controller: target => ({ ...on.owners.controller(target)!, deployment: null! }),
+    history: (...range) => { const found = on.owners.history(...range)!; return { ...found, states: found.states.map(state => ({ ...state, deployment: null! })) } } }
+  await on.look(anonymous)
+  assert.deepEqual(on.now(anonymous), unproven('unknown'))
+  await on.look()
   for (const answer of [() => null, down]) assert.deepEqual(on.now({ landing: answer }), unproven('steady'))
   // The clock went back after a restart.
   assert.deepEqual(on.now({ nowMs: () => 1 }), unproven('unknown'))
@@ -240,6 +262,48 @@ test('a check with impossible times is not saved and hides no later one', async 
     assert.deepEqual(w.now(), unproven('no check'))
     await w.look()
     assert.deepEqual(w.now(), [true, 1, 'steady'])
+  }
+})
+
+test('a clock that was wrong for a while blocks nothing for good', async t => {
+  const w = setup(t), failing = async () => ({ ...await w.play(), passed: false })
+  w.setClock(500)
+  await w.look()
+  w.setClock(1e9)
+  await w.look()
+  w.setClock(100)
+  // Nothing newer is saved, so this stays open and the earlier pass does not come back.
+  assert.deepEqual(w.now(), unproven('unknown'))
+  await w.look({ check: failing })
+  assert.deepEqual(w.now(), [false, 'check failed', 'steady'])
+  // The pass from before the wrong time is no longer in the future, and still cannot hide the newer failure.
+  w.setClock(600)
+  assert.deepEqual(w.now(), [false, 'check failed', 'steady'])
+  await w.look()
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+  // A wrong clock in another project takes nothing away here.
+  const other = setup(t, { scope: 'another', shared: w.root })
+  other.setClock(1e9)
+  await other.look()
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+})
+
+test('two results with one start are unknown, and the same result twice is one', async t => {
+  const w = setup(t), run = await w.play(), history = () => null
+  await w.look({ check: async () => run })
+  // Its history cannot be read the second time. The first one still holds.
+  await w.look({ check: async () => run, history })
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+  w.change({})
+  assert.deepEqual(w.now(), unproven('changed'))
+
+  for (const passed of [true, false]) {
+    const v = setup(t), one = await v.play(), other = { ...one, passed: !passed, receipt: 'other' }
+    await v.look({ check: async () => ({ ...one, passed }) })
+    await v.look({ check: async () => other })
+    assert.deepEqual([v.now(), v.judge().seen], [unproven('unknown'), null])
+    await v.look()
+    assert.deepEqual(v.now(), [true, 1, 'steady'])
   }
 })
 

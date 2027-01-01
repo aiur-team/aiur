@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import { acceptance, type AgreedEnd, type Evidence, type OutcomeStep, type PromiseSet } from '../src/acceptance.ts'
 
 type Live = AgreedEnd & { kind: 'live' }
@@ -25,7 +26,8 @@ export type Owners = {
 type Observation = { observedMs: number, toMs: number, run: Run, history: History | null }
 /**
  * steady: one state for the whole time. changed: another state was seen. no check: nothing is saved.
- * unknown: a fact is missing. Without `seen` it is the history of the check, so observe again. With `seen` a present fact is missing.
+ * unknown: a fact is missing. Without `seen` it is the history of the check, or two results have one start, so observe a new check.
+ * With `seen` a present fact or the later history is missing. If that history no longer exists, only a new check helps.
  */
 export type Continuity = 'steady' | 'changed' | 'unknown' | 'no check'
 
@@ -40,15 +42,32 @@ function agreed(step: OutcomeStep, set: PromiseSet) {
   return end?.kind === 'live' ? end : undefined
 }
 
-/** Compare the facts alone. The order of the changes and any other field of a reader mean nothing. */
-const facts = ({ deployment, at, build, changes, enabled }: Served) => JSON.stringify([deployment, at, build, [...changes].sort(), enabled])
+/** Compare the facts alone. The order of the changes and any other field of a reader mean nothing. Two missing facts are not equal. */
+function facts({ deployment, at, build, changes, enabled }: Served) {
+  if (!deployment || !build || !Number.isSafeInteger(at) || typeof enabled !== 'boolean' || !Array.isArray(changes)) throw Error('Incomplete state.')
+  return JSON.stringify([deployment, at, build, [...new Set(changes)].sort(), enabled])
+}
 
-/** The one state of this whole time. Equal first and last states prove nothing about the time between them. */
-function steady(history: History | null, { target, cohort }: Live, fromMs: number, toMs: number): Served | 'changed' | 'unknown' {
-  if (!history || history.complete !== true || history.target !== target || history.cohort !== cohort ||
-      !(history.fromMs <= fromMs && fromMs <= toMs && toMs <= history.toMs) || !history.states.length) return 'unknown'
-  const [first, ...rest] = history.states
-  return rest.every(state => facts(state) === facts(first)) ? first : 'changed'
+/**
+ * The one state of this whole time. Equal first and last states prove nothing about the time between them.
+ * It starts one millisecond early, because a history starts with only the last state of its first millisecond.
+ */
+function steady(read: () => History | null, { target, cohort }: Live, fromMs: number, toMs: number): Served | 'changed' | 'unknown' {
+  return ask(() => {
+    const history = read()
+    if (!history || history.complete !== true || history.target !== target || history.cohort !== cohort ||
+        !(history.fromMs < fromMs && fromMs <= toMs && toMs <= history.toMs) || !history.states.length) return 'unknown'
+    return new Set(history.states.map(facts)).size === 1 ? history.states[0] : 'changed'
+  }) ?? 'unknown'
+}
+
+/** The observations that count, newest first. They all have the same start. */
+function newest(db: DatabaseSync, step: OutcomeStep, nowMs: number): Observation[] {
+  // A check that started later counts, even if an older one was saved after it. A start in the future came from a wrong clock.
+  // Once something newer is saved, neither that row nor any before it counts.
+  const rows = db.prepare(`SELECT started, data FROM observations WHERE step=?1 AND id >=
+    coalesce((SELECT max(id) FROM observations WHERE step=?1 AND started>?2), 0) ORDER BY started>?2, started DESC, id DESC`).all(keyOf(step), nowMs)
+  return rows.filter(row => row.started === rows[0].started).map(row => JSON.parse(String(row.data)))
 }
 
 /**
@@ -64,7 +83,7 @@ export async function observe(step: OutcomeStep, set: PromiseSet, owners: Owners
     const toMs = owners.nowMs()
     // A start in the future would hide every later check.
     if (!(run.startedMs <= run.endedMs && run.endedMs <= toMs)) return 'failed'
-    const history = ask(() => owners.history(end.target, end.cohort, run.startedMs, toMs))
+    const history = ask(() => owners.history(end.target, end.cohort, run.startedMs - 1, toMs))
     db.exec(table)
     db.prepare('INSERT INTO observations (step, started, data) VALUES (?, ?, ?)')
       .run(keyOf(step), run.startedMs, JSON.stringify({ observedMs, toMs, run, history } satisfies Observation))
@@ -81,22 +100,22 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
   const end = agreed(step, set)
   if (!end) return { result: acceptance(step, set, []), evidence: [], continuity: 'no check' as Continuity, seen: null }
   db.exec(table)
-  // A check that started later counts, even if an older one was saved after it.
-  const row = db.prepare('SELECT data FROM observations WHERE step=? ORDER BY started DESC, id DESC').get(keyOf(step))
-  const saved: Observation | undefined = row && JSON.parse(String(row.data)), startMs = owners.nowMs()
+  const startMs = owners.nowMs(), rows = newest(db, step, startMs)
+  const before = ({ history, run, toMs }: Observation) => steady(() => history, end, run.startedMs, toMs)
+  // The same run can be observed again while its history cannot be read. The earlier history still holds.
+  const saved = rows.find(row => before(row) !== 'unknown') ?? rows[0], agree = rows.every(({ run }) => isDeepStrictEqual(run, saved.run))
   const landing = ask(() => owners.landing(end.branch)), controller = ask(() => owners.controller(end.target))
   const exposure = ask(() => owners.exposure(end.target, end.cohort))
 
   const { deployment, ...serving } = controller ?? {}
-  const now = controller && exposure && { ...controller, enabled: exposure.enabled }
   let continuity: Continuity = 'no check', seen: (Run & { at: number }) | null = null
   if (saved) {
-    const { run, history, toMs } = saved
-    const during = steady(history, end, run.startedMs, toMs)
+    const { run, toMs } = saved, during = agree ? before(saved) : 'unknown'
     // Read this last. It also shows a change that came after the reads above.
-    const nowMs = owners.nowMs(), since = steady(ask(() => owners.history(end.target, end.cohort, toMs, nowMs)), end, toMs, nowMs)
-    const parts = [during, since, now ?? 'unknown'], states = parts.filter(part => typeof part === 'object').map(facts)
-    continuity = parts.includes('changed') ? 'changed' : states.length < parts.length ? 'unknown' : new Set(states).size === 1 ? 'steady' : 'changed'
+    const nowMs = owners.nowMs(), since = steady(() => owners.history(end.target, end.cohort, toMs - 1, nowMs), end, toMs, nowMs)
+    const now = ask(() => controller && exposure && facts({ ...controller, enabled: exposure.enabled })) ?? 'unknown'
+    const parts = [...[during, since].map(part => typeof part === 'string' ? part : facts(part)), now]
+    continuity = parts.includes('changed') ? 'changed' : parts.includes('unknown') ? 'unknown' : new Set(parts).size === 1 ? 'steady' : 'changed'
     // Keep the revision of the check. Never give it the present one.
     if (typeof during === 'object') seen = { ...run, at: during.at }
   }
