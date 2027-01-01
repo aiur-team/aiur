@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.60",
+  "revision": "2027-01-01.61",
   "base": "300de75c724bf769583aa41de8c235f3fa800ed0",
-  "taken": "2027-01-01 08:29:08 UTC",
+  "taken": "2027-01-01 08:31:58 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 94,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -33,6 +33,7 @@
     "10574",
     "10580",
     "10582",
+    "10585",
     "10447",
     "10538",
     "9064",
@@ -61,6 +62,8 @@
     "10576",
     "10583",
     "10584",
+    "10586",
+    "10588",
     "10458",
     "10459",
     "10376",
@@ -289,7 +292,10 @@
     "10580": 1,
     "10582": 1,
     "10583": 2,
-    "10584": 2
+    "10584": 2,
+    "10585": 1,
+    "10586": 2,
+    "10588": 2
   },
   "waves": [
     [
@@ -345,6 +351,9 @@
       "10582",
       "10583",
       "10584",
+      "10585",
+      "10586",
+      "10588",
       "9318",
       "9321",
       "9349",
@@ -1718,6 +1727,7 @@
       "scope": "Bounded pickup host",
       "outcome": "The host landed in #10534. Reconcile successive returns of one draft and verify that a later handback remains readable in the offline host. Keep live pickup off.",
       "holds": [
+        "PR #10587",
         "active · Cloud A"
       ],
       "files": [
@@ -2290,6 +2300,60 @@
         "9092": 9453,
         "9094": 9897,
         "10366": 10402
+      }
+    },
+    "10585": {
+      "question": "If a writer stops between two delayed endpoint replies, does reversing the replies change which finding looks active?",
+      "offered": true,
+      "title": "Message Delivery · Show one writer state across delayed replies for the same repair attempt",
+      "scope": "Repair readback",
+      "outcome": "Read the same writer once per display after collecting repair replies. Keep independent delivery and missed deadlines on each finding.",
+      "holds": [],
+      "files": [
+        "components/message-delivery/examples/repair-readback.mts",
+        "components/message-delivery/examples/repair-readback.test.mts"
+      ],
+      "needs": {
+        "9063": 9497,
+        "9253": 9902,
+        "10527": 10536
+      }
+    },
+    "10586": {
+      "question": "Which independent read prevents a stale three-unit receipt from freeing two units after Usage corrected it to four?",
+      "offered": true,
+      "title": "Spend Limits · Recheck corrected Usage before returning a stopped attempt’s spare capacity",
+      "scope": "Usage at settlement",
+      "outcome": "Recover the current Usage receipt independently at the settlement writer across two projects and a restart. Keep conflicting capacity held.",
+      "holds": [],
+      "files": [
+        "components/spend-limits/test/dispatch.test.ts"
+      ],
+      "needs": {
+        "9141": 9656,
+        "9143": 9918,
+        "9153": 9678,
+        "9154": 9678,
+        "9155": 9945
+      }
+    },
+    "10588": {
+      "question": "Can another editor changing only the weights cause an offline priority move to apply without its reason or notice?",
+      "offered": true,
+      "title": "Build Queue · Preserve a reviewed priority decision when reconnecting after a conflicting edit",
+      "scope": "Priority on reconnect",
+      "outcome": "Keep a reviewed priority move pending across a conflict until its evidence is renewed. Preserve unrelated changes and send the original setter one demotion notice.",
+      "holds": [],
+      "files": [
+        "components/group-queue/examples/reconnect-editor.mts",
+        "components/group-queue/test/allocation-editor.test.ts"
+      ],
+      "needs": {
+        "9168": 9700,
+        "9169": 9720,
+        "9170": 9720,
+        "9171": 9924,
+        "10523": 10570
       }
     }
   },

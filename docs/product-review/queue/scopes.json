@@ -358,5 +358,41 @@
       "9094": 9897,
       "10366": 10402
     }
+  },
+  "10585": {
+    "files": [
+      "components/message-delivery/examples/repair-readback.mts",
+      "components/message-delivery/examples/repair-readback.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "9253": 9902,
+      "10527": 10536
+    }
+  },
+  "10586": {
+    "files": [
+      "components/spend-limits/test/dispatch.test.ts"
+    ],
+    "needs": {
+      "9141": 9656,
+      "9143": 9918,
+      "9153": 9678,
+      "9154": 9678,
+      "9155": 9945
+    }
+  },
+  "10588": {
+    "files": [
+      "components/group-queue/examples/reconnect-editor.mts",
+      "components/group-queue/test/allocation-editor.test.ts"
+    ],
+    "needs": {
+      "9168": 9700,
+      "9169": 9720,
+      "9170": 9720,
+      "9171": 9924,
+      "10523": 10570
+    }
   }
 }
