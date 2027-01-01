@@ -71,7 +71,8 @@ function steady(read: () => History | null, { target, cohort }: Live, fromMs: nu
  * and nothing before it. The present time cannot decide this, because it passes a wrong time some day.
  * An older result that is found later can still count wrongly if no row shows that the clock ran back. The same is true if that result was never
  * saved and started after the lost time or within the later wait. The rows cannot tell it from a new check.
- * One receipt names one run. If another copy says something else about it, also about its start, nobody knows which one is right.
+ * One receipt names one run. If any other saved copy of this step says something else about the run, also about its start, nobody knows which one is right.
+ * So a copy that no longer counts can still dispute this one. Only a new check with another receipt helps.
  */
 function newest(db: DatabaseSync, step: OutcomeStep) {
   const all = db.prepare('SELECT id, data FROM observations WHERE step=? ORDER BY id').all(keyOf(step))
@@ -83,7 +84,7 @@ function newest(db: DatabaseSync, step: OutcomeStep) {
   // This check can be older than a row that is gone: it is in one itself, it was there before someone asked for it, or that row was not saved yet.
   const doubt = startedMs <= passedMs && (gone.some(({ run }) => run.receipt === rows[0].run.receipt) ||
     rows.every(({ after, observedMs }) => startedMs < observedMs || after < all[last].id))
-  const disputed = rest.some(({ run }) => run.receipt === rows[0].run.receipt && !isDeepStrictEqual(run, rows[0].run))
+  const disputed = all.some(({ run }) => run.receipt === rows[0].run.receipt && !isDeepStrictEqual(run, rows[0].run))
   return { rows, doubt: doubt || disputed }
 }
 

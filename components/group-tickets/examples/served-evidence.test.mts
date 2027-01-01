@@ -563,6 +563,27 @@ test('copies of one run that do not agree are unknown until there is a new check
   }
 })
 
+test('a copy from before the clock ran back can still dispute its receipt', async t => {
+  // The earlier pass has the receipt `run 1` and starts at 1000. The next check shows that the clock ran back. The last one starts after the lost time.
+  for (const [receipt, expected] of [['run 1', unproven('unknown')], ['run 3', [true, 1, 'steady']]] as const) for (const back of [false, true]) {
+    const w = await rollback(t, 500)
+    await w.look()
+    assert.deepEqual(w.now(), [true, 1, 'steady'])
+    w.setClock(1010)
+    const run = { ...await w.play(), receipt }
+    assert.equal(run.startedMs, 1011)
+    // The second reading is the same copy, so it changes nothing.
+    for (let i = 0; i < 2; i++) {
+      await w.look({ check: async () => run })
+      assert.deepEqual([w.now(), w.judge().seen?.receipt], [expected, receipt === 'run 1' ? undefined : receipt])
+    }
+    // A new check clears it, also if the clock runs back again first.
+    if (back) w.setClock(700)
+    await w.look()
+    assert.deepEqual([w.now(), w.judge().seen?.receipt], [[true, 1, 'steady'], 'run 4'])
+  }
+})
+
 test('only a reading that proves something sets the time, and a later gap does not move it', async t => {
   const w = setup(t), run = await w.play(), look = (ms: number, other: Partial<Owners> = {}) => { w.setClock(ms - 1); return w.look({ check: async () => run, ...other }) }
   await look(20, { history: () => null })
