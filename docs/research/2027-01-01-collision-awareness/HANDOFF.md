@@ -34,6 +34,13 @@ These are the owner's wishes and doubts on 1 January 2027. They are direction, n
 9. **How would an A/B test prove it?** Measures, how to assign agents that affect each other, sample size from the real conflict rate, and when to stop.
 10. **What is the best case for building nothing,** or only the merge conflict warning?
 
+**Added on 1 January 2027, 2 questions.** They belong here because they also decide when an agent is stopped.
+
+**Background.** After a landing, [a script](../../../components/group-scheduler/examples/continuation.mts) decides whether a worker may continue. It needs [one exact TypeScript compiler](../../../scripts/api-docs/inspect.mts) and holds the work without it. [TESTING.md](../../../TESTING.md) explains the installation. The donation setup doesn't, and the repository has no `package.json` at its root. The owner thinks the easiest win is to have every agent install the dependencies first: enforced by the Aiur process, or encouraged by a skill where that component is missing. That is an idea to test, not a result.
+
+11. **Is "install dependencies first" enough?** Who would have to say it, and where: the Aiur process, the donation setup, a skill? What would be installed, where, and with whose consent on a contributor's computer? What about projects with other package managers or none? Which other holds stay after the installation?
+12. **Should the script warn instead of stop when it is in doubt?** Compare the cost of a needless stop with the cost of wasted work that the checks and the review catch later. Include #10602, #10773 and #10797, which add or keep such holds.
+
 ## Where to look
 
 A starting list, not a complete one. Look beyond it.
@@ -58,7 +65,7 @@ A starting list, not a complete one. Look beyond it.
 So that they can be compared. At most about 2,500 words.
 
 1. **Recommendation** in at most five sentences, with your confidence: high, medium or low
-2. **Answers to questions 1 to 10,** under those numbers
+2. **Answers to questions 1 to 12,** under those numbers
 3. **The smallest version:** what it does, what it reuses, what it leaves out, and a rough size in files
 4. **What would change your mind**
 5. **Not found or not checked**
@@ -77,7 +84,7 @@ Start from the current `v1`. Push the branch, but open no pull request and merge
 Start once both reports are pushed. Write `comparison.md` in the same folder on your branch.
 
 1. **Name the two exact commits** that you compare. Later changes don't count.
-2. **Go through questions 1 to 10.** Where do both agree, where do they disagree, and what did only one of them find?
+2. **Go through questions 1 to 12.** Where do both agree, where do they disagree, and what did only one of them find?
 3. **Settle disagreements with the source,** not with the better argument. Open the cited code, ticket or data again. If it can't be settled, leave it open and say what would settle it.
 4. **Be fair to both.** You wrote one of them, so name at least the strongest point where the other report is better than yours, and any error of your own.
 5. **Agreement is not proof.** If both rely on the same source, say so.
