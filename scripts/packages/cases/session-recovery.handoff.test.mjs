@@ -35,11 +35,11 @@ test('a replacement process recovers one accepted session and never opens or sen
   await withHost(repeatedOpen)
 })
 
-/** The replacement refreshes first. The reply then reaches a caller that may no longer act on it. */
+/** The replacement refreshes first. The late reply then names the session, and only the replacement may continue it. */
 async function lateReply(host) {
   const first = host.caller(), second = host.caller()
   const gate = host.owner.hold('open'), opening = first.run('open')
-  const { attempt } = await gate.reached(opening)
+  const { attempt, session } = await gate.reached(opening)
   assert.deepEqual(await second.run('open', { deadlineMs: 900 }), { kind: 'uncertain', attempt, admitted: false })
   assert.equal(host.saved(attempt).session, undefined)
 
@@ -49,17 +49,19 @@ async function lateReply(host) {
   assert.notEqual(other.attempt, attempt)
   assert.equal((await second.run('turn', { prompt: 'unrelated' })).kind, 'done')
 
+  // The ID is saved and nothing else changes. That alone continues no turn.
+  const before = host.saved(attempt), { calls } = host.owner
   gate.release()
   assert.deepEqual(await opening, { kind: 'uncertain', attempt, admitted: true })
+  assert.deepEqual(host.saved(attempt), { ...before, session })
   assert.equal(await first.run('turn', { prompt: 'late' }), 'no handle')
   host.set({ access: false })
   assert.deepEqual(await second.run('open'), { kind: 'unsupported', unmet: ['permissions'], attempt, admitted: false })
+  assert.equal(host.owner.calls, calls)
   assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 0, turns: 0, results: 0 })
 
-  // The owner can now name the session that it created for this attempt.
+  // With access, the saved ID is enough. The owner still answers no lookup.
   host.set({ access: true })
-  host.owner.lookup = true
-  const session = host.owner.sessionOf(attempt)
   assert.deepEqual(await second.run('open', { deadlineMs: 900 }), { kind: 'ready', session, attempt, admitted: false })
   assert.deepEqual(await second.run('turn', { prompt: 'edit' }), { kind: 'done', output: 'edit done' })
   assert.deepEqual(host.owner.sent(attempt), [{ session, prompt: 'edit', deadlineMs: original }])
@@ -124,16 +126,17 @@ async function missingReply(host, end) {
 async function retiredWork(host) {
   const first = host.caller(), second = host.caller()
   const gate = host.owner.hold('open'), opening = first.run('open')
-  const { attempt } = await gate.reached(opening)
+  const { attempt, session } = await gate.reached(opening)
   const refused = { kind: 'unsupported', unmet: ['permissions'], attempt, admitted: false }
   host.set({ access: false })
   assert.deepEqual(await second.run('open'), refused)
-  assert.equal(host.saved(attempt).retired, true)
+  const before = host.saved(attempt)
+  assert.equal(before.retired, true)
   gate.release()
   assert.deepEqual(await opening, { kind: 'uncertain', attempt, admitted: true })
+  assert.deepEqual(host.saved(attempt), { ...before, session })
   assert.equal(await first.run('turn', { prompt: 'late' }), 'no handle')
   assert.deepEqual(await second.run('open'), refused)
-  assert.equal(host.saved(attempt).retired, true)
   assert.equal(host.owner.calls, 1)
 }
 
@@ -255,7 +258,6 @@ function sessionOwner() {
   const of = (op, attempt) => log.filter(row => row.op === op && row.attempt === attempt)
   const owner = { attempts, lookup: false, broken: broken.promise,
     get calls() { return log.length },
-    sessionOf: attempt => sessions.get(attempt).session,
     sent: attempt => of('turn', attempt).map(row => row.detail),
     count: attempt => ({ opens: of('open', attempt).length, sessions: sessions.has(attempt) ? 1 : 0,
       sends: of('turn', attempt).length, turns: new Set(owner.sent(attempt).map(row => row.prompt)).size,
