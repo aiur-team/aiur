@@ -2,14 +2,14 @@
 
 1 January 2027 · Research for the owner · [Handoff][brief]
 
-**My answer changed after reading Claude’s replay.** I would defer a new alert for Aiur V1. Two of the three conflicts found among merged PRs came from the same shared list. V1 has already removed that reason to edit the list. The bigger unknown is what happened to the 14 affected PRs that closed without merging. [Replay notes][replay] · [Shared list][i9973] · [Change][splitci]
+**I now recommend deferring a new alert.** Two of the three conflicts found among merged PRs came from the same shared list. V1 has already removed that reason to edit the list. The [factual check][checkedByClaude] found that 14 other drafts conflicted when their replacements landed. A warning at merge would come too late to prevent a second implementation. [Replay notes][replay] · [Shared list][i9973] · [Change][splitci]
 
 | Independent reports, frozen before comparison | Exact commit |
 |---|---|
 | [Codex][mine] · test only a confirmed conflict warning | `ba85e565262356fc8d40506d70ba7e4d1f816953` |
 | [Claude][theirs] · defer, screen each project first | `ef30fcf9de36fbbb591188f78f35a9487d2dbb6e` |
 
-Both read [V0][main] and [V1][v1] at identical revisions. The two readings of those files count as one source. The Khala revisions differed ([Codex][khala], [Claude][kother]). Claude supplied [method notes][replay] and [prewarming measurements][extra] separately. Neither changes the frozen reports.
+Shared [V0][main] and [V1][v1] revisions count as one source each. Khala revisions differed ([Codex][khala], [Claude][kother]). [Method notes][replay], [prewarming measurements][extra] and [Claude’s one factual check][checkedByClaude] are separate evidence.
 
 **Measured (M)** means I checked the linked source or arithmetic. **Reported (R)** covers external observations and replays I could not reproduce from the published aggregates. **Guessed (G)** covers estimates, design choices and recommendations.
 
@@ -29,7 +29,7 @@ Codex also found the [Oct 8][c1]–[19][c3] handoff veto and [a CI refresh path]
 
 My [ticket sample][mine] found 18/169 Aiur and 11/201 OGM tickets publicly returned for conflict. It selects by creation and overlap comments, with seven days of follow-up. Seventeen of those 18 Aiur returns first occurred before the warning landed. These counts cannot measure the warning’s effect or be pooled with Claude’s PR counts.
 
-**R** · [#8228][i8228] reports five-hour pauses. The [first][fold1] and [second][fold2] suggestions named different targets. Claude is right to exclude those hours from attributable loss. [Wrong advice][i8497] reportedly stranded work for two hours and [a crash][i8432] repeated 55 times. The counterweight is [OGM’s 52-minute median][ogmclocks] from repeat detection to a distinct fix across 34 resolved observations. The net cost remains unknown.
+**R** · [#8228][i8228] reports five-hour pauses. The [first][fold1] and [second][fold2] suggestions named different targets. Those hours cannot be attributed with confidence. [Wrong advice][i8497] reportedly stranded work for two hours and [a crash][i8432] repeated 55 times. The counterweight is [OGM’s 52-minute median][ogmclocks] from repeat detection to a distinct fix across 34 resolved observations.
 
 ## 4. What already exists in V1?
 
@@ -59,11 +59,11 @@ Use an existing approved Khala conversation for shared coordination. Check [nati
 
 ## 8. Smallest useful version
 
-**G** · If later justified, both converge on a private message to the affected worker after Git confirms a new conflict. Give the base, exact head, files and an optional contact. Offer a private read, queued delivery, immediate or off within [owner limits][settings]. Leave clean shared paths available on request. Skip automatic fixes, general holds, language modules and recurring prompt text. Claude estimates 3–5 files and I estimate 4–6. Neither estimate covers a missing host. The strongest limitation is unseen local work and interactions that merge cleanly.
+**G** · If later justified, both converge on a private message to the affected worker after Git confirms a new conflict. Give the base, exact head, files and an optional contact. Offer a private read, queued delivery, immediate or off within [owner limits][settings]. Leave clean shared paths available on request. Skip automatic fixes, general holds, language modules and recurring prompt text. Claude estimates 3–5 files and I estimate 4–6. Neither estimate covers a missing host. It misses unpushed work and clean semantic breakage.
 
 ## 9. What would prove value?
 
-**M/G** · Claude’s repair time is closer to what a warning could change than my count of returns after handback. Mine can improve just by moving rework earlier. Both keep interacting agents together. [Claude][theirs] reports 92% of sharing PRs in one connected group on a typical V0 day. My [124/252 clusters per arm][mine] are illustrative for that different outcome. Using [Claude’s inputs][replay], `4 × (2.80 × 0.82 / ln(1 − reduction))²` gives 44 or 166 half-day blocks for 50% or 30% reduction in geometric mean repair hours after adding 0.05 hours to each observation. That reproduces 22 or 83 days **only** under independence at V0 load. The 39 qualifying blocks excluded sparse periods and the calculation omits unresolved conflicts. It cannot size a V1 trial.
+**M/G** · Claude’s repair time is closer to what a warning could change than my count of returns after handback. Mine can improve just by moving rework earlier. Both keep interacting agents together. [Claude][theirs] reports 92% of sharing PRs in one connected group on a typical V0 day. My [cluster counts][mine] assume that different outcome. Using [Claude’s inputs][replay], `4 × (2.80 × 0.82 / ln(1 − reduction))²` gives 44 or 166 half-day blocks for 50% or 30% reduction in geometric mean repair hours after adding 0.05 hours to each observation. That reproduces 22 or 83 days **only** under independence at V0 load. The 39 qualifying blocks excluded sparse periods and the calculation omits unresolved conflicts. It cannot size a V1 trial.
 
 **G** · After separate approval, first measure onset, readiness, queued delay, useful time before repair and abandoned work. If warranted, [freeze][study] a comparison across independent project groups. Both keep existing safeguards and required notices. A records the new finding silently and B adds one queued message. With one fleet, randomize whole blocks, account for carryover and re-estimate power from actual block variation. Follow every eligible onset for a fixed day, counting unresolved cases at the full day. Require a 95% interval favoring B for mean time to a verified clean head. Also require faster delivery across assigned starts without worse completion, tail time, defects, CI or token cost. [Existing statistics][stats] assume independent groups. Stop for unintended wakes, wrong recipients, lost work or automatic holds. Otherwise finish the planned sample. An inconclusive result gives no basis to roll out.
 
@@ -76,11 +76,13 @@ Use an existing approved Khala conversation for shared coordination. Check [nati
 | V0 · Oct 11–Nov 6 | 308 / 1,468 | 60 / 127 | 368 / 1,595 |
 | V1 · Dec 20–Jan 1 | 3 / 843 | **14 / 15** | 17 / 858 |
 
-**M** · Subtracting the merged counts gives the middle column. Selecting only merged V1 work drops 14 of 17 affected PRs. Across closed PRs the observed fractions are 23.1% and 2.0%. Conflict could lead to abandonment, or abandoned work could sit open longer. Neither direction is established. **R** · V1’s median open time was nine minutes. The replay used commit times as a proxy for pushes, required exact path overlap and lacked a head for 144 of 3,201 V1 merged pairs. Active reservations and different windows also limit inference.
+**M** · Subtract merged counts to get the middle column. Closed PR rates are 23.1% and 2.0%. **R** · V1’s median open time was nine minutes. The replay used commit times as a proxy for pushes, required exact path overlap and lacked a head for 144 of 3,201 V1 merged pairs. Active reservations and different windows also limit inference.
+
+**R/M · Factual correction after Claude’s check.** [All 14 affected unmerged drafts][checkedByClaude] were superseded. Each conflict-producing landing matched the replacement named on closure. I verified [all 12 replacement landings][replacements] on Dec 27, including [one crediting two drafts][credit]. Claude checked the closing notes. The 2.0% includes deliberate replacements. It cannot estimate surprise collisions or wasted effort.
 
 **M** · [#9973][i9973] ties two cases to [one landing][sdk]. [The shared list was replaced][splitci] before the [CLI][cli] and [Intake][intake] changes landed. The [third reported case][replay] involved a [generated index][apiindex]. [Its eventual landing][ticketui] omits the index. All three final diffs omit the respective path. Final diffs alone would miss these episodes. [Splitting a V0 file][split] likewise reduced overlap.
 
-**G** · The strongest counterexample is [OGM’s 29/136 open PR snapshot][i9043]. Check closed and unresolved work there and establish why the 14 V1 cases closed before using Claude’s proposed 5% and 30-minute screening thresholds. Neither threshold is validated. If each of the three saved 30 minutes, the average gain would be six seconds per merged PR. This illustration excludes abandonment and cannot establish savings.
+**G** · The strongest counterexample is [OGM’s 29/136 open PR snapshot][i9043]. Check closed and unresolved work there before using Claude’s proposed 5% and 30-minute screening thresholds. Neither threshold is validated. If each of the three saved 30 minutes, the average gain would be six seconds per merged PR. Actual savings remain unknown.
 
 ## 11. Does installing first solve it?
 
@@ -112,7 +114,7 @@ Use an existing approved Khala conversation for shared coordination. Check [nati
 
 **Build nothing new for collision awareness now. Medium confidence.** Preserve existing claims and the five-minute requirement. A demonstrated pattern of repairable delay or lost work in the full population would justify reconsidering only the private warning.
 
-- Should the next research sample cover OGM and the reasons affected V1 PRs closed without merging?
+- Should the next research sample cover OGM, separating planned replacements from unexpected overlap?
 - Should the five-minute rule keep covering every affected owner or narrow to confirmed conflict?
 - Should contributors be offered an explicit opt-in for installing the project’s check tools?
 - Is a comparison of native caching and selective prewarming on a heavier repository worth proposing?
@@ -120,6 +122,7 @@ Use an existing approved Khala conversation for shared coordination. Check [nati
 No implementation ticket, pilot or change to worker terms follows from this comparison.
 
 [brief]: https://github.com/aiur-team/aiur/blob/865d834a22509849e5577853f3000d0f9f8c1655/docs/research/2027-01-01-collision-awareness/HANDOFF.md
+[checkedByClaude]: https://github.com/aiur-team/aiur/issues/10447#issuecomment-8287908207
 [replay]: https://github.com/aiur-team/aiur/issues/10447#issuecomment-8287765865
 [i9973]: https://github.com/aiur-team/aiur/issues/9973
 [splitci]: https://github.com/aiur-team/aiur/commit/41ef435734df3ac30e20758f7803aaa0a2916f96
@@ -177,6 +180,8 @@ No implementation ticket, pilot or change to worker terms follows from this comp
 [chat]: https://github.com/aiur-team/aiur/blob/047613f328d4097976b95de754681cba31bbd785/components/group-chat/SKILL.md#L12-L24
 [study]: https://github.com/aiur-team/aiur/blob/047613f328d4097976b95de754681cba31bbd785/components/group-experiments/src/study.ts#L3-L19
 [stats]: https://github.com/aiur-team/aiur/blob/047613f328d4097976b95de754681cba31bbd785/components/experiment-statistics/src/design.ts#L12-L21
+[replacements]: https://github.com/aiur-team/aiur/compare/b1e52c2b046be163d680cc8597ec7fa4c436ef31...d8d7de0bee9ced5cc4bd55bbf5b74c3cd4a56ad9
+[credit]: https://github.com/aiur-team/aiur/commit/1eb4595e005d3e360b5da057f4c48e1c535b3d95
 [sdk]: https://github.com/aiur-team/aiur/commit/6c33d1d630f5e9699b57cf99d085ef784a6a0753
 [cli]: https://github.com/aiur-team/aiur/commit/2eb85a63d195ef9b34c3f19d1cd4698cb487ccee
 [intake]: https://github.com/aiur-team/aiur/commit/4c82a3fb6c33bd02cfffa473d1075c76cb43e931
