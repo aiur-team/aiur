@@ -2,7 +2,9 @@
 
 [Release status](https://github.com/aiur-team/aiur/issues/10456) · [Queue](README.md) · [Pickup instructions](PICKUP.md)
 
-**Planning only. Both field returns are still pending.** The volunteer [confirmed participation](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8271986918) for two eligible tasks. The plan below covers one bounded trial. Read the current published mode before taking any action.
+**Stopped on January 1, 2027. No trial is scheduled.** The [owner’s stop](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8288216775) supersedes the earlier availability and participation messages. Do not contact or restart the former participant, schedule a window, switch the page to pickup or run the host on that basis. Preserve outstanding holds. A future run needs an owner decision to resume, a willing participant’s current agreement and all release checks below.
+
+The procedure below is retained as a test plan. [Local recovery checks](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8287037061) used simulated GitHub and drafts. Neither of the two live returns is verified. A controlled two-ticket run would still leave unattended work across ordinary V1 changes unproven.
 
 ## Shared selection before release
 
