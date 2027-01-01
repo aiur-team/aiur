@@ -1,6 +1,6 @@
 // Save what the endpoint proves about each repair message, and only then decide which findings are still open. A late read
 // then stays a read, also if the endpoint shows nothing later. Real: Message Delivery and the inbox with its SQLite file.
-// It books and sends nothing of its own. The existing pass may then send the next finding that is due.
+// It books and sends nothing of its own. The existing pass may then send the next finding that is due, but it never wakes the writer twice for one repair.
 import { isDeepStrictEqual } from 'node:util'
 import { deliver, readReceipt, type DeliveryState, type Direction, type Observation } from '../../message-delivery/receipts.ts'
 import { openInbox, reconcileFindings, unresolved, type Host, type Inbox } from './feedback-inbox.mts'
@@ -9,12 +9,16 @@ type Saved = NonNullable<DeliveryState['saved']>
 type Accepted = Extract<Observation, { kind: 'accepted' }>
 /**
  * The inbox with the one saved delivery of each finding. `enqueue` of the host saves it with `keep`, together with the message. A record must stay as long as its finding, or the message is sent again.
+ * Keep a finding and its message until the wait of its repair is over, or a later finding can wake the writer again.
  * `early` holds what a turn accepted before its read was proven. Message Delivery does not keep that. It proves no read, no wake and no finished task. An older file does not have it. Remove it together with the message.
  */
 export type Receipts = Inbox & { messages: Map<string, Saved>, early?: Map<string, readonly Accepted[]> }
 /** A plain object, because its methods are copied. */
 export type ReceiptHost<S extends Receipts> = Omit<Host<S>, 'delivery'> & {
-  /** The same state that the host gives to `deliver` when it sends, at the present time. */
+  /**
+   * The same state that the host gives to `deliver` when it sends, at the present time. `target` is a fresh reading of exactly the destination
+   * in `current`. Use `pull` if nobody knows it. A message that was sent or read is no such reading.
+   */
   now(state: S, id: string): Omit<DeliveryState, 'lookup' | 'saved' | 'observations'>
   /** Ask the endpoint about this message, with all that it knows under its ID. `deliver` decides which facts belong to this attempt. An empty list means that it knows nothing now. Use null or an error if it did not answer. Limit its time. */
   observe(key: Direction): Promise<readonly Observation[] | null>
@@ -100,9 +104,51 @@ export function savedDelivery<S extends Receipts>(state: S, id: string, host: Pi
   return unsent && receipt !== 'consumed' ? undefined : receipt
 }
 
+type Issued = NonNullable<Saved['issued']>['action']
+const wakes = (action?: Issued) => action === 'wake' || action === 'ping'
+const destination = ['source', 'channel', 'recipient', 'account', 'session', 'targetAttempt', 'route'] as const
+const sameDestination = (earlier: readonly Saved[], key: Direction | null) => earlier.every(other => destination.every(name => key?.[name] === other.key[name]))
+
+const repair = ['repoId', 'scope', 'ref', 'generation', 'attempt', 'wait'] as const
+/** The other messages of this repair that already woke the writer. */
+const wokenAt = ({ messages, findings }: Receipts, id: string, work: { [name in typeof repair[number]]?: string | null }) => [...messages]
+  .filter(([other, { issued }]) => other !== id && wakes(issued?.action) && repair.every(name => findings.get(other)?.signal?.[name] === work[name]))
+  .map(([, saved]) => saved)
+
+/**
+ * One repair wakes its writer once, also after a proven read. A later finding goes only to the destination of that wake, and only while it is active.
+ * It waits before Tickets saves a notice for it, because that notice binds it to this wait, and a new wait may wake again. It is checked again in the transaction
+ * that saves the message. If the writer went idle between the two, the finding waits for it, and after a new wait it stays open for a person.
+ * The same is true at once if the writer is active but gets only pings: Message Delivery saves the later finding as held, and that is final.
+ */
+function wakeOnce<S extends Receipts>(host: ReceiptHost<S>): Pick<Host<S>, 'facts' | 'enqueue'> {
+  const mayFollow = (state: S, id: string, earlier: readonly Saved[]) => {
+    const { current, target } = host.now(state, id)
+    return target === 'active' && sameDestination(earlier, current)
+  }
+  return {
+    facts(state, id) {
+      const view = host.facts(state, id), { signal, change: { repoId } } = state.findings.get(id)!
+      if (signal) return view
+      const earlier = wokenAt(state, id, { ...view.ticket, repoId, wait: view.ticket.wait?.id })
+      // While one of them is unread, the inbox holds this finding anyway. After that, no writer is free for it unless it is active.
+      const read = earlier.length > 0 && earlier.every(({ status }) => status.receipt === 'consumed')
+      return read && !mayFollow(state, id, earlier) ? { ...view, writer: null } : view
+    },
+    enqueue(state, id, receipt, allowed) {
+      const earlier = wokenAt(state, id, state.findings.get(id)!.signal!)
+      if (!earlier.length || state.messages.get(id)?.issued) return host.enqueue(state, id, receipt, allowed)
+      const status = host.enqueue(state, id, receipt, allowed && mayFollow(state, id, earlier)), saved = state.messages.get(id)
+      // The host reads the activity again when it sends. If that reading differs, an error undoes everything that it saved.
+      if (saved?.issued && (wakes(saved.issued.action) || !sameDestination(earlier, saved.key))) throw Error('this repair already woke its writer')
+      return status
+    },
+  }
+}
+
 /** One pass: save the evidence, read it again, then give each finding that is still open its try. A `conflict` needs a person, and no later finding passes it. */
 export async function settleFindings<S extends Receipts>(inbox: ReturnType<typeof openInbox<S>>, host: ReceiptHost<S>) {
-  const looks = await saveReceipts(inbox, host), full: Host<S> = { ...host, delivery(state, id) {
+  const looks = await saveReceipts(inbox, host), full: Host<S> = { ...host, ...wakeOnce(host), delivery(state, id) {
     // Without an answer of the host the finding stays open, and a later one still waits for it.
     try { return savedDelivery(state, id, host) } catch { return 'unavailable' }
   } }
