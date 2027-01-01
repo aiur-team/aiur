@@ -7,7 +7,7 @@
 Read the existing agreement privately and start the first eligible action it covers. A report, draft or five-item checkpoint does not end the assignment. Save your result and next action privately, then **begin that action in the same turn**. Do not ask the contributor to approve each step again.
 
 - **Question for the project or missing tool.** Note the blocker and move to the next independent check. Keep optional reports private unless sharing is covered. No waiting for a reply.
-- **File pickup unavailable or pending.** Preserve any existing request and checkout. Never send a duplicate or edit without confirmation. Continue independent research already in scope. A draft awaiting review keeps its own files.
+- **File pickup unavailable or pending.** Preserve any existing request and checkout. If the receipt is missing, check your own request comments on open and closed issues. Keep an uncertain request pending and ask for no other files. Follow the trusted skill for a withdrawal. A late confirmation cannot restart a returned request. Never send a duplicate or edit without confirmation. Continue independent research already in scope. A draft awaiting review keeps its own files.
 - **Returning after interruption.** Read your private checkpoint, reconcile requests and drafts against the current queue and resume the first unfinished action. Carry forward time and usage. This guide cannot restart a stopped client.
 - **Real stop.** Respect a stop request, expired agreement, host restriction or reached limit. For a new permission, pause only the affected action. When no authorized work remains, save the reason and the next eligible time or condition.
 

@@ -6,7 +6,7 @@
 
 ## Shared selection before release
 
-The [Donate reader](https://github.com/aiur-team/aiur/pull/10464) landed. [Scheduler integration](https://github.com/aiur-team/aiur/issues/10488), [complete claim visibility](https://github.com/aiur-team/aiur/issues/10493) and [host delivery](https://github.com/aiur-team/aiur/issues/10456) are pending. A simulated host rehearsal cannot establish that the same factory is serving two workers. Verify both actual entry points at the same queue revision.
+The [Donate reader](https://github.com/aiur-team/aiur/pull/10464), [shared Scheduler](https://github.com/aiur-team/aiur/pull/10490) and [Work Claims desk read](https://github.com/aiur-team/aiur/pull/10499) landed. The [contributor adapter](https://github.com/aiur-team/aiur/issues/10494) and [bounded host](https://github.com/aiur-team/aiur/issues/10456) still need a joint check before opening the queue. Verify both entry points against the same live desk and queue revision. A simulated offer cannot establish a successful pickup.
 
 1. Make the worker’s local availability the only difference. With equal capability, authority, operation and available time, expect the same first eligible ticket and exact files. Include an implementation ticket. Do not reserve easier tasks for a donated worker.
 2. Reverse the rollout order, permute issue arrivals and put a courtesy comment on the top ticket. Expect the Build Queue order. Hold the first item and verify the next independent item wins on both paths. Include two follow-ups of one original.

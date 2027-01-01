@@ -1,3 +1,4 @@
+import { observeCapacity, projectPairs } from './start.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -32,8 +33,16 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 }
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10503,10492],[10502,10491],[10499,10493],[10490,10488],[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const map = new Map([[10517,10505],[10516,10504],[10515,10461],[10503,10492],[10502,10491],[10499,10493],[10490,10488],[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
 const scopes=JSON.parse(local('scopes.json'))
+const {conflicts,waiting} = projectPairs(JSON.parse(local('conflicts.json')), records)
+const inReview = new Map()
+for(const [n,target,head] of pulls) {
+  if(target!=='v1') continue
+  const {sha,paths} = src.pullFiles[n]
+  assert.equal(sha,head,'PR paths changed '+n)
+  for(const path of paths) inReview.set(path,[...new Set([...(inReview.get(path)??[]),n])])
+}
 const lines=local('work.txt').trim().split('\n').slice(1)
 const rows=lines.map((s,i)=>{
   const values=s.split('|')
@@ -53,10 +62,13 @@ const rows=lines.map((s,i)=>{
   if (orig) assert.deepEqual(saved.filter(k=>records.has(k)).sort((a,b)=>a-b),native, 'resolve '+n)
   const requires=[...new Set([...native,...needs.split(' ').filter(Boolean).map(Number)])]
   assert(requires.every(x=>x!==n&&records.has(x)), 'unknown input '+id)
-  const prs=[...map].filter(([pr,x])=>x===n&&linked.has(pr)).map(([pr])=>pr)
+  const related=[...map].filter(([pr,x])=>x===n&&linked.has(pr)).map(([pr])=>pr)
+  const overlap=(scopes[n]?.files??[]).flatMap(path=>inReview.get(path)??[])
+  const prs=[...new Set([...related,...overlap])]
   assert.equal(tags.length,1,'missing queue priority '+id)
   const offered=labels.includes('donate:open')
   const gates=labels.filter(s=>/^(agent:|human:|needs-triage|model:|(?:.*:)?(?:pause[d]?|blocked|hold|on-hold)$)/.test(s))
+  for(const other of waiting.get(n)??[]) gates.push('Check #'+other+' handback')
   const ready=['check','code'].includes(state)
   const available=offered && scopes[id]!==undefined && ready && !requires.length && !prs.length && !gates.length
   return {n,priority:+p,by:tags.length?'GitHub':'lead',lane,state,who,action,question,received,ready,requires,prs,
@@ -64,7 +76,6 @@ const rows=lines.map((s,i)=>{
 })
 assert.equal(new Set(rows.map(r=>r.n)).size,records.size)
 assert.equal(rows.length,records.size)
-const conflicts = JSON.parse(local('conflicts.json')).filter(pair=>pair.every(n=>records.has(n)))
 const plan=analyzeOrder({revision,tickets:rows.map(r=>({id:String(r.n)})),gates:[],edges:[
  ...rows.flatMap(r=>r.requires.map(n=>({from:String(r.n),to:String(n),kind:'depends_on'}))),
  ...conflicts.map(([x,y])=>({kind:'serializes_with',from:String(x),to:String(y)}))]})
@@ -124,7 +135,7 @@ const donations=Object.fromEntries(rows.map(r=>{
   if(!spec) reasons.push('Awaiting exact return files')
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
-    for(const path of spec.files) assert((spec.ownerAction && path==='docs/spec/volunteer-agents.md') || (spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts|mjs)$/.test(path),path)
+    for(const path of spec.files) assert((spec.ownerAction && ['docs/spec/volunteer-agents.md','docs/formal/BO-22.mts','docs/formal/BO-40.mts'].includes(path)) || (spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts|mjs)$/.test(path),path)
   }
   const proof=deliveryMap(r.originalNeeds,records,all,src.followUpLandings,spec?.needs)
   if (!r.offered) reasons.push('Offer paused')
@@ -147,6 +158,12 @@ const availability={
   nextAction:'Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.',
   url:rootUrl+'issues/10456'
 }
+const publicPage={queue,project,revision,base,taken,mode,availability,order,holds,
+  priorities:Object.fromEntries(rows.map(r=>[r.n,r.priority])),waves:plan.waves,conflicts:plan.conflicts,
+  dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
+  donations}
+
+const capacity=await observeCapacity(root,publicPage,[...inReview.keys()])
 const md=[
   '# Aiur V1 build order and queue',
   '',
@@ -155,6 +172,8 @@ const md=[
   'Everyone uses the [same order](queue.json). Start at rank 1 below. Read the issue, current claims and [handoffs]('+rootUrl+'issues/10447) first. Check the next unfinished action against your tools and agreement. [How to continue](PICKUP.md) · [Acceptance](acceptance.md) · [Replay](method.md)',
   '',
   '**Shared file pickup paused · '+availability.claimable+' claimable through this page.** '+fmt(availability.nextAction)+' '+next.length+' file scopes have no other recorded hold. Only a confirmed claim can authorize edits.',
+  '',
+  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) with one simulated worker per unheld scope, the Scheduler selected **'+capacity.count+'** independent tickets. With the contributor file rules it selected **'+capacity.readable+'**. These counts exclude open PR paths. Actual capacity depends on live claims, worker tools and availability.',
   '',
   '**Already working?** A file hold protects the writer. It can coexist with an independent check that needs no held step. Skip covered questions unless changed inputs affect the answer. Save the result privately and start the next eligible action in the same turn. A report cannot release files or change rank.',
   '',
@@ -185,10 +204,7 @@ md.push('','## Open PRs','','Numbers identify observed revisions. A new head or 
 for(const [pr,target,head] of pulls) md.push('| '+link(pr,'pull')+' | '+target+' | `'+head.slice(0,10)+'` | '+(map.has(pr)?link(map.get(pr)):'Separate website work')+' |')
 md.push('','## Shared paths','','These pairs require extra coordination before editing. They are a planning aid. Always compare the full current file sets and the active Work Claims journal.','',...conflicts.map(([x,y])=>'- '+links([x,y])),'')
 files['README.md']=md.join('\n')
-files['queue.json']=JSON.stringify({queue,project,revision,base,taken,mode,availability,order,holds,
-  priorities:Object.fromEntries(rows.map(r=>[r.n,r.priority])),waves:plan.waves,conflicts:plan.conflicts,
-  dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
-  donations},null,2)+'\n'
+files['queue.json']=JSON.stringify(publicPage,null,2)+'\n'
 
 const path=process.argv[2]
 for (const [name,contents] of Object.entries(files)) {
@@ -197,4 +213,4 @@ for (const [name,contents] of Object.entries(files)) {
 }
 console.log(JSON.stringify({revision,base,issues:rows.length,openOriginals:originalOpen.length,landings:all.size,prs:pulls.length,
   priorities:[1,2,3,4].map(p=>rows.filter(r=>r.priority===p).length),waves:plan.waves.map(w=>w.length),
-  active:rows.filter(r=>r.state==='active').map(r=>r.n),next:next.map(r=>r.n),offers:offers.length,omissionChecks:order.length,coverage:report.kind}))
+  capacity,active:rows.filter(r=>r.state==='active').map(r=>r.n),next:next.map(r=>r.n),offers:offers.length,omissionChecks:order.length,coverage:report.kind}))

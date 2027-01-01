@@ -64,13 +64,7 @@
   },
   "10409": {
     "files": [
-      "components/request/examples/REVIEW-REPLAY.md"
-    ],
-    "needs": {}
-  },
-  "10431": {
-    "files": [
-      "components/request/examples/CHANGED-CHOICE.md"
+      "components/request/examples/REVIEWS.md"
     ],
     "needs": {}
   },
@@ -351,5 +345,33 @@
       "9280": 9681,
       "9281": 9681
     }
+  },
+  "10512": {
+    "files": [
+      "components/github-access/src/admission.ts",
+      "components/github-access/src/admission.test.ts"
+    ],
+    "needs": {
+      "9067": 9473
+    }
+  },
+  "10513": {
+    "files": [
+      "docs/formal/BO-22.mts"
+    ],
+    "needs": {
+      "9140": 9438
+    },
+    "ownerAction": "Maintainer writes the independent model after #10491 lands."
+  },
+  "10514": {
+    "files": [
+      "docs/formal/BO-40.mts"
+    ],
+    "needs": {
+      "9211": 9454,
+      "9212": 9478
+    },
+    "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
   }
 }

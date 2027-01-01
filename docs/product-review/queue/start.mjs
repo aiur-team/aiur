@@ -1,18 +1,72 @@
-import {pathToFileURL} from 'node:url'
+// Offline planning exercise only. The shipped Scheduler selects, the published queue supplies every rank.
 import assert from 'node:assert/strict'
-const root = pathToFileURL(process.cwd() + '/components/')
-const {analyzeOrder} = await import(new URL('group-build-order/planner/analyzeOrder.ts', root))
-const {readQueueGroups, editQueue} = await import(new URL('group-queue/src/queue.ts', root))
-const order = ['01a','01b','01c','02','03','04'].map(k=>'10456.'+k)
-const [lead, offers, claim, pick, verify, trial] = order
-const revision = '10456.1', queue = 'aiur/v1', project = 'aiur'
-const plan = analyzeOrder({revision,tickets:order.map(id=>({id})),gates:[],edges:[[pick,lead],[pick,offers],[verify,pick],[verify,claim],[trial,verify]].map(([from,to])=>({from,to,kind:'depends_on'}))})
-assert(plan.ok)
-const holds = [...new Set(plan.holds.map(h=>h.ticket))]
-const snapshot = {revision,queue,order,holds,weights:{aiur:1},weeklyBps:{},accounts:[],projects:Object.fromEntries(order.map(i=>[i,project]))}
-const store = {allowed:key=>key===queue,read:()=>snapshot}
-assert.deepEqual(editQueue({...snapshot,expected:revision,key:'check',preview:true},store),{revision,changed:[]})
-const check = readQueueGroups({queue,project,expected:revision},store)
-assert.deepEqual(check.order, order)
-assert.deepEqual(check.order.filter(k=>!holds.includes(k)),plan.waves[0])
-console.log(JSON.stringify({revision,priority:1,order:check.order,holds,waves:plan.waves}))
+
+/** A closed issue has no new rank. Its existing coordination edge still protects the surviving partner. */
+export function projectPairs(pairs, open) {
+  const conflicts = [], waiting = new Map()
+  for (const pair of pairs) {
+    assert(Array.isArray(pair) && pair.length === 2 && pair.every(n => Number.isSafeInteger(n) && n > 0))
+    const [a,b] = pair
+    assert.notEqual(a,b)
+    if (open.has(a) && open.has(b)) conflicts.push(pair)
+    else if (open.has(a) || open.has(b)) {
+      const [active,closed] = open.has(a) ? [a,b] : [b,a]
+      waiting.set(active, [...new Set([...(waiting.get(active) ?? []),closed])])
+    }
+  }
+  return {conflicts,waiting}
+}
+
+/** Fixed, equally capable offers exercise a single snapshot. Nothing is sent, reserved or started. */
+export async function observeCapacity(root, page, coveredPaths) {
+  const { planTeam } = await import(new URL('group-scheduler/examples/maintainers.mts',root))
+  const { pickupQueue } = await import(new URL('donate/queue.ts',root))
+  assert.equal(page.mode,'planning')
+  const contributor = pickupQueue(page)
+  assert.deepEqual(contributor.issues,page.order.map(Number))
+  const open = contributor.issues.filter(n => !page.holds.includes(String(n)))
+  const ids = open.map(n => 'example-' + n)
+  const offers = ids.map(optionId => ({
+    gateway:'local', optionId, budget:optionId, sampleId:optionId + '-ready', slots:1,
+    binding:{service:'peer', tenantRef:'example', projectRef:page.project, connectionRevision:page.base},
+    observedMs:1, validUntilMs:2, capabilities:['code'],
+  }))
+  const keys = open.map(number => ({number,id:'fixture-' + number,updated:page.taken}))
+  const jobs = keys.map(key => ({
+    ...key, workers:ids, original:null, operation:'code',
+    needs:Object.keys(page.donations[key.number].needs).map(Number), scopes:page.donations[key.number].files,
+  }))
+  const checked = [...new Set(jobs.flatMap(job => job.needs))]
+  const batch = {
+    revision:page.base, queue:{...page,claims:[]}, claimed:coveredPaths, checked, offers, jobs,
+    observedMs:1, validUntilMs:2, newWork:offers.length,
+    issues:keys.map(key => ({...key,open:true,clear:true,pull:null})),
+  }
+  if (!jobs.length) return {count:0, readable:0}
+  const plan = planTeam(batch,[],1)
+  assert.equal(plan.problem,undefined)
+  const selected = plan.choices.map(choice => choice.number)
+  assert.equal(new Set(plan.choices.map(choice => choice.worker)).size, selected.length)
+  assert.deepEqual(selected,open.filter(n => selected.includes(n)))
+  const canRead = n => {
+    const {task,waits} = contributor.find(n)
+    if (!task) {
+      assert(page.donations[n].ownerAction && waits.includes('A file needs the owner'), 'unreadable #' + n)
+      return false
+    }
+    assert.deepEqual(waits,['Pickup is not open'], 'unrecorded hold on #' + n)
+    assert.deepEqual(task.files,page.donations[n].files)
+    return true
+  }
+  const readable = new Set(open.filter(canRead))
+  // A second run with the same order and the eligibility supplied by the real contributor reader.
+  // Jobs with no eligible worker remain in the batch. Omitting one hides a higher rank from the Scheduler.
+  const eligible = planTeam({...batch, jobs:jobs.map(job => readable.has(job.number) ? job : {...job,workers:[]})},[],1)
+  assert.equal(eligible.problem,undefined)
+  assert(eligible.choices.every(choice => readable.has(choice.number)))
+  const first = planTeam({...batch,newWork:1},[],1)
+  assert.deepEqual(first.choices.map(choice => choice.number),selected.slice(0,1))
+  const reversed = planTeam({...batch,jobs:[...jobs].reverse(),issues:[...batch.issues].reverse()},[],1)
+  assert.deepEqual(reversed.choices.map(choice => choice.number),selected)
+  return {count:selected.length, readable:eligible.choices.length}
+}

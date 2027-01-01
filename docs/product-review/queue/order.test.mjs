@@ -52,3 +52,30 @@ test('a report does not release files or take another position', () => {
   assert.match(doc, /changed inputs/i)
   assert.match(read('PICKUP.md'), /issue, question, inputs and result/)
 })
+
+test('a closed partner is held until handback, without a second place in the queue', async () => {
+  const { projectPairs } = await import('./start.mjs')
+  const open = new Set([11,12,14])
+  const current = projectPairs([[11,13],[13,14],[11,12]],open)
+  assert.deepEqual(current.conflicts, [[11,12]])
+  assert.deepEqual(current.waiting.get(11), [13])
+  assert.deepEqual(current.waiting.get(14), [13])
+  assert.equal(current.waiting.has(12), false)
+  assert.equal(current.waiting.has(13), false)
+  // The lead removes an edge only after the same desk reports a handback.
+  assert.equal(projectPairs([[11,12]],open).waiting.size, 0)
+  assert.throws(() => projectPairs([[11,11]],open))
+})
+
+test('the PR file inventory follows each current V1 head, including renamed paths', () => {
+  const current = input.pulls.filter(([,target]) => target === 'v1')
+  assert.deepEqual(Object.keys(input.pullFiles).sort(),current.map(([n]) => String(n)).sort())
+  for (const [n,,head] of current) {
+    const {sha,paths} = input.pullFiles[n]
+    assert.equal(sha,head)
+    assert.equal(new Set(paths).size,paths.length)
+    for (const id of page.order.filter(n => !page.holds.includes(n))) {
+      assert(!page.donations[id].files.some(file => paths.includes(file)), 'open PR overlaps #' + id)
+    }
+  }
+})

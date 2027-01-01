@@ -24,7 +24,7 @@ Use a trusted V1 checkout at the `base` revision in [sources.json](sources.json)
 node /path/to/handoff/docs/product-review/queue/replay.mjs
 ```
 
-The command checks the checkout revision, reconstructs the queue and compares all generated outputs byte for byte. Its inputs are local. It does not fetch fresh GitHub state. A new or closed issue, moved PR, hold or changed owner requires a new snapshot and a live check before work. A separate [six-step allocation](start.mjs) shows the initial parallel research split for [#10456](https://github.com/aiur-team/aiur/issues/10456).
+The command checks the checkout revision, reconstructs the queue and compares all generated outputs byte for byte. Its inputs are local. It does not fetch fresh GitHub state. A new or closed issue, moved PR, hold or changed owner requires a new snapshot and a live check before work. The [original six-step study](https://github.com/aiur-team/aiur/blob/d0e165ff/docs/product-review/queue/start.mjs) is historical. It supplies no current work or ordering.
 
 ## Completed inputs
 
@@ -37,3 +37,13 @@ For original work, the generator joins the saved prerequisites with the [landing
 [Shared Scheduler work](https://github.com/aiur-team/aiur/issues/10488) tracks the connection to the factory. The same revision, operation, capabilities and active claims must yield the same ticket for an internal or donated worker. The original rollout gives prerequisite evidence. Only the current Build Queue gives rank. Follow-ups keep their own positions. A start comment is informational.
 
 The public field `donations` is the existing wire name for the scope records for every ticket. It must not be enumerated as a second order. In planning mode the list is a preview. A live run still needs the shared Scheduler and Work Claims. Compare the actual worker entry points before opening pickup. See [the trial](TRIAL.md) and [prior verification results](VERIFICATION.md).
+
+## Parallel capacity
+
+The [offline check](start.mjs) calls the landed Scheduler twice on the same page with one simulated offer per unheld ticket. All offers have the same skills and independent capacity. The first pass admits any scoped component or maintainer task. In the other pass the existing Donate reader determines which files a contributor can take. A disallowed file leaves that job without an eligible worker. No job is silently dropped. Both passes use the same rank, prerequisites and pairs. Reversing the order of incoming observations must preserve the choices. One offer must get the first choice.
+
+Each V1 PR has a pinned head and changed paths in [the input snapshot](sources.json). A path in review, including its previous name after a rename, prevents a new overlapping assignment. The lead records known active and unresolved assignments as holds at refresh. Live workers must still use Work Claims at decision time.
+
+If a paired ticket closes while its writer is still in doubt, keep the pair in [the coordination record](conflicts.json). Its open partner waits for handback. The closed issue gets no rank. Remove that pair after the lead verifies the checkout and stopped worker, then rebuild. Never drop an outstanding file hold because a lease elapsed.
+
+These counts describe a local example with sufficient workers. Actual claims, agreed limits, scope and installed tools can reduce them. Only the live handback path can show successful consecutive pickups.

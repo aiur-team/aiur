@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.24",
-  "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
-  "taken": "2027-01-01 05:31:02 UTC",
+  "revision": "2027-01-01.25",
+  "base": "d7e7850868f4e07799c5c8fca230415bfb0d1a31",
+  "taken": "2027-01-01 05:43:56 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 94,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -16,7 +16,6 @@
   "order": [
     "10456",
     "10494",
-    "10493",
     "10487",
     "10417",
     "10406",
@@ -33,6 +32,7 @@
     "10447",
     "10461",
     "10488",
+    "10493",
     "10380",
     "10414",
     "9064",
@@ -82,7 +82,10 @@
     "10452",
     "10497",
     "10498",
+    "10512",
+    "10514",
     "10460",
+    "10513",
     "9179",
     "9202",
     "9419",
@@ -112,7 +115,6 @@
   "holds": [
     "10456",
     "10494",
-    "10493",
     "10487",
     "10417",
     "10406",
@@ -124,9 +126,12 @@
     "10437",
     "10404",
     "10291",
+    "10504",
+    "10505",
     "10447",
     "10461",
     "10488",
+    "10493",
     "10380",
     "10414",
     "9064",
@@ -138,6 +143,7 @@
     "10233",
     "10491",
     "10492",
+    "10431",
     "10238",
     "10405",
     "10415",
@@ -159,6 +165,7 @@
     "10262",
     "10332",
     "10452",
+    "10513",
     "9179",
     "9202",
     "9419",
@@ -279,7 +286,10 @@
     "10508": 2,
     "10509": 2,
     "10510": 2,
-    "10511": 2
+    "10511": 2,
+    "10512": 3,
+    "10513": 3,
+    "10514": 3
   },
   "waves": [
     [
@@ -317,7 +327,6 @@
       "10487",
       "10491",
       "10492",
-      "10493",
       "10494",
       "10495",
       "10496",
@@ -333,6 +342,8 @@
       "10509",
       "10510",
       "10511",
+      "10512",
+      "10514",
       "9318",
       "9321",
       "9349",
@@ -353,6 +364,8 @@
       "10414",
       "10470",
       "10488",
+      "10493",
+      "10513",
       "9064",
       "9319",
       "9322"
@@ -664,6 +677,12 @@
     ],
     "10488": [
       10494
+    ],
+    "10493": [
+      10494
+    ],
+    "10513": [
+      10491
     ]
   },
   "donations": {
@@ -1579,14 +1598,17 @@
       "offered": true,
       "title": "Request · surface an explicit request to review again after a missed notice",
       "scope": "Review request",
-      "outcome": "Record the verified review-again and supersession cases. The separate lost-answer regression belongs to #10492.",
+      "outcome": "Update the existing review guide for the landed #10503 partial list. Demonstrate the difference between the retained good rows here and the unavailable Inbox view. No new service.",
       "holds": [],
       "files": [
-        "components/request/examples/REVIEW-REPLAY.md"
+        "components/request/examples/REVIEWS.md"
       ],
       "needs": {}
     },
     "10412": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10412#issuecomment-8274143415"
+      ],
       "question": "Which settlement survives a reordered second landing report if the same ticket now names a different reviewed head?",
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
@@ -1612,6 +1634,9 @@
       "needs": {}
     },
     "10414": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10414#issuecomment-8274168370"
+      ],
       "question": "If one host read fails, what is the first Inbox view that can distinguish unknown activity from a verified zero without another wake?",
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
@@ -1659,11 +1684,12 @@
       "offered": true,
       "title": "Request · let an authorized host rediscover an answer that changes a provisional choice",
       "scope": "Changed choice",
-      "outcome": "Verify the reader from #10440 and coordinator view from #10453. Page through late answers after restart. Test a change behind the cursor and a full rescan.",
-      "holds": [],
-      "files": [
-        "components/request/examples/CHANGED-CHOICE.md"
+      "outcome": "WAITS.md and the implemented regression cover the equal-count rescan. Verify a real coordinator after lost delivery. The Inbox restart case is #10506.",
+      "holds": [
+        "Awaiting exact return files",
+        "field · integration"
       ],
+      "files": [],
       "needs": {}
     },
     "10433": {
@@ -1731,6 +1757,7 @@
       "outcome": "Obtain the minimum text size decision. Measure the subtitle at 320 and 390 px with a longer line and large text. Verify the result in a preview on the website branch.",
       "holds": [
         "Awaiting exact return files",
+        "Check #10392 handback",
         "owner · site owner"
       ],
       "files": [],
@@ -1744,7 +1771,7 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Join #10493 and #10494 before a two-ticket trial.",
+      "outcome": "Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Compare #10499 and #10494 with both callers before the two-ticket trial.",
       "holds": [
         "active · Cloud A"
       ],
@@ -1759,6 +1786,9 @@
       "ownerAction": "Maintainer only. Offline host and simulated service. No trial or live publication."
     },
     "10457": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10457#issuecomment-8274168604"
+      ],
       "question": "Which saved evidence distinguishes a historical running view from a new running claim after a lost end?",
       "offered": true,
       "title": "Run Snapshots · Keep an ended attempt from looking live after reconnect",
@@ -1823,7 +1853,8 @@
       "scope": "Repair delivery",
       "outcome": "Split the lost-repair case into its own installed test. Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.",
       "holds": [
-        "active · PC-Aiurv1"
+        "PR #10515",
+        "review · PC-Aiurv1"
       ],
       "files": [
         "components/group-triggers/review.ts",
@@ -1899,9 +1930,8 @@
       "offered": true,
       "title": "Usage · never call a ticket total complete after older usage was retired",
       "scope": "Usage coverage",
-      "outcome": "For a retained ticket after partial compaction, keep the totals readable and mark coverage incomplete. Check the previous complete case and a missing ticket. Stop if another caller must change.",
+      "outcome": "#10502 landed. Confirm handback on the issue. Keep the independent model correction in #10513.",
       "holds": [
-        "PR #10502",
         "review · Cloud lead"
       ],
       "files": [
@@ -1916,9 +1946,8 @@
       "offered": true,
       "title": "Request · never call an author’s revision list complete when an answer is damaged",
       "scope": "Request coverage",
-      "outcome": "Keep intact review rows. Show incomplete coverage across pages when a blocking answer is lost. Test an unanswered question, a replaced answer and a known project gap.",
+      "outcome": "#10503 landed. Record the Inbox boundary and verified return on the issue.",
       "holds": [
-        "PR #10503",
         "review · Cloud C"
       ],
       "files": [
@@ -1933,10 +1962,10 @@
       "offered": true,
       "title": "Work Claims · Let every worker see unresolved assignments from the same desk",
       "scope": "Work Claims view",
-      "outcome": "Read every unresolved assignment and last generation directly from the desk. Compare two readers across expiry, release and restart.",
+      "outcome": "Desk read merged in #10499. The lead sees all unresolved checkouts in one read. Verify both callers from the same live source after the adapter lands.",
       "holds": [
-        "PR #10499",
-        "review · Codex"
+        "Waiting for #10494",
+        "waiting · Codex"
       ],
       "files": [
         "components/work-claims/examples/desk.mts",
@@ -1953,7 +1982,7 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Withdraw a stale request before the next pickup. Use landed #10490 and after #10493 compare both real callers on one desk through restart. No extra ranking or claim store.",
+      "outcome": "Withdraw a stale request before the next pickup. Use landed #10490 and #10499 to compare both real callers on one desk through restart. No extra ranking or claim store.",
       "holds": [
         "active · Cloud B"
       ],
@@ -2077,12 +2106,13 @@
       }
     },
     "10504": {
-      "question": "Can the session retire after the final read while a different store still makes the original result look current?",
       "offered": true,
       "title": "Runner · Keep a recovered session current through the host display handoff",
       "scope": "Recovery handoff",
-      "outcome": "Hold recovered evidence current until display. Reproduce the last-read race on one and two SQLite files, including an exception.",
-      "holds": [],
+      "outcome": "#10516 landed. The stopped checkout was verified and returned. Keep the actual display consumer test in #10434.",
+      "holds": [
+        "review · Cloud lead"
+      ],
       "files": [
         "components/group-runner/test/display-handoff.test.mts"
       ],
@@ -2093,12 +2123,18 @@
       }
     },
     "10505": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10505#issuecomment-8274157904"
+      ],
       "question": "Will an observation survive a lost notification when the PR head never changes and both sources later replay it?",
       "offered": true,
       "title": "Triggers · Recover a second finding on the same revision after a missed notification",
       "scope": "Lost review event",
       "outcome": "Recover a missed finding on an unchanged head after restart. Verify exactly one admission, replay handling and legitimate pauses.",
-      "holds": [],
+      "holds": [
+        "PR #10517",
+        "review · Cloud C"
+      ],
       "files": [
         "components/group-triggers/test/feedback-sweep.test.ts"
       ],
@@ -2219,6 +2255,55 @@
         "9280": 9681,
         "9281": 9681
       }
+    },
+    "10512": {
+      "question": "Is another call held for the documented interval at the exact reset boundary?",
+      "offered": true,
+      "title": "GitHub Access · Pause after a refusal whose reset time has already passed",
+      "scope": "Retry timing",
+      "outcome": "Honor the documented wait after a refused call even when the reset time has passed. Compare past, equal, future and explicit delay readings with a simulated clock.",
+      "holds": [],
+      "files": [
+        "components/github-access/src/admission.ts",
+        "components/github-access/src/admission.test.ts"
+      ],
+      "needs": {
+        "9067": 9473
+      }
+    },
+    "10513": {
+      "question": "Can a kept cell with no local gap look complete after the repository retired older usage?",
+      "offered": true,
+      "title": "Usage verification · Preserve partial coverage when the retained ticket has no other gap",
+      "scope": "Usage model",
+      "outcome": "Reconcile the BO-22 model with retained totals after compaction. Run all 144 ticket cases and a wrong version that trusts only the visible row.",
+      "holds": [
+        "Waiting for #10491",
+        "waiting · eligible maintainer"
+      ],
+      "files": [
+        "docs/formal/BO-22.mts"
+      ],
+      "needs": {
+        "9140": 9438
+      },
+      "ownerAction": "Maintainer writes the independent model after #10491 lands."
+    },
+    "10514": {
+      "question": "Can an old verification ever release a dependency after a newer plan is saved?",
+      "offered": true,
+      "title": "Build Order verification · Reject delayed completions from the preceding plan revision",
+      "scope": "Build Order model",
+      "outcome": "Model two plan revisions and delayed completions. Reject stale verification before projecting a view. Keep the model independent of the planner.",
+      "holds": [],
+      "files": [
+        "docs/formal/BO-40.mts"
+      ],
+      "needs": {
+        "9211": 9454,
+        "9212": 9478
+      },
+      "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
     }
   }
 }
