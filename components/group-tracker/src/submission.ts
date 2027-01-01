@@ -31,8 +31,11 @@ export type IntakeState<C extends Leases = Leases> = {
   /** The ticket that was made or extended under a request key. Kept when the ticket is Done. */
   keys: Map<string, string>
   effects: Map<string, Effect>
-  /** Messages for owners, one for each key. A host delivers them later and never needs to ask again whom they are for. `also` is another key that this one message settles. */
-  notices: Map<string, { to: string, generation: string, ref: string, also?: string }>
+  /**
+   * Messages for owners, one for each key. A host delivers them later and never needs to ask again whom they are for.
+   * `settled` has every other key that this one message settles. Older records have only `also`, the first one. It is still written, because an older host reads nothing else.
+   */
+  notices: Map<string, { to: string, generation: string, ref: string, also?: string, settled?: string[] }>
   claims: C
 }
 
@@ -198,14 +201,19 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
   function notify({ project, key, to, generation, owned, ref, other }: Notice) {
     return store.transact(project, (state, now) => {
       if (right(now) !== 'publish') throw new Error('not available')
-      const sent = other === undefined ? undefined : state.notices.get(other)
-      if (state.notices.has(key) || sent?.also === key) return 'sent' as const
+      /** A message under this key, or one that settled it. Two messages can have settled the same key, so each one is a candidate. */
+      const find = (name: string, fits: (notice: { to: string, ref: string }) => boolean = () => true) => {
+        for (const [saved, notice] of state.notices) if ((saved === name || notice.also === name || notice.settled?.includes(name)) && fits(notice)) return notice
+      }
       // A caller without `other` can ask again for a key that another notice settled, for example after the ticket was moved.
-      for (const { also } of state.notices.values()) if (also === key) return 'sent' as const
+      if (state.notices.has(key) || find(key)) return 'sent' as const
       if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
-      // A person who heard of a duplicate has heard of its survivor.
-      if (sent?.to === to && lasting(state, sent.ref) === lasting(state, ref)) {
-        sent.also = key
+      // A person who heard of a duplicate has heard of its survivor. `other` can be settled itself, and then the message that settled it counts.
+      const sent = other === undefined ? undefined : find(other, notice => notice.to === to && lasting(state, notice.ref) === lasting(state, ref))
+      if (sent) {
+        // Nothing that was settled before is lost, also if an older host has written its own key to `also`.
+        sent.also ??= key
+        sent.settled = [...new Set([...sent.settled ?? [], sent.also, key])]
         return 'sent' as const
       }
       if (now.canReceive(to, ref) !== true) return 'unavailable' as const
