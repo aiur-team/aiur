@@ -97,6 +97,21 @@ for draft in true false; do
   expect 'browser_smoke=false docs_only=false full_ci=true' pull_request "$draft" '[{"filename":"src/test/support/helper.exs"}]' '[]' full
   expect 'browser_smoke=false docs_only=false full_ci=true' pull_request "$draft" '[{"filename":"scripts/example.sh"}]' '[]' full
 done
+# The decision log may join a website or style change (the paths of #10386). Anything else keeps its own checks.
+log='{"filename":"docs/research/product-decisions.md"}'
+site='{"filename":"website/index.html"},{"filename":"website/src/home/dashboard.css"},{"filename":"website/tests/homepage.spec.ts"}'
+for review in APPROVED REVIEW_REQUIRED; do
+  for paths in "$site" "$site,$log" "{\"filename\":\"packages/aiur-style/a.css\"},$log"; do
+    TEST_REVIEW="$review" expect 'browser_smoke=false docs_only=true full_ci=false' pull_request false "[$paths]" '[]' full
+  done
+  for paths in "$log" "$site,$log,{\"filename\":\"docs/research/README.md\"}" "$site,$log,{\"filename\":\"src/lib/aiur/config.ex\"}" \
+    "$site,{\"filename\":\"docs/research/product-decisions.md\",\"previous_filename\":\"src/lib/aiur/config.ex\"}" \
+    "$site,{\"filename\":\"docs/research/product-decisions.md.exs\"}"; do
+    TEST_REVIEW="$review" expect 'browser_smoke=false docs_only=false full_ci=true' pull_request false "[$paths]" '[]' full
+  done
+  TEST_REVIEW="$review" expect 'browser_smoke=false docs_only=false full_ci=true' pull_request false "[$site,$log]" '[{"name":"ci:full"}]'
+  TEST_REVIEW="$review" TEST_LEGACY=true expect 'browser_smoke=false docs_only=false full_ci=true' pull_request false "[$site,$log]"
+done
 for path in src/browser/tests/example.browser.spec.mjs src/lib/aiur_web/router.ex src/priv/static/js/app.js; do
   expect 'browser_smoke=true docs_only=false full_ci=false' pull_request false "[{\"filename\":\"$path\"}]"
 done
