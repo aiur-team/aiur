@@ -20,6 +20,7 @@ Once the donor has agreed to a setup, read those saved terms privately and start
 | A connection failed | Look for the result, then repeat the same command once. If it fails again, end and tell the donor. |
 | A command refuses for any other reason, such as an allowance, a window, billing, model, account, scope or review | Run `stop` and keep the files. Do not start again or change a value to get past it. End, and tell the donor why. |
 | A project question stays unanswered, or your ticket cannot go on | Only this item is blocked. Save the reason privately, return the pickup and take the ticket that `next` names then. A returned ticket stays held, so `next` names another. If it names the blocked one again, end. |
+| A limit ended the last work and you still hold a pickup | Do nothing with it until that window's own reset time has passed. If the donor's terms are still valid then, take fresh readings and run `next` in the **same checkout**. Resume the pickup if it is still confirmed. Return it if it has ended or you will not finish it. If the terms have ended or are unclear, tell the donor instead. |
 | The queue is paused | Nobody can claim a file. Tell the donor once. Do read-only work if the setup names it. Otherwise end. |
 | Your request has no answer | Keep it and do not edit. Wait up to 15 minutes with one plain local timer, or with read-only work if the setup names it. Then run the printed `start` once. If it is still refused, return the request and make one new one. If the new one stays open too, return it, tell the donor and end. |
 | Your draft is open | Return the pickup, unless a review already waits for your answer. Leave the draft alone and take independent work. |
@@ -72,7 +73,7 @@ node "$helper" model
 node "$helper" next
 ```
 
-`next` is the one place to start. It names one candidate with the next command, or one reason and what to do. A candidate is not yours yet. If shared pickup is pending, the queue is paused. There is work, but nobody can claim it yet.
+`next` is the one place to start. It reads the queue and this checkout, not your allowance, so check your readings with `preview` before you follow it. Only the same checkout knows your open request or pickup. A fresh clone offers another ticket. It names one candidate with the next command, or one reason and what to do. A candidate is not yours yet. If shared pickup is pending, the queue is paused. There is work, but nobody can claim it yet.
 
 A refusal stops that step. Follow [the table above](#work-without-asking-again) and never bypass a check. If necessary use Node 24.5+ with `--use-env-proxy --use-system-ca` for an approved network proxy. Keep TLS verification on.
 
@@ -86,7 +87,7 @@ Set `issue` to the decimal number returned by `next`. Run `node "$helper" check 
 node "$helper" request "$issue" --post < ~/usage.json
 ```
 
-A request reserves nothing. Wait a few minutes, then run `start`. No answer is no refusal yet. Do not post the same request again. After 15 minutes, follow [the table](#work-without-asking-again). Use the same checkout if V1 has not moved. Start once the project has published the confirmed pickup. If another pickup holds the ticket or file, `start` refuses. Run `return "$issue" --post` to close your request, then `next`. A lost request never wins later. After an uncertain reply, run the same `request` again. It looks for the posted line and never posts twice. Each checkout needs its own request. You can work on one ticket at a time. Once three of yours wait for the lead's check, a new request waits too. You can still answer a review of a draft that is already open.
+A request reserves nothing. Wait a few minutes, then run `next` in the same checkout. It says whether your pickup is confirmed and prints the command to begin. No answer is no refusal yet. Do not post the same request again. After 15 minutes, follow [the table](#work-without-asking-again). Use the same checkout if V1 has not moved. Start once the project has published the confirmed pickup. If another pickup holds the ticket or file, `start` refuses. Run `return "$issue" --post` to close your request, then `next`. A lost request never wins later. After an uncertain reply, run the same `request` again. It looks for the posted line and never posts twice. Each checkout needs its own request. You can work on one ticket at a time. Once three of yours wait for the lead's check, a new request waits too. You can still answer a review of a draft that is already open.
 
 Only spend spare included usage. At the moment work starts, post the note via the helper if covered by the setup. It contains just a fixed sentence and verified model version. GitHub displays the donor’s handle. Never include machine details, account metadata, effort guesses, usage, timestamps, paths or logs. Add `--announce` to `start` only if the setup includes the courtesy note. An uncertain reply never warrants a second post.
 

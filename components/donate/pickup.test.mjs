@@ -586,7 +586,7 @@ test('one donor returns two real drafts from two fresh clones, and the first sta
     drafts.push({number:701+drafts.length,issue:task.issue,head:donor.git('rev-parse','HEAD'),files:task.files})
     w.common.PULLS = donor.env.PULLS = JSON.stringify(drafts)
     run('stop')
-    run('return',task.issue,drafts.at(-1).number,'--post')
+    assert.match(run('return',task.issue,drafts.at(-1).number,'--post'),/\nNext: in a fresh V1 clone beside this one, .* run: node components\/donate\/donate\.mjs next$/m)
     assert.equal(w.desk('handback',given(w)).value.recorded,true)
     w.publish()
     assert.equal(donor.git('rev-parse','donate/'+task.issue),drafts.at(-1).head)
@@ -695,6 +695,24 @@ test('each printed next command fits the state of the checkout', t => {
   const ask = c.follow(c.run('revise',second.issue,701,'--spare-only').text)
   assert.match(ask.line,/ request 10153 701 --post < /)
   assert(ask.ok,ask.text)
+})
+
+test('a pickup held at the limit waits, and after the reset the same checkout resumes it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  hold(w,a)
+  assert(a.run(...begin(first.issue)).ok)
+  a.env.GIVEN = '30'
+  assert(!a.run('verify',first.issue).ok)
+  assert(a.run('stop').ok)
+  assert(!a.follow(a.run('next').text).ok)
+  // A fresh clone of the same donor does not know the pickup. It only sees that the ticket is taken.
+  assert.match(w.checkout('fresh',second.issue).run('next').text,/Candidate #10153/)
+  // The window starts anew. Nothing was released or asked again in between.
+  a.env.GIVEN = '0'
+  const again = a.follow(a.run('next').text)
+  assert.match(again.line,/ start 10238 /)
+  assert(again.ok,again.text)
+  assert.equal(w.comments().length,1)
 })
 
 test('known limits: a copied checkout and a second desk each allow two writers', t => {

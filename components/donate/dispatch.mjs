@@ -167,6 +167,7 @@ export function pickups({ git, get, send, user }) {
     console.log(saved.returned)
     console.log(flag ? (await publish(saved, saved.returned, saved.returnSent, () => replace({...saved,returnSent:true}))).text
       : 'Nothing posted. The files stay occupied until the lead checks this return.')
+    console.log('This checkout is finished. Keep it.\nNext: in a fresh V1 clone beside this one, and only with spare allowance, run: ' + helper + 'next')
   }
 
   return { open, available, confirmed, request: alone(request), giveBack: alone(giveBack) }
