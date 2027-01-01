@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.33",
-  "base": "aee51b3f1ac4e7832de77f58977c405857923637",
-  "taken": "2027-01-01 06:15:24 UTC",
+  "revision": "2027-01-01.34",
+  "base": "13d61e92b6e08670accc99ff2c757ff433cbcbca",
+  "taken": "2027-01-01 06:22:05 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 98,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,7 +28,6 @@
     "10404",
     "10291",
     "10521",
-    "10526",
     "10527",
     "10447",
     "10488",
@@ -36,6 +35,7 @@
     "10414",
     "9064",
     "10524",
+    "10526",
     "10461",
     "10380",
     "9254",
@@ -83,7 +83,6 @@
     "10497",
     "10498",
     "10512",
-    "10513",
     "10514",
     "10525",
     "10460",
@@ -128,7 +127,6 @@
     "10404",
     "10291",
     "10521",
-    "10526",
     "10527",
     "10447",
     "10488",
@@ -136,6 +134,7 @@
     "10414",
     "9064",
     "10524",
+    "10526",
     "10461",
     "10380",
     "9254",
@@ -167,7 +166,6 @@
     "10262",
     "10332",
     "10452",
-    "10513",
     "10514",
     "9179",
     "9202",
@@ -284,7 +282,6 @@
     "10510": 2,
     "10511": 2,
     "10512": 3,
-    "10513": 3,
     "10514": 3,
     "10521": 1,
     "10523": 2,
@@ -339,12 +336,10 @@
       "10510",
       "10511",
       "10512",
-      "10513",
       "10514",
       "10521",
       "10523",
       "10525",
-      "10526",
       "10527",
       "10528",
       "10531",
@@ -370,6 +365,7 @@
       "10488",
       "10493",
       "10524",
+      "10526",
       "9064",
       "9319",
       "9322"
@@ -685,6 +681,9 @@
     ],
     "10524": [
       10494
+    ],
+    "10526": [
+      10153
     ]
   },
   "donations": {
@@ -1262,7 +1261,8 @@
       "scope": "V1 verification",
       "outcome": "Run the pickup tests in their own check. Compare identical test names and coverage in full and focused selections. Measure hosted stage times. Stop on a missing or weakened gate.",
       "holds": [
-        "active · Cloud C"
+        "PR #10537",
+        "review · Cloud C"
       ],
       "files": [
         "checks/donate.test.mjs",
@@ -1778,8 +1778,9 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Resume the clean offline host checkpoint with its existing writer. Compare published claims with desk.snapshot() and test clocks across processes. Join both callers after #10494.",
+      "outcome": "Review the stopped draft. Verify hard stop at two returns, interruption and publication. Use both callers after #10494.",
       "holds": [
+        "PR #10534",
         "active · Cloud A"
       ],
       "files": [
@@ -1960,8 +1961,9 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Bring the two tested parts into a draft. Join the existing desk and live Scheduler. Exercise a return during the decision, internal reservations, conflicts and a lost reply.",
+      "outcome": "Draft parts A and B under review. Finish the shared desk integration and show a lost reply after confirmation can recover.",
       "holds": [
+        "PR #10533",
         "active · Cloud B"
       ],
       "files": [
@@ -2194,25 +2196,6 @@
         "9067": 9473
       }
     },
-    "10513": {
-      "question": "Can a kept cell with no local gap look complete after the repository retired older usage?",
-      "offered": true,
-      "title": "Usage verification · Preserve partial coverage when the retained ticket has no other gap",
-      "scope": "Usage model",
-      "outcome": "Reconcile the BO-22 model with retained totals after compaction. Run all 144 ticket cases and a wrong version that trusts only the visible row.",
-      "holds": [
-        "PR #10530",
-        "review · Cloud D"
-      ],
-      "files": [
-        "docs/formal/BO-22.mts"
-      ],
-      "needs": {
-        "9140": 9438,
-        "10491": 10502
-      },
-      "ownerAction": "Maintainer writes the independent model after #10491 lands."
-    },
     "10514": {
       "question": "Can an old verification ever release a dependency after a newer plan is saved?",
       "offered": true,
@@ -2220,7 +2203,8 @@
       "scope": "Build Order model",
       "outcome": "Model two plan revisions and delayed completions. Reject stale verification before projecting a view. Keep the model independent of the planner.",
       "holds": [
-        "reserved · Cloud D"
+        "PR #10535",
+        "review · Cloud D"
       ],
       "files": [
         "docs/formal/BO-40.mts"
@@ -2239,8 +2223,9 @@
       "offered": true,
       "title": "Triggers · Let a later finding reach the host when an older one stays held",
       "scope": "Feedback handoff",
-      "outcome": "Durably receive F2 on H1 without sending a stale repair. Show an eligible F3 on H2 survives restart and reaches the intended worker once.",
+      "outcome": "Keep issued messages visible. Resolve an earlier unknown wake for the same writer before admitting another repair.",
       "holds": [
+        "PR #10532",
         "active · PC-Aiurv1"
       ],
       "files": [
@@ -2280,6 +2265,7 @@
       "outcome": "#10529 supplies readingStatus. Use it with every observation before consuming capacity. Wait for the shared adapter files.",
       "holds": [
         "Waiting for #10494",
+        "PR #10533",
         "waiting · adapter"
       ],
       "files": [
@@ -2323,18 +2309,22 @@
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
-      "outcome": "Use the real recover-only delegate and guard both stores through display. Try retirement during observation and release on exceptions.",
+      "outcome": "Park ea98a6f4. Add only the new selected test expectation after #10153 lands and releases its files, with a fresh three-file claim.",
       "holds": [
-        "active · Cloud lead"
+        "Waiting for #10153",
+        "PR #10537",
+        "waiting · Cloud lead"
       ],
       "files": [
         "components/group-runner/examples/recover-report.mts",
-        "components/group-runner/examples/recover-report.test.mts"
+        "components/group-runner/examples/recover-report.test.mts",
+        "scripts/ci/plan.test.mts"
       ],
       "needs": {
         "9063": 9497,
         "10504": 10516
-      }
+      },
+      "ownerAction": "One expected test name in the CI selector fixture, once #10153 returns its checkout."
     },
     "10527": {
       "reports": [
@@ -2346,7 +2336,8 @@
       "scope": "Repair readback",
       "outcome": "Use the host’s complete lookup to separate absence from a failed read. Preserve a late receipt and show missed beside consumed.",
       "holds": [
-        "active · Cloud E"
+        "PR #10536",
+        "review · Cloud E"
       ],
       "files": [
         "components/message-delivery/examples/repair-readback.mts",

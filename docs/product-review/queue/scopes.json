@@ -294,16 +294,6 @@
       "9067": 9473
     }
   },
-  "10513": {
-    "files": [
-      "docs/formal/BO-22.mts"
-    ],
-    "needs": {
-      "9140": 9438,
-      "10491": 10502
-    },
-    "ownerAction": "Maintainer writes the independent model after #10491 lands."
-  },
   "10514": {
     "files": [
       "docs/formal/BO-40.mts"
@@ -366,12 +356,14 @@
   "10526": {
     "files": [
       "components/group-runner/examples/recover-report.mts",
-      "components/group-runner/examples/recover-report.test.mts"
+      "components/group-runner/examples/recover-report.test.mts",
+      "scripts/ci/plan.test.mts"
     ],
     "needs": {
       "9063": 9497,
       "10504": 10516
-    }
+    },
+    "ownerAction": "One expected test name in the CI selector fixture, once #10153 returns its checkout."
   },
   "10527": {
     "files": [
