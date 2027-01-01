@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.119",
+  "revision": "2027-01-01.120",
   "base": "89f80c5249dde11ec066fa03955c4fcfd7b56974",
-  "taken": "2027-01-01 14:09:30 UTC",
+  "taken": "2027-01-01 14:10:34 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -1344,6 +1344,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10408, #10431",
+        "PR #10759",
         "waiting · integration"
       ],
       "files": [],
@@ -2275,6 +2276,7 @@
       "scope": "Target revision after redeploy",
       "outcome": "Generation 1 through 15:41 UTC. Check target revision continuity across resets and contradictions. test-t1 reads.",
       "holds": [
+        "PR #10758",
         "active · cloud-runner"
       ],
       "files": [
@@ -2427,6 +2429,7 @@
       "scope": "New design and delivery",
       "outcome": "Generation 1 through 16:03 UTC. Check a replacement promise against the actual selected order. C reads.",
       "holds": [
+        "PR #10759",
         "active · cloud-j"
       ],
       "files": [
