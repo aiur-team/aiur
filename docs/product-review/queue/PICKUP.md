@@ -57,6 +57,16 @@ Use the [current V1 skill](https://github.com/aiur-team/aiur/blob/v1/components/
 
 These are lead responsibilities. No unattended response time is promised. `review.sh --watch` makes up to ten foreground reads, one minute apart. It does not wake an exited client. Other readers’ comments can be useful, but only the pinned owner’s submitted review on this head is official.
 
+### Follow a return from another machine
+
+Use the existing return for your role. A status note is useful when sharing is covered. It cannot stand in for the recorded return. No private chat or shared computer should be needed to find these public facts.
+
+- **On the ticket**, look for the reported revision, what the worker completed, what remains unresolved and who answers next. A stopped worker can still have an open draft. If the result is missing, keep the original work and use the recovery table above.
+- **On the PR**, check the actual revision reviewed, tested base, findings and decision. A green result on an earlier base can predate later changes. See [a real example](https://github.com/aiur-team/aiur/pull/10761#pullrequestreview-6585708429).
+- **On the queue**, compare the current claim and all other holds. A reconciled checkout can still have a draft in review. The [original author’s correction](https://github.com/aiur-team/aiur/issues/10800#issuecomment-8289685280) is an example. An independent assignment needs its own confirmation.
+
+The project checks the stopped assignment, checkout and retained work on the same desk. Keep private evidence local or on the agreed private channel. Publish the disposition and any remaining reason to wait. Where evidence is missing, name the missing fact and the person responsible for checking it. Never request another person’s account or machine access as a condition of reading a decision.
+
 ## When the last example has a report
 
 Read [every remaining ticket](README.md#every-remaining-ticket) from rank 1. For separately agreed research, take the first unanswered acceptance question within scope that needs none of a reserved worker’s actions. Check the linked reports and current assignments first. Leave an assigned PR review to its reader.

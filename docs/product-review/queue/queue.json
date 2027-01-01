@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.133",
-  "base": "047613f328d4097976b95de754681cba31bbd785",
-  "taken": "2027-01-01 19:34:06 UTC",
+  "revision": "2027-01-01.134",
+  "base": "7ebaf78b6c782d8080f0bf58d2d82e6ece80672f",
+  "taken": "2027-01-01 20:00:33 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -1346,16 +1346,18 @@
     },
     "10153": {
       "reports": [
-        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8273094016"
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8273094016",
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8289660310",
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8289681148"
       ],
       "question": "Using existing timings only, which two independent checks determine the shortest possible finishing time, and where do they share a machine?",
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Two full runs on #10792 exceeded the job limit. C compared full-run schedules on recorded times. Keep focused runs unchanged. No additional hosted work until an owner decision.",
+      "outcome": "The current four-file plan still lists #10779 on GitHub. The proposed six-file change would select checks first, then measure #10792. See the scope decision below. No workflow assignment or hosted run.",
       "holds": [
         "Waiting for #10779",
-        "assessment · Cloud C"
+        "assessment · project owner"
       ],
       "files": [
         "checks/donate.test.mjs",
@@ -1423,11 +1425,10 @@
       "offered": true,
       "title": "Intake · reopen a repeated fault and check what the last test missed",
       "scope": "Repair intake",
-      "outcome": "#10796 binds the one increase to the filed row. Verify delivery, a new independent pass and one later repair against the served result.",
+      "outcome": "#10802 landed for the filed repair. Verify the actual Tracker decision, delivery, a new independent pass and one later repair against the served result.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10796, #10234, #10235",
-        "PR #10802",
         "waiting · integration"
       ],
       "files": [],
@@ -1737,7 +1738,7 @@
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
       "scope": "Attention Inbox",
-      "outcome": "Verify #10795 with the existing owner read, then the two retained feeds, project inventory and Dashboard. Keep the frozen study separate.",
+      "outcome": "#10761 landed with a simulated source. Compare the real feed with the existing owner read, then the retained feeds, project inventory and Dashboard. Keep the frozen study separate.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10689, #10753, #10795",
@@ -1828,13 +1829,14 @@
     },
     "10456": {
       "reports": [
-        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8273185650"
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8273185650",
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8288842875"
       ],
       "question": "Does another user of the same desk moving its clock ahead stop a stale host from publishing?",
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "The owner stopped the trial. No outreach or pickup. #10587 landed. Two local returns used simulated GitHub. Compare the full path from confirmation through a fork draft, reader, author repair and the next independent job. Keep live proof open.",
+      "outcome": "The owner stopped the trial. No outreach or pickup. Four internal returns were reconciled manually. A real public claim, fork draft, reader, original-author repair and second independent job remain unverified.",
       "holds": [
         "assessment · Codex lead"
       ],
@@ -2046,13 +2048,17 @@
       "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
     },
     "10613": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289407338",
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289488265"
+      ],
       "question": "Can a failed save of a new screenshot edit let Send return the previous message when the words are identical?",
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Generation 5 remains unresolved on the desk. The author reported stopping. The proposed generation 6 has no confirmation. Preserve both drafts and require the original desk to reconcile before repair.",
+      "outcome": "Generation 5 reconciled. The original author holds a local checkpoint at 6fd97914 and a separate unfinished draft. Keep both. Reconfirm the same five files on current V1 before repair. Two findings remain. No generation 6 issued.",
       "holds": [
-        "reserved · cloud-ci"
+        "review · cloud-ci"
       ],
       "files": [
         "components/conversation-widget/src/bind.ts",
@@ -2370,14 +2376,16 @@
       "ownerAction": "Project writer for the installed case. The second reader may independently trace the receipts. Owner decision before landing."
     },
     "10753": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10753#issuecomment-8289557724"
+      ],
       "question": "After an interrupted pass, does the last page preserve an earlier unresolved start, its history and every outstanding gap?",
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "Generation 4 is still held after its deadline. Check the reported return and latest head of #10761 on the original desk. No reassignment on expiry.",
+      "outcome": "#10761 landed at 0e93c503. Generation 4 reconciled. The local restart and lost-reply cases passed. Check consumption by the actual Inbox source and the host’s history observation under #10414.",
       "holds": [
-        "PR #10761",
-        "reserved · cloud-a"
+        "assessment · integration"
       ],
       "files": [
         "components/group-runner/examples/attempt-source.mts",
@@ -2665,14 +2673,16 @@
       }
     },
     "10796": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10796#issuecomment-8289564672"
+      ],
       "question": "Can two reports and one lost reply raise only the filed repair, without spending the increase on the original ticket?",
       "offered": true,
       "title": "Build Queue · Apply a repair’s one priority increase to the filed ticket and its current generation",
       "scope": "Filed repair priority",
-      "outcome": "Generation 2 is still held after the reported return of #10802. Reconcile the stopped checkout, final revision and second transaction before any further assignment.",
+      "outcome": "#10802 landed at 7ebaf78b. Generation 2 reconciled. The filed ticket rose once with simulated host records. Check real Tracker decisions and worker delivery under #10236.",
       "holds": [
-        "PR #10802",
-        "reserved · cloud-h"
+        "assessment · integration"
       ],
       "files": [
         "components/group-queue/examples/filed-repair.mts",
@@ -2715,14 +2725,19 @@
       }
     },
     "10800": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10800#issuecomment-8285480571",
+        "https://github.com/aiur-team/aiur/issues/10800#issuecomment-8285769864",
+        "https://github.com/aiur-team/aiur/issues/10800#issuecomment-8289685280"
+      ],
       "question": "Does the active check distinguish an owner-proven replacement from an answer and from a missing row?",
       "offered": true,
       "title": "BO-36 · Align the active Inbox acceptance text with confirmed replacements and preserve the filed ticket",
       "scope": "Inbox acceptance rule",
-      "outcome": "Generation 1 is still held. #10806 covers the three files. Reconcile the stopped checkout and head on the same desk. Preserve the original filing and its receipt.",
+      "outcome": "Generation 1 reconciled. Correct the gap wording on #10806 with its author under fresh confirmation. Distinguish a missing row from conflicting copies. Check the #10794 limit and preserve the original filing.",
       "holds": [
         "PR #10806",
-        "reserved · cloud-request"
+        "review · cloud-request"
       ],
       "files": [
         "docs/formal/BO-36.mts",
@@ -2751,54 +2766,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10613,
-      "op": "55117f8ba135d8e667f7b9b0039dd9308349082f22cf807012d49901331f5814",
-      "generation": "5",
-      "expiresAtMs": 1798823103164,
-      "files": [
-        "components/conversation-widget/examples/game-editor.test.ts",
-        "components/conversation-widget/examples/game-editor.ts",
-        "components/conversation-widget/src/bind.test.ts",
-        "components/conversation-widget/src/bind.ts",
-        "components/documentation-site/test/public-site.spec.ts"
-      ],
-      "packetDigest": "0d9bbbad1f01c7aab176009de23d52a42f9e1baa59ce64f68f69ba4209999d99"
-    },
-    {
-      "issue": 10753,
-      "op": "45d24c35b4b9c7a303bd5222cebb02ca6381d37d0b4fbaea653689fab88dbe56",
-      "generation": "4",
-      "expiresAtMs": 1798826770417,
-      "files": [
-        "components/group-runner/examples/attempt-source.mts",
-        "components/group-runner/examples/attempt-source.test.mts"
-      ],
-      "packetDigest": "938816ddd7c4e99066c47e62b4f6765c2ac1e83a7d9f2d65e1451b41cddd12a6"
-    },
-    {
-      "issue": 10796,
-      "op": "d545b135cdcc66d88d677cdc0f6561f6d5760efe57f612f0e665b388cb2961b3",
-      "generation": "2",
-      "expiresAtMs": 1798826770645,
-      "files": [
-        "components/group-queue/examples/filed-repair.mts",
-        "components/group-queue/examples/filed-repair.test.mts"
-      ],
-      "packetDigest": "58fc8e94b7e3785b18bd9ef5a5239a751e7a857597e513e140b51f97dff88e3a"
-    },
-    {
-      "issue": 10800,
-      "op": "7afa621cff793724ba15517ed4c7883e857512cb9e6b51f3046ff073d3c1ee99",
-      "generation": "1",
-      "expiresAtMs": 1798826779559,
-      "files": [
-        "docs/formal/BO-36.mts",
-        "docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-36.md",
-        "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts"
-      ],
-      "packetDigest": "a463363aa4c5581e57b0a71b310f71fa5c9861102258684c50ef0a3047c416cb"
     }
   ]
 }
