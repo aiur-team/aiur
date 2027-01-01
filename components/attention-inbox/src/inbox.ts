@@ -1,4 +1,4 @@
-type Source = 'requests' | 'incidents' | 'revisions'
+type Source = 'requests' | 'incidents' | 'revisions' | 'changes'
 type Query = {
   projects: readonly string[], sources: readonly Source[], nowMs: number, limit: number
   order?: 'oldest-first' | 'blocking-first'
@@ -23,7 +23,8 @@ type Row = { link: CaseLink, ageMs: number | null }
 type Gap = { kind: 'source', project: string, source: Source } | { kind: 'conflict', link: CaseLink } | { kind: 'more' }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
-const known = (source: unknown) => source === 'requests' || source === 'incidents' || source === 'revisions'
+const direct = (source: unknown) => source === 'revisions' || source === 'changes'
+const known = (source: unknown) => source === 'requests' || source === 'incidents' || direct(source)
 const objectKey = ({ project, source, object }: CaseLink) => JSON.stringify([project, source, object])
 
 function valid({ projects, sources, nowMs, limit, order }: Query) {
@@ -50,7 +51,7 @@ function read(project: string, reader: Readers[Source]) {
  * A verified closure or newer revision can still dispute a forwarded item or its original.
  * @param query - Requested projects and sources, current epoch milliseconds and a positive row limit.
  * @param readers - Trusted adapters check the caller on each read, including forwarded origins.
- * Revision work requires its own current assignment read and cannot be forwarded.
+ * Revision work and changed answers each need their own current read and cannot be forwarded.
  * Each requested project and source pair is read once. A forbidden pair contributes no data or gap.
  * @returns Denied for invalid, empty or entirely forbidden scope. Missing pages, disputed revisions
  * and a page cut leave gaps. An open revision stays visible when contradicted or older than another
@@ -85,7 +86,7 @@ export function inbox(query: Query, readers: Readers): { rows: Row[], gaps: Gap[
         if (known(source) && !pages.has(source)) continue
         if (item?.project !== project || !known(source) || !text(object) ||
             !Number.isSafeInteger(revision) || revision < 1 || typeof open !== 'boolean' ||
-            (source !== by && (source === 'revisions' || by === 'revisions' || proven !== true))) {
+            (source !== by && (direct(source) || direct(by) || proven !== true))) {
           if (open !== false) complete = false
           continue
         }

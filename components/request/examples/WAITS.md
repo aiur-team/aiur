@@ -48,6 +48,16 @@ Before acting, check both again:
 
 If either differs, drop the old entry. If either can't be read, hold the action. Both are separate reads, so keep the host's own check of the current state in place until the effect is done. A read of a named revision keeps succeeding after a replacement, so it can't confirm that a change is current. An entry reports a choice. It approves nothing and starts no work.
 
+### Give it to one coordinator
+
+Show each entry in the [Attention Inbox](../../attention-inbox/src/inbox.ts) as a `changes` row: `object` is the `reference`, `createdMs` is `null` and `open` is `true`. Mark the page incomplete if it is partial, was read with a cursor or has a `next`. One coordinator then takes the row with [takeCase](../../attention-inbox/src/assignment.ts). The other gets `taken`, and a retry with the same key returns the first receipt.
+
+- **Who** · The host permits project coordinators. The entry names no author, and [request.revisions](../request-service/open.ts) still sends a review to its author.
+- **Current** · In the lock that saves the assignment, the host reads `request.changes` again. Return `unavailable` unless the page is complete, without a cursor or `next`. A host that reuses an earlier list confirms answers that were already replaced. More entries than the host's largest `limit`, or one damaged question, therefore stop every `changes` take in the project until that is fixed.
+- **Replaced** · A newer question makes the old row `stale`, also for its holder. A different answer gets a new `reference` and can go to either coordinator.
+- **Still visible** · Taking a row hides it from nobody and finishes nothing. It stays until a newer revision, so the holder keeps the `reference` after handling it. These rows have no age and can fill a short list ahead of incidents and reviews without an age. Read `changes` in its own Inbox query.
+- **Access lost** · The holder's retry is `denied`. The other coordinator still gets `taken` until an operator, who must be a permitted coordinator too, reassigns the receipt. The receipt does not say whether the work was done. Check that before repeating it.
+
 ## Resolve the signer on every read
 
 Under the Request lock, supply `WaitContext.signer` only if this host can exercise `request:respond` for this user and project **and** the Executor has effective delegation. Omit the signer if either fact is denied or unknown. Check both again when applying a standing instruction, including on a retry.
@@ -81,6 +91,6 @@ The [installed example](../../../scripts/packages/cases/standing-decisions.hando
 - Answer, revoke access or lose the route between planning and dispatch. Each blocks the ping.
 - Restore the route and retry from another session. One ping is recorded.
 
-The [changed-answer example](../../../scripts/packages/cases/provisional-changes.handoff.test.mjs) loses the reply and the notice. A second coordinator finds the change once, across two retries.
+The [changed-answer example](../../../scripts/packages/cases/provisional-changes.handoff.test.mjs) loses the reply and the notice. A second coordinator finds the change once, across two retries. Then two coordinators see one Inbox row and one takes it. A review in the same project still goes to its author.
 
-The simulated logins share a Request journal and a reminder owner. Sessions can have different rights. The owner keeps the final read and dispatch in one synchronous transaction. Real grants, scheduling, live delivery and cross-process locking remain untested.
+The simulated logins share a Request journal and a reminder owner. Sessions can have different rights. The owner keeps the final read and dispatch in one synchronous transaction. The coordinators in the changed-answer example use two connections to one file, one call after another. Real grants, scheduling, live delivery and cross-process locking remain untested.
