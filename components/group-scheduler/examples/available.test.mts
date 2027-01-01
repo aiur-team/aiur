@@ -497,6 +497,39 @@ test('an operation that was planned for a repair takes a place when it starts th
   }
 })
 
+test('a refused repair that starts the ticket later leaves the last place to a rival', async t => {
+  // Two places in the second round. 12 starts, and then a rival may take the other one. The desk may not say if the repair reached it.
+  for (const answer of [true, false]) for (const rival of [true, false]) {
+    const w = setup(t, { order: [12, 13, 14], offers: all }), review = w.take('github-7', 'review-1', { workKey: 'review-1' })
+    w.facts.pulls.add(12)
+    w.facts.repairs.push(12)
+    let round = 0
+    const lookup: typeof w.desk.lookup = op => { if (!answer && round === 1 && op === 'op-12') throw Error('no answer'); return w.desk.lookup(op) }
+    await w.run({ async batch() {
+      if (++round === 2) { w.facts.pulls.clear(); w.facts.repairs.length = 0 }
+      const next = await w.host.batch()
+      if (round === 1) assert.ok(w.desk.acknowledge(review) && w.desk.returnEvidence(review, digest) && w.desk.release(review, digest))
+      return { ...next, batch: { ...next.batch, newWork: round === 1 ? 0 : 2 }, counted: [] }
+    }, current: () => round > 1, desk: { ...w.desk, lookup },
+    queue: async () => { if (rival && w.desk.lookup('op-12') && !w.desk.lookup('rival')) w.take('D', 'rival', { workKey: '90' }); return w.host.queue() } })
+    const started = ['op-12', 'rival', 'op-13', 'op-14'].filter(op => w.desk.lookup(op))
+    assert.deepEqual(started, ['op-12', rival ? 'rival' : 'op-13'], [answer, rival].join(' '))
+  }
+})
+
+test('a rival that a failed reading showed keeps its place', async t => {
+  const w = setup(t, { order: [12], offers: ['A'] }), rival = w.take('D', 'rival', { workKey: '90' })
+  let round = 0
+  const lookup: typeof w.desk.lookup = op => { if (round < 2 && op === 'rival') throw Error('no answer'); return w.desk.lookup(op) }
+  const { picked, why } = await w.run({ desk: { ...w.desk, lookup, snapshot() {
+    const now = w.desk.snapshot()
+    // It ends right after the second reading of the first round, which cannot name its holder.
+    if (round === 1 && now.outstanding.length) assert.ok(w.desk.acknowledge(rival) && w.desk.returnEvidence(rival, digest) && w.desk.release(rival, digest))
+    return now
+  } }, async batch() { round++; const next = await w.host.batch(); return { ...next, batch: { ...next.batch, newWork: 1 }, counted: [] } } })
+  assert.deepEqual([picked, why, round], [{}, { 12: 'intake limit' }, 2])
+})
+
 test('a place that somebody takes after the batch is gone, but a review takes none', async t => {
   for (const [workKey, picked] of [['90', {}], ['chore', {}], ['review-90', { 12: 'A' }]] as const) for (const rounds of [1, 2]) {
     const w = setup(t, { order: [12], offers: ['A'] })

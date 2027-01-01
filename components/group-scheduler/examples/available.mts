@@ -34,9 +34,9 @@ export type AvailableHost = Host & {
  * Everything that the desk has not released, with the worker who holds it. Expired, returned and unconfirmed deliveries count, and so do reviews.
  * It throws with the operation if its holder is unknown, because that could be anybody.
  */
-export function occupied(host: Pick<AvailableHost, 'worker'> & { desk: Desk }): Held[] {
+export function occupied(host: Pick<AvailableHost, 'worker'> & { desk: Desk }, rows = host.desk.snapshot().outstanding): Held[] {
   const { desk } = host
-  return desk.snapshot().outstanding.map(row => {
+  return rows.map(row => {
     const holder = desk.lookup(row.op)?.assignment.holder, name = holder && host.worker(holder)
     if (!name) throw Error('unknown holder of ' + row.op)
     return { ...row, worker: name }
@@ -71,16 +71,17 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
   const seen = new Set<string>(), free = new Set<string>()
   let held: Result['held'] = [], jobs = new Map<number, { job: Job, op?: string }>(), problem: string | undefined
   const attempt = <T,>(get: () => T) => { try { return get() } catch { return } }
-  /** Remember everything that the desk shows, also if it ends before the next round. */
+  /** Remember everything that the desk shows, also if it ends before the next round or its holder has no name. */
   function read() {
-    const rows = occupied(host)
+    const rows = host.desk.snapshot().outstanding
     for (const row of rows) {
       seen.add(row.op)
       if (row.workKey.startsWith('review-')) free.add(row.op)
     }
+    const holders = occupied(host, rows)
     // An own start may have ended before anybody read it. Without an answer it counts too.
     for (const { op } of jobs.values()) if (op && reached(op)) seen.add(op)
-    return rows
+    return holders
   }
   const named = (name: string) => attempt(() => host.worker(name))
   const reached = (op: string) => { try { return host.desk.lookup(op) !== undefined } catch { return true } }
@@ -105,9 +106,11 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
       // A handoff that the desk has settled is over. Its ticket can go out again under a new operation.
       for (const [number, { item }] of ready) if (!has(item.assignment.op)) ready.delete(number)
       const { steps } = fresh, busy = new Set(before.map(row => row.worker))
-      const counted = new Set(fresh.counted), known = new Set(seen), open = [...seen].filter(op => !free.has(op) && !counted.has(op))
+      const { newWork } = fresh.batch, counted = new Set(fresh.counted)
+      /** Places that the number does not include, in use by anything but this operation. Always worked out anew from what is known now. */
+      const taken = (own?: string) => [...seen].filter(op => op !== own && !free.has(op) && !counted.has(op)).length
       const batch: Batch = { ...fresh.batch,
-        newWork: Math.max(0, fresh.batch.newWork - open.length),
+        newWork: Math.max(0, newWork - taken()),
         claimed: [...new Set([...fresh.batch.claimed, ...before.flatMap(row => row.scopes)])],
         queue: fresh.batch.queue && join(fresh.batch.queue, before),
         offers: fresh.batch.offers.filter(({ optionId }) => {
@@ -134,7 +137,7 @@ export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1
         if (!now || !worker || now.some(row => row.op !== op && (row.worker === worker ||
           !reserved && earlier.has(row.worker) && !own.has(row.op))) ||
           // Somebody may have taken a place since the batch.
-          !reserved && job.operation === 'code' && [...seen].filter(op => !free.has(op) && !known.has(op)).length >= batch.newWork) {
+          !reserved && job.operation === 'code' && taken(op) >= newWork) {
           changed = true
           return false
         }
