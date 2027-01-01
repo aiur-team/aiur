@@ -12,7 +12,7 @@ type Contest = { claims: readonly Claim[], associatedAt?: string, reserved?: Sub
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
   associated?: readonly Association[] // Each commit that names this work, and the members that it names. Older records have only `associatedAt`.
-  claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued.
+  claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued. Nothing inferred.
   departure?: Departure // A verified exit that awaits the end of its pass, or that contradicts a reported landing.
   passed?: true // A pass has finished since `departure` was saved. Older records lack this until their next finished pass.
 }
@@ -59,10 +59,18 @@ function settled(operation: Operation) {
 const targetOf = ({ repo, branch }: { repo: string, branch: string }) => JSON.stringify([repo, branch])
 
 // Records from before claims were kept have only their receipt. It cannot tell whether two of them shared a batch.
-function claimsOf(key: string, row: Operation): readonly Claim[] {
-  if (row.claims) return row.claims
+// So its claim is inferred each time and never saved. A report for the same work takes its place.
+function inferred(key: string, row: Operation): Claim | undefined {
   const receipt = resolution(row)
-  return receipt && 'commit' in receipt ? [{ commit: receipt.commit, keys: [key], members: receipt.verifiedMembers }] : []
+  if (!receipt || !('commit' in receipt)) return
+  const { commit, verifiedMembers: members } = receipt
+  if (!row.claims?.some(claim => claim.commit === commit && claim.keys.includes(key) && members.every(m => claim.members.some(a => same(a, m)))))
+    return { commit, keys: [key], members }
+}
+
+function claimsOf(key: string, row: Operation): readonly Claim[] {
+  const claim = inferred(key, row)
+  return [...claim ? [claim] : [], ...row.claims ?? []]
 }
 
 // An older record does not say which members a commit names, so it names them all. It kept an integration commit only in its uncertain result.
@@ -93,11 +101,12 @@ function unexplained(operations: QueueRecord['operations'], row: Operation) {
  * Uses the record only. A finished landing is never read from the host again.
  */
 function contests(operations: QueueRecord['operations']) {
-  const commits = new Map<string, { claim: Claim, old: boolean }[]>()
+  // `known` marks a single report for work that already has a receipt. That one still fits a batch with other old receipts.
+  const commits = new Map<string, { claim: Claim, reported: boolean, known: boolean }[]>()
   const at = (row: Operation, commit: string) => targetOf(row.observation.intent) + commit
   for (const [key, row] of operations) for (const claim of claimsOf(key, row)) {
     const id = at(row, claim.commit), claims = commits.get(id) ?? []
-    claims.push({ claim, old: !row.claims })
+    claims.push({ claim, reported: !!row.claims?.includes(claim), known: same(claim.keys, [key]) && 'commit' in (resolution(row) ?? {}) })
     commits.set(id, claims)
   }
   const found = new Map<string, Contest>()
@@ -113,7 +122,10 @@ function contests(operations: QueueRecord['operations']) {
     }
     const places = [...new Set(own.map(claim => claim.commit))], allies = new Set(own.flatMap(claim => claim.keys))
     const shared = places.flatMap(commit => commits.get(at(row, commit))!)
-    const rival = shared.some(({ claim, old }) => !(old && !row.claims) && claim.keys.some(other => !allies.has(other)))
+    // Receipts from before claims were kept may share a batch. Only a report can be a rival: one that names other work without a receipt of its own,
+    // or any one beside a report for this work. The last step below then doubts every claim for that commit.
+    const rival = shared.some(({ claim, reported, known }) => reported && claim.keys.some(other => !allies.has(other)) &&
+      (!known || own.some(mine => row.claims?.includes(mine))))
     const parts = own.filter(claim => claim.keys.length === 1)
     const split = !parts.some(claim => same(claim.members, row.observation.intent.members)) &&
       parts.some(claim => !same(claim.members, parts[0].members))
@@ -266,7 +278,7 @@ function rememberClaims(operations: QueueRecord['operations'], original: Submiss
     const holders = new Set(queued.map(({ key }) => key))
     if (queued.length < keys.length) holders.add(original.key)
     for (const key of holders) {
-      const row = operations.get(key)!, claim = { commit, keys, members }, saved = claimsOf(key, row)
+      const row = operations.get(key)!, claim = { commit, keys, members }, saved = row.claims ?? []
       if (!saved.some(old => same(old, claim))) row.claims = [...saved, claim]
     }
   }
