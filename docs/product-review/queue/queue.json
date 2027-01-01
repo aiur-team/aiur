@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.104",
+  "revision": "2027-01-01.105",
   "base": "de45140c6f0649b4c852dd8473bc58115e357a91",
-  "taken": "2027-01-01 12:38:48 UTC",
+  "taken": "2027-01-01 12:40:47 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -148,6 +148,7 @@
     "10559",
     "10634",
     "10696",
+    "10701",
     "10376",
     "10235",
     "10237",
@@ -1850,6 +1851,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10700, #10659",
+        "PR #10706",
         "assessment · integration"
       ],
       "files": [],
@@ -2224,6 +2226,7 @@
       "scope": "One Scheduler debit",
       "outcome": "C acknowledged generation 1 through 14:29 UTC. Compare remaining limits and job choices directly. Keep unknown and zero distinct.",
       "holds": [
+        "PR #10706",
         "active · Cloud C"
       ],
       "files": [
@@ -2245,8 +2248,10 @@
       "offered": true,
       "title": "Executor · Recover two existing Workflow children from separate Runner receipts",
       "scope": "Two-child recovery",
-      "outcome": "Reopen two saved Workflow child keys with independent Runner receipts in a local test. Keep a missing outcome unknown and prove a second read starts nothing.",
-      "holds": [],
+      "outcome": "One source case for two saved child attempts. Test both receipts independently after coordinator loss. Through 14:39 UTC.",
+      "holds": [
+        "active · proof-p3"
+      ],
       "files": [
         "components/executor-fallback/examples/absent-executor.test.mts"
       ],
@@ -2401,6 +2406,16 @@
         "components/group-scheduler/examples/project-queue.test.mts"
       ],
       "packetDigest": "8b771ce587b415e469c478bfe1570c68dc611284b5192c96842fa395bdf82a8d"
+    },
+    {
+      "issue": 10701,
+      "op": "099e8a875147d2cee898c10ffcef6bc9fb87c15b038a4d8a98ba869c36a41240",
+      "generation": "1",
+      "expiresAtMs": 1798814385694,
+      "files": [
+        "components/executor-fallback/examples/absent-executor.test.mts"
+      ],
+      "packetDigest": "ec4c43f743f7bb5d1ff7962b39420cbb8a50cfe3a8b2b1bb021fc2fadea12fda"
     }
   ]
 }
