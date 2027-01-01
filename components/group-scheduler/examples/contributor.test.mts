@@ -1,5 +1,6 @@
 // One queue page, one Work Claims desk and one lock. An internal worker uses the whole prepareTeam, a contributor the
-// real Donate commands in their own processes. Simulated: GitHub, people, time, the packet text, checkout, branch and worker checks.
+// real Donate commands in their own processes. Simulated: GitHub, people and time. Fixed for the internal caller: each ticket is open
+// and clear, its original is delivered, one worker with capacity, the live recheck, the packet text, checkout, branch and worker checks.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -89,6 +90,7 @@ async function choice(w: World, more: Inside = {}) {
   const lead = mkdtempSync(join(w.home, 'copy-')), location = { ...w.location, file: join(lead, 'desk.sqlite') }
   cpSync(w.lead, lead, { recursive: true })
   cpSync(w.location.file, location.file)
+  writeFileSync(join(lead, 'location.json'), JSON.stringify(location))
   const { got } = await inside({ home: w.home, lead, location }, { op: 'copy', ...more })
   return got
 }
@@ -149,6 +151,9 @@ test('two follow-ups of one original go to an internal worker and a contributor,
 
 test('work without a ticket, such as a review, holds its files for both', async t => {
   const w = world(t), id = ask(w, first), desk = openDesk(w.location)
+  w.front(second)
+  const other = ask(w, second)
+  w.front(first)
   const row = desk.reserve({ repoId: w.location.repoId, workKey: 'review-9', holder: 'reader', action: 'acquire', op: 'review-9', scopes: first.files,
     base: head, packetDigest: evidence, expectedGeneration: '0', ttlMs: hour })
   assert(typeof row !== 'string' && desk.acknowledge(row))
@@ -157,11 +162,13 @@ test('work without a ticket, such as a review, holds its files for both', async 
   assert.match(w.deskText('claims'), new RegExp('Work without a ticket holds these files.*' + first.files[0] + '\\n\\[\\]'))
   assert.deepEqual([offered(w), await choice(w)], [first.issue, second.issue])
   assert.equal(take(w, id).result, 'blocked')
-  w.set({ holds: [String(first.issue)] })
-  await agree(w, second)
+  // The lead's own decision knows those files, so a request for the next ticket goes through.
+  assert.equal(take(w, other).result, 'confirmed')
   // The hold counts by itself, also once the review has ended.
+  w.set({ holds: [String(first.issue)] })
   end(w, row)
-  await agree(w, second)
+  w.publish()
+  await agree(w, third)
 })
 
 test('a pair, a shared file and an open pull request hold the same tickets for both', async t => {
@@ -264,6 +271,10 @@ function within<T>(event: Promise<T>, what: string, ms = 20_000) {
   let timer: NodeJS.Timeout
   return Promise.race([event, new Promise<never>((_, fail) => { timer = setTimeout(() => fail(Error('No ' + what)), ms) })]).finally(() => clearTimeout(timer))
 }
+/** The command gives no answer now. A slow start looks the same, so this can miss a fault but never invents one. */
+async function waits(command: Promise<unknown>) {
+  assert.equal(await Promise.race([command, new Promise(wait => setTimeout(wait, 1500, 'waits'))]), 'waits')
+}
 /** Start the internal caller in its own process and wait until it has reached this point. */
 async function rival(t: TestContext, w: World, options: { point: 'before' | 'during', only?: number[], unlocked?: boolean }) {
   const { home, lead, location } = w
@@ -301,6 +312,8 @@ test('two processes that want the same ticket get one writer', { timeout: 90_000
   // The contributor is inside its decision when the internal caller, with its plan ready, asks for the lock.
   const w = world(t), id = ask(w, first), stop = await gate(t, w), donor = w.deskRace(stop.env, 'take', id)
   const release = await stop.open(), team = await rival(t, w, { point: 'before' }), ended = team.finish()
+  // An earlier assertion can fail first. Then nobody reads this result.
+  ended.catch(() => {})
   assert.deepEqual(writers(w), [])
   release()
   assert.equal((await within<any>(donor, 'contributor result')).value?.result, 'confirmed')
@@ -310,7 +323,7 @@ test('two processes that want the same ticket get one writer', { timeout: 90_000
 
   // The internal caller is inside its decision when the contributor's command starts.
   const v = world(t), late = ask(v, first), holder = await rival(t, v, { point: 'during' }), waiting = v.deskRace({}, 'take', late)
-  assert.equal(await Promise.race([waiting, new Promise(wait => setTimeout(wait, 1500, 'waits'))]), 'waits')
+  await waits(waiting)
   assert.equal((await holder.finish()).got, first.issue)
   assert.equal((await within<any>(waiting, 'contributor result')).value?.result, 'blocked')
   assert.deepEqual(writers(v), [first.issue])
@@ -323,8 +336,9 @@ test('without the shared lock, two processes start both tickets of a pair', { ti
     const w = world(t)
     w.set(pair)
     const id = ask(w, first), team = await rival(t, w, { point: 'during', only, unlocked }), donor = w.deskRace({}, 'take', id)
-    // Without the lock the contributor decides at once. With it, the command can only answer after the internal decision.
+    // Without the lock the contributor decides at once. With it, the command answers only after the internal decision.
     if (unlocked) assert.equal((await within<any>(donor, 'contributor result')).value?.result, 'confirmed')
+    else await waits(donor)
     assert.equal((await team.finish()).got, second.issue)
     if (!unlocked) assert.match((await within<any>(donor, 'contributor result')).text, /Must follow #/)
     assert.deepEqual(writers(w), unlocked ? both : only)
