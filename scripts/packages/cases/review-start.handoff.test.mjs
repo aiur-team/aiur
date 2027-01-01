@@ -135,13 +135,15 @@ function sweep(host) {
   }, 1)
 }
 
-/** A ready event of PR 8 that arrives by itself. */
-async function signal(host, signalId) {
+/** A ready event of PR 8 that arrives by itself. It asks Runner to start the review with its own signal. */
+async function signal(host, signalId, turns) {
   const event = { ...project, kind: 'review', ref: tickets[8], pull: { id: '8', head: 'H1', base: 'B' }, round: 1, origin: 'hook', signalId }, { admit, lookup } = booking(host)
-  return (await reviewPass(event, {
+  const { status, receipt } = await reviewPass(event, {
     transact: (_, apply) => host.inbox.change(({ ledger }) => apply(ledger, host.get('facts/8'))),
     admit: (order, recheck) => admit(order, () => recheck(host.get('facts/8'))), lookup,
-  })).status
+  }), may = () => mayDispatchReview(event, receipt, host.get('facts/8'), host.inbox.read().ledger)
+  const { kind, reason } = receipt && may() ? await review(host, '8', receipt, may, turns, () => {}) : { kind: 'not started' }
+  return [status, reason ? kind + ' ' + reason : kind, host.inbox.read().ledger.observations.size]
 }
 
 /** One host pass over the saved events. It asks Runner to start every booked review that may still start. */
@@ -235,8 +237,11 @@ async function lostEvent(step, seen) {
   assert.equal((await seen('8')).booked, 0, 'a sweep books nothing')
   assert.deepEqual(await step('start'), [['8', 'accepted', 'done'], ['9', 'accepted', 'done']])
   assert.deepEqual(await seen('8'), arrived('8'))
-  for (const id of ['late', 'late', 'second']) {
-    assert.equal(await step('signal', id), 'recovered')
+  // Triggers keeps the two swept events. A new event joins them, and a replay adds none.
+  for (const [id, known] of [['late', 3], ['late', 3], ['second', 4]]) {
+    const own = await step('signal', id)
+    assert.deepEqual((await seen('8')).turns, arrived('8').turns, 'the event itself adds no turn')
+    assert.deepEqual(own, ['recovered', 'stopped turns', known])
     await step('sweep')
     // The booking is still valid, so Triggers allows a start each time. Only the turn limit in Runner refuses it.
     const rows = await step('start')
@@ -244,6 +249,18 @@ async function lostEvent(step, seen) {
     assert.deepEqual(rows, [['8', 'recovered', 'stopped turns'], ['9', 'recovered', 'stopped turns']])
   }
   for (const pr of ['8', '9']) assert.deepEqual(await seen(pr), arrived(pr))
+}
+
+/** The same events while Runner still allows more turns. Each one reaches the receiver by itself, without the pass. */
+async function everyTurn(step, seen) {
+  await step('sweep')
+  await step('start')
+  for (const [i, id] of ['late', 'late', 'second'].entries()) {
+    assert.deepEqual((await step('signal', id)).slice(0, 2), ['recovered', 'done'])
+    assert.equal((await seen('8')).turns.length, i + 2, 'event ' + id + ' gives its own turn')
+  }
+  assert.deepEqual((await step('start'))[0], ['8', 'recovered', 'done'])
+  assert.equal((await seen('8')).turns.length, 5, 'the pass gives its own turn')
 }
 
 /** The host is killed at one point of PR 8. What the receiver has then, what the next pass says, and what the receiver has at the end. */
@@ -271,9 +288,10 @@ test('a recovered ready event gives its reviewer one turn across restarts, and a
   await Promise.all([
     story(t, 1, lostEvent),
     ...kills.map(row => story(t, 1, killedAt(row))),
-    // Control: with two allowed turns the same booking sends the same review again.
+    // Controls: with room for more turns, each event and each later pass sends the same review again. So only the limit stopped them above.
+    story(t, 5, everyTurn),
     assert.rejects(story(t, 2, lostEvent), ({ message, actual }) => {
-      assert.match(message, /^one booking gives one turn/)
+      assert.match(message, /^the event itself adds no turn/)
       assert.deepEqual(actual, [...arrived('8').turns, ...arrived('8').turns])
       return true
     }),
