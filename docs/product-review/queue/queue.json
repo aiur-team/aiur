@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.73",
+  "revision": "2027-01-01.74",
   "base": "58e8f2d2f965db1b4b18246f965d1e913ab96d00",
-  "taken": "2027-01-01 09:27:29 UTC",
+  "taken": "2027-01-01 09:32:16 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -29,11 +29,11 @@
     "10574",
     "10580",
     "10593",
-    "10597",
     "10603",
     "10607",
     "10608",
     "10609",
+    "10613",
     "10447",
     "10488",
     "10406",
@@ -132,9 +132,10 @@
     "10574",
     "10580",
     "10593",
-    "10597",
     "10603",
     "10607",
+    "10608",
+    "10609",
     "10447",
     "10488",
     "10406",
@@ -299,7 +300,6 @@
     "10586": 2,
     "10588": 2,
     "10593": 1,
-    "10597": 1,
     "10598": 2,
     "10599": 2,
     "10600": 1,
@@ -308,7 +308,8 @@
     "10603": 1,
     "10607": 1,
     "10608": 1,
-    "10609": 1
+    "10609": 1,
+    "10613": 1
   },
   "waves": [
     [
@@ -359,13 +360,13 @@
       "10586",
       "10588",
       "10593",
-      "10597",
       "10598",
       "10599",
       "10603",
       "10607",
       "10608",
       "10609",
+      "10613",
       "9318",
       "9321",
       "9349",
@@ -1596,7 +1597,7 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Generation 3 reconciled at stopped e80891c3. Next writer continues six paths, preserving the entire local history and both other files held by #10439.",
+      "outcome": "Generation 4 on 58e8f2d2 for six paths from preserved e80891c3. Verify accepted corrections and the repeat notice separately.",
       "holds": [
         "PR #10439",
         "reserved · cloud-v1-claude"
@@ -2171,7 +2172,7 @@
       "offered": true,
       "title": "Scheduler · Keep the full project preparation and contributor pickup on one desk in a regression test",
       "scope": "End-to-end selection",
-      "outcome": "Generation 2 on #10605. Bound the contributor process on a stalled run. Prove closure before a new decision starts.",
+      "outcome": "Verify timeout cleanup and the next decision on #10605 at 6d5e45e0. Return the stopped checkout.",
       "holds": [
         "PR #10605",
         "active · Cloud lead"
@@ -2213,9 +2214,10 @@
       "offered": true,
       "title": "Tickets · Keep a contradictory copy of an earned check from opening a repair",
       "scope": "Delivery receipt identity",
-      "outcome": "Treat a changed result or revision under the original earned receipt as unknown. Preserve a real later failure and independent switch evidence.",
+      "outcome": "Returned clean on #10612. Check conflicting copies of one earned receipt. Preserve the open delivery.",
       "holds": [
-        "active · Cloud D"
+        "PR #10612",
+        "review · Cloud D"
       ],
       "files": [
         "components/group-tickets/src/acceptance.ts",
@@ -2283,26 +2285,6 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
-      }
-    },
-    "10597": {
-      "question": "Can a screenshot removed in the second panel still be attached by the first when the upload finishes?",
-      "offered": true,
-      "title": "Game chat · Send exactly the screenshots still visible after two editors change one draft",
-      "scope": "Game draft attachments",
-      "outcome": "The two-editor fix landed in #10610. Recheck in Chromium with disposable fixtures. The failed storage case belongs to Composer.",
-      "holds": [
-        "assessment · integration"
-      ],
-      "files": [
-        "components/conversation-widget/examples/game-editor.ts",
-        "components/conversation-widget/examples/game-editor.test.ts"
-      ],
-      "needs": {
-        "9286": 9672,
-        "9287": 9695,
-        "9288": 9939,
-        "10560": 10579
       }
     },
     "10598": {
@@ -2438,10 +2420,10 @@
       "offered": true,
       "title": "Review Policy · Report the exact ticket evaluated for the reviewed revision",
       "scope": "Review identity",
-      "outcome": "Expose the evaluated repository and ticket alongside the landing review. Keep a missing assignment distinct from a linked ticket.",
+      "outcome": "Returned clean on #10611. Verify the evaluated repository and ticket without changing policy decisions.",
       "holds": [
         "PR #10611",
-        "active · Cloud A"
+        "review · Cloud A"
       ],
       "files": [
         "components/review-policy/findings.ts",
@@ -2463,7 +2445,9 @@
       "title": "Runner · Distinguish an earlier successful exit from a missing follow-up in the installed reader",
       "scope": "Interrupted turn evidence",
       "outcome": "Reopen the installed journal after the second turn goes missing. Keep the latest progress visible without claiming the old answer for the new turn.",
-      "holds": [],
+      "holds": [
+        "active · Cloud A"
+      ],
       "files": [
         "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
       ],
@@ -2479,7 +2463,9 @@
       "title": "Triggers · Request one current queue refresh after repository changes and recover missed events",
       "scope": "Queue refresh request",
       "outcome": "Use Repo Events and Triggers to request a complete project refresh. Coalesce landings, retain changes during a pass and recover after a missed event.",
-      "holds": [],
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "components/group-triggers/examples/queue-refresh.mts",
         "components/group-triggers/examples/queue-refresh.test.mts"
@@ -2492,6 +2478,24 @@
         "9128": 9548,
         "9129": 9647,
         "10378": 10395
+      }
+    },
+    "10613": {
+      "question": "Can a failed save of a new screenshot edit let Send return the previous message when the words are identical?",
+      "offered": true,
+      "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
+      "scope": "Unstored draft version",
+      "outcome": "Recover an unsaved edit with unchanged words after a lost reply. Settle the correct version and never report the older send as the new one.",
+      "holds": [],
+      "files": [
+        "components/conversation-widget/src/bind.ts",
+        "components/conversation-widget/src/bind.test.ts"
+      ],
+      "needs": {
+        "9286": 9672,
+        "9287": 9695,
+        "9288": 9939,
+        "10560": 10579
       }
     }
   },
@@ -2517,17 +2521,6 @@
         "components/dashboard/src/build-links.ts"
       ],
       "packetDigest": "5e43919dbbdd9ffb27968be3a1d1eb728dd71da7f30e293bbc0b3e4e88566420"
-    },
-    {
-      "issue": 10584,
-      "op": "9fca38643921506ad6f4202144d07243eb7e76a6674179046b240322bf3ad79c",
-      "generation": "1",
-      "expiresAtMs": 1798800326235,
-      "files": [
-        "components/group-tickets/src/acceptance.test.ts",
-        "components/group-tickets/src/acceptance.ts"
-      ],
-      "packetDigest": "050ca80f2571f0e8a3f0c2c72c4b83c82f899ad9dcfa4ef11ba5fb9fdb5f577d"
     },
     {
       "issue": 10583,
@@ -2617,15 +2610,40 @@
       "packetDigest": "14b2271e3eaf1af13197683e39b5f37da395bbf2a44cc24b7fb3afa5ee746859"
     },
     {
-      "issue": 10607,
-      "op": "9dc5fb3cfe4af5db7f0455fce222a2f78a8fd1e16e07ca5c0a4a9cd272c29b23",
-      "generation": "1",
-      "expiresAtMs": 1798802688581,
+      "issue": 10408,
+      "op": "32406b57b76081e42ac7a4cf94329eae8e76a6318a9df2fd409077a8a6e8a353",
+      "generation": "4",
+      "expiresAtMs": 1798802981138,
       "files": [
-        "components/review-policy/findings.test.ts",
-        "components/review-policy/findings.ts"
+        "components/group-intake/examples/OUTCOMES.md",
+        "components/group-intake/src/outcomes.test.ts",
+        "components/group-intake/src/outcomes.ts",
+        "components/group-intake/src/submit.ts",
+        "scripts/packages/cases/correction-notices.handoff.test.mjs",
+        "scripts/packages/cases/correction.handoff.test.mjs"
       ],
-      "packetDigest": "60c33bbf243cdae45ca1a16c9a814889902d98847f41df59b8b9c833f587f183"
+      "packetDigest": "ea1a25d149c1778138e73b2098796fb52272c5c8fa352a94597100680a749f1b"
+    },
+    {
+      "issue": 10608,
+      "op": "c8a476867714b7b5fce1bbbe10cc75190c59fe89a38603e875e5eb99da40c15e",
+      "generation": "1",
+      "expiresAtMs": 1798803086633,
+      "files": [
+        "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
+      ],
+      "packetDigest": "0f14d7f8480fd9561830142b88e1284e459dc89e104be4bfe958b2f3a3bb68e4"
+    },
+    {
+      "issue": 10609,
+      "op": "4fdaeee85e1bb6941d24e61ddc43777f018cfc3de4c11622518f1510d24eeeb2",
+      "generation": "1",
+      "expiresAtMs": 1798803086805,
+      "files": [
+        "components/group-triggers/examples/queue-refresh.mts",
+        "components/group-triggers/examples/queue-refresh.test.mts"
+      ],
+      "packetDigest": "327a93cd9dd0bf59fedf5d244cdb60b7c793a95ba29ba5c720ba425258fc2d7e"
     }
   ]
 }

@@ -335,18 +335,6 @@
       "9172": 9701
     }
   },
-  "10597": {
-    "files": [
-      "components/conversation-widget/examples/game-editor.ts",
-      "components/conversation-widget/examples/game-editor.test.ts"
-    ],
-    "needs": {
-      "9286": 9672,
-      "9287": 9695,
-      "9288": 9939,
-      "10560": 10579
-    }
-  },
   "10598": {
     "files": [
       "docs/formal/BO-10.mts",
@@ -466,6 +454,18 @@
       "9128": 9548,
       "9129": 9647,
       "10378": 10395
+    }
+  },
+  "10613": {
+    "files": [
+      "components/conversation-widget/src/bind.ts",
+      "components/conversation-widget/src/bind.test.ts"
+    ],
+    "needs": {
+      "9286": 9672,
+      "9287": 9695,
+      "9288": 9939,
+      "10560": 10579
     }
   }
 }
