@@ -90,6 +90,7 @@ function setup(t: TestContext, rule: Rule = 'intent') {
   function device(name: string, actor = 'Ada', queue = 'main') {
     const id = JSON.stringify([queue, actor]), query = { queue, actor, work: 'D', peers: [], nowMs: 1, maxAgeMs: 1 }
     const row = (db: DatabaseSync) => db.prepare('SELECT state, about FROM outbox WHERE id=?').get(id) as { state: string, about: string | null } | undefined
+    const ticket = (db: DatabaseSync) => row(db)?.about ?? undefined
     const disk = (db: DatabaseSync, about?: string): QueueReplica => ({
       actor, allowed: () => true,
       read: () => { const saved = row(db); return saved && JSON.parse(saved.state) },
@@ -97,16 +98,17 @@ function setup(t: TestContext, rule: Rule = 'intent') {
     })
     file(name, db => {
       db.exec('CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, state TEXT NOT NULL, about TEXT) STRICT')
-      file('host', host => assert.equal(typeof syncQueue(query, disk(db), connect(host, actor)), 'object'))
+      // A start can save a newer copy of the queue beside an edit that still waits. That edit keeps its ticket.
+      file('host', host => assert.equal(typeof syncQueue(query, disk(db, ticket(db)), connect(host, actor)), 'object'))
     })
     const submission = (result: ReturnType<typeof syncQueue>) => typeof result === 'object' ? result.submission : result
     return {
-      /** Save an edit without a connection. */
+      /** Save an edit without a connection. It never takes over the ticket of the edit before it. */
       draft: (about?: string, change: Partial<QueueCommit> = {}) => file(name, db =>
         submission(syncQueue({ ...query, proposal: { ...move, queue, actor, ...change } }, disk(db, about)))),
       /** Connect again and send what is on this device, and nothing from memory. */
       send: () => file(name, db => file('host', host => {
-        const about = row(db)?.about ?? undefined, local = disk(db, about)
+        const about = ticket(db), local = disk(db, about)
         return submission(syncQueue({ ...query, replay: true }, { ...local, save(...state) { step(); local.save(...state) } }, connect(host, actor, about)))
       })),
     }
@@ -190,6 +192,14 @@ test('a lost reply returns the first receipt for the same ticket, and refuses an
   assert.deepEqual(retries(t), ['r1', 'conflict', 'pending-local', 'conflict'])
 })
 
+test('a device that starts again after the lost reply still knows the ticket of its edit', t => {
+  const { device, sql, saved } = interrupted(t), before = saved()
+  const laptop = device('laptop')
+  assert.deepEqual(laptop.send(), JSON.parse(String(sql('SELECT receipt FROM edits')[0].receipt)))
+  assert.deepEqual(saved(), before)
+  assert.equal(laptop.send(), undefined)
+})
+
 test('a stop at any step keeps the order, its receipt and its ticket together, and the retry finishes', t => {
   // The second stop is right before the commit. The last one is on the device: the receipt arrived, and was not saved there.
   const committed = [['pending-local', 'all', 'r1'], ['unavailable', 'all', 'r1']]
@@ -204,7 +214,11 @@ test('the device cannot see that the same edit now means another ticket, and a n
   assert.equal(laptop.draft('C'), 'pending-local')
   assert.equal(laptop.send(), 'conflict')
   assert.deepEqual([order(), edits()], ['ABCD', ['main Ada r1 D']])
-  assert.equal(laptop.draft('C', { key: 'again', expected: 'r1', order: [...'ACBD'] }), 'pending-local')
+  const next = { key: 'again', expected: 'r1', order: [...'ACBD'] }
+  // The new edit does not inherit the ticket of the old one.
+  laptop.draft(undefined, next)
+  assert.equal(laptop.send(), 'pending-local')
+  assert.equal(laptop.draft('C', next), 'pending-local')
   assert.equal(revision(laptop.send()), 'r2')
   assert.deepEqual([order(), edits()], ['ACBD', ['main Ada r1 D', 'main Ada r2 C']])
 })
