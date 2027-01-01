@@ -8,7 +8,8 @@ export type Place = { project: string, check: string, next: number, manual: read
  * `from` is the position where this call began, and `windows` has only its rows. Their `result` can be bad news.
  * - `covered` · The call began at the first window, and each closed window has a saved look of an independent login.
  * - `continued` · The same for the windows after `from`. It does not claim that anybody looked at an earlier one. Only a call from the start can say that.
- * - `manual` · The end was reached, but another independent login must look at the positions in `manual`. Earlier windows are as in `continued`.
+ * - `manual` · The end was reached, but `manual` names positions without a look. Another independent login must start again from the first window, because a
+ *   continued pass reads only later ones and stays `manual`. Earlier windows are as in `continued`.
  * - `incomplete` · It stopped for the reason in `why`. Windows after `next` were not handed out. Continue with this answer, or start again.
  * - `empty` · No deadline is over yet, so there was nothing to look at.
  */
@@ -22,11 +23,12 @@ export type Observed = Place & { from: number, windows: CheckedWindow[] } &
  * @param earlier - Only the unchanged answer of an earlier pass. Never build it from the place of the alerts, because those windows may have had no look.
  */
 export function observeChecks({ project, check, maxPages, limit = 100 }: { project: string, check: string, maxPages: number, limit?: number }, store: AuditStore, earlier?: Place): Observed {
-  const windows: CheckedWindow[] = [], manual = [...earlier?.manual ?? []]
-  const from = earlier?.next ?? 0
+  // A place belongs to its own project and check. Any other one is refused and not carried over.
+  const own = earlier?.project === project && earlier.check === check ? earlier : undefined
+  const windows: CheckedWindow[] = [], manual = [...own?.manual ?? []], from = own?.next ?? 0
   let next = from
   const at = () => ({ project, check, from, next, manual, windows })
-  if (!Number.isSafeInteger(maxPages) || maxPages < 1 || (earlier && (earlier.project !== project || earlier.check !== check))) return { kind: 'incomplete', why: 'invalid', ...at() }
+  if (!Number.isSafeInteger(maxPages) || maxPages < 1 || (earlier && !own)) return { kind: 'incomplete', why: 'invalid', ...at() }
   for (let page = 0; page < maxPages; page++) {
     let audit: Audit
     // The look may be saved although its answer is lost. The place stays, so the same page is read again.

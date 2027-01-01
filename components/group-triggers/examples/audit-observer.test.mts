@@ -38,16 +38,16 @@ class Host {
       return answer
     } finally { if (this.db.isTransaction) this.db.exec('ROLLBACK') }
   }
-  audit<T>(edit: (state: AuditState) => T) {
-    return this.change<AuditState, T>('audit', { checks: new Map([[check, { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['requests'], runs: [], looks: new Map(), clockMs: 0 }]]) }, edit)
+  audit<T>(edit: (state: AuditState) => T, of = project) {
+    return this.change<AuditState, T>('audit ' + of, { checks: new Map([[check, { period: 'daily', firstUtcMs: MONDAY, withinMs: 6 * HOUR, sources: ['requests'], runs: [], looks: new Map(), clockMs: 0 }]]) }, edit)
   }
   alerts<T>(edit: (state: CoverageState) => T) {
     return this.change<CoverageState, T>('alerts', { episodes: new Map(), seen: new Map(), notices: new Map(), deployments: new Map(), heard: new Map(), refused: new Map(), checkpoints: new Map() }, edit)
   }
   right(login: string): Login { return this.logins[login] ?? { access: 'denied', independent: false } }
   store(caller: string): AuditStore {
-    return { transact: (_, decide) => {
-      const answer = this.audit(state => decide(state, { ms: this.ms, caller, grant: '1', ...this.right(caller) }))
+    return { transact: (of, decide) => {
+      const answer = this.audit(state => decide(state, { ms: this.ms, caller, grant: '1', ...this.right(caller) }), of)
       this.after()
       return answer
     } }
@@ -169,6 +169,25 @@ test('a partial pass names its next position, and a new process continues there 
   }
 })
 
+test('an answer about another project or check gives no place, and a pass continued from the refusal reads every window', async t => {
+  const host = start(t)()
+  host.ms = MONDAY + (days - 1) * DAY + 7 * HOUR
+  host.audit(({ checks }) => checks.set('second', structuredClone(checks.get(check)!)))
+  for (const other of [{ project: 'second game' }, { check: 'second' }]) {
+    // The timer cannot vouch for a window, so its answer also has manual positions.
+    const earlier = observeChecks({ ...ask, maxPages: 1 }, host.store('timer'))
+    assert.deepEqual([earlier.next, earlier.manual.length], [100, 100])
+    const refused = observeChecks({ ...ask, ...other }, host.store('watch-1'), earlier)
+    assert.ok(refused.kind === 'incomplete')
+    assert.deepEqual([refused.why, refused.project, refused.check, refused.from, refused.next, refused.manual, refused.windows], ['invalid', other.project ?? project, other.check ?? check, 0, 0, [], []])
+    const all = observeChecks({ ...ask, ...other }, host.store('watch-1'), refused)
+    assert.deepEqual([all.kind, all.from, all.windows.length], ['covered', 0, days])
+  }
+  // A wrong page count keeps the place of its own check.
+  const first = observeChecks({ ...ask, maxPages: 1 }, host.store('watch-1')), wrong = observeChecks({ ...ask, maxPages: 0 }, host.store('watch-1'), first)
+  assert.deepEqual([wrong.kind, wrong.next], ['incomplete', 100])
+})
+
 test('a lost answer, an ended right or a clock that moved back after the first page is incomplete at 100', async t => {
   const stops: [string, (host: Host) => void, number][] = [
     ['unavailable', host => { host.after = () => { throw Error('reply lost') } }, days], ['denied', host => { delete host.logins['watch-1'] }, 100], ['clock moved back', host => { host.ms-- }, 100],
@@ -200,6 +219,8 @@ test('a login that cannot vouch for a window leaves it manual, and bad or missin
   // An independent login ran the second day itself. The position stays manual in a continued pass, too.
   const half = observeChecks({ ...ask, maxPages: 1, limit: 2 }, host.store('watch-2')), rest = observeChecks(ask, host.store('watch-2'), half)
   assert.deepEqual([half.kind, half.manual, rest.kind, rest.manual], ['incomplete', [2], 'manual', [2]])
+  // A fitting login that continues reads only later windows. It has to start again, as below.
+  assert.deepEqual(observeChecks(ask, host.store('watch-1'), rest).manual, [2])
   assert.deepEqual(look('watch-1'), ['covered', [], 'unchanged,unchanged,incomplete'])
   assert.deepEqual([look('timer')[0], host.looks()], ['covered', ['watch-2', 'watch-2', 'watch-1']])
   // Another project or check shows nothing.
