@@ -115,6 +115,11 @@ test('imports that only the work has, new files and declared reads count', async
   assert.deepEqual(await u.ask(u.only({ [data]: '{"a":1}\n' }), { local: u.own({ work: { [plan]: 'export {}\n' } }) }), changed(data))
   const manifest = 'components/donate/package.json'
   assert.deepEqual(await u.ask(u.only({ [manifest]: '{}\n' }), { local: u.own({ work: { [plan]: 'export {}\n' } }) }), changed(manifest))
+  // A landing that puts a manifest between an input and its root changes how Node loads that input.
+  const inner = 'components/b/src/package.json', x = setup(t)
+  assert.deepEqual(await x.ask(x.only({ [inner]: '{}\n' })), changed(inner))
+  assert.equal((await x.ask(x.only({ 'components/d/package.json': '{}\n' }))).decision, 'continue')
+  assert.deepEqual(await x.ask(x.only({ 'package.json': '{}\n' })), changed('package.json'))
 })
 
 test('a gap in the record of the checks holds and is named', async t => {
@@ -143,6 +148,8 @@ test('code outside components holds, because nobody follows its imports', async 
   // Each other way to a file holds, also beside a harmless import.
   const pure = "import { join } from 'node:path'\n"
   for (const code of ["export * from './two.mts'\n", "require('./two.mts')\n", "process.binding('fs')\n", "process.getBuiltinModule('fs')\n", 'eval(code)\n', '/// <reference path="./two.mts" />\n',
+    "import o = require('./two.mts')\n", "global['process']\n", "module['require']('./two.mts')\n", "(() => {}).constructor('x')()\n",
+    "import { run } from 'node:test'\n", "import test from 'node:test'\ntest.run({})\n", "import test from 'node:test'\ntest('x', t => t.assert.snapshot(1))\n", "import test from 'node:test'\ntest('x', t => t.assert.fileSnapshot(1, 'x'))\n",
     "type T = import('./two.mts').T\n", "globalThis['pro' + 'cess']\n", pure + "import fs from 'node:fs'\n", 'import(`./two.mts`)\n' + pure]) {
     const u = setup(t, { extra: { 'scripts/two.mts': code } })
     assert.deepEqual(await u.ask(u.only({ 'docs/new.md': 'x' }), { local: u.own({ work: leaf }) }), { decision: 'hold', reason, uncovered: ['scripts/two.mts'] }, code)
@@ -172,6 +179,15 @@ test('only a start may go on before the first check, and a record counts for one
     assert.deepEqual(await w.ask(docs, { local: w.own({ stage: 'start', work, checks: none }) }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [target] })
     assert.equal((await w.ask(docs, { local: w.own({ stage: 'start', work }) })).decision, 'continue')
   }
+  // The same for a file that it imports, until a check has recorded it. A new file without text has used nothing yet.
+  for (const code of ["import '@aiur/e/z'\n", "import { readFileSync } from 'node:fs'\n"]) {
+    const v = setup(t, { extra: { [deep]: code } }), notes = v.only({ 'docs/new.md': 'x' })
+    assert.deepEqual(await v.ask(notes, { local: v.own({ stage: 'start', checks: none }) }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [deep] })
+    assert.equal((await v.ask(notes, { local: v.own({ stage: 'start' }) })).decision, 'continue')
+    const n = setup(t, { files: ['components/a/new.mts'], extra: { [deep]: code } })
+    assert.equal((await n.ask(n.only({ 'docs/new.md': 'x' }), { local: n.own({ stage: 'start', checks: none }) })).decision, 'continue')
+  }
+  process.chdir(w.repo)
   const harmless = { [target]: "// from a process, import nothing\nimport test from 'node:test'\nimport '../../b/src/input.ts'\nprocess.env.X\n" }
   assert.equal((await w.ask(docs, { local: w.own({ stage: 'start', work: harmless, checks: none }) })).decision, 'continue')
   for (const stage of ['start', 'verify', 'ready'] as const) {
@@ -200,6 +216,18 @@ test('only the project and the worker together let the work go on', async t => {
   assert.deepEqual([both(ends, waits), both(waits, ends), both(unread, ends)], [over, over, over])
   assert.deepEqual(both(unread, local), held('cannot read local'))
   assert.deepEqual(both({ op: 'op-1', decision: 'hold', reason: 'lease ended' }, local), held('lease ended'))
+  // The agreement can be private to the worker. The lead then allows at most, and only the worker's own yes counts.
+  const unaware = await w.full(docs, { local: 'elsewhere', landings: 'elsewhere' })
+  assert.equal(unaware.decision, 'allowed')
+  assert.deepEqual(both(unaware, local), bare(local))
+  assert.deepEqual(both(unaware, ends), over)
+  for (const tip of [docs, w.base]) assert.deepEqual(await w.ask(tip, { landings: 'elsewhere' }), held('the worker has to show its own agreement'))
+  assert.deepEqual(await w.ask(docs, { local: 'elsewhere', landings: 'none' }), over)
+  assert.deepEqual(await w.ask(docs, { local: 'elsewhere', landings: undefined }), held('cannot read landings'))
+  // The lead knows neither the checkout nor the command. The worker needs both.
+  const { checkout, command, ...shared } = w.confirmed
+  assert.equal((await w.ask(docs, { local: 'elsewhere' }, undefined, shared)).decision, 'allowed')
+  for (const part of [{ checkout }, { command }]) assert.deepEqual(await w.ask(docs, {}, undefined, { ...shared, ...part }), held('no saved checkout or command'))
   // Another commit or another request of the same worker needs its own answers, also if the old one ended the work.
   const next = w.only({ 'docs/next.md': 'x' }), later = await w.full(next)
   assert.deepEqual([both(project, later, next), both(ends, later, next), both(project, later)], [held('no current project answer'), held('no current project answer'), held('no current local answer')])
