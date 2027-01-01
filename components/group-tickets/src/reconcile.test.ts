@@ -619,7 +619,8 @@ test('saved findings that are not available are left out, and never look like an
     ['pull', pr({ id: '9' })], ['two of them', s => { s.state.evidence.prs = [rejected, rejected] }], ['no pull', s => { s.state.evidence.prs = [] }],
     ['review notice', s => { for (const notice of s.state.notifications.values()) notice.kind = 'requestReview' }],
     ['empty notice', s => { for (const key of s.state.notifications.keys()) s.state.notifications.set(key, undefined as never) }],
-    ...[{ pull: undefined }, { findings: undefined }].map((damage): [string, (s: Host) => void] => ['damaged notice', s => {
+    ['blank wait', s => { s.state.wait!.id = ' ' }], ['wait without an ID', s => { s.state.wait!.id = undefined as never }],
+    ...[{ pull: undefined }, { findings: undefined }, { wait: 'other' }, { attempt: 'other' }, ...[' ', null, 7].map(bad => ({ findings: ['finding', bad] })), { findings: new Array(1) }].map((damage): [string, (s: Host) => void] => ['damaged notice', s => {
       for (const notice of s.state.notifications.values()) Object.assign(notice, damage)
     }]),
   ]
@@ -635,9 +636,16 @@ test('saved findings that are not available are left out, and never look like an
   for (const change of [(s: Host) => { s.state.wait!.id = 'later' }, (s: Host) => { s.state.attempt = s.state.wait!.attempt = 'job-2' },
     (s: Host) => { s.state.notifications.clear() }]) assert.deepEqual(read(change).view?.repair, { findings: [] })
   assert.deepEqual(read(s => { for (const { findings } of s.state.notifications.values()) findings.push('finding') }).view?.repair?.findings, ['finding'])
-  // The notice of another wait is saved beside it, and last.
-  const beside = read(s => { for (const notice of [...s.state.notifications.values()]) s.state.notifications.set('another wait', { ...notice, wait: 'another', findings: ['old'] }) })
-  assert.deepEqual(beside.view?.repair?.findings, ['finding'])
+  // Notices of other waits are saved before and after it, and another pull request with its own finding comes first.
+  const beside = read(s => {
+    const [[key, notice]] = s.state.notifications, other = (wait: string) => s.state.notifications.set(wait, { ...notice, wait, findings: ['old'] })
+    s.state.notifications.clear()
+    other('before')
+    s.state.notifications.set(key, notice)
+    other('after')
+    s.state.evidence.prs = [{ ...rejected, id: '9', finding: { ...rejection, revision: 'elsewhere' } }, { ...rejected, finding: { ...rejection, head: 'older', handled: true } }]
+  })
+  assert.deepEqual([beside.view?.repair?.findings, beside.view?.repair?.current], [['finding'], 'finding'])
   // A second ticket has its own notice.
   const second = parked()
   second.state.ref = second.grant!.ref = 'T2'

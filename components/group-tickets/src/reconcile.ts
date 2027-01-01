@@ -48,16 +48,17 @@ type Grant = Target & {
 /**
  * The findings saved for this exact repair wait, oldest first. It says nothing about an earlier wait, or that one was sent, read or fixed.
  * An empty list means that no notice is saved for this wait. `current` is what the evidence names now for the pull request of the notice, saved or not.
+ * It can be handled already, or belong to an older head.
  */
 type Recorded = { findings: string[], notification?: string, current?: string }
 
 // Undefined means not available, and never that there is no finding: another writer or claim, a moved pull request or a damaged record.
 function recorded({ attempt, wait, publishedHead, notifications, evidence, ...ticket }: TicketJournal, { actor, claimGeneration }: Grant): Recorded | undefined {
-  if (!wait || !text(attempt) || wait.attempt !== attempt || wait.claimGeneration !== claimGeneration || !(notifications instanceof Map)) return
+  if (!wait || !text(wait.id) || !text(attempt) || wait.attempt !== attempt || wait.claimGeneration !== claimGeneration || !(notifications instanceof Map)) return
   const notification = repairKey(ticket, attempt, wait.id), notice = notifications.get(notification)
   if (!notifications.has(notification)) return { findings: [] }
-  if (notice?.kind !== 'repair' || notice.writer !== actor || notice.claimGeneration !== claimGeneration ||
-      !notice.pull || !Array.isArray(notice.findings)) return
+  if (notice?.kind !== 'repair' || notice.wait !== wait.id || notice.attempt !== attempt || notice.writer !== actor || notice.claimGeneration !== claimGeneration ||
+      !notice.pull || !Array.isArray(notice.findings) || !Array.from(notice.findings).every(text)) return
   const pulls = evidence.prs.filter(pr => pr.id === notice.pull.id), [pr] = pulls
   if (pulls.length !== 1 || publishedHead !== notice.pull.head || pr.head !== notice.pull.head || pr.base !== notice.pull.base) return
   return { notification, findings: [...new Set(notice.findings)], ...(pr.finding && { current: pr.finding.revision }) }
