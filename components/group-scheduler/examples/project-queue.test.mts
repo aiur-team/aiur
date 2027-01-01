@@ -532,19 +532,21 @@ function pair(t: TestContext, more: Partial<OrderPage> = {}, link: () => number[
   return lead
 }
 
-for (const [name, more, pull] of links) test('a pull request of ' + name + ' that opens after the first reservation leaves 903 to the second worker, as for a contributor', async t => {
+for (const [name, more, pull] of links) test('a pull request of ' + name + ' that opens or loses its tickets after the first reservation leaves 903 to the second worker, as for a contributor', async t => {
   // Without `tickets` in the list only the next approval knows the link.
-  for (const told of [true, false]) for (const [entry, run] of entries) for (const early of [true, false]) {
-    const listed = told ? pull : { number: pull.number, files: pull.files }, label = [entry, told, early].join()
-    const lead = pair(t, more, () => told || !lead.state.pulls.length ? [] : pull.tickets!)
+  for (const told of [true, false]) for (const [entry, run] of entries) for (const start of ['open', 'new', [], pull.tickets!]) {
+    const silent = { number: pull.number, files: pull.files }, listed = told ? pull : silent, label = JSON.stringify([entry, told, start]), early = start === 'open'
+    const lead = pair(t, more, () => told || !lead.state.pulls.length || lead.state.pulls[0].tickets ? [] : pull.tickets!)
     const open = () => { lead.state.pulls = [listed] }
     if (early) open()
-    // The third reading belongs to the second reservation. 901 is at the desk by then.
-    else lead.on[3] = () => { assert.deepEqual(lead.taken(), ['901']); open() }
+    // The third reading belongs to the second reservation. 901 is at the desk by then. A lost list is back, or approved, in the next pass.
+    else lead.on = { 3: () => { assert.deepEqual(lead.taken(), ['901']); lead.state.pulls = [typeof start === 'string' ? listed : silent] }, 4: open }
+    if (typeof start !== 'string') lead.state.pulls = [{ ...silent, tickets: start }]
     if (entry === 'prepareProject' && !early) {
       const { ready, why } = await lead.run()
-      assert.deepEqual([ready, why[902], assigned(lead)], [[901], 'refresh snapshot', ['901/A']], label)
+      assert.deepEqual([ready, why[start === pull.tickets ? 903 : 902], assigned(lead)], [[901], 'refresh snapshot', ['901/A']], label)
       lead.on = {}
+      open()
       // The same facts for a contributor, who sees the claim of A.
       const facts = { ...lead, state: { ...lead.state, pulls: [pull] } } as Lead
       assert.equal(await donorNext(facts), 903, label)
@@ -569,20 +571,28 @@ test('a pull request that is linked later, without a new commit, counts from tha
   assert.deepEqual(assigned(kept), ['901/A', '903/B'])
 })
 
-test('an unrelated pull request that opens, stays or lands costs at most one pass', async t => {
-  const other = { number: 8, files: ['elsewhere/b.ts'] }, both = ['901/A', '902/B']
-  for (const tickets of [[], [9069], [777], undefined]) for (const change of ['opens', 'stays', 'lands']) {
-    const label = tickets + ' ' + change, lead = pair(t), pulls = [{ ...other, ...tickets && { tickets } }]
-    lead.state.pulls = change === 'opens' ? [] : pulls
-    if (change !== 'stays') lead.on[3] = () => { lead.state.pulls = change === 'opens' ? pulls : [] }
-    const { ready, why } = await lead.run()
-    // Only a new one without a word about its tickets stops the second reservation, and only once.
-    const stopped = !tickets && change === 'opens'
-    assert.deepEqual([ready, why[902]], stopped ? [[901], 'refresh snapshot'] : [[901, 902], undefined], label)
-    lead.on = {}
-    if (stopped) assert.deepEqual((await lead.run()).ready, [902])
-    assert.deepEqual(assigned(lead), both, label)
+test('an unrelated pull request that opens, stays, loses its tickets or lands costs at most one pass', async t => {
+  // What the list says at the plan, at the choice of 901 and at the choice of 902: no such pull request, one without a word about its tickets, or these.
+  const other = (tickets?: number[], number = 8): Pull[] => [{ number, files: ['elsewhere/' + number + '.ts'], ...tickets && { tickets } }]
+  const gone: Pull[] = [], none = other(), known = [[], [9069], [777], [904]].map(tickets => other(tickets))
+  const show = (seen: Pull[][], beside = gone, lead = pair(t)) => (seen.forEach((pulls, at) => { lead.on[at + 1] = () => { lead.state.pulls = [...pulls, ...beside] } }), lead)
+  // Only a new one without a word about its tickets, or one that loses them, stops the second reservation, and only once.
+  const stops = [[gone, gone, none], ...known.flatMap(row => [[row, row, none], [gone, row, none], [none, row, none], [row, gone, none]])]
+  const goes = [[none, none, none], [none, none, gone], [none, gone, none], ...known.flatMap(row => [[gone, gone, row], [row, row, row], [row, row, gone], [gone, row, row], [none, none, row]])]
+  // A second one that stays as it is changes nothing. `passes` is what each pass asks of the desk.
+  for (const beside of [gone, other(undefined, 9), other([], 9)]) for (const [entry, run] of entries) for (const seen of [...stops, ...goes]) {
+    const label = JSON.stringify([entry, seen, beside]), stopped = stops.includes(seen), lead = show(seen, beside), { desk, edit } = lead, passes: string[][] = []
+    lead.edit = value => { passes.push([]); edit(value) }
+    lead.desk = { ...desk, reserve: task => { passes.at(-1)!.push(task.workKey); return desk.reserve(task) } }
+    const result = entry === 'prepareProject' && await lead.run()
+    if (result) assert.deepEqual([result.ready, result.why[902]], stopped ? [[901], 'refresh snapshot'] : [[901, 902], undefined], label)
+    if (stopped || !result) await run(lead)
+    assert.deepEqual([passes.filter(asked => asked.length), assigned(lead)], [stopped ? [['901'], ['902']] : [['901', '902']], ['901/A', '902/B']], label)
   }
+  // Tickets that are back before the next choice stop nothing more. A later pass of the same host goes by its own lists, not by those before.
+  assert.deepEqual((await show([other([]), none, other([])]).run()).ready, [902])
+  const project = projectHost([], show([none, other([]), none])), { batch, steps } = await project.batch().then(() => project.batch())
+  assert.deepEqual((await prepareTeam(batch, [], steps, project)).ready, [])
 })
 
 test('a lost reservation reply and a new pull request keep the first claim and make no second one', async t => {

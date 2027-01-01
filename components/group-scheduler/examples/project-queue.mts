@@ -28,8 +28,9 @@ type Pull = {
   files: readonly string[]
   /**
    * The tickets that it works on, read anew with the list and by the same rule as for contributors. An empty list means none. Leave it
-   * out if that is unknown. Then only `approved()` can link it, and a PR that opens after the first list of a pass ends the new work of that
-   * pass. One that opens between `approved()` and that first list stays unlinked here until the next pass, so its ticket can still start.
+   * out if that is unknown. Then only `approved()` can link it. A PR that opens after the first list of a pass, or that had this
+   * list earlier in the pass, stops new work of that pass while it is left out. One that opens between `approved()` and that first list stays
+   * unlinked here until the next pass, so its ticket can still start.
    */
   tickets?: readonly number[]
 }
@@ -104,7 +105,8 @@ async function join({ batch, receipts }: Approved, host: Pick<ProjectHost, 'desk
  */
 export function projectHost(catalog: Catalog, host: ProjectHost) {
   const decision = new AsyncLocalStorage<{ fresh?: Batch, unclear?: boolean }>()
-  let pass: { approved: Approved, planned: Batch, known: ReadonlySet<number> } | undefined
+  /** `silent` holds the pull requests whose tickets were unknown in every list of this pass. */
+  let pass: { approved: Approved, planned: Batch, silent: Set<number> } | undefined
   /** The choices of the caller's plan by worker. The Scheduler asks `current` about each of them before the first reservation. */
   const chosen = new Map<string, Choice>()
 
@@ -145,9 +147,11 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
     publish: (...args) => host.publish(...args),
     verify: (...args) => host.verify(...args),
     async queue() {
-      const { approved, known } = pass!, { batch, pulls } = await join(approved, host), store = decision.getStore()
-      // The approval is older than such a pull request. The next pass asks for a new one, and then the same pull request is known.
-      if (store) Object.assign(store, { fresh: batch, unclear: pulls.some(pr => !pr.tickets && !known.has(pr.number)) })
+      const { approved, silent } = pass!, { batch, pulls } = await join(approved, host), store = decision.getStore()
+      for (const { number, tickets } of pulls) if (tickets) silent.delete(number)
+      // The approval may not know the tickets of any other one. This guards the current pass only: the next one starts with what is unknown
+      // then, so it needs complete links from the host (#10488).
+      if (store) Object.assign(store, { fresh: batch, unclear: pulls.some(pr => !pr.tickets && !silent.has(pr.number)) })
       return batch.queue!
     },
     current(job) {
@@ -159,7 +163,7 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
     /** Read the approval and the published state for a new pass. `off` names each ticket whose terms differ. */
     async batch() {
       const approved = structuredClone(await host.approved()), { batch, off, pulls } = await join(approved, host)
-      pass = { approved, planned: batch, known: new Set(pulls.map(pr => pr.number)) }
+      pass = { approved, planned: batch, silent: new Set(pulls.filter(pr => !pr.tickets).map(pr => pr.number)) }
       chosen.clear()
       return { batch, steps: approved.steps, off }
     },
