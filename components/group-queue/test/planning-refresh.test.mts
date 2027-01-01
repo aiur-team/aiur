@@ -27,7 +27,7 @@ function project(t: TestContext) {
     pulls: { complete: true, rows: [{ number: 7, head: 'H1', changed: 2, files: modified('x.ts', 'y.ts') }, { number: 8, head: 'H1', changed: 1, files: modified('z.ts') }] },
   }
   const w = {
-    time: 1, inputs, heads: { base, branch: 'p1', mode: 'planning' } as Heads, there: { revision: '.76', digest: 'old' } as Page | null,
+    time: 1, inputs, heads: { base, branch: 'p1', mode: 'planning' } as Heads, there: { revision: '.76', digest: 'old' } as Page | null, name: () => '.77',
     calls: { inputs: 0, publish: 0, acknowledge: 0 }, on: {} as Partial<Record<string, () => unknown>>, locked: false,
     take(workKey: string, scopes: string[], ttlMs = 100) {
       const claim = desk.reserve({ repoId: 'repo', workKey, holder: 'other', op: 'op-' + workKey, expectedGeneration: '0', action: 'acquire', scopes, ttlMs, base, packetDigest: digest('') })
@@ -48,7 +48,7 @@ function project(t: TestContext) {
     async inputs() { w.calls.inputs++; await w.on['inputs ' + w.calls.inputs]?.(); return structuredClone(w.inputs) },
     async build({ heads, inputs: { issues, pulls } }) {
       const order = issues.rows.map(row => row.number).sort(), needs = (n: number) => issues.rows.find(row => row.number === n)!.needs
-      const page: QueuePage = { queue: 'aiur/v1', project: 'aiur', base: heads.base, revision: '.77', order: order.map(String), holds: [], conflicts: [], claims: [],
+      const page: QueuePage = { queue: 'aiur/v1', project: 'aiur', base: heads.base, revision: w.name(), order: order.map(String), holds: [], conflicts: [], claims: [],
         priorities: Object.fromEntries(order.map(n => [n, 1])), dependencies: {} }
       const keys = order.map(number => ({ number, id: 'i' + number, updated: '1' })), workers = order.map(n => 'w' + n)
       const plan = planTeam({
@@ -246,6 +246,38 @@ test('an unread or unacknowledged page stays open, and the next pass closes it w
     w.on = {}
     assert.deepEqual(await w.run(), ['current', [], 0, 1], name)
   }
+})
+
+test('a page that counts its revisions is written twice after a lost reply, and a stable name only once', async t => {
+  for (const counted of [true, false]) {
+    const w = project(t)
+    let count = 76
+    if (counted) w.name = () => '.' + ++count
+    // The write arrives. Neither its reply nor the readback does.
+    w.on = { sent: fail, 'readback 1': fail }
+    const first = await w.run()
+    w.on = {}
+    const next = await w.run()
+    assert.deepEqual([first, next], [['unconfirmed', ['no answer'], 1, 0], counted ? ['published', [], 1, 1] : ['current', [], 0, 1]])
+  }
+})
+
+test('each call reaches the host as its own method', async t => {
+  /** A host with private state. A method that is taken off its object fails. */
+  class Owner implements PlanningHost<Built> {
+    #own: PlanningHost<Built>
+    constructor(own: PlanningHost<Built>) { this.#own = own }
+    heads() { return this.#own.heads() }
+    inputs() { return this.#own.inputs() }
+    build(seen: Seen) { return this.#own.build(seen) }
+    exclusive<T>(decide: () => Promise<T>) { return this.#own.exclusive(decide) }
+    deskGaps(page: Built) { return this.#own.deskGaps(page) }
+    publish(page: Built, over: string) { return this.#own.publish(page, over) }
+    readback() { return this.#own.readback() }
+    acknowledge(page: Built, seen: Seen) { return this.#own.acknowledge(page, seen) }
+  }
+  const w = project(t), owner = new Owner(w.host)
+  assert.deepEqual(await publishPlanning(await observePlanning(owner), owner), { status: 'published', reasons: [] })
 })
 
 test('what moves after the last read is published, and the next pass corrects it', async t => {

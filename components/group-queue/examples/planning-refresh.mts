@@ -1,6 +1,9 @@
 // Publish a new planning page of the Build Queue only if the project still looks as it did when the page was built.
 // Offline example. The host supplies every read, the existing builder, its desk check and its conditional publisher. It has no timer and starts no work.
-// As `read` and `publish` of a refresh request, use `observePlanning` and `publishPlanning`. Only `published` and `current` close the request.
+// `observePlanning` and `publishPlanning` fit into `read` and `publish` of a refresh request (queue-refresh.mts) through a small adapter of the host:
+// 1. `read` adds the `readings`, with the desk's claims that `Seen` lacks, and `seen` for each asked object. Read those objects before the lists, also closed ones.
+// 2. `publish` returns null if `read.heads.branch` is not `order.revision`. Otherwise it replaces a page that someone published between `page` and `read`.
+// 3. It saves `evidence` with the page, and returns null for every status except `published` and `current`. Only those two close the request.
 import { isDeepStrictEqual as same } from 'node:util'
 
 /** The V1 commit, the commit of the branch that holds the page, and the mode of the page there. */
@@ -21,6 +24,10 @@ export type PlanningHost<P extends Page> = {
   heads(): Promise<Heads>
   /** A complete new read on each call. */
   inputs(): Promise<Inputs>
+  /**
+   * The same facts must give the same page, also its revision name. Do not count revisions, and do not show the time or `heads.branch` in it.
+   * Otherwise the next pass cannot recognize a page whose reply was lost, and publishes it a second time.
+   */
   build(seen: Seen): Promise<P>
   /** Take the lock that every user of the Work Claims desk shares, and keep it until the answer. */
   exclusive<T>(decide: () => Promise<T>): Promise<T>
