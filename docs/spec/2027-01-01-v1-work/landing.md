@@ -6,7 +6,7 @@
 
 ## Credit the right ticket once
 
-Merge Queue observes the provider’s actual candidate and each member. Tracker owns the review assignment and current ticket revision. Preserve the original admission when a reply is missing. #10689 must expose that uncertainty without treating it as a second admission. #10790 checks assignment identity from an independent record. Giving a fixture both IDs from the same queue key hides a misrouted result.
+Merge Queue observes the provider’s actual candidate and each member. Tracker supplies current ticket identity and revision. Review Policy records the assignment it evaluated. The host preserves it with admission. Tickets checks closure. The production landing reader still needs demonstration. Preserve the original admission when a reply is missing. #10689 must expose that uncertainty without treating it as a second admission. #10790 checks assignment identity from an independent record after the #10779 and #10792 holds clear. Giving a fixture both IDs from the same queue key hides a misrouted result.
 
 For #10412 distinguish a shared candidate from a chain of distinct commits. Preserve admissions, approved heads, group order, checks, rule at landing and evidence for each member in the update. A later reading of the repository setting is insufficient. A final green prefix can show a group result only if the observed rule at the time permits it and all other conditions hold. Keep an individual failed result visible. Never credit a member from text references alone.
 

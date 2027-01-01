@@ -6,7 +6,7 @@
 
 ## Follow each promise to what the creator can see
 
-Start with a ticket, grant, Work Claims generation and exact check. #10433 establishes start authority. #9095 records the attempt-to-ticket link at the host. A close on the wrong attempt fails even if the ticket reaches the expected state. #10238 reconciles abandoned work. Preserve both attempts, release evidence and one open promise.
+Start with a ticket, grant, Work Claims generation and exact check. #10433 establishes start authority. #9095 requires its own witnessed ticket start. The standalone #9064 pilot has no ticket. Before closure the host must independently match Runner’s attempt, the ticket generation and the claim generation. A `CloseIntent` alone cannot reject the wrong attempt. #10238 reconciles abandoned work. Preserve both attempts, release evidence and one open promise.
 
 - #10674 and #10782 feed #10408. A correction can alter one check without invalidating another. Recover actual earlier notices and prove the updated pair reached the right worker.
 - #10233 saves the held state and first check time together. A date end can establish persistence. Release, independent wake and missed-pass reporting need separate observations.
