@@ -15,7 +15,7 @@ import { openSession } from '@aiur/group-runner/session'
 import { sessionStore } from '@aiur/group-runner/store'
 import { planSkills } from '@aiur/group-skills/manifest'
 
-// Installed owners and a real reservation database. Simulated: claim ownership, both receivers, transport and clock.
+// Installed owners and a real reservation database. Simulated: claim ownership, the host's memory of each approved call limit, both receivers, transport and clock.
 // The confirming receiver keeps its own record, and shows Runner's rule only. No live client is known to attest these receipts.
 const hash = text => createHash('sha256').update(text).digest('hex')
 const brief = 'Independent review. Read the assigned revision only.'
@@ -288,8 +288,9 @@ async function compareCalls(root) {
     const expected = [...Array(3).fill('reported'), ...Array(wrongCalls.length + 1).fill('uncertain')]
     assert.deepEqual(await answers(report => within(report, ceiling)), expected)
     // Controls: a host that trusts the newer setup, and one that ignores the limit.
-    assert.notDeepEqual(await answers(report => within(report, latest)), expected)
-    assert.notDeepEqual(await answers(report => within({ ...report, callsPerTurn: 0 }, ceiling)), expected)
+    const passing = (...good) => reports.map(report => report.tools.length === 1 && (good.includes(report.callsPerTurn) || good.length === 0) ? 'reported' : 'uncertain')
+    assert.deepEqual(await answers(report => within(report, latest)), passing(0, 1, 2))
+    assert.deepEqual(await answers(report => within({ ...report, callsPerTurn: 0 }, ceiling)), passing())
     assert.deepEqual(job.seen, { opens: 1, turns: [list(A)], cancels: 0 })
   }
 }
