@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.75",
-  "base": "5d85265fe084adec88823a115c6b92b15c6a33cd",
-  "taken": "2027-01-01 09:38:01 UTC",
+  "revision": "2027-01-01.76",
+  "base": "0a0f6c6d1e0d01d814f9cd01367e47e2044df8b5",
+  "taken": "2027-01-01 09:42:18 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 103,
+    "queued": 102,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -27,7 +27,6 @@
     "10291",
     "10553",
     "10574",
-    "10580",
     "10593",
     "10603",
     "10608",
@@ -132,11 +131,11 @@
     "10291",
     "10553",
     "10574",
-    "10580",
     "10593",
     "10603",
     "10608",
     "10609",
+    "10613",
     "10447",
     "10488",
     "10406",
@@ -166,6 +165,7 @@
     "10561",
     "10583",
     "10586",
+    "10599",
     "10376",
     "10374",
     "10235",
@@ -294,7 +294,6 @@
     "10561": 2,
     "10567": 2,
     "10574": 1,
-    "10580": 1,
     "10583": 2,
     "10586": 2,
     "10588": 2,
@@ -356,7 +355,6 @@
       "10561",
       "10567",
       "10574",
-      "10580",
       "10583",
       "10586",
       "10588",
@@ -688,7 +686,6 @@
       10408
     ],
     "10488": [
-      10580,
       10553,
       10603
     ],
@@ -1915,9 +1912,9 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "#10603 feeds prepareTeam with the actual ticket terms and a complete snapshot. #10580 checks the callers. #10553 checks capacity. #10593 covers later movement.",
+      "outcome": "#10580 landed and passed both caller orders with the shared lock. Verify current capacity in #10553 and complete project input in #10603.",
       "holds": [
-        "Waiting for #10580, #10553, #10603",
+        "Waiting for #10553, #10603",
         "assessment · integration"
       ],
       "files": [
@@ -2059,9 +2056,10 @@
       "offered": true,
       "title": "Dashboard · Preserve the project when counting a creator review in Commands",
       "scope": "Commands count",
-      "outcome": "The Inbox author confirmed both paths free. Correct the whole creator review count alongside a scalar question.",
+      "outcome": "Returned clean on #10619. Check project-aware counts for whole reviews and ordinary questions.",
       "holds": [
-        "active · Cloud G"
+        "PR #10619",
+        "review · Cloud G"
       ],
       "files": [
         "components/dashboard/examples/build/commands.mts",
@@ -2149,10 +2147,10 @@
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
-      "outcome": "#10592 is stopped at 3846a471. E has supplied the four-path repair packet. Keep class-based receivers intact.",
+      "outcome": "Generation 2 through 11:38 on #10592. Retain the store receiver in the installed review cycle.",
       "holds": [
         "PR #10592",
-        "review · Cloud E"
+        "active · Cloud E"
       ],
       "files": [
         "components/group-triggers/ready-inbox.ts",
@@ -2170,25 +2168,6 @@
         "10566": 10571
       },
       "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
-    },
-    "10580": {
-      "question": "Does the entire prepareTeam path agree with contributor pickup when an open PR names no ticket and two processes compete?",
-      "offered": true,
-      "title": "Scheduler · Keep the full project preparation and contributor pickup on one desk in a regression test",
-      "scope": "End-to-end selection",
-      "outcome": "Stopped at 6d5e45e0 on #10605. Verify both orders, timeout and clean restart on V1 after landing.",
-      "holds": [
-        "PR #10605",
-        "review · Cloud lead"
-      ],
-      "files": [
-        "components/group-scheduler/examples/contributor.test.mts"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701
-      }
     },
     "10583": {
       "question": "If waits and revision work are both empty, will a coordinator still recover a changed provisional choice after a missed day?",
@@ -2295,8 +2274,10 @@
       "offered": true,
       "title": "Workflow · Prove a competing design consumer cannot build twice before the first receipt commits",
       "scope": "Chosen input race",
-      "outcome": "Make the chosen-input concurrency test pause inside the first build. Count the second callback as well as comparing the final receipt on reopen.",
-      "holds": [],
+      "outcome": "Generation 1 through 11:39. Count independent entries while the chosen input writer is held. Local test only.",
+      "holds": [
+        "active · cloud-request"
+      ],
       "files": [
         "components/group-workflow/examples/chosen-input.test.mts"
       ],
@@ -2407,6 +2388,7 @@
       "scope": "Interrupted turn evidence",
       "outcome": "Reopen the installed journal after the second turn goes missing. Keep the latest progress visible without claiming the old answer for the new turn.",
       "holds": [
+        "PR #10620",
         "active · Cloud A"
       ],
       "files": [
@@ -2446,8 +2428,10 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Recover an unsaved edit with unchanged words after a lost reply. Settle the correct version and never report the older send as the new one.",
-      "holds": [],
+      "outcome": "Generation 1 through 11:39. Keep a new edit when a failed save followed the same words. Two binding paths, local only.",
+      "holds": [
+        "active · cloud-ci"
+      ],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts"
@@ -2603,17 +2587,6 @@
       "packetDigest": "b36787a0a6d972c805323f1e1957f98a26a3ffe1d16340050b52bd49dff01676"
     },
     {
-      "issue": 10555,
-      "op": "f34c47754dd5e3c6a17709c9a23a144805ab194dcb3448712b7c67a512d8d457",
-      "generation": "1",
-      "expiresAtMs": 1798802101630,
-      "files": [
-        "components/dashboard/build-commands.test.ts",
-        "components/dashboard/examples/build/commands.mts"
-      ],
-      "packetDigest": "837bec457911749932358927f639c5bca282674d95556f8c03bb33eb4af4c7dc"
-    },
-    {
       "issue": 10586,
       "op": "c0218f48fdea7d5af31624e938f4b07934062dc754f04830352d324c62072c0c",
       "generation": "1",
@@ -2658,6 +2631,40 @@
         "components/group-triggers/examples/queue-refresh.test.mts"
       ],
       "packetDigest": "327a93cd9dd0bf59fedf5d244cdb60b7c793a95ba29ba5c720ba425258fc2d7e"
+    },
+    {
+      "issue": 10574,
+      "op": "d6bf17dba400cba0b8ea0a0a2fb532f02bcb3189df48307497e48450bcb527d2",
+      "generation": "2",
+      "expiresAtMs": 1798803500496,
+      "files": [
+        "components/group-triggers/examples/ready-inbox.mts",
+        "components/group-triggers/package.json",
+        "components/group-triggers/ready-inbox.ts",
+        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+      ],
+      "packetDigest": "824a4d194da8ebc78124b7073805c1b27786e2bfbbda9b28219a3e46d8ad2dd9"
+    },
+    {
+      "issue": 10613,
+      "op": "57404b592895d0b2e92a2acaac8a01481f86550a38a23039e7854a40abbd148d",
+      "generation": "1",
+      "expiresAtMs": 1798803568421,
+      "files": [
+        "components/conversation-widget/src/bind.test.ts",
+        "components/conversation-widget/src/bind.ts"
+      ],
+      "packetDigest": "b25891e9a339c6baabd847c2664ef82785ec5af5d16a831b1ebb50c7f1f926ca"
+    },
+    {
+      "issue": 10599,
+      "op": "b0ad2bc0a69a88d98a5d8232cd691bd226bead74b728eb11d6182d77ea3c32e0",
+      "generation": "1",
+      "expiresAtMs": 1798803568646,
+      "files": [
+        "components/group-workflow/examples/chosen-input.test.mts"
+      ],
+      "packetDigest": "864ca49319aac551ed6282e127f0f1006670565b9824e82be91decabbcce7ad2"
     }
   ]
 }

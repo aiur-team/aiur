@@ -263,16 +263,6 @@
     },
     "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
   },
-  "10580": {
-    "files": [
-      "components/group-scheduler/examples/contributor.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701
-    }
-  },
   "10583": {
     "files": [
       "components/group-triggers/examples/request-source.mts",
