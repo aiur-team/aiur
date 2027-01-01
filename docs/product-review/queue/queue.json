@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.102",
-  "base": "70afcef818cfd1d207dc578fbcc6f5ba57d387c3",
-  "taken": "2027-01-01 12:28:24 UTC",
+  "revision": "2027-01-01.104",
+  "base": "de45140c6f0649b4c852dd8473bc58115e357a91",
+  "taken": "2027-01-01 12:38:48 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 88,
+    "queued": 87,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -27,7 +27,6 @@
     "10673",
     "10674",
     "10686",
-    "10688",
     "10689",
     "10698",
     "10697",
@@ -106,6 +105,7 @@
   "holds": [
     "10456",
     "10487",
+    "10406",
     "10433",
     "10412",
     "10413",
@@ -116,10 +116,9 @@
     "10673",
     "10674",
     "10686",
-    "10688",
-    "10689",
     "10698",
     "10697",
+    "10700",
     "10447",
     "10461",
     "10488",
@@ -272,7 +271,6 @@
     "10673": 1,
     "10674": 1,
     "10686": 1,
-    "10688": 1,
     "10689": 1,
     "10696": 2,
     "10697": 1,
@@ -316,7 +314,6 @@
       "10673",
       "10674",
       "10686",
-      "10688",
       "10689",
       "10696",
       "10697",
@@ -619,7 +616,6 @@
       10674
     ],
     "10414": [
-      10688,
       10689,
       10698
     ],
@@ -729,10 +725,11 @@
       }
     },
     "9183": {
+      "question": "Which rows, timestamps and confidence levels must agree in both clients after restoring an older checkpoint with a newer terminal event?",
       "offered": true,
       "title": "Run Snapshots — Compare status clients after reconnect",
       "scope": "Run Snapshots",
-      "outcome": "Compare two clients after disconnect and correction. Reconcile terminal history, expiry and uncertainty, including #10457, before accepting the reader.",
+      "outcome": "Compare both clients on identical frozen input and clock after restore. Reconcile corrected history and expiry after #10457. Keep current progress distinct from replay.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9179, #10457",
@@ -767,10 +764,11 @@
       }
     },
     "9202": {
+      "question": "If project A is restarted from a damaged save, which records establish that B kept its original worker and the shared capacity count stayed correct?",
       "offered": true,
       "title": "Project Runtime — Restart one project under shared load",
       "scope": "Project Runtime",
-      "outcome": "Restart one project while a second keeps working. Check actual recovery, isolated resources and work loss on the intended host.",
+      "outcome": "Compare a two-project fixture with simulated runner handles. Identify which project lost work on restart and whether shared capacity was restored. Activation still needs a named caller.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9064",
@@ -788,10 +786,11 @@
       }
     },
     "9206": {
+      "question": "After one receiver loses its reply and the listing moves, which receipt ties recovery to the first receiver without dispatching to the second?",
       "offered": true,
       "title": "Machine Gateway — Exercise replacement during remote pause",
       "scope": "Machine Gateway",
-      "outcome": "Replace the remote peer during a pause and rejoin the original call. Verify one result and reject outdated state.",
+      "outcome": "Compare two simulated receivers after a lost successful response. Keep the receipt tied to the original receiver on reconnect. Leave live work to the owner.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9202",
@@ -846,6 +845,7 @@
       }
     },
     "9258": {
+      "question": "After event and journal arrivals are reversed, which anchor still identifies the original decision and which match must be marked uncertain?",
       "offered": true,
       "title": "Agent Transcripts — Trace a decision through an offline viewer",
       "scope": "Transcripts",
@@ -864,10 +864,11 @@
       }
     },
     "9278": {
+      "question": "Which functional observation of the served output distinguishes a completed rollback from a new deployment ID that still serves the wrong version?",
       "offered": true,
       "title": "Release Manager — Validate a rollback before reporting recovery",
       "scope": "Release Manager",
-      "outcome": "Restore a prior release and verify its actual served output. Do not declare recovery from a requested rollback alone.",
+      "outcome": "Trace the simulated rollback through the prior digest and functional read. A deployment identifier alone cannot establish the served version. No live rollback.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9206",
@@ -882,10 +883,11 @@
       }
     },
     "9282": {
+      "question": "What does the packed view retain after project visibility changes between pages, and can the old selection reappear after teardown?",
       "offered": true,
       "title": "Build Activity Board — Verify packed views in a host with changing access",
       "scope": "Activity Board",
-      "outcome": "Exercise the packed views on a real host. Change project visibility mid-read, retain appropriate selection and remove unavailable cards.",
+      "outcome": "Compare the packed phone-sized fixture with the desktop board. Check paging, removal of unavailable cards and teardown without workspace imports.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9183",
@@ -901,10 +903,11 @@
       }
     },
     "9301": {
+      "question": "How can the editor identify the completed preview after losing the response and show the same artifact without starting another job?",
       "offered": true,
       "title": "Host Actions — Recover a lost editor preview response",
       "scope": "Editor preview",
-      "outcome": "Lose the preview response, reopen the original action and compare the visible result. Do not ask for another edit.",
+      "outcome": "Trace a lost reply through the same simulated preview job. Compare the visible artifact and job count after reconnect. No repeat edit.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9206",
@@ -919,10 +922,11 @@
       }
     },
     "9314": {
+      "question": "After a missing enrollment response, which evidence identifies the original gateway when another project has the same visible name?",
       "offered": true,
       "title": "Device Pairing — Reconnect through a scoped gateway",
       "scope": "Device Pairing",
-      "outcome": "On an approved device, recover the same gateway association after reconnect. Show the stale association no longer drives actions.",
+      "outcome": "Check the simulated gateway consumer after the enrollment reply is lost. Compare the original peer and project on reopen. Separate the approved device exercise.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9206",
@@ -937,10 +941,11 @@
       }
     },
     "9317": {
+      "question": "After the provider records delivery but the sender loses the reply, which observation allows a single notification to be counted once?",
       "offered": true,
       "title": "Push Relay — Reconcile a sender after a lost reply",
       "scope": "Push Relay",
-      "outcome": "Lose a sender reply after delivery. Recover the same event without a second notification and retain unresolved delivery separately.",
+      "outcome": "Examine the isolated sender fixture after a lost reply. Preserve the original reservation and count simulated notifications separately from live delivery.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9314",
@@ -955,6 +960,7 @@
       }
     },
     "9318": {
+      "question": "If two projects use the same request number, what does the status link need to identify before it can offer navigation?",
       "offered": true,
       "title": "Phone App — Specify a status-only phone link",
       "scope": "Phone brief",
@@ -969,6 +975,7 @@
       "needs": {}
     },
     "9319": {
+      "question": "When the phone wakes with a missing reply, which owner read can distinguish a completed response from one that was never submitted?",
       "offered": true,
       "title": "Phone App — Verify restoration after suspension",
       "scope": "Phone resume",
@@ -984,6 +991,7 @@
       "needs": {}
     },
     "9320": {
+      "question": "Which receipt, fallback and legibility observations require a real phone and remain unproven by the desktop comparison?",
       "offered": true,
       "title": "Phone App — Assess the browser on a real phone",
       "scope": "Phone browser",
@@ -999,6 +1007,7 @@
       "needs": {}
     },
     "9321": {
+      "question": "What can an out-of-date watch notification safely say about the age of the update before the phone has refreshed it?",
       "offered": true,
       "title": "Watch App — Define the minimum safe glance",
       "scope": "Watch brief",
@@ -1013,6 +1022,7 @@
       "needs": {}
     },
     "9322": {
+      "question": "On paper, which destination should the wearer reach if two gateways share a visible ID and the phone is offline?",
       "offered": true,
       "title": "Watch App — Exercise a stale handoff on paper",
       "scope": "Watch replay",
@@ -1028,6 +1038,7 @@
       "needs": {}
     },
     "9323": {
+      "question": "How would the paired comparison measure time to the correct review after interruption, and what happens when the phone is no longer paired?",
       "offered": true,
       "title": "Watch App — Compare mirrored and direct review",
       "scope": "Watch comparison",
@@ -1043,6 +1054,7 @@
       "needs": {}
     },
     "9343": {
+      "question": "Which observed imports, writer identities and restored outcomes would show that two authorized gateways and OGM can survive the same rollback?",
       "offered": true,
       "title": "Component Tests — Verify fleet scope and consumer rollback",
       "scope": "Fleet acceptance",
@@ -1093,7 +1105,7 @@
       "offered": true,
       "title": "Executor — Exercise a release without its coordinator",
       "scope": "Executor fallback",
-      "outcome": "Remove the coordinator during a release. Retain the exact remaining handoffs and resume on the existing owners without a second submission.",
+      "outcome": "#10701 covers two saved child receipts with a local fixture only. Keep the operator exercise held behind #9095 and the named caller. Reopening must start no workers.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9095",
@@ -1135,6 +1147,7 @@
       "needs": {}
     },
     "9354": {
+      "question": "Which evidence would be necessary to attribute a model result and cost to the requested route, and which facts are still absent from existing records?",
       "offered": true,
       "title": "V1 · Verify Google Gemini 4 Neon through the existing OpenRouter route",
       "scope": "Provider option",
@@ -1149,6 +1162,7 @@
       "needs": {}
     },
     "9419": {
+      "question": "Which part of a captured upstream change affects the installed adapter, and what fixture could distinguish that from a change to an unrelated provider?",
       "offered": true,
       "title": "V1 Updates — track provider changes and propose relevant upgrades",
       "scope": "Updates",
@@ -1163,6 +1177,7 @@
       "needs": {}
     },
     "9422": {
+      "question": "On a clean project, which proposed changes belong to the full factory install and which must be absent for a one-component install?",
       "offered": true,
       "title": "V1 Aiur — one installation for the software factory",
       "scope": "Factory assembly",
@@ -1177,6 +1192,7 @@
       "needs": {}
     },
     "9820": {
+      "question": "In the original V0 failure log, when did the target disappear relative to the attempted write, and what difference would an isolated control resolve?",
       "offered": true,
       "title": "CI — diagnose Listener losing its target during the write-failure check",
       "scope": "V0 Listener CI",
@@ -1203,6 +1219,7 @@
       "needs": {}
     },
     "10107": {
+      "question": "Do the V0 logs separate time spent waiting for the writer from time actually writing, and does the original deadline cover both?",
       "offered": true,
       "title": "CI · diagnose the contended lifecycle writer deadline on the V0 merge group",
       "scope": "V0 lifecycle CI",
@@ -1215,6 +1232,7 @@
       "needs": {}
     },
     "10133": {
+      "question": "Which stable identifiers and visible details would let a reader match the proposed export to the same version of the design canvas?",
       "offered": true,
       "title": "Docs: keep the dashboard design canvas in the repository",
       "scope": "Design export",
@@ -1368,6 +1386,7 @@
       "needs": {}
     },
     "10262": {
+      "question": "Can a test advance the controlled clock beyond the original timeout and still distinguish a missing courtesy note from a confirmed pickup?",
       "offered": true,
       "title": "Donate · make the courtesy notice test independent of suite duration",
       "scope": "Donate notice test",
@@ -1421,6 +1440,7 @@
       "needs": {}
     },
     "10332": {
+      "question": "Can a reader trace one claim to its exact inputs and limits and distinguish a theorem from an installed replay or a field observation?",
       "offered": true,
       "title": "Docs · show what Verify checks for each component",
       "scope": "Website evidence",
@@ -1536,8 +1556,11 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "One installed receiver case after #10681. Compare the effective call limit of the counted turn after restart with a different setup. Keep native support unverified.",
-      "holds": [],
+      "outcome": "Generation 3 through 14:29 UTC. One installed case only. Check the effective call ceiling for the counted turn.",
+      "holds": [
+        "PR #10704",
+        "active · Cloud F"
+      ],
       "files": [
         "scripts/packages/cases/worker-receiver.handoff.test.mjs"
       ],
@@ -1572,8 +1595,9 @@
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
-      "outcome": "Generation 1 through 14:12 UTC. Recheck the two observations in either order and a subsequent admission. Keep mixed readers separate.",
+      "outcome": "Through 14:12 UTC. Check reordered arrivals and a second reader before any pass has completed. Preserve the original work until the association is clear.",
       "holds": [
+        "PR #10705",
         "active · Cloud J"
       ],
       "files": [
@@ -1612,11 +1636,10 @@
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
       "scope": "Attention Inbox",
-      "outcome": "#10698 covers a bounded Runner read after the two ordering studies. #10688 and #10689 cover other owners. Preserve the frozen Inbox draft pending the source contract.",
+      "outcome": "#10692 provides the known plan reader only. Keep #10698 and #10689 independent, then compare pinned source coverage before resuming the Inbox study.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10688, #10689, #10698",
-        "PR #10692",
+        "Waiting for #10689, #10698",
         "assessment · Inbox team"
       ],
       "files": [],
@@ -1627,7 +1650,7 @@
       "offered": true,
       "title": "Verify · retain the Tests and Work Claims proofs and guard against missed regressions",
       "scope": "Proof replay",
-      "outcome": "Recheck the final d2af9b80 against both readers and the completed-output crash control. Through 13:08 UTC.",
+      "outcome": "Check the new late-exit controls against both readers. Both drivers must reject errors even after complete output. Through 13:08 UTC.",
       "holds": [
         "PR #10690",
         "active · cloud-proof"
@@ -1721,6 +1744,7 @@
       "needs": {}
     },
     "10452": {
+      "question": "At 320 and 390 pixels, how do the measured text size and line breaks compare with the intended minimum after the subtitle changes?",
       "offered": true,
       "title": "Homepage · keep the subtitle readable on phones",
       "scope": "Website layout",
@@ -1782,10 +1806,10 @@
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "Generation 3 through 13:34 UTC. #10515 covered the first case. Exercise one saved message and lost wake in the installed fixture. Only the simulated endpoint promises one receipt.",
+      "outcome": "PR #10694 at b91b3dd3 is stopped. The installed example uses a simulated endpoint. Leave the real receipt and approval open.",
       "holds": [
         "PR #10694",
-        "active · Cloud G"
+        "review · project owner"
       ],
       "files": [
         "scripts/packages/cases/lost-wake.handoff.test.mjs",
@@ -2079,7 +2103,7 @@
       "offered": true,
       "title": "Intake · Reconcile the actual earlier notices after repeated moves or a finished ticket",
       "scope": "Intake prior notices",
-      "outcome": "The first draft prevented 48 repeats across 42 histories. Await a final read on failed holder lookup, earlier keys and pending work. Through 13:26 UTC.",
+      "outcome": "Through 13:26 UTC. Reproduce the missing prior notice when a request is repeated in new words and the first write fails. Keep the warning visible.",
       "holds": [
         "PR #10699",
         "active · cloud-intake"
@@ -2118,36 +2142,13 @@
         "10593": 10648
       }
     },
-    "10688": {
-      "question": "If two targets still have an open entry but only one was independently verified, which target can leave the recovery list?",
-      "offered": true,
-      "title": "Release Automation · Show which targets of a saved plan still need verification",
-      "scope": "Unsettled release targets",
-      "outcome": "Through 14:06 UTC. Review #10692 for independent release target verification. Reopen the same records without submitting.",
-      "holds": [
-        "PR #10692",
-        "active · Cloud I"
-      ],
-      "files": [
-        "components/release-automation/examples/publication-holds.mts",
-        "components/release-automation/examples/publication-holds.test.mts"
-      ],
-      "needs": {
-        "9223": 9716,
-        "9224": 9745,
-        "9225": 9745,
-        "9226": 9982
-      }
-    },
     "10689": {
       "question": "Can a reader find an uncertain admission after many settled ones without consulting the provider, mutating an old request or misclassifying a retained landing?",
       "offered": true,
       "title": "Merge Queue · List admissions missing a receipt without running reconciliation",
       "scope": "Uncertain queue admissions",
-      "outcome": "Through 14:06 UTC. Page pending and uncertain admissions on an immutable host view. Do not change settlement or contact a provider.",
-      "holds": [
-        "active · proof-p1b"
-      ],
+      "outcome": "Reconcile the stopped 3e0d1db7 and later reference in a fresh claim. Verify count and a final empty read after full or short pages. No provider calls.",
+      "holds": [],
       "files": [
         "components/merge-queue/src/admission-holds.ts",
         "components/merge-queue/src/admission-holds.test.ts",
@@ -2166,10 +2167,10 @@
       "offered": true,
       "title": "Tests and Verify · Pin the history of an unordered retry and a conflicting old report",
       "scope": "Installed evidence order",
-      "outcome": "Generation 1 through 14:20 UTC. Recheck installed evidence ordering with two attempts and one conflicting old report.",
+      "outcome": "PR #10703 at b338048d is stopped. Compare the stored verdict with the separate Verify response. Keep the file held until settlement.",
       "holds": [
         "PR #10703",
-        "active · Cloud D"
+        "review · project owner"
       ],
       "files": [
         "scripts/packages/cases/evidence.test.mjs"
@@ -2203,7 +2204,7 @@
       "offered": true,
       "title": "Runner · Find unresolved starts beyond a full page of settled attempts",
       "scope": "Runner attention pages",
-      "outcome": "Generation 1 reserved through 14:20 UTC. An interrupted page must retain previously observed gaps and unresolved starts.",
+      "outcome": "Generation 1 acknowledged through 14:20 UTC. Retain unresolved starts and earlier gaps through the last page.",
       "holds": [
         "active · Cloud A"
       ],
@@ -2221,8 +2222,10 @@
       "offered": true,
       "title": "Scheduler · Reuse the shared budget calculation during the reservation recheck",
       "scope": "One Scheduler debit",
-      "outcome": "Use the existing Scheduler calculation for both plan and reservation recheck. Preserve unknown limits, work choices and reads. Leave all host work with #10456 and #10488.",
-      "holds": [],
+      "outcome": "C acknowledged generation 1 through 14:29 UTC. Compare remaining limits and job choices directly. Keep unknown and zero distinct.",
+      "holds": [
+        "active · Cloud C"
+      ],
       "files": [
         "components/group-scheduler/examples/maintainers.mts",
         "components/group-scheduler/examples/project-queue.mts",
@@ -2319,18 +2322,6 @@
       "packetDigest": "b0c8a28c7b4d0b310042f4978c30684bd5afdde9a519c9e708a43cf464609c01"
     },
     {
-      "issue": 10461,
-      "op": "afec2a4330731cf0b2ef1e641c5c236fea96217122385973931c7a22febe915d",
-      "generation": "3",
-      "expiresAtMs": 1798810478038,
-      "files": [
-        "components/group-triggers/examples/REVIEW.md",
-        "components/message-delivery/receipts.ts",
-        "scripts/packages/cases/lost-wake.handoff.test.mjs"
-      ],
-      "packetDigest": "6dad9e6d44912bee46f215d088bfc77546c7d10c829604b6d342314c7b40ba92"
-    },
-    {
       "issue": 10600,
       "op": "0b68b06da744ff6d85fa4f023d3e2f9fd779a5dd9bddf4d4e3bb5e0d2f7e3dd5",
       "generation": "1",
@@ -2353,29 +2344,6 @@
         "components/group-scheduler/examples/continuation.test.mts"
       ],
       "packetDigest": "15119830618153d0c44d9ccd227ba5466849232ae9f82c8c6b1e7db38d049a20"
-    },
-    {
-      "issue": 10688,
-      "op": "c66f15e6220201ff91a6123f822c05ae2fb30f27a09e1160cd741a5f1e1c9520",
-      "generation": "1",
-      "expiresAtMs": 1798812418737,
-      "files": [
-        "components/release-automation/examples/publication-holds.mts",
-        "components/release-automation/examples/publication-holds.test.mts"
-      ],
-      "packetDigest": "e0de4a1c60d9ef4a3cf5223dbe73d7edeb51c28cd3e2baaa7c4198b827983daf"
-    },
-    {
-      "issue": 10689,
-      "op": "a4509705a59513926d68fb65cbe571e48d76100fba88a566339eeaf1ca355da4",
-      "generation": "1",
-      "expiresAtMs": 1798812419281,
-      "files": [
-        "components/merge-queue/package.json",
-        "components/merge-queue/src/admission-holds.test.ts",
-        "components/merge-queue/src/admission-holds.ts"
-      ],
-      "packetDigest": "ad7ec7576019f4b2f54570c373c4448349f3e0843a55d6add9db8817e8c8d49c"
     },
     {
       "issue": 10412,
@@ -2413,14 +2381,26 @@
       "packetDigest": "4c62520d3d332a2ee9acdd7f0039581fdb40de8b86abb702cb9e2b1689bdf67c"
     },
     {
-      "issue": 10696,
-      "op": "0ac520e4fb67e53f4ec2c5819213f02035ab97d08d3a3df254ec523a89cb27a1",
-      "generation": "1",
-      "expiresAtMs": 1798813235672,
+      "issue": 10406,
+      "op": "193080ce4a258ebe02e0a46f21c577a68f0a25f1e3a63561d7042efae1481695",
+      "generation": "3",
+      "expiresAtMs": 1798813741737,
       "files": [
-        "scripts/packages/cases/evidence.test.mjs"
+        "scripts/packages/cases/worker-receiver.handoff.test.mjs"
       ],
-      "packetDigest": "4080fe43979349d3a830828a4213ec14d757463dcd3a7e9ea1fdef52a1a0f197"
+      "packetDigest": "3d1d7de5262895085ce0c8fa128d8dbe4f21befdb7e4dd951b2e87b7c1fbd4bb"
+    },
+    {
+      "issue": 10700,
+      "op": "fbf50dc760c989fe014e83796cb5381a4310bff9cebb7672f5e2cebc7e720070",
+      "generation": "1",
+      "expiresAtMs": 1798813783579,
+      "files": [
+        "components/group-scheduler/examples/maintainers.mts",
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts"
+      ],
+      "packetDigest": "8b771ce587b415e469c478bfe1570c68dc611284b5192c96842fa395bdf82a8d"
     }
   ]
 }

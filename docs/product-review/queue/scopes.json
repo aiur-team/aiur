@@ -273,18 +273,6 @@
       "10593": 10648
     }
   },
-  "10688": {
-    "files": [
-      "components/release-automation/examples/publication-holds.mts",
-      "components/release-automation/examples/publication-holds.test.mts"
-    ],
-    "needs": {
-      "9223": 9716,
-      "9224": 9745,
-      "9225": 9745,
-      "9226": 9982
-    }
-  },
   "10689": {
     "files": [
       "components/merge-queue/src/admission-holds.ts",
