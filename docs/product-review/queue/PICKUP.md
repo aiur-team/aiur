@@ -31,7 +31,7 @@ A worker who just reported a comparison can still deliver the resulting fix once
 
 **Shared pickup is paused on the planning page.** A confirmed lead assignment still follows the contributor’s own rules. A queue label or a chat message cannot replace a required check.
 
-**If `next` said “No available Donate task”, your setup may be fine.** V1 still reads the old offer list. Shared pickup is pending [#10456](https://github.com/aiur-team/aiur/issues/10456). Wait for the release notice on that issue before retrying file pickup.
+**If `next` reports shared pickup pending, keep the current checkout.** The V1 reader now reads every ticket from this queue. `list` explains file holds. While the queue is in planning mode, continue any agreed independent work from the same rows. The automated host and shared Scheduler still need verification in [#10456](https://github.com/aiur-team/aiur/issues/10456) and [#10488](https://github.com/aiur-team/aiur/issues/10488).
 
 The queue shows planned work. `donate:open` means a ticket is included. The [machine-readable queue](queue.json) reports `mode: planning`. When the release changes it to `pickup`, refresh your trusted checkout and follow the steps below. A returned number is a candidate until your claim is confirmed.
 

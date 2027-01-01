@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.17",
-  "base": "ebf5270b9c1b2bca6f6a0725c316e8d3bcc5f6fc",
-  "taken": "2027-01-01 04:52:22 UTC",
+  "revision": "2027-01-01.18",
+  "base": "47bef3fb307b4dcd6d3baa0acd372cb7d5f48d50",
+  "taken": "2027-01-01 05:07:35 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 77,
+    "queued": 79,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -16,6 +16,7 @@
   "order": [
     "10456",
     "10488",
+    "10493",
     "10487",
     "10417",
     "10406",
@@ -28,10 +29,10 @@
     "10404",
     "10291",
     "10447",
-    "10414",
-    "9064",
     "10461",
     "10380",
+    "10414",
+    "9064",
     "9254",
     "10457",
     "9906",
@@ -39,6 +40,7 @@
     "10372",
     "10233",
     "10491",
+    "10492",
     "10431",
     "10409",
     "10238",
@@ -46,14 +48,14 @@
     "10405",
     "10415",
     "10153",
+    "10458",
+    "10459",
     "10376",
     "10374",
     "10235",
     "10295",
     "10237",
     "10234",
-    "10458",
-    "10459",
     "10470",
     "10236",
     "10239",
@@ -95,6 +97,7 @@
   "holds": [
     "10456",
     "10488",
+    "10493",
     "10487",
     "10417",
     "10406",
@@ -107,16 +110,17 @@
     "10404",
     "10291",
     "10447",
-    "10414",
-    "9064",
     "10461",
     "10380",
+    "10414",
+    "9064",
     "9254",
     "10457",
     "9906",
     "10371",
     "10372",
     "10233",
+    "10238",
     "10296",
     "10405",
     "10415",
@@ -126,8 +130,6 @@
     "10295",
     "10237",
     "10234",
-    "10458",
-    "10459",
     "10470",
     "10236",
     "10239",
@@ -139,7 +141,6 @@
     "10262",
     "10332",
     "10452",
-    "10460",
     "9179",
     "9202",
     "9419",
@@ -243,7 +244,9 @@
     "10470": 2,
     "10487": 1,
     "10488": 1,
-    "10491": 2
+    "10491": 2,
+    "10492": 2,
+    "10493": 1
   },
   "waves": [
     [
@@ -275,9 +278,15 @@
       "10452",
       "10456",
       "10457",
+      "10458",
+      "10459",
+      "10460",
+      "10461",
       "10487",
       "10488",
       "10491",
+      "10492",
+      "10493",
       "9318",
       "9321",
       "9349",
@@ -293,11 +302,8 @@
       "10295",
       "10374",
       "10376",
+      "10380",
       "10414",
-      "10458",
-      "10459",
-      "10460",
-      "10461",
       "10470",
       "9064",
       "9319",
@@ -306,7 +312,6 @@
     [
       "10236",
       "10239",
-      "10380",
       "9095",
       "9133",
       "9179",
@@ -458,10 +463,6 @@
       "10434"
     ],
     [
-      "10417",
-      "10461"
-    ],
-    [
       "10437",
       "10461"
     ],
@@ -605,18 +606,6 @@
     ],
     "10414": [
       10434
-    ],
-    "10458": [
-      10456
-    ],
-    "10459": [
-      10456
-    ],
-    "10460": [
-      10456
-    ],
-    "10461": [
-      10417
     ],
     "10470": [
       10408
@@ -1283,8 +1272,10 @@
       "offered": true,
       "title": "Tickets · recover an unfulfilled promise after a worker stops",
       "scope": "Abandoned work",
-      "outcome": "Stop a worker with an open promise. Reopen from the exact branch, progress and PR. Distinguish missing evidence from a safe handoff to another worker.",
-      "holds": [],
+      "outcome": "Await the overlapping #10433 and #10233 PRs and their claims. Then recover the original attempt with its promised outcome.",
+      "holds": [
+        "waiting · integration"
+      ],
       "files": [
         "components/group-tickets/examples/RESUME.md"
       ],
@@ -1447,13 +1438,13 @@
     "10404": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271850013",
-        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271986932"
+        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8271986932",
+        "https://github.com/aiur-team/aiur/issues/10404#issuecomment-8273583543"
       ],
-      "question": "For each stage changed since the last report, identify the first user-visible result that is still supported only by a simulation.",
       "offered": true,
       "title": "Factory · trace the 11 stages from the displayed actions to actual callers",
       "scope": "Factory evidence",
-      "outcome": "Independent review delivered all 11 stages on #10404. Integrate the findings, distinguish actual runs from code inspection and compare the two-ticket trial.",
+      "outcome": "Classify each of the 11 stages as observed, simulated or unverified. Carry the latest findings on #10464 into the host and two-ticket checks.",
       "holds": [
         "assessment · lead"
       ],
@@ -1510,7 +1501,9 @@
       "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
     },
     "10408": {
-      "question": "Where does a running worker first read a corrected check, and what keeps the old result from satisfying it?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10408#issuecomment-8273544089"
+      ],
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
@@ -1530,7 +1523,7 @@
       "offered": true,
       "title": "Request · surface an explicit request to review again after a missed notice",
       "scope": "Review request",
-      "outcome": "Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation.",
+      "outcome": "Record the verified review-again and supersession cases. The separate lost-answer regression belongs to #10492.",
       "holds": [],
       "files": [
         "components/request/examples/REVIEW-REPLAY.md"
@@ -1618,7 +1611,9 @@
       "needs": {}
     },
     "10433": {
-      "question": "Which evidence reaches the Runner caller if the repair identity stays the same while permission to start changes?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10433#issuecomment-8273530141"
+      ],
       "offered": true,
       "title": "Tickets · test current start permission and repair identity at Runner admission",
       "scope": "Tickets admission",
@@ -1647,11 +1642,13 @@
       "needs": {}
     },
     "10437": {
-      "question": "Trace each of the two interrupted handoffs to the first missing receipt and the component that could supply it. Distinguish a missing booking from a missing wake.",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10437#issuecomment-8273557448"
+      ],
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "The 120 races each woke one original writer. Two interrupted paths delivered zero wakes. Track both through #10461 and retain original ownership.",
+      "outcome": "Carry the two uncovered interruptions into #10461. The review evidence is on the ticket. Preserve the original repair owner.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -1691,10 +1688,9 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Donate + queue",
-      "outcome": "Read every current and new ticket in priority order. Verify a donor and a maintainer cannot both start the same work, a separate pickup succeeds and a returned item re-enters the queue.",
+      "outcome": "The shared reader landed in #10464. Show the same work from both clients using one claims desk, including a return and the next independent ticket.",
       "holds": [
         "Awaiting exact return files",
-        "PR #10464",
         "active · Cloud A and B"
       ],
       "files": [],
@@ -1718,10 +1714,7 @@
       "title": "Build Order · Show which work is ready after a prerequisite changes",
       "scope": "Build Order test",
       "outcome": "Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.",
-      "holds": [
-        "Waiting for #10456",
-        "waiting · integration"
-      ],
+      "holds": [],
       "files": [
         "components/group-build-order/test/ready-work.test.ts"
       ],
@@ -1735,10 +1728,7 @@
       "title": "Tickets · Explain why a blocked change can still have useful work",
       "scope": "Ticket example",
       "outcome": "Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.",
-      "holds": [
-        "Waiting for #10456",
-        "waiting · integration"
-      ],
+      "holds": [],
       "files": [
         "components/group-tickets/examples/NEXT.md"
       ],
@@ -1751,10 +1741,7 @@
       "title": "Work Claims · Show how to hand over a ticket after a lost reply",
       "scope": "Handover example",
       "outcome": "Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.",
-      "holds": [
-        "Waiting for #10456",
-        "waiting · integration"
-      ],
+      "holds": [],
       "files": [
         "components/work-claims/examples/CONTENTION.md"
       ],
@@ -1766,19 +1753,27 @@
     "10461": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273371779",
-        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273421896"
+        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273421896",
+        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273527813"
       ],
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "Recover one caller lost before booking and one lost after saving. Check for the original wake before deciding whether another attempt is safe. Name the final delivery owner.",
+      "outcome": "Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.",
       "holds": [
-        "Awaiting exact return files",
-        "Waiting for #10417",
-        "waiting · integration"
+        "reserved · PC-Aiurv1"
       ],
-      "files": [],
-      "needs": {}
+      "files": [
+        "components/group-triggers/review.ts",
+        "components/group-triggers/review.test.ts",
+        "components/group-triggers/examples/REVIEW.md",
+        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+      ],
+      "needs": {
+        "9128": 9548,
+        "9129": 9647
+      },
+      "ownerAction": "The installed test needs a maintainer. The second case stays held under #10417."
     },
     "10470": {
       "question": "Does the current consumer see the replacement value when the work key stays unchanged? Keep any edits with the original writer.",
@@ -1815,14 +1810,29 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Use one queue revision for every worker through planTeam. Verify a changed priority, two follow-ups, stale inputs, conflicts and one confirmed writer.",
+      "outcome": "Use one Scheduler for every worker. Exercise a change of rank or pair between reservations. Keep the first confirmed worker in the next decision.",
       "holds": [
-        "Awaiting exact return files",
         "PR #10490",
         "active · Cloud lead"
       ],
-      "files": [],
-      "needs": {}
+      "files": [
+        "components/group-scheduler/examples/queue.mts",
+        "components/group-scheduler/examples/queue.test.mts",
+        "components/group-scheduler/examples/maintainers.mts",
+        "components/group-scheduler/examples/maintainers.test.mts",
+        "components/group-scheduler/examples/selection.mts",
+        "components/group-scheduler/examples/selection.test.mts",
+        "components/group-scheduler/examples/team.mts",
+        "components/group-scheduler/examples/team.test.mts",
+        "components/group-scheduler/examples/prepare.test.mts",
+        "components/group-scheduler/examples/pickup.test.mts",
+        "components/group-scheduler/examples/README.md",
+        "components/donate/queue.test.mjs"
+      ],
+      "needs": {
+        "9172": 9701
+      },
+      "ownerAction": "Original PR author only. Hand the parity test back before the Donate adapter update."
     },
     "10491": {
       "offered": true,
@@ -1837,6 +1847,38 @@
       "needs": {
         "9140": 9438
       }
+    },
+    "10492": {
+      "offered": true,
+      "title": "Request · never call an author’s revision list complete when an answer is damaged",
+      "scope": "Request coverage",
+      "outcome": "Keep intact review rows. Show incomplete coverage across pages when a blocking answer is lost. Test an unanswered question, a replaced answer and a known project gap.",
+      "holds": [],
+      "files": [
+        "components/request/request-service/open.ts",
+        "components/request/request-service/review.test.ts"
+      ],
+      "needs": {
+        "9116": 9449
+      }
+    },
+    "10493": {
+      "offered": true,
+      "title": "Work Claims · Let every worker see unresolved assignments from the same desk",
+      "scope": "Work Claims view",
+      "outcome": "Read every unresolved assignment and last generation directly from the desk. Compare two readers across expiry, release and restart.",
+      "holds": [
+        "reserved · Codex"
+      ],
+      "files": [
+        "components/work-claims/examples/desk.mts",
+        "components/work-claims/examples/desk.test.mts",
+        "components/work-claims/examples/README.md"
+      ],
+      "needs": {
+        "9069": 9445
+      },
+      "ownerAction": "Maintain the private desk interface. Release after a verified handback."
     }
   }
 }

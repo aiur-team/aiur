@@ -100,6 +100,39 @@
       "9070": 9465
     }
   },
+  "10461": {
+    "files": [
+      "components/group-triggers/review.ts",
+      "components/group-triggers/review.test.ts",
+      "components/group-triggers/examples/REVIEW.md",
+      "scripts/packages/cases/review-cycle.handoff.test.mjs"
+    ],
+    "needs": {
+      "9128": 9548,
+      "9129": 9647
+    },
+    "ownerAction": "The installed test needs a maintainer. The second case stays held under #10417."
+  },
+  "10488": {
+    "files": [
+      "components/group-scheduler/examples/queue.mts",
+      "components/group-scheduler/examples/queue.test.mts",
+      "components/group-scheduler/examples/maintainers.mts",
+      "components/group-scheduler/examples/maintainers.test.mts",
+      "components/group-scheduler/examples/selection.mts",
+      "components/group-scheduler/examples/selection.test.mts",
+      "components/group-scheduler/examples/team.mts",
+      "components/group-scheduler/examples/team.test.mts",
+      "components/group-scheduler/examples/prepare.test.mts",
+      "components/group-scheduler/examples/pickup.test.mts",
+      "components/group-scheduler/examples/README.md",
+      "components/donate/queue.test.mjs"
+    ],
+    "needs": {
+      "9172": 9701
+    },
+    "ownerAction": "Original PR author only. Hand the parity test back before the Donate adapter update."
+  },
   "10491": {
     "files": [
       "components/group-usage/ticket.ts",
@@ -108,5 +141,25 @@
     "needs": {
       "9140": 9438
     }
+  },
+  "10492": {
+    "files": [
+      "components/request/request-service/open.ts",
+      "components/request/request-service/review.test.ts"
+    ],
+    "needs": {
+      "9116": 9449
+    }
+  },
+  "10493": {
+    "files": [
+      "components/work-claims/examples/desk.mts",
+      "components/work-claims/examples/desk.test.mts",
+      "components/work-claims/examples/README.md"
+    ],
+    "needs": {
+      "9069": 9445
+    },
+    "ownerAction": "Maintain the private desk interface. Release after a verified handback."
   }
 }
