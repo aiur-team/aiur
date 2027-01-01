@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.78",
-  "base": "36f681c0cd56414f06435f3414b09495c5660f04",
-  "taken": "2027-01-01 09:52:36 UTC",
+  "revision": "2027-01-01.79",
+  "base": "de371bfde79b4f11d59859304d7b82ad61d475db",
+  "taken": "2027-01-01 10:00:21 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 100,
+    "queued": 101,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -26,13 +26,15 @@
     "10414",
     "10291",
     "10553",
-    "10574",
     "10593",
     "10603",
     "10609",
     "10613",
     "10616",
     "10617",
+    "10624",
+    "10625",
+    "10626",
     "10447",
     "10488",
     "10406",
@@ -59,7 +61,6 @@
     "10544",
     "10555",
     "10559",
-    "10561",
     "10567",
     "10586",
     "10588",
@@ -128,10 +129,10 @@
     "10414",
     "10291",
     "10553",
-    "10574",
     "10593",
     "10603",
     "10609",
+    "10613",
     "10616",
     "10617",
     "10447",
@@ -160,7 +161,7 @@
     "10544",
     "10555",
     "10559",
-    "10561",
+    "10567",
     "10586",
     "10588",
     "10598",
@@ -292,9 +293,7 @@
     "10553": 1,
     "10555": 2,
     "10559": 2,
-    "10561": 2,
     "10567": 2,
-    "10574": 1,
     "10586": 2,
     "10588": 2,
     "10593": 1,
@@ -309,7 +308,10 @@
     "10615": 2,
     "10616": 1,
     "10617": 1,
-    "10618": 2
+    "10618": 2,
+    "10624": 1,
+    "10625": 1,
+    "10626": 1
   },
   "waves": [
     [
@@ -351,9 +353,7 @@
       "10553",
       "10555",
       "10559",
-      "10561",
       "10567",
-      "10574",
       "10586",
       "10588",
       "10593",
@@ -366,6 +366,9 @@
       "10616",
       "10617",
       "10618",
+      "10624",
+      "10625",
+      "10626",
       "9318",
       "9321",
       "9349",
@@ -1535,7 +1538,7 @@
       "offered": true,
       "title": "Triggers · connect review readiness and feedback to the approved worker without a lead relay",
       "scope": "Review events",
-      "outcome": "Exercise the installed sweep in #10574, then join its saved results with real correction and delivery on the intended worker.",
+      "outcome": "#10574 passed the installed sweep. Join saved results with real correction and delivery to the intended worker.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10413, #10437, #10461",
@@ -1570,10 +1573,9 @@
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "Keep session.ts with #10417 until its late reply change is verified. Then save the guide list with the counted turn and recover earlier jobs.",
+      "outcome": "Session paths are free after #10622. Check if the receiver can be split from the remaining #10417 recovery decisions before assigning.",
       "holds": [
         "Waiting for #10417",
-        "PR #10622",
         "waiting · Runner team"
       ],
       "files": [
@@ -1679,10 +1681,9 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "#10622 is published at 5440568e. Check the late reply, independent competing processes in #10617 and unresolved restart cases.",
+      "outcome": "The late ID fix landed in #10622. Use #10617 for the installed run. Preserve unknown evidence after a failed save, restart or conflicting reply.",
       "holds": [
-        "PR #10622",
-        "review · cloud-v1-claude"
+        "assessment · cloud-v1-claude"
       ],
       "files": [
         "components/group-runner/src/session.ts",
@@ -2096,28 +2097,6 @@
         "9285": 9934
       }
     },
-    "10561": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10561#issuecomment-8275857387"
-      ],
-      "question": "Can a one-time browser history failure cause ticket 4 to reopen after the person opened 6 and closed it?",
-      "offered": true,
-      "title": "Dashboard · Clear a stale ticket link after a temporary history failure",
-      "scope": "Ticket link recovery",
-      "outcome": "Returned stopped on #10621. Check history recovery on V1 after landing. #10371 retains installed evidence.",
-      "holds": [
-        "PR #10621",
-        "review · Cloud H"
-      ],
-      "files": [
-        "components/dashboard/src/build-links.ts",
-        "components/dashboard/build-ticket-links.test.ts"
-      ],
-      "needs": {
-        "9246": 9992,
-        "9281": 9681
-      }
-    },
     "10567": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10567#issuecomment-8276162403"
@@ -2126,8 +2105,11 @@
       "offered": true,
       "title": "Project Setup · Invalidate an installed preview when an inherited default changes",
       "scope": "Setup preview",
-      "outcome": "Bind the proposed inherited setting and owner revision to the Setup preview. Check stale with no writes and fresh approval without a partial result.",
-      "holds": [],
+      "outcome": "Check the installed host and inherited default at f4376e31 on #10629.",
+      "holds": [
+        "PR #10629",
+        "review · Cloud E"
+      ],
       "files": [
         "scripts/packages/cases/setup.test.mjs"
       ],
@@ -2139,44 +2121,15 @@
       },
       "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
     },
-    "10574": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10574#issuecomment-8276658298"
-      ],
-      "question": "If PR 8 waits, will the installed sweep deliver PR 9 and recover exactly one booking after the reply is lost?",
-      "offered": true,
-      "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
-      "scope": "Installed review sweep",
-      "outcome": "E returned 5058437c on #10592. Confirm the installed review cycle on V1 after landing.",
-      "holds": [
-        "PR #10592",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/group-triggers/ready-inbox.ts",
-        "components/group-triggers/examples/ready-inbox.mts",
-        "components/group-triggers/package.json",
-        "scripts/packages/cases/review-cycle.handoff.test.mjs"
-      ],
-      "needs": {
-        "9125": 9543,
-        "9126": 9926,
-        "9128": 9548,
-        "9129": 9647,
-        "10378": 10395,
-        "10379": 10397,
-        "10566": 10571
-      },
-      "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
-    },
     "10586": {
       "question": "Which independent read prevents a stale three-unit receipt from freeing two units after Usage corrected it to four?",
       "offered": true,
       "title": "Spend Limits · Recheck corrected Usage before returning a stopped attempt’s spare capacity",
       "scope": "Usage at settlement",
-      "outcome": "Recover the current Usage receipt independently at the settlement writer across two projects and a restart. Keep conflicting capacity held.",
+      "outcome": "Check the current Usage receipt on #10630 and state what a real settlement host still needs.",
       "holds": [
-        "active · Cloud J"
+        "PR #10630",
+        "review · Cloud J"
       ],
       "files": [
         "components/spend-limits/test/dispatch.test.ts"
@@ -2234,9 +2187,10 @@
       "offered": true,
       "title": "Verify · Align BO-10 with the PR evidence reader when a retry has no usable order or PR number",
       "scope": "PR evidence model",
-      "outcome": "Compare BO-10 to the landed PR evidence reader for invalid retry identity and ordering. Keep an uncertain result distinct from genuine foreign evidence.",
+      "outcome": "Confirm the 80 comparisons on #10623 when landed.",
       "holds": [
-        "active · Cloud H"
+        "PR #10623",
+        "review · Cloud H"
       ],
       "files": [
         "docs/formal/BO-10.mts",
@@ -2346,9 +2300,10 @@
       "offered": true,
       "title": "Scheduler · Prepare project work from the current ticket terms and the whole desk",
       "scope": "Project reservation inputs",
-      "outcome": "Feed prepareTeam from the current queue, complete desk and approved inputs. Recheck files and delivered prerequisites inside the existing lock.",
+      "outcome": "Check project selection and the current desk together on #10628.",
       "holds": [
-        "active · Cloud F"
+        "PR #10628",
+        "review · Cloud F"
       ],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
@@ -2366,9 +2321,10 @@
       "offered": true,
       "title": "Triggers · Request one current queue refresh after repository changes and recover missed events",
       "scope": "Queue refresh request",
-      "outcome": "Use Repo Events and Triggers to request a complete project refresh. Coalesce landings, retain changes during a pass and recover after a missed event.",
+      "outcome": "Verify a change during refresh and confirm coverage on #10627.",
       "holds": [
-        "active · Cloud D"
+        "PR #10627",
+        "review · Cloud D"
       ],
       "files": [
         "components/group-triggers/examples/queue-refresh.mts",
@@ -2389,8 +2345,10 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Continue the preserved 7c7484c0 checkout with the amended third path. Check both the historical recipe and current packed output. Local only.",
-      "holds": [],
+      "outcome": "Generation 2 through 11:52. Three files include the current package and historical guide test. Preserve a pending picture during settlement.",
+      "holds": [
+        "active · cloud-ci"
+      ],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts",
@@ -2484,6 +2442,60 @@
         "10540": 10549,
         "10541": 10577
       }
+    },
+    "10624": {
+      "question": "Can a reader tell a known admission with no confirmed start from an opening awaiting its reply or an incomplete history?",
+      "offered": true,
+      "title": "Runner · Show whether a known attempt is admitted, opening or still unconfirmed",
+      "scope": "Attempt status",
+      "outcome": "Combine existing read-only Runner evidence for a known attempt. Show a confirmed start only on current matching evidence and keep incomplete history explicit.",
+      "holds": [],
+      "files": [
+        "components/group-runner/examples/attempt-attention.mts",
+        "components/group-runner/examples/attempt-attention.test.mts"
+      ],
+      "needs": {
+        "9063": 9497,
+        "10434": 10442,
+        "10526": 10545
+      }
+    },
+    "10625": {
+      "question": "After the first finding was consumed, can a second one wake the same idle destination again for the same repair?",
+      "offered": true,
+      "title": "Triggers · Keep a second finding from waking the same repair twice after restart",
+      "scope": "Later repair finding",
+      "outcome": "Retain the earlier wake on restart. A second finding for the same repair can reach the active writer on its next turn once, without a second wake.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/repair-receipts.mts",
+        "components/group-triggers/examples/repair-receipts.test.mts"
+      ],
+      "needs": {
+        "9128": 9548,
+        "9129": 9647,
+        "9251": 9444,
+        "9253": 9902,
+        "10521": 10532,
+        "10554": 10563,
+        "10573": 10590
+      }
+    },
+    "10626": {
+      "question": "If an open PR takes one of the planned files after selection, can an otherwise unchanged desk still pass the old page for publication?",
+      "offered": true,
+      "title": "Build Queue · Withhold a planning refresh when its project inputs have already changed",
+      "scope": "Planning refresh",
+      "outcome": "Recheck the project facts behind a planning page before conditional publication. Require readback of the intended revision before recording success.",
+      "holds": [],
+      "files": [
+        "components/group-queue/examples/planning-refresh.mts",
+        "components/group-queue/test/planning-refresh.test.mts"
+      ],
+      "needs": {
+        "9168": 9700,
+        "10344": 10355
+      }
     }
   },
   "claims": [
@@ -2510,17 +2522,6 @@
       "packetDigest": "b0b30440309d28cdcbb90021224a33e3e72bcba643be3a094cf1cf3fa4dd5dea"
     },
     {
-      "issue": 10417,
-      "op": "f44680f1b59af57080896b66f4fbc8b200eacb645add27f1f325224ef195f672",
-      "generation": "1",
-      "expiresAtMs": 1798801963096,
-      "files": [
-        "components/group-runner/src/session-open.test.ts",
-        "components/group-runner/src/session.ts"
-      ],
-      "packetDigest": "d45edaef16cd576e284a6148c6407514ab6ae3fd14eec0313750d40b788e7b87"
-    },
-    {
       "issue": 10593,
       "op": "c860f71e6162f4cd7beeeb57b3c03e05574e5fbbfc0e819dc4b7502119181f16",
       "generation": "1",
@@ -2530,28 +2531,6 @@
         "components/group-scheduler/examples/continuation.test.mts"
       ],
       "packetDigest": "b192715092f8b51d5578496d17cea4d3dd5812ed1257238f5e659732103119c7"
-    },
-    {
-      "issue": 10603,
-      "op": "e354713df2762514c2063ddb6de99266bff3f3cd44983b4fe82d21854371b411",
-      "generation": "1",
-      "expiresAtMs": 1798802020183,
-      "files": [
-        "components/group-scheduler/examples/README.md",
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "packetDigest": "b36787a0a6d972c805323f1e1957f98a26a3ffe1d16340050b52bd49dff01676"
-    },
-    {
-      "issue": 10586,
-      "op": "c0218f48fdea7d5af31624e938f4b07934062dc754f04830352d324c62072c0c",
-      "generation": "1",
-      "expiresAtMs": 1798802371232,
-      "files": [
-        "components/spend-limits/test/dispatch.test.ts"
-      ],
-      "packetDigest": "14b2271e3eaf1af13197683e39b5f37da395bbf2a44cc24b7fb3afa5ee746859"
     },
     {
       "issue": 10408,
@@ -2567,17 +2546,6 @@
         "scripts/packages/cases/correction.handoff.test.mjs"
       ],
       "packetDigest": "ea1a25d149c1778138e73b2098796fb52272c5c8fa352a94597100680a749f1b"
-    },
-    {
-      "issue": 10609,
-      "op": "4fdaeee85e1bb6941d24e61ddc43777f018cfc3de4c11622518f1510d24eeeb2",
-      "generation": "1",
-      "expiresAtMs": 1798803086805,
-      "files": [
-        "components/group-triggers/examples/queue-refresh.mts",
-        "components/group-triggers/examples/queue-refresh.test.mts"
-      ],
-      "packetDigest": "327a93cd9dd0bf59fedf5d244cdb60b7c793a95ba29ba5c720ba425258fc2d7e"
     },
     {
       "issue": 10599,
@@ -2632,18 +2600,6 @@
       "packetDigest": "fc39652ca5ab0978072aad5881c03dd315caed4ebbec992544df8573cc0f4de7"
     },
     {
-      "issue": 10598,
-      "op": "09cf2e824f98a8393b89e3a0da07d8d7a6b3405ab24f687f59415ad96a9e5e35",
-      "generation": "1",
-      "expiresAtMs": 1798803859093,
-      "files": [
-        "components/pr-evidence-check/test/attempt-comparison.test.ts",
-        "docs/formal/BO-10.mts",
-        "docs/formal/BO-10/verify.mts"
-      ],
-      "packetDigest": "660fea93ec969876764dd3d771239765ef2ad52677066c2303a9484a09231d2d"
-    },
-    {
       "issue": 10616,
       "op": "412409f908a2e9fbcedb7707ede5b91dfd4893aeb23bf404d825fe4a2435a29a",
       "generation": "1",
@@ -2654,6 +2610,18 @@
         "components/group-scheduler/examples/local-check.test.mts"
       ],
       "packetDigest": "36dab2e141b8411bee226e711cc46a1ba305bee07a07fec7cb6e7f408dbc15e7"
+    },
+    {
+      "issue": 10613,
+      "op": "44d6eda6c10e04f3599bea7c2697b4ca32d31ac6a54e83a11c8044e0b9f71a43",
+      "generation": "2",
+      "expiresAtMs": 1798804376753,
+      "files": [
+        "components/conversation-widget/src/bind.test.ts",
+        "components/conversation-widget/src/bind.ts",
+        "components/documentation-site/test/public-site.spec.ts"
+      ],
+      "packetDigest": "3f8520ce67dd3dd785bee5dbf4f62ae3c24cecc9310502ab6ad34a7ed2c3aa99"
     }
   ]
 }

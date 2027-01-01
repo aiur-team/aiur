@@ -223,16 +223,6 @@
       "9285": 9934
     }
   },
-  "10561": {
-    "files": [
-      "components/dashboard/src/build-links.ts",
-      "components/dashboard/build-ticket-links.test.ts"
-    ],
-    "needs": {
-      "9246": 9992,
-      "9281": 9681
-    }
-  },
   "10567": {
     "files": [
       "scripts/packages/cases/setup.test.mjs"
@@ -244,24 +234,6 @@
       "9268": 9666
     },
     "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
-  },
-  "10574": {
-    "files": [
-      "components/group-triggers/ready-inbox.ts",
-      "components/group-triggers/examples/ready-inbox.mts",
-      "components/group-triggers/package.json",
-      "scripts/packages/cases/review-cycle.handoff.test.mjs"
-    ],
-    "needs": {
-      "9125": 9543,
-      "9126": 9926,
-      "9128": 9548,
-      "9129": 9647,
-      "10378": 10395,
-      "10379": 10397,
-      "10566": 10571
-    },
-    "ownerAction": "A project maintainer owns the package entry and installed test. Other contributors can independently compare the traces within existing scope."
   },
   "10586": {
     "files": [
@@ -456,6 +428,42 @@
       "10366": 10402,
       "10540": 10549,
       "10541": 10577
+    }
+  },
+  "10624": {
+    "files": [
+      "components/group-runner/examples/attempt-attention.mts",
+      "components/group-runner/examples/attempt-attention.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "10434": 10442,
+      "10526": 10545
+    }
+  },
+  "10625": {
+    "files": [
+      "components/group-triggers/examples/repair-receipts.mts",
+      "components/group-triggers/examples/repair-receipts.test.mts"
+    ],
+    "needs": {
+      "9128": 9548,
+      "9129": 9647,
+      "9251": 9444,
+      "9253": 9902,
+      "10521": 10532,
+      "10554": 10563,
+      "10573": 10590
+    }
+  },
+  "10626": {
+    "files": [
+      "components/group-queue/examples/planning-refresh.mts",
+      "components/group-queue/test/planning-refresh.test.mts"
+    ],
+    "needs": {
+      "9168": 9700,
+      "10344": 10355
     }
   }
 }
