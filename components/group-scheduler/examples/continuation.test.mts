@@ -9,6 +9,7 @@ import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk, type Assignment } from '../../work-claims/examples/desk.mts'
 import { type Checks, type Confirmed, type Continuation, continueWork, join, type Observed, workDigest } from './continuation.mts'
 import type { QueuePage } from './queue.mts'
+import { snapshot } from '../../../scripts/ci/revisions.mts'
 
 const home = process.cwd(), hour = 3_600_000, repoId = '1', evidence = 'e'.repeat(64), packetDigest = 'a'.repeat(64)
 const target = 'components/a/src/target.ts', input = 'components/b/src/input.ts', deep = 'components/b/src/deep.ts'
@@ -195,36 +196,250 @@ test('a gap in the record of the checks holds and is named', async t => {
   assert.match(JSON.stringify(unclear), /"hold".*Declare the inputs of the computed import in components\/a\/src\/target\.ts/)
 })
 
-test('code outside components holds, because nobody follows its imports', async t => {
-  const script = 'scripts/one.mts', reason = 'inputs that nobody declared or recorded', uncovered = [script]
-  const w = setup(t), docs = w.only({ 'docs/new.md': 'x' })
-  assert.deepEqual(await w.ask(docs, { local: w.own({ work: { [target]: "import '../../../scripts/one.mts'\n" } }) }), { decision: 'hold', reason, uncovered })
-  // The second script only imports a part of Node that opens no file, so following it would show nothing more. Its own change still counts.
-  const leaf = { [target]: "import '../../../scripts/two.mts'\n" }
-  assert.equal((await w.ask(docs, { local: w.own({ work: leaf }) })).decision, 'continue')
-  assert.deepEqual(await w.ask(docs, { local: w.own({ work: { [target]: "import '../../../scripts/reads.mts'\n" } }) }), { decision: 'hold', reason, uncovered: ['scripts/reads.mts'] })
-  assert.deepEqual(await w.ask(w.only({ 'scripts/two.mts': '// changed\n' }), { local: w.own({ work: leaf }) }), changed('scripts/two.mts'))
-  // Each other way to a file holds, also beside a harmless import.
-  const pure = "import { join } from 'node:path'\n"
-  for (const code of ["export * from './two.mts'\n", "require('./two.mts')\n", "process.binding('fs')\n", "process.getBuiltinModule('fs')\n", 'eval(code)\n', '/// <reference path="./two.mts" />\n',
-    "import o = require('./two.mts')\n", "global['process']\n", "module['require']('./two.mts')\n", "(() => {}).constructor('x')()\n",
-    "import * as t from 'node:test'\n", "import runner from 'node:test'\n", "import { run } from 'node:test'\n", "import test from 'node:test'\ntest.run({})\n", "import test from 'node:test'\ntest('x', t => t.assert.snapshot(1))\n", "import test from 'node:test'\ntest('x', t => t.assert.fileSnapshot(1, 'x'))\n",
-    "type T = import('./two.mts').T\n", "globalThis['pro' + 'cess']\n", pure + "import fs from 'node:fs'\n", 'import(`./two.mts`)\n' + pure]) {
-    const u = setup(t, { extra: { 'scripts/two.mts': code } })
-    assert.deepEqual(await u.ask(u.only({ 'docs/new.md': 'x' }), { local: u.own({ work: leaf }) }), { decision: 'hold', reason, uncovered: ['scripts/two.mts'] }, code)
+test('a file outside components that uses the assigned file is a caller for both sides', async t => {
+  const standalone = 'docs/standalone.mts', model = 'docs/formal/model.mts', far = 'scripts/far.mts', plain = 'checks/plain.test.mjs', built = 'checks/built.mjs'
+  const w = setup(t, { extra: { [standalone]: "import { x } from '../components/a/src/target.ts'\n", [model]: "export * from '../../components/a/src/target.ts'\n", [far]: "import '../docs/formal/model.mts'\n",
+    [plain]: "await import('../components/a/src/target.ts')\n", [built]: "import '../components/a/src/target.js'\n", 'checks/inside.mjs': "import '../components/c/caller.ts'\n" } })
+  for (const file of [standalone, model, far, plain, built, 'checks/inside.mjs']) for (const local of [w.own(), 'elsewhere' as const])
+    assert.deepEqual(await w.ask(w.only({ [file]: '// changed\n' }), { local }), changed(file))
+  // A caller that V1 has only just added counts too, also through another new file.
+  for (const local of [w.own(), 'elsewhere' as const]) {
+    assert.deepEqual(await w.ask(w.only({ 'scripts/new.mjs': "import '../components/a/src/target.ts'\n" }), { local }), changed('scripts/new.mjs'))
+    assert.deepEqual(await w.ask(w.only({ 'scripts/z.mts': "import './far.mts'\n" }), { local }), changed('scripts/z.mts'))
   }
-  // A new file without text stands for its component, which uses a script that nobody follows.
-  const n = setup(t, { files: ['components/a/new.mts'], extra: { 'components/a/user.mts': "import '../../scripts/one.mts'\n" } })
-  assert.deepEqual(await n.ask(n.only({ 'docs/new.md': 'x' })), { decision: 'hold', reason, uncovered })
-  // An assigned script can import more than it did at the first base.
-  const s = setup(t, { files: ['scripts/two.mts'] })
-  assert.deepEqual(await s.ask(s.only({ 'docs/new.md': 'x' }), { local: s.own({ work: { 'scripts/two.mts': "import './one.mts'\n" } }) }), { decision: 'hold', reason, uncovered: ['scripts/two.mts'] })
-  const v = setup(t, { files: [script] })
-  for (const local of [v.own(), 'elsewhere' as const]) assert.deepEqual(await v.ask(v.only({ 'docs/new.md': 'x' }), { local }), { decision: 'hold', reason, uncovered })
+})
+
+test('each kind of caller outside components counts when a landing adds, changes or ends it', async t => {
+  const name = 'components/a/package.json', lib = { [name]: '{"name":"@aiur/a"}\n' }
+  const places = ['docs/u.mts', 'scripts/deep/u.mjs', 'checks/u.cjs', '.github/u.js', 'u.mts'], up = (file: string) => '../'.repeat(file.split('/').length - 1) || './'
+  const forms = ["import '~'\n", "export * from '~'\n", "import type { T } from '~'\n", "type T = import('~').T\n", "await import('~')\n", "require('~')\n", "import o = require('~')\n", "new URL('~', import.meta.url)\n", "import.meta.resolve('~')\n",
+    "const load = createRequire(import.meta.url)\nload('~')\n", "require.resolve('~')\n", "/** @type {import('~').T} */\nlet x\n", "import '~?x'\n", "import '~#x'\n", "readFileSync('" + target + "')\n", "import '@aiur/a'\n", "import('@aiur/a/target')\n", "/** @type {import('@aiur/a/target').T} */\nlet x\n", "/** @import { T } from '@aiur/a/target' */\n"]
+  const w = setup(t, { extra: lib })
+  async function counts(before: Record<string, string>, after: Record<string, string>, file: string, gone?: string) {
+    const first = w.only({ ...before })
+    w.git('tag', '-f', 'kept', first)
+    // The worker started with the caller in place, or the landing brings it.
+    for (const at of Object.keys(before).length ? [first] : [w.base]) {
+      w.git('checkout', '-q', at)
+      if (gone) w.git('rm', '-q', gone)
+      const tip = w.land(after), moved = { ...w.confirmed, assignment: { ...w.assignment, base: at } }
+      for (const local of [w.own({ from: at }), 'elsewhere' as const]) {
+        const row = { assignment: moved.assignment, status: 'acknowledged', live: true } as unknown as ReturnType<ReturnType<typeof w.desk>['lookup']>
+        const answer = await continueWork('op-1', moved, { lookup: () => row }, async () => ({ tip, page: w.page(tip), packetDigest, landings: 'unrelated', returned: false, local }))
+        assert.deepEqual(bare(answer), changed(file), JSON.stringify([before, after, gone]))
+      }
+    }
+  }
+  for (const file of places) await counts({}, { [file]: `import '${up(file)}${target}'\n` }, file)
+  for (const form of forms) {
+    const code = form.replace('~', '../' + target)
+    await counts({}, { 'docs/u.mts': code }, 'docs/u.mts')
+    await counts({ 'docs/u.mts': code }, { 'docs/u.mts': 'export {}\n' }, 'docs/u.mts')
+  }
+  const code = `import '../${target}'\n`
+  await counts({ 'docs/u.mts': code }, {}, 'docs/u.mts', 'docs/u.mts')
+  await counts({ 'docs/u.mts': code }, { 'docs/z.mts': code }, 'docs/u.mts', 'docs/u.mts')
+  await counts({ 'docs/u.mts': code + '/*' + 'x'.repeat(2_500_000) + '*/\n' }, { 'docs/u.mts': code }, 'docs/u.mts')
+  // Through three other files, and from a component that only meets the work outside.
+  const chain = { 'docs/1.mts': code, 'docs/2.mts': "import './1.mts'\n", 'docs/3.mts': "import './2.mts'\nimport './4.mts'\n", 'docs/4.mts': "import './3.mts'\n" }
+  for (const file of ['docs/3.mts', 'docs/4.mts']) await counts(chain, { [file]: chain[file as keyof typeof chain] + '// changed\n' }, file)
+  await counts({ ...chain, 'components/e/y.ts': "import '../../docs/3.mts'\n" }, { 'components/e/y.ts': "import '../../docs/3.mts' // changed\n" }, 'components/e/y.ts')
+})
+
+test('a component that opens an assigned file outside components by its path is a caller', async t => {
+  const model = 'docs/formal/X/s.mts', user = 'components/e/z.ts', w = setup(t, { files: [model], extra: { [model]: 'export {}\n' } }), local = w.own({ work: { [model]: 'export {}\n' } })
+  for (const [file, code] of [[user, `readFileSync('${model}')\n`], [user, `join(import.meta.dirname, '../../${model}')\n`], [user, `import.meta.resolve('../../${model}')\n`],
+    [user, `const load = createRequire(import.meta.url)\nload('../../${model}')\n`], ['components/e/z.mjs', `/** @type {import('../../${model}').T} */\nlet x\n`]])
+    for (const side of [local, 'elsewhere' as const]) assert.deepEqual(await w.ask(w.only({ [file]: code }), { local: side }), changed(file), code)
+  assert.equal((await w.ask(w.only({ [user]: "readFileSync('docs/formal/X/other.mts')\n" }), { local })).decision, 'continue')
+  // The landing can also end that use. In components, CI's graph alone says who uses a component.
+  const old = setup(t, { files: [model], extra: { [model]: 'export {}\n', [user]: `readFileSync('${model}')\n` } }), ended = { local: old.own({ work: { [model]: 'export {}\n' } }) }
+  for (const side of [ended, { local: 'elsewhere' as const }]) assert.deepEqual(await old.ask(old.only({ [user]: 'export {}\n' }), side), changed(user))
+  const c = setup(t)
+  assert.equal((await c.ask(c.only({ [user]: `// ${target}\n` }))).decision, 'continue')
+})
+
+test('a file that opens the work through another file outside components is a caller, also a workflow or a list', async t => {
+  const model = 'docs/formal/X/s.mts', via = 'docs/o.mts', user = 'components/e/z.ts', own = { [model]: 'export {}\n' }
+  const w = setup(t, { files: [model], extra: { ...own, [via]: "import './formal/X/s.mts'\n", 'scripts/start.mts': `spawnSync('node', ['${via}'])\n`, 'docs/free.mts': 'export {}\n' } }), sides = [w.own({ work: own }), 'elsewhere' as const]
+  for (const [file, code] of [[user, `spawnSync('node', ['${via}'])\n`], [user, `import '../../${via}'\n`], [user, `const load = createRequire(import.meta.url)\nload('../../${via}')\n`], [user, "spawnSync('node', ['scripts/start.mts'])\n"],
+    ...[model, via].flatMap(name => [['.github/workflows/w.yml', `run: node ${name}\n`], ['scripts/w.sh', `node ${name}\n`], ['docs/list.json', `["${name}"]\n`]])])
+    for (const local of sides) assert.deepEqual(await w.ask(w.only({ [file]: code }), { local }), changed(file), code)
+  for (const change of [{ [user]: "spawnSync('node', ['docs/free.mts'])\n" }, { '.github/workflows/w.yml': 'run: node docs/free.mts\n' }, { 'docs/list.json': '["docs/free.mts"]\n' }] as Record<string, string>[])
+    for (const local of sides) assert.equal((await w.ask(w.only(change), { local })).decision, local === 'elsewhere' ? 'allowed' : 'continue')
+  // The landing can also end that use.
+  const old = setup(t, { files: [model], extra: { ...own, [via]: "import './formal/X/s.mts'\n", 'scripts/w.sh': `node ${via}\n` } })
+  for (const local of [old.own({ work: own }), 'elsewhere' as const]) assert.deepEqual(await old.ask(old.only({ 'scripts/w.sh': 'true\n' }), { local }), changed('scripts/w.sh'))
+})
+
+test('a landed script that can open an assigned file outside components by a part of its path holds', async t => {
+  const model = 'docs/formal/X/s.mts', user = 'components/e/z.ts', own = { [model]: 'export {}\n' }, fs = "import { readFileSync, readdirSync } from 'node:fs'\n"
+  const w = setup(t, { files: [model], extra: own }), sides = [w.own({ work: own }), 'elsewhere' as const]
+  for (const code of [fs + "readFileSync(join('docs', 'formal', name))\n", fs + "readFileSync('docs/formal/' + name)\n", fs + 'readFileSync(`docs/formal/${name}/x`)\n', fs + "readdirSync('docs')\n", fs + "readFileSync(folder + '/s.mts')\n",
+    "import { execFileSync } from 'node:child_process'\nexecFileSync('git', ['ls-files'])\n"]) for (const file of [user, 'scripts/z.mjs']) for (const local of sides)
+    assert.deepEqual(await w.ask(w.only({ [file]: code }), { local }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [`${file} can open ${model}`] }, code)
+  for (const code of [fs + "readFileSync('docs/other/x.json')\n", fs + "readdirSync('scripts')\n", "const folder = 'docs/formal/'\n"]) for (const local of sides)
+    assert.equal((await w.ask(w.only({ [user]: code }), { local })).decision, local === 'elsewhere' ? 'allowed' : 'continue', code)
+  // CI's graph says who uses a component.
+  const c = setup(t)
+  assert.equal((await c.ask(c.only({ [user]: fs + "readdirSync('components')\n" }))).decision, 'continue')
+})
+
+test('a landed file outside components with a computed import can use the work, so it holds', async t => {
+  const open = 'checks/open.mjs', user = 'checks/user.mjs', answer = { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [open + ' has a computed import or path'] }
+  const w = setup(t, { extra: { [open]: 'await import(name)\n', [user]: "import './open.mjs'\n", 'checks/gone.mjs': "import './none.mjs'\n" } })
+  for (const local of [w.own(), 'elsewhere' as const]) {
+    for (const code of ["import 'file:///x.mts'\n", "import '/x.mts'\n", "import '#x'\n", 'import.meta.resolve(name)\n', 'require.resolve(name)\n'])
+      assert.equal((await w.ask(w.only({ 'checks/new.mjs': code }), { local })).decision, 'hold', code)
+    // An npm package cannot be the work.
+    assert.notEqual((await w.ask(w.only({ 'checks/new.mjs': "import 'preact'\n" }), { local })).decision, 'hold')
+    for (const change of [{ [open]: 'await import(other)\n' }, { [open]: '// no import\n' }, { [user]: "import './open.mjs' // changed\n" }] as Record<string, string>[]) assert.deepEqual(await w.ask(w.only(change), { local }), answer)
+    // The same files say nothing about a landing elsewhere. A missing file cannot be the work.
+    for (const change of [{ 'docs/new.md': 'x' }, { 'checks/gone.mjs': "import './none.mjs' // changed\n" }] as Record<string, string>[]) assert.equal((await w.ask(w.only(change), { local })).decision, local === 'elsewhere' ? 'allowed' : 'continue')
+  }
+})
+
+test('a text that nobody loaded is read, one that Git cannot give holds, and an empty file is complete', async t => {
+  const model = 'docs/formal/model.mts', link = 'docs/formal/link.mts', empty = 'docs/formal/empty.mts', work = { [target]: "import '../../../docs/formal/link.mts'\n" }
+  const w = setup(t, { extra: { [link]: "import './model.mts'\n", [model]: "import '../../scripts/two.mts'\n", [empty]: '' } }), docs = w.only({ 'docs/new.md': 'x' }), local = w.own({ work })
+  assert.deepEqual(await w.ask(docs, { local }), { decision: 'continue', inputs: [link, model, 'scripts/two.mts'] })
+  // CI loads neither text, so both look the same there. One uses a script and the other uses nothing.
+  const tree = snapshot(w.base), leaf = w.only({ 'scripts/two.mts': '// changed\n' })
+  assert.deepEqual([model, empty].map(file => tree.get(file)!.code), ['', ''])
+  const s = (file: string) => setup(t, { files: [file], extra: { [model]: "import '../../scripts/two.mts'\n", [empty]: '' } })
+  for (const [file, code, decision] of [[model, "import '../../scripts/two.mts'\n", 'fresh'], [empty, '', 'continue']]) {
+    const u = s(file), tip = u.only({ 'scripts/two.mts': '// changed\n' }), lead = await u.ask(tip, { local: 'elsewhere' }) as { decision: string, reached?: string }
+    assert.equal((await u.ask(tip, { local: u.own({ work: { [file]: code } }) })).decision, decision)
+    assert.deepEqual([lead.decision, lead.reached], ['allowed', file === model ? 'scripts/two.mts' : undefined])
+  }
+  process.chdir(w.repo)
+  assert.deepEqual(await w.ask(leaf, { local }), changed('scripts/two.mts'))
+  const edited = w.only({ [model]: '// landed\n' }), object = (at: string) => { const id = w.git('rev-parse', at + ':' + model); return path(w.repo, '.git/objects', id.slice(0, 2), id.slice(2)) }
+  // The text can be missing at either commit. Nobody knows then what the file uses, so it also holds for work that does not import it.
+  for (const at of [edited, w.base]) {
+    const saved = readFileSync(object(at)), tip = at === w.base ? docs : edited
+    rmSync(object(at))
+    for (const side of [local, w.own(), 'elsewhere' as const]) assert.deepEqual(await w.ask(tip, { local: side }), held('cannot read the evidence: Incomplete source ' + model))
+    writeFileSync(object(at), saved)
+  }
+  assert.equal((await w.ask(docs, { local })).decision, 'continue')
+})
+
+test('an installed case counts with its packages, its files and their manifests, assigned or only selected', async t => {
+  const item = 'scripts/packages/cases/pair.handoff.test.mjs', helper = 'scripts/packages/cases/help.mjs', base = 'scripts/packages/base.mjs', manifest = 'components/b/package.json', entry = 'components/b/src/index.ts'
+  const code = "import { b } from '@aiur/b'\nimport './help.mjs'\n", extra = { [item]: code, [helper]: "import '../base.mjs'\n", [base]: 'export {}\n', [manifest]: '{"name":"@aiur/b"}\n', [entry]: "import './input.ts'\n",
+    'components/d/package.json': '{"name":"@aiur/d"}\n' }
+  const missing = 'inputs that nobody declared or recorded'
+  async function follows(w: ReturnType<typeof setup>, facts: Partial<Observed>) {
+    for (const change of [{ 'docs/new.md': 'x' }, { [other]: '// changed\n' }] as Record<string, string>[]) assert.equal((await w.ask(w.only(change), facts)).decision, 'continue')
+    for (const file of [helper, base, entry, input, deep, manifest]) assert.deepEqual(await w.ask(w.only({ [file]: file === manifest ? '{"name":"@aiur/b","x":1}\n' : '// changed\n' }), facts), changed(file))
+  }
+  // Selected only: the worker ran it. The lead cannot know that, so its `allowed` still needs the worker's own answer.
+  const selected = setup(t, { extra }), ran = { local: selected.own({ selection: [item], reads: [target, item] }) }, landed = selected.only({ [base]: '// changed\n' })
+  await follows(selected, ran)
+  const lead = await selected.full(landed, { local: 'elsewhere' }), worker = await selected.full(landed, ran)
+  assert.deepEqual([lead.decision, bare(join('op-1', landed, lead as Continuation, worker as Continuation))], ['allowed', changed(base)])
+  const assigned = setup(t, { files: [item], extra }), own = (text = code) => ({ local: assigned.own({ work: { [item]: text }, selection: [item] }) })
+  await follows(assigned, own())
+  // The lead does not see the work or the selection. It allows an unrelated landing and names an input of the landed text.
+  assert.equal((await assigned.ask(assigned.only({ 'docs/new.md': 'x' }), { local: 'elsewhere' })).decision, 'allowed')
+  assert.equal((await assigned.ask(assigned.only({ [base]: '// changed\n' }), { local: 'elsewhere' }) as { reached?: string }).reached, base)
+  // The worker moves the case from one package to another.
+  const moved = own(code.replaceAll('/b', '/d'))
+  assert.deepEqual(await assigned.ask(assigned.only({ [other]: '// changed\n' }), moved), changed(other))
+  assert.equal((await assigned.ask(assigned.only({ [entry]: '// changed\n' }), moved)).decision, 'continue')
+  // A package that V1 does not have and a gap of the recorder stay.
+  const docs = assigned.only({ 'docs/new.md': 'x' })
+  assert.deepEqual(await assigned.ask(docs, own(code + "import '@aiur/none'\n")), { decision: 'hold', reason: missing, uncovered: [item + ' imports @aiur/none'] })
+  assert.deepEqual(await assigned.ask(docs, { local: assigned.own({ work: { [item]: code }, selection: [item], gaps: ['another program'] }) }), { decision: 'hold', reason: missing, uncovered: ['another program'] })
+})
+
+test('code outside components counts with what it imports', async t => {
+  const script = 'scripts/one.mts', leaf = 'scripts/two.mts', work = { [target]: "import '../../../scripts/one.mts'\n" }
+  const w = setup(t), docs = w.only({ 'docs/new.md': 'x' })
+  assert.deepEqual(await w.ask(docs, { local: w.own({ work }) }), { decision: 'continue', inputs: [script, leaf] })
+  // A new import in the work counts with everything behind it. Without that import the same change has nothing to do with the work.
+  for (const file of [script, leaf]) {
+    const tip = w.only({ [file]: '// changed\n' })
+    assert.deepEqual(await w.ask(tip, { local: w.own({ work }) }), changed(file))
+    assert.equal((await w.ask(tip)).decision, 'continue')
+  }
+  // An assigned script and a procedure outside components follow the same rule. The lead names an input that the work may have dropped.
+  const v = setup(t, { files: [script] }), own = { local: v.own({ work: { [script]: "import './two.mts'\n" } }) }, tip = v.only({ [leaf]: '// changed\n' })
+  assert.equal((await v.ask(v.only({ 'docs/new.md': 'x' }), own)).decision, 'continue')
+  assert.deepEqual(await v.ask(tip, own), changed(leaf))
+  assert.deepEqual(await v.ask(tip, { local: 'elsewhere' }), { decision: 'allowed', inputs: [leaf], reached: leaf })
   const u = setup(t, { procedure: [script] })
-  assert.deepEqual(await u.ask(u.only({ 'docs/new.md': 'x' })), { decision: 'hold', reason, uncovered })
+  for (const local of [u.own(), 'elsewhere' as const]) assert.deepEqual(await u.ask(u.only({ [leaf]: '// changed\n' }), { local }), changed(leaf))
+  // No check records what a procedure opens, so one that can open a file holds, also behind another file.
+  for (const procedure of ['scripts/reads.mts', 'scripts/uses.mts']) {
+    const x = setup(t, { procedure: [procedure], extra: { 'scripts/uses.mts': "import './reads.mts'\n" } })
+    for (const local of [x.own(), 'elsewhere' as const]) assert.deepEqual(await x.ask(x.only({ 'docs/new.md': 'x' }), { local }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: ['scripts/reads.mts'] })
+  }
   const lost = setup(t, { procedure: ['./' + guide] })
   assert.deepEqual(await lost.ask(lost.only({ [guide]: 'new\n' })), { decision: 'hold', reason: 'the first base has no such procedure', uncovered: ['./' + guide] })
+})
+
+test('each way to import a file outside components counts, and one that nobody can follow holds', async t => {
+  const leaf = 'scripts/two.mts', work = { [target]: "import '../../../scripts/two.mts'\n" }
+  for (const code of ["export * from './x.mts'\n", "require('./x.mts')\n", "import('./x.mts')\n", 'import(`./x.mts`)\n', "import o = require('./x.mts')\n", "type T = import('./x.mts').T\n", "new URL('./x.mts', import.meta.url)\n", "new URL('x.mts', import.meta.url)\n",
+    '/// <reference path="./x.mts" />\n', "/** @import { T } from './x.mts' */\n", "join(import.meta.dirname, 'x.mts')\n", '/// <reference path="x.mts" />\n']) {
+    const w = setup(t, { extra: { [leaf]: code, 'scripts/x.mts': 'export {}\n' } }), local = w.own({ work })
+    assert.equal((await w.ask(w.only({ 'docs/new.md': 'x' }), { local })).decision, 'continue', code)
+    assert.deepEqual(await w.ask(w.only({ 'scripts/x.mts': '// changed\n' }), { local }), changed('scripts/x.mts'), code)
+  }
+  // Each of these can be the file, so its change counts. Node can also find another file or none, so the rest holds.
+  for (const name of ['./x.mjs', './x', './x.mts?y', './%78.mts', './x.mts#y']) {
+    const w = setup(t, { extra: { [leaf]: `import '${name}'\n`, 'scripts/x.mts': 'export {}\n' } }), local = w.own({ work })
+    assert.deepEqual(await w.ask(w.only({ 'scripts/x.mts': '// changed\n' }), { local }), changed('scripts/x.mts'), name)
+    assert.deepEqual(await w.ask(w.only({ 'docs/new.md': 'x' }), { local }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [leaf + ' imports scripts/' + name.slice(2)] }, name)
+  }
+  // The run can miss a part that opens a file later. Its path in the text is enough.
+  for (const code of ["export const f = () => readFileSync('docs/formal/X/d.json')\n", "export const f = () => readFileSync(join(import.meta.dirname, '../docs/formal/X/d.json'))\n"]) {
+    const late = setup(t, { extra: { [leaf]: code, 'docs/formal/X/d.json': '{}\n' } })
+    assert.deepEqual(await late.ask(late.only({ 'docs/formal/X/d.json': '{"a":1}\n' }), { local: late.own({ work }) }), changed('docs/formal/X/d.json'), code)
+    assert.equal((await late.ask(late.only({ 'docs/new.md': 'x' }), { local: late.own({ work }) })).decision, 'continue')
+  }
+  // The landing brings the file that was missing, and an import cycle ends.
+  const bring = setup(t, { extra: { [leaf]: "import './gone.mts'\n" } })
+  assert.deepEqual(await bring.ask(bring.only({ 'scripts/gone.mts': 'export {}\n' }), { local: bring.own({ work }) }), changed('scripts/gone.mts'))
+  const ring = setup(t, { extra: { [leaf]: "import './x.mts'\n", 'scripts/x.mts': "import './two.mts'\n" } })
+  assert.deepEqual(await ring.ask(ring.only({ 'docs/new.md': 'x' }), { local: ring.own({ work }) }), { decision: 'continue', inputs: [leaf, 'scripts/x.mts'] })
+  const gone = leaf + ' imports scripts/gone.mts', hidden = leaf + ' has a computed import or path'
+  for (const [code, why] of [["import './gone.mts'\n", gone], ["type T = import('./gone.mts').T\n", gone], ["export * from './gone.mts'\n", gone], ["import o = require('./gone.mts')\n", gone],
+    ["/** @type {import('./gone.mts').T} */\nlet x\n", gone], ["/** @import { T } from './gone.mts' */\n", gone], ['import(name)\n', hidden], ["require('./' + name)\n", hidden], ['import()\n', hidden], ["import './one.mts'\nimport(name)\n", hidden], ['new URL(name, import.meta.url)\n', hidden],
+    ["import 'preact'\n", leaf + ' imports preact'], ["import '@aiur/none'\n", leaf + ' imports @aiur/none']]) {
+    const answer = { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [why] }, w = setup(t, { extra: { [leaf]: code } }), docs = w.only({ 'docs/new.md': 'x' })
+    assert.deepEqual(await w.ask(docs, { local: w.own({ work }) }), answer, code)
+    // It is no concern of work that does not import it.
+    assert.equal((await w.ask(docs)).decision, 'continue', code)
+    const u = setup(t, { procedure: [leaf], extra: { [leaf]: code } })
+    for (const local of [u.own(), 'elsewhere' as const]) {
+      // Some of these can also open a file by themselves, so the procedure is named for that too.
+      const { uncovered, ...rest } = await u.ask(u.only({ 'docs/new.md': 'x' }), { local }) as { uncovered?: string[] }
+      assert.deepEqual([rest, uncovered?.filter(file => file !== leaf)], [held(answer.reason), [why]], code)
+    }
+    // The worker's own text can bring or remove it. Only the worker can say.
+    const s = setup(t, { files: [leaf], extra: { [leaf]: code } }), notes = s.only({ 'docs/new.md': 'x' })
+    assert.deepEqual(await s.ask(notes, { local: s.own({ work: { [leaf]: code } }) }), answer, code)
+    assert.equal((await s.ask(notes, { local: s.own({ work: { [leaf]: 'export {}\n' } }) })).decision, 'continue', code)
+    assert.equal((await s.ask(notes, { local: 'elsewhere' })).decision, 'allowed', code)
+  }
+})
+
+test('a start outside components holds while its text can open a file that nobody follows', async t => {
+  const leaf = 'scripts/two.mts', work = { [target]: "import '../../../scripts/two.mts'\n" }, none: Checks = { ran: false, unaccounted: [] }
+  const pure = "import { join } from 'node:path'\n"
+  for (const code of ["process.binding('fs')\n", "process.getBuiltinModule('fs')\n", 'eval(code)\n', "global['process']\n", "module['require']('./one.mts')\n", "(() => {}).constructor('x')()\n",
+    "import * as t from 'node:test'\n", "import runner from 'node:test'\n", "import { run } from 'node:test'\n", "import test from 'node:test'\ntest.run({})\n", "import test from 'node:test'\ntest('x', t => t.assert.snapshot(1))\n", "import test from 'node:test'\ntest('x', t => t.assert.fileSnapshot(1, 'x'))\n",
+    "globalThis['pro' + 'cess']\n", pure + "import fs from 'node:fs'\n"]) {
+    const u = setup(t, { extra: { [leaf]: code } }), docs = u.only({ 'docs/new.md': 'x' })
+    assert.deepEqual(await u.ask(docs, { local: u.own({ stage: 'start', work, checks: none }) }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [leaf] }, code)
+    // A recorded run has shown what it opens.
+    assert.equal((await u.ask(docs, { local: u.own({ work }) })).decision, 'continue', code)
+  }
+  const w = setup(t), docs = w.only({ 'docs/new.md': 'x' })
+  assert.equal((await w.ask(docs, { local: w.own({ stage: 'start', work, checks: none }) })).decision, 'continue')
 })
 
 test('a test that is not assigned counts with what it uses, and its run belongs to the first base', async t => {
@@ -252,7 +467,7 @@ test('a helper that only joins answers depends on nothing else', async t => {
     for (const local of ['elsewhere' as const, w.own()]) {
       const answer = await w.ask(docs, { local })
       if (from === 'continuation-join.mts') assert.equal(answer.decision, local === 'elsewhere' ? 'allowed' : 'continue')
-      else assert.deepEqual(answer, { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: ['scripts/ci/consumers.mts', 'scripts/ci/revisions.mts'] })
+      else assert.deepEqual(answer, { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: ['scripts/ci/consumers.mts imports scripts/ci/inputs.mts', 'scripts/ci/revisions.mts'] })
     }
     assert.deepEqual(await w.ask(w.only({ [folder + 'continuation-join.mts']: '// changed\n' })), changed(folder + 'continuation-join.mts'))
   }
