@@ -224,21 +224,6 @@
     },
     "ownerAction": "Project writer for Donate's own files. #10529 and #10533 landed and the prior assignments were returned."
   },
-  "10528": {
-    "files": [
-      "components/dashboard/build-fleet.test.ts"
-    ],
-    "needs": {
-      "9207": 9733,
-      "9208": 9748,
-      "9209": 9747,
-      "9244": 9671,
-      "9245": 9671,
-      "9280": 9681,
-      "9281": 9681,
-      "10495": 10518
-    }
-  },
   "10531": {
     "files": [
       "components/request/request-service/open.ts",
@@ -287,16 +272,6 @@
       "9091": 9925,
       "9094": 9897
     }
-  },
-  "10543": {
-    "files": [
-      "scripts/packages/cases/composer-outcomes.handoff.test.mjs"
-    ],
-    "needs": {
-      "9091": 9925,
-      "9286": 9672
-    },
-    "ownerAction": "An installed handoff under scripts needs a maintainer. Use the existing package checker."
   },
   "10544": {
     "files": [
@@ -407,5 +382,30 @@
       "9154": 9678
     },
     "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
+  },
+  "10566": {
+    "files": [
+      "components/group-triggers/examples/ready-inbox.mts",
+      "components/group-triggers/examples/ready-inbox.test.mts"
+    ],
+    "needs": {
+      "9125": 9543,
+      "9126": 9926,
+      "9129": 9647,
+      "10378": 10395,
+      "10379": 10397
+    }
+  },
+  "10567": {
+    "files": [
+      "scripts/packages/cases/setup.test.mjs"
+    ],
+    "needs": {
+      "9139": 9545,
+      "9218": 9552,
+      "9267": 9650,
+      "9268": 9666
+    },
+    "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
   }
 }

@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.47",
-  "base": "0d7b5fb6e2ac0d9c3679e60d8504f4a5397b5a9a",
-  "taken": "2027-01-01 07:29:19 UTC",
+  "revision": "2027-01-01.48",
+  "base": "c1c1654a222bc6bcd5b47163610ef0d2e6a2874a",
+  "taken": "2027-01-01 07:35:51 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -29,10 +29,10 @@
     "10414",
     "10291",
     "10524",
-    "10543",
     "10540",
     "10553",
     "10557",
+    "10566",
     "10447",
     "10538",
     "9064",
@@ -54,7 +54,6 @@
     "10510",
     "10511",
     "10523",
-    "10528",
     "10531",
     "10541",
     "10542",
@@ -65,6 +64,7 @@
     "10560",
     "10561",
     "10562",
+    "10567",
     "10458",
     "10459",
     "10376",
@@ -129,7 +129,6 @@
     "10414",
     "10291",
     "10524",
-    "10543",
     "10540",
     "10553",
     "10557",
@@ -154,7 +153,6 @@
     "10510",
     "10511",
     "10523",
-    "10528",
     "10544",
     "10555",
     "10376",
@@ -282,13 +280,11 @@
     "10512": 3,
     "10523": 2,
     "10524": 1,
-    "10528": 2,
     "10531": 2,
     "10538": 1,
     "10540": 1,
     "10541": 2,
     "10542": 2,
-    "10543": 1,
     "10544": 2,
     "10553": 1,
     "10555": 2,
@@ -297,7 +293,9 @@
     "10559": 2,
     "10560": 2,
     "10561": 2,
-    "10562": 2
+    "10562": 2,
+    "10566": 1,
+    "10567": 2
   },
   "waves": [
     [
@@ -342,12 +340,10 @@
       "10512",
       "10523",
       "10524",
-      "10528",
       "10531",
       "10540",
       "10541",
       "10542",
-      "10543",
       "10544",
       "10553",
       "10555",
@@ -357,6 +353,8 @@
       "10560",
       "10561",
       "10562",
+      "10566",
+      "10567",
       "9318",
       "9321",
       "9349",
@@ -1174,7 +1172,7 @@
       "offered": true,
       "title": "V1 Aiur — one installation for the software factory",
       "scope": "Factory assembly",
-      "outcome": "Exercise one offline installation with actual connected callers. Remove an optional part, interrupt the exchange and replay it. Do not publish or deploy.",
+      "outcome": "Keep distribution and installation on hold. #10567 checks an inherited setting in the existing Setup example. The assembly decision and the independent host still need owner direction.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9064",
@@ -1498,7 +1496,7 @@
       "offered": true,
       "title": "Triggers · connect review readiness and feedback to the approved worker without a lead relay",
       "scope": "Review events",
-      "outcome": "Connect a ready review and a subsequent correction to the intended worker with no relay. Miss one event and recover it once after restart. Preserve the operator hold.",
+      "outcome": "Use #10566 to test recovery when one review blocks a later one. Join the persisted results with live delivery and correction on the intended worker.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10413, #10437, #10461",
@@ -1952,7 +1950,8 @@
       "scope": "Landing evidence",
       "outcome": "Connect a verified landing and current ticket readback to dependency release. Reject a mention, pending sibling, reopened step and wrong target.",
       "holds": [
-        "active · Cloud E"
+        "PR #10568",
+        "review · Cloud E"
       ],
       "files": [
         "components/group-build-order/test/landing-evidence.test.ts"
@@ -1978,7 +1977,7 @@
       "scope": "Queue reconnect",
       "outcome": "Read a new queue hold and delayed old release on separate peers. Withhold a mixed board, then recover current rank and held work.",
       "holds": [
-        "reserved · Cloud D"
+        "active · Cloud D"
       ],
       "files": [
         "components/build-activity-board/src/queue-reconnect.test.ts"
@@ -2015,7 +2014,7 @@
       "scope": "Offline priority edit",
       "outcome": "Replay an offline priority edit through a lost response. Distinguish a retry from a different intended ticket with the same final list.",
       "holds": [
-        "reserved · Cloud H"
+        "active · Cloud H"
       ],
       "files": [
         "components/group-queue/test/editor-intent-replay.test.ts"
@@ -2031,9 +2030,10 @@
       "offered": true,
       "title": "Donate · Use Quota Monitor for each dated allowance reading",
       "scope": "Pool readings",
-      "outcome": "Route the age of each observation through #10529. The shared files from #10533 have been returned. Check both sides of the five-minute boundary.",
+      "outcome": "Review both sides of the five-minute boundary and the mixed-window readings against #10529. Keep the shared listener independent.",
       "holds": [
-        "active · Cloud B"
+        "PR #10565",
+        "review · Cloud B"
       ],
       "files": [
         "components/donate/allowance.mjs",
@@ -2049,32 +2049,6 @@
         "10522": 10529
       },
       "ownerAction": "Project writer for Donate's own files. #10529 and #10533 landed and the prior assignments were returned."
-    },
-    "10528": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10528#issuecomment-8274635757"
-      ],
-      "question": "Does a whole project joining after the first read look empty, unavailable, or like another project’s workers?",
-      "offered": true,
-      "title": "Dashboard · Show an unread newly visible project as missing in Fleet",
-      "scope": "Fleet dashboard handoff",
-      "outcome": "Join the real Fleet readers to both Dashboard slots. A project that appears mid-read shows one missing gateway and no false empty state.",
-      "holds": [
-        "active · PC-Aiurv1"
-      ],
-      "files": [
-        "components/dashboard/build-fleet.test.ts"
-      ],
-      "needs": {
-        "9207": 9733,
-        "9208": 9748,
-        "9209": 9747,
-        "9244": 9671,
-        "9245": 9671,
-        "9280": 9681,
-        "9281": 9681,
-        "10495": 10518
-      }
     },
     "10531": {
       "reports": [
@@ -2124,7 +2098,7 @@
       "outcome": "Keep the original host intent across a lost order and a lost reply. Use the independently measured design. Hold another round until settled.",
       "holds": [
         "PR #10549",
-        "active · Cloud F"
+        "review · Cloud F"
       ],
       "files": [
         "components/group-workflow/examples/chosen-input.mts",
@@ -2180,28 +2154,6 @@
         "9091": 9925,
         "9094": 9897
       }
-    },
-    "10543": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10543#issuecomment-8275087210"
-      ],
-      "question": "Does a confirmed message survive a crash before Intake has taken responsibility for it?",
-      "offered": true,
-      "title": "Factory · Recover one creator message into Intake after either reply is lost",
-      "scope": "Installed composer to Intake",
-      "outcome": "Interruption between writes is now exercised. Check the installed package after the corrected PR lands.",
-      "holds": [
-        "PR #10548",
-        "review · Cloud D"
-      ],
-      "files": [
-        "scripts/packages/cases/composer-outcomes.handoff.test.mjs"
-      ],
-      "needs": {
-        "9091": 9925,
-        "9286": 9672
-      },
-      "ownerAction": "An installed handoff under scripts needs a maintainer. Use the existing package checker."
     },
     "10544": {
       "question": "Which current declarations and links are missing from the stored reference?",
@@ -2398,6 +2350,43 @@
         "9154": 9678
       },
       "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
+    },
+    "10566": {
+      "question": "Can a withdrawn review prevent an unrelated eligible PR later in the same sweep from being admitted after a restart?",
+      "offered": true,
+      "title": "Triggers · Keep an eligible review moving when an earlier ready event waits",
+      "scope": "Review catch-up",
+      "outcome": "Save each ready observation before acknowledging it. Reopen and recover the second eligible PR while the first remains held.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/ready-inbox.mts",
+        "components/group-triggers/examples/ready-inbox.test.mts"
+      ],
+      "needs": {
+        "9125": 9543,
+        "9126": 9926,
+        "9129": 9647,
+        "10378": 10395,
+        "10379": 10397
+      }
+    },
+    "10567": {
+      "question": "Can an unchanged project file leave an approved Setup preview valid after the inherited default changes?",
+      "offered": true,
+      "title": "Project Setup · Invalidate an installed preview when an inherited default changes",
+      "scope": "Setup preview",
+      "outcome": "Check an inherited default change in the installed Setup example. An outdated approval must result in zero writes.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/setup.test.mjs"
+      ],
+      "needs": {
+        "9139": 9545,
+        "9218": 9552,
+        "9267": 9650,
+        "9268": 9666
+      },
+      "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
     }
   }
 }
