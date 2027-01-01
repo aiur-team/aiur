@@ -122,19 +122,19 @@
   },
   "10488": {
     "files": [
-      "components/group-scheduler/examples/queue.mts",
-      "components/group-scheduler/examples/queue.test.mts",
       "components/group-scheduler/examples/maintainers.mts",
-      "components/group-scheduler/examples/maintainers.test.mts",
-      "components/group-scheduler/examples/selection.mts",
-      "components/group-scheduler/examples/selection.test.mts",
-      "components/group-scheduler/examples/prepare.test.mts",
-      "components/group-scheduler/examples/pickup.test.mts"
+      "components/group-scheduler/examples/project-queue.mts",
+      "components/group-scheduler/examples/project-queue.test.mts"
     ],
     "needs": {
-      "9172": 9701
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10553": 10594,
+      "10603": 10628,
+      "10671": 10676
     },
-    "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
+    "ownerAction": "The project worker isolates the Scheduler calculation. Leave #10488 open for joint comparison with #10659. No change to contributor terms or trial."
   },
   "10544": {
     "files": [
@@ -164,19 +164,6 @@
       "components/donate/pickup.ts",
       "components/donate/pickup.test.mjs",
       "components/donate/test-services.mjs"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701,
-      "10593": 10648
-    },
-    "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
-  },
-  "10601": {
-    "files": [
-      "components/group-scheduler/examples/team.mts",
-      "components/group-scheduler/examples/team.test.mts"
     ],
     "needs": {
       "9069": 9445,
