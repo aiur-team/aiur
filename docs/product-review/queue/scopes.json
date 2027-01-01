@@ -1,13 +1,18 @@
 {
   "10153": {
     "files": [
-      "components/ci-diagnosis/examples/VERIFICATION.md"
+      "checks/donate.test.mjs",
+      "checks/donate-pickup.test.mjs",
+      "scripts/test-components.mts",
+      "scripts/ci/plan.mts",
+      "scripts/ci/plan.test.mts"
     ],
     "needs": {
       "9340": 9446,
       "10144": 10150,
       "10148": 10152
-    }
+    },
+    "ownerAction": "CI maintainer. No lost or weakened test, timeout change or manual hosted run."
   },
   "10238": {
     "files": [
