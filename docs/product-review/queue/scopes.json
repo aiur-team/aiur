@@ -289,17 +289,6 @@
     },
     "ownerAction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
   },
-  "10697": {
-    "files": [
-      "components/group-tickets/src/reconcile.ts",
-      "components/group-tickets/src/reconcile.test.ts"
-    ],
-    "needs": {
-      "9093": 9897,
-      "9129": 9647,
-      "10672": 10683
-    }
-  },
   "10698": {
     "files": [
       "components/group-runner/examples/attempt-attention.mts",

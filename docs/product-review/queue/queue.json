@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.109",
-  "base": "c2a2c3144f3455c9b63565af8a794ed2c1944f17",
-  "taken": "2027-01-01 13:07:46 UTC",
+  "revision": "2027-01-01.110",
+  "base": "26cd70d81fd08f01058dfe79c6571fff65a6e654",
+  "taken": "2027-01-01 13:10:16 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 92,
+    "queued": 91,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,7 +29,6 @@
     "10686",
     "10689",
     "10698",
-    "10697",
     "10708",
     "10447",
     "10461",
@@ -123,7 +122,6 @@
     "10686",
     "10689",
     "10698",
-    "10697",
     "10708",
     "10447",
     "10461",
@@ -280,7 +278,6 @@
     "10686": 1,
     "10689": 1,
     "10696": 2,
-    "10697": 1,
     "10698": 1,
     "10701": 2,
     "10708": 1,
@@ -328,7 +325,6 @@
       "10686",
       "10689",
       "10696",
-      "10697",
       "10698",
       "10701",
       "10708",
@@ -638,7 +634,6 @@
       10698
     ],
     "10437": [
-      10697,
       10708
     ],
     "10488": [
@@ -1720,10 +1715,10 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "Check the recorded wait in #10697 and the third finding after restart in #10708. Join the two once both land.",
+      "outcome": "The saved finding list landed in #10712. After #10708, check the installed reader and delivery together over a restart.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10697, #10708",
+        "Waiting for #10708",
         "PR #10723",
         "assessment · integration"
       ],
@@ -2187,26 +2182,6 @@
       },
       "ownerAction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
     },
-    "10697": {
-      "question": "When only F3 is current and F2 has been recorded on this wait, what can the Tickets view say about F2 without a delivery receipt?",
-      "offered": true,
-      "title": "Tickets · Show the distinct findings recorded for the current repair wait",
-      "scope": "Repair notice visibility",
-      "outcome": "The stored empty-list case is corrected at 2ac54795. Keep until exact return and the independent reader’s confirmation.",
-      "holds": [
-        "PR #10712",
-        "active · cloud-request"
-      ],
-      "files": [
-        "components/group-tickets/src/reconcile.ts",
-        "components/group-tickets/src/reconcile.test.ts"
-      ],
-      "needs": {
-        "9093": 9897,
-        "9129": 9647,
-        "10672": 10683
-      }
-    },
     "10698": {
       "question": "After 200 resolved rows, can a caller find and retain an unresolved start while a new admission appears before the cursor?",
       "offered": true,
@@ -2231,10 +2206,9 @@
       "offered": true,
       "title": "Executor · Recover two existing Workflow children from separate Runner receipts",
       "scope": "Two-child recovery",
-      "outcome": "One source case for two saved child attempts. Test both receipts independently after coordinator loss. Through 14:39 UTC.",
+      "outcome": "One-file recovery exercise in #10721 at 144c963e. Clean stop recorded. Actual interrupted service is still separate.",
       "holds": [
-        "PR #10721",
-        "active · proof-p3"
+        "review · project reviewer"
       ],
       "files": [
         "components/executor-fallback/examples/absent-executor.test.mts"
@@ -2427,17 +2401,6 @@
       "packetDigest": "15119830618153d0c44d9ccd227ba5466849232ae9f82c8c6b1e7db38d049a20"
     },
     {
-      "issue": 10697,
-      "op": "5e2afba2ad0a99e7d7deee23b81e6b30f5faeef6396e0fdfb0d502c902b4a46f",
-      "generation": "1",
-      "expiresAtMs": 1798813185912,
-      "files": [
-        "components/group-tickets/src/reconcile.test.ts",
-        "components/group-tickets/src/reconcile.ts"
-      ],
-      "packetDigest": "ddee0e9a734488c3ffd8052cc4d47b554915ad16a859b83751245eab759be34d"
-    },
-    {
       "issue": 10698,
       "op": "afe4c2fcdb0f25f8cde1a0675a7b34115c940aece59aba88c69ca56f95a216f3",
       "generation": "1",
@@ -2447,16 +2410,6 @@
         "components/group-runner/examples/attempt-attention.test.mts"
       ],
       "packetDigest": "4c62520d3d332a2ee9acdd7f0039581fdb40de8b86abb702cb9e2b1689bdf67c"
-    },
-    {
-      "issue": 10701,
-      "op": "099e8a875147d2cee898c10ffcef6bc9fb87c15b038a4d8a98ba869c36a41240",
-      "generation": "1",
-      "expiresAtMs": 1798814385694,
-      "files": [
-        "components/executor-fallback/examples/absent-executor.test.mts"
-      ],
-      "packetDigest": "ec4c43f743f7bb5d1ff7962b39420cbb8a50cfe3a8b2b1bb021fc2fadea12fda"
     },
     {
       "issue": 10689,
