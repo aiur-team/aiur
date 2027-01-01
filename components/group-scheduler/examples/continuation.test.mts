@@ -119,7 +119,11 @@ test('imports that only the work has, new files and declared reads count', async
   const inner = 'components/b/src/package.json', x = setup(t)
   assert.deepEqual(await x.ask(x.only({ [inner]: '{}\n' })), changed(inner))
   assert.equal((await x.ask(x.only({ 'components/d/package.json': '{}\n' }))).decision, 'continue')
+  assert.deepEqual(await x.ask(x.only({ 'components/a/src/package.json': '{}\n' }), { local: 'elsewhere' }), changed('components/a/src/package.json'))
   assert.deepEqual(await x.ask(x.only({ 'package.json': '{}\n' })), changed('package.json'))
+  // CI's own graph knows manifests for .ts files only.
+  const y = setup(t, { extra: { [input]: "import './more.mts'\n", 'components/b/src/more.mts': "import '../lib/last.mts'\n", 'components/b/lib/last.mts': 'export {}\n' } })
+  assert.deepEqual(await y.ask(y.only({ 'components/b/lib/package.json': '{}\n' })), changed('components/b/lib/package.json'))
 })
 
 test('a gap in the record of the checks holds and is named', async t => {
