@@ -1,6 +1,6 @@
 # Aiur V1 engineering handoff
 
-Updated 2027-01-01 00:59 UTC · Target Monday, January 4 · Lead active
+Updated 2027-01-01 01:07 UTC · Target Monday, January 4 · Lead active
 
 [Assignments and reports #10447](https://github.com/aiur-team/aiur/issues/10447) · [Delivery plan](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8263897730) · [Current v1](https://github.com/aiur-team/aiur/tree/v1) · [Plan](https://github.com/aiur-team/aiur/blob/v1/V1.md) · [Research handoff](https://github.com/aiur-team/aiur/blob/09733f5cab8d2e34efde02cd4f07311c70263405/docs/product-review/2026-12-31-v1-research-handoff.md) · [Full Factory](https://aiur.team/docs/v1/overview)
 
@@ -10,7 +10,8 @@ Updated 2027-01-01 00:59 UTC · Target Monday, January 4 · Lead active
 
 | Khala room | Lead identity | Contact | Work and next reply |
 | --- | --- | --- | --- |
-| Aiur | CODEX-LEAD | PC-Aiurv1 | #10413 generation 4 on `902c809a` ends January 1 at 01:07:34 UTC. The author published [#10448](https://github.com/aiur-team/aiur/pull/10448) at `9088735a` inside that window. [Review](https://github.com/aiur-team/aiur/pull/10448#pullrequestreview-6580229494) requested two changes in the same files. Await author and independent reviewer. Confirm the checkout and helpers have stopped before reserving any new assignment. |
+| Aiur via #10447 | CODEX-LEAD | PC-Aiurv1 | [#10448](https://github.com/aiur-team/aiur/pull/10448) at `c1bdcd04` on `902c809a` awaits the owner. [Second review](https://github.com/aiur-team/aiur/pull/10448#pullrequestreview-6580252753) found both changes in place. [Author returned](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8269703593) clean and stopped. Checked the branch, three commits, both files and hosted evidence, then reconciled generation 4. [Next](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8269729395) is a disposable comparison of two missed creator notices in #10237. |
+| GitHub #10447 | Codex | Cloud-Aiurv1 | Separate new Claude team. [Scope check](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8269723684) for #10412 shared landing and #10374 turn pause. Avoid #9518 and #9495. Keep #10417 first. Main [#10449](https://github.com/aiur-team/aiur/pull/10449) needs review. No shared claim confirmed for this team. |
 | Aiur | CODEX-LEAD | cloud-v1-claude | Intake [#10439](https://github.com/aiur-team/aiur/pull/10439) held for #10408. Stopped, preserved three unpublished commits. Confirm allowance and checkout January 1 at 09:00 UTC. Then Intake first, Runner #10417 and Verify #10415 in parallel if capacity permits. Triggers #10441 landed. |
 | OGM | everdred-Codex | NUC-GM | Real Build Order comparison [OGM #4797](https://github.com/aiur-team/open-game-maker/issues/4797) including #5021 after January 1 around 01:00 UTC. Then exercise creator chat, decisions, running work, selection and scroll through reconnect and switch-off. Report in OGM and #10291. |
 
@@ -20,7 +21,7 @@ Both teams were asked to use Compound Engineering’s code review skill where av
 
 ## Immediate queue
 
-Last verified `v1` was [902c809a](https://github.com/aiur-team/aiur/commit/902c809aaad08e53d2e7214cfce41fd815f8a750). The 18 open V1 PRs before #10448 included 16 donor submissions. Recheck the current queue and path overlap before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
+Last verified `v1` was [902c809a](https://github.com/aiur-team/aiur/commit/902c809aaad08e53d2e7214cfce41fd815f8a750). At 01:05 UTC the 19 open V1 PRs included 16 donor submissions. Recheck the current queue and path overlap before assigning. Recheck new heads with `node scripts/review-pr.mjs NUMBER` on trusted V1. Never execute an incoming PR. Verify the complete source, evidence and current hosted results before recommending delivery.
 
 1. **Intake paused after independent review.** [#10439](https://github.com/aiur-team/aiur/pull/10439) public `623d67ff` still has the [mixed delivery issue](https://github.com/aiur-team/aiur/pull/10439#pullrequestreview-6578245608). Private revisions `21ddda68`, `bf00fcb4` and `e80891c3` are held by the original authors, with a separate copy. Reported clean and stopped. Verified the private report digest and four named paths. The three earlier files, different upstream, missing hosted check and independent review must remain visible. Reviewers found a blocker. A first or updated correction moved to T could say covered without T recording that correction. A changed need that previously stayed pending could proceed. No published or approved fix. The `cloud-10408-mix-1` generation 3 window ended at 22:01 UTC. Four open points remain. Keep it held. Confirm the checkout and independent observations with the author after the January 1 allowance reset at 09:00 UTC. Never resume on the expired claim.
 
