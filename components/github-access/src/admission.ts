@@ -145,7 +145,8 @@ export function settleCall({ quotaRef, op, hints }: { quotaRef: string, op: stri
         // An exhausted pool waits for its own reset. Any other refusal pauses the whole quota.
         const primary = remaining === 0 && resetAtMs !== undefined && retryAfterMs === undefined
         // While allowance is left, the reset belongs to a healthy window and says nothing about the refusal.
-        const reset = remaining ? undefined : resetAtMs
+        // A reset that has already passed says nothing either, for example after a late reply.
+        const reset = !remaining && resetAtMs !== undefined && resetAtMs > now ? resetAtMs : undefined
         if (!primary) state.cooldownUntilMs = Math.max(state.cooldownUntilMs, reset ?? 0,
           now + (retryAfterMs ?? (reset === undefined ? unhintedMs : 0)))
       }
