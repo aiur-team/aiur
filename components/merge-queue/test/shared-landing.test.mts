@@ -334,6 +334,35 @@ test('two of three old receipts reported on their own leave no credit for the th
   assert.deepEqual(states(await q.observe(key => key === '40' ? joined([q.plan('8'), q.plan('10')]) : undefined)), ['8 contested', '9 contested', '10 contested', '40 queued'])
 })
 
+test('a report of more than an old partial or uncertain result contests the other old receipts, also in a journal that already has it', async () => {
+  for (const kind of ['partial', 'uncertain']) for (const before of ['nothing', 'the same again', '8 alone', 'saved by an older version']) {
+    const q = queue(), label = kind + ', ' + before
+    await q.start(ask('8', [8]), ask('9', [9]), ask('P', [40, 41]), ask('70', [70]))
+    const plan = q.plan('P'), part = row(plan, 'S', plan.members.slice(0, 1))
+    if (kind === 'uncertain') part.test.result = 'cancelled'
+    // Older versions credited each receipt without comparing it with the others.
+    const alone = queue()
+    await alone.start(ask('P', [40, 41]))
+    await alone.observe(() => landed(part))
+    await q.observe(key => key === '8' || key === '9' ? joined([q.plan('8'), q.plan('9')]) : undefined)
+    q.store.transact(({ operations }) => { operations.get('P')!.settlement = alone.record().operations.get('P')!.settlement })
+    older(q)
+    const P = kind === 'partial' ? 'P partial' : 'P queued', report = (...mappings: Mapping[]) => q.observe(key => key === '70' ? landed(...mappings) : undefined)
+    assert.deepEqual(states(await q.observe(() => undefined)), ['8 landed', '9 landed', P, '70 queued'], label)
+    if (before === 'the same again') for (let i = 0; i < 2; i++) assert.deepEqual(states(await report(part)), ['8 landed', '9 landed', P, '70 queued'], label)
+    if (before === '8 alone') assert.deepEqual(states(await report(row(q.plan('8')))), ['8 landed', '9 landed', P, '70 queued'], label)
+    // That version saved what the receipt implies beside the report.
+    if (before === 'saved by an older version') q.store.transact(({ operations }) => {
+      const claim = (members: Members) => ({ commit: 'S', keys: ['P'], members })
+      operations.get('P')!.claims = [...kind === 'partial' ? [claim(plan.members.slice(0, 1))] : [], claim(plan.members)]
+    })
+    else await report(row(plan))
+    const lines = await q.observe(() => undefined, [ask('8b', [8]), ask('50', [50])])
+    assert.deepEqual(states(lines), ['8 contested', '9 contested', 'P contested', '70 queued', '50 queued', '8b blocked'], label)
+    assert.deepEqual(q.sent, ['8', '9', 'P', '70', '50'], label)
+  }
+})
+
 test('an old receipt still counts beside reports for another commit, another request or fewer members', async () => {
   const reader = async (prs: number[], old: (q: ReturnType<typeof queue>) => Read) => {
     const q = queue()
