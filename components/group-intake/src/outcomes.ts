@@ -127,6 +127,15 @@ function reached(versions: readonly Version[], at: number, { workKey }: SavedSte
   return versions.some(({ steps }, i) => steps.some(step => step.workKey === workKey && step.proven === ticket) && since(versions, i, workKey) === first)
 }
 
+/**
+ * Can an earlier notice about this request still be missing? It was not confirmed, or a host was interrupted between the write and its answer.
+ * The last answer counts, also if it came with other words. This says neither that a notice was lost nor that anybody had the ticket.
+ */
+function unresolved(versions: readonly Version[], at: number, { workKey }: SavedStep): 'not confirmed' | 'interrupted' | undefined {
+  const last = versions.slice(since(versions, at, workKey) - 1, at + 1).flatMap(({ steps }) => steps.filter(step => step.workKey === workKey && (step.ticket || step.filed))).at(-1)
+  return last?.filed && last.why ? 'interrupted' : last?.notice === 'not confirmed' ? 'not confirmed' : undefined
+}
+
 /** One step of one outcome. Another step can still ask for an older version. */
 const command = (ref: string, workKey: string) => JSON.stringify(['outcome', ref, workKey])
 
@@ -361,8 +370,12 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
   /** The tracker with a record of what it showed. The checks after a call use these same answers. */
   function watch(tracker: Desk['tracker']) {
     const keys = new Map<string, Awaited<ReturnType<NonNullable<Desk['tracker']['resolve']>>>>(), pages: Awaited<ReturnType<Desk['tracker']['search']>>[] = []
-    const readbacks: Awaited<ReturnType<NonNullable<Desk['tracker']['readCreation']>>>[] = [], { resolve, readCreation } = tracker
-    return { keys, pages, readbacks, tracker: over(tracker, {
+    const readbacks: Awaited<ReturnType<NonNullable<Desk['tracker']['readCreation']>>>[] = [], { resolve, readCreation, finished } = tracker
+    /** The last answer about the holder of each ticket that was asked for. Only null says that nobody has it. */
+    const holders = new Map<string, Awaited<ReturnType<Desk['tracker']['owner']>> | undefined>()
+    return { keys, pages, readbacks, holders, tracker: over(tracker, {
+      async owner(where, name) { const claim = await tracker.owner(where, name); holders.set(name, claim); return claim },
+      ...(finished && { async finished(where, name) { const found = await finished.call(tracker, where, name); holders.set(name, found?.claim); return found } }),
       async search(where) { const page = await tracker.search(where); pages.push(page); return page },
       ...(resolve && { async resolve(where, key) { const found = await resolve.call(tracker, where, key); keys.set(key, found); return found } }),
       ...(readCreation && { async readCreation(where, key, name) { const row = await readCreation.call(tracker, where, key, name); readbacks.push(row); return row } }),
@@ -374,6 +387,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     const page = pages.at(-1), rows = page?.complete === true ? page.tickets.filter(row => row.ref === ticket) : []
     return rows.length === 1 && rows[0].project === project && rows[0].consumers.includes(ref) ? rows[0] : undefined
   }
+  /** `submitIntake` saves a change of this request under this name. */
+  const changeName = (key: string, { needs }: SavedStep, revised: Submission['revised']) => JSON.stringify([key, ref, [...needs].sort(), ...(revised?.seen ? [revised.version] : [])])
   /**
    * Does the answer show that this request itself reached the ticket? Its own create or extend answered, or its own change is saved there. The key of a correction alone can lead to the survivor of its ticket.
    * An approved content names needs and an outcome but no version, so it shows nothing here. A request that was never sent has saved nothing.
@@ -382,10 +397,23 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     if (result.kind !== 'already there') return true
     const corrects = step.corrects?.ref === result.ref ? undefined : step.corrects, key = stepKey(project, { workKey: step.workKey, ...(corrects && { corrects }) }), found = seen.keys.get(key)
     if (!step.filed || !found || found === 'unknown' || found.ref !== result.ref) return false
-    // `submitIntake` saves a change under this name, and a new correction under the marked one.
-    const change = JSON.stringify([key, ref, [...step.needs].sort(), ...(revised?.seen ? [revised.version] : [])]), row = seen.readbacks.at(-1)
+    // A new correction is saved under the marked name.
+    const change = changeName(key, step, revised), row = seen.readbacks.at(-1)
     const names = [change, ...(corrects ? [JSON.stringify(['first', change])] : [])]
     return [found.done?.applied, row?.key === key && row.ref === result.ref ? row.applied : undefined, rowOf(result.ref, seen)?.applied].some(applied => applied?.some(one => names.includes(one)))
+  }
+
+  /**
+   * Is an earlier open notice settled by this answer? Only if the notice is saved and no ticket that was asked for is without a holder.
+   * `submitIntake` answers `not confirmed` after an unclear read. A new ticket, or the first write of this change, has no earlier notice.
+   */
+  function closed(open: 'not confirmed' | 'interrupted', result: Extract<Result, { ref: string }>, revised: Submission['revised'], step: SavedStep, { pages, holders }: Answers) {
+    if (result.kind === 'created') return true
+    if (result.kind === 'extended' && open === 'interrupted') {
+      const row = pages.at(-1)?.tickets.find(one => one.ref === result.ref), name = changeName(stepKey(project, step), step, revised)
+      if (row && !row.inherited?.some(({ change }) => change === name)) return true
+    }
+    return result.notice === 'sent' && ![result.ref, step.corrects?.ref].some(ref => ref !== undefined && holders.get(ref) === null)
   }
 
   /**
@@ -415,7 +443,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
         // Its own saved change comes first. Read the ledger again for a guess, because another step can have been sent during the search.
         const proven = proof(step, revised, found, seen), row = 'readCreation' in tracker ? 'content' : rowOf(found.ref, seen)
         if (!corrects && !revised && !proven && !(row && inferable(ledger, ref, at, step, row))) return
-        Object.assign(step, { ticket: found.ref, how: 'existing', turn: turn + 1, ...(proven && { proven: found.ref }) })
+        // A look tells nobody, so a notice about a change is still open.
+        Object.assign(step, { ticket: found.ref, how: 'existing', turn: turn + 1, ...((corrects || revised) && { notice: 'not confirmed' }), ...(proven && { proven: found.ref }) })
         delete step.why
       })
     }
@@ -432,14 +461,14 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
   await lookBack()
   for (let i = 0; ; i++) {
     const grant = desk.grant(actor, project)
-    const next = enter<Coverage | { kind: 'step', step: SavedStep, revised: Submission['revised'], from?: string } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
+    const next = enter<Coverage | { kind: 'step', step: SavedStep, revised: Submission['revised'], open: ReturnType<typeof unresolved>, from?: string } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
       const halt = stop(ledger, now)
       if (halt) return halt
       const step = ledger.outcomes.get(ref)!.versions.at(-1)!.steps[i]
       if (step) {
         // The last linked correction of this step, in this version or an earlier one. Its worker gets the next change, too.
         const { versions } = ledger.outcomes.get(ref)!, last = versions.findLast(({ steps }) => steps.some(({ workKey, corrects }) => corrects && workKey === step.workKey))
-        return { kind: 'step', step, revised: revision(ref, versions, version - 1, step), from: last?.steps.find(({ workKey }) => workKey === step.workKey)!.corrects!.ref }
+        return { kind: 'step', step, revised: revision(ref, versions, version - 1, step), open: unresolved(versions, version - 1, step), from: last?.steps.find(({ workKey }) => workKey === step.workKey)!.corrects!.ref }
       }
       const outcome = show(ledger, ref, now), against = new Set(outcome.steps.flatMap(({ disputed }) => disputed ?? []))
       return { kind: 'view', outcome, sides: [...against].map(name => show(ledger, name, now)) }
@@ -456,7 +485,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       return ready.length < outcome.steps.length ? { kind: 'pending', outcome, ready } : { kind: 'covered', outcome }
     }
     if (next.kind !== 'step') return next
-    const { tracker, ...seen } = watch(desk.tracker), { revised, from } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
+    const { tracker, ...seen } = watch(desk.tracker), { revised, open, from } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
     /** Save that a request goes out, so a lost host leaves a visible gap. Then send it at once. */
     const send = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A) => {
       const marked = enter(store, project, true, (ledger, now) => {
@@ -500,7 +529,8 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       else {
         if (step.ticket !== result.ref) step.how = result.kind === 'created' ? 'new' : 'existing'
         checked.set(i, { ticket: result.ref, grant })
-        Object.assign(step, { ticket: result.ref, turn: step.turn + 1, notice: result.notice, ...(proof(step, revised, result, seen) && { proven: result.ref }) })
+        // An earlier open notice stays visible until it is settled. Applied and told are two things.
+        Object.assign(step, { ticket: result.ref, turn: step.turn + 1, notice: open && !closed(open, result, revised, step, seen) ? 'not confirmed' : result.notice, ...(proof(step, revised, result, seen) && { proven: result.ref }) })
         delete step.why
         // The original has the change after all, so no correction carries this step.
         if (step.corrects?.ref === result.ref) delete step.corrects

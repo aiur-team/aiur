@@ -10,8 +10,8 @@ type Transfer = { source: { ref: string, revision: string }, survivor: { ref: st
 type Content = { needs: readonly string[], consumer: string, corrects?: { ref: string, command: string, revision: string, done: string } }
 type Effect = Readonly<{ repoId: string, workKey: string, holder: string, op: string, generation: string, scope: string, digest: string }>
 
-/** One message for the owner of `owned`. `key` names it, `ref` is what it is about, and `other` is the key of a second notice about the same change. */
-type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string, other?: string }
+/** One message for the owner of `owned`. `key` names it, `ref` is what it is about, `other` is the key of a second notice about the same change, and `earlier` has more such keys. */
+type Notice = { project: string, key: string, to: string, generation: string, owned: string, ref: string, other?: string, earlier?: readonly string[] }
 /** A changed step of an outcome. `change` is its name for `applied`. */
 type Revised = { command: string, revision: string, change?: string }
 
@@ -198,7 +198,7 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     }
   }
 
-  function notify({ project, key, to, generation, owned, ref, other }: Notice) {
+  function notify({ project, key, to, generation, owned, ref, other, earlier = [] }: Notice) {
     return store.transact(project, (state, now) => {
       if (right(now) !== 'publish') throw new Error('not available')
       /** A message under this key, or one that settled it. Two messages can have settled the same key, so each one is a candidate. */
@@ -209,7 +209,8 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
       if (state.notices.has(key) || find(key)) return 'sent' as const
       if (!equal(owner(state, owned, now.ms), { holder: to, generation })) return 'stale' as const
       // A person who heard of a duplicate has heard of its survivor. `other` can be settled itself, and then the message that settled it counts.
-      const sent = other === undefined ? undefined : find(other, notice => notice.to === to && lasting(state, notice.ref) === lasting(state, ref))
+      let sent: ReturnType<typeof find>
+      for (const name of other === undefined ? earlier : [other, ...earlier]) sent ??= find(name, notice => notice.to === to && lasting(state, notice.ref) === lasting(state, ref))
       if (sent) {
         // Nothing that was settled before is lost, also if an older host has written its own key to `also`.
         sent.also ??= key
@@ -276,10 +277,10 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
 
     /**
      * Save one message for the owner of `owned`, once for each key. The right of the sender and the claim of the receiver are read
-     * in the same step as the recipient's access. Only an ownership change calls for another lookup. With `other` it decides like `tellOnce`.
+     * in the same step as the recipient's access. Only an ownership change calls for another lookup. With `other` or `earlier` it decides like `tellOnce`.
      */
     async tell(message: Notice) { return notify(message) },
-    /** The same, but a person who got the notice `other` about this ticket hears nothing more. That notice then settles this key for good. */
+    /** The same, but a person who got the notice `other`, or one of `earlier`, about this ticket hears nothing more. That notice then settles this key for good. */
     async tellOnce(message: Notice & { other: string }) { return notify(message) },
 
     /** The context side of one project, for a confirmed duplicate. */
