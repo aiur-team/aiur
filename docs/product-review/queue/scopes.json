@@ -92,28 +92,17 @@
   },
   "10461": {
     "files": [
-      "components/group-triggers/review.ts",
-      "components/group-triggers/review.test.ts",
-      "components/group-triggers/examples/REVIEW.md",
-      "scripts/packages/cases/lost-repair.handoff.test.mjs"
-    ],
-    "needs": {
-      "9128": 9548,
-      "9129": 9647
-    },
-    "ownerAction": "The installed test needs a maintainer. The second case stays held under #10417."
-  },
-  "10470": {
-    "files": [
-      "scripts/packages/cases/corrected-worker.handoff.test.mjs",
-      "scripts/ci/plan.test.mts"
+      "scripts/packages/cases/lost-wake.handoff.test.mjs",
+      "components/message-delivery/receipts.ts",
+      "components/group-triggers/examples/REVIEW.md"
     ],
     "needs": {
       "9063": 9497,
-      "9088": 9450,
-      "10345": 10353
+      "9128": 9548,
+      "9129": 9647,
+      "10417": 10622
     },
-    "ownerAction": "Installed consumer and three expected package lists only. Leave selection logic unchanged."
+    "ownerAction": "Installed fixture and two explanatory notes. Keep one dispatch and a single atomic endpoint operation. No live retry."
   },
   "10488": {
     "files": [
@@ -332,5 +321,28 @@
       "10661": 10675
     },
     "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
+  },
+  "10679": {
+    "files": [
+      "components/group-tickets/examples/served-evidence.mts",
+      "components/group-tickets/examples/served-evidence.test.mts"
+    ],
+    "needs": {
+      "9094": 9897,
+      "10541": 10577,
+      "10584": 10612
+    }
+  },
+  "10680": {
+    "files": [
+      "components/group-triggers/examples/audit-observer.mts",
+      "components/group-triggers/examples/audit-observer.test.mts"
+    ],
+    "needs": {
+      "9128": 9548,
+      "10583": 10614,
+      "10642": 10660,
+      "10663": 10670
+    }
   }
 }
