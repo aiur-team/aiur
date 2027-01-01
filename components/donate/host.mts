@@ -1,0 +1,408 @@
+#!/usr/bin/env node
+// The automated lead side of Donate. It hands comment numbers to the desk and publishes what the desk holds.
+// It adds no rule. It never releases files, merges, approves or runs anything from a pull request.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { Observation } from '../repository-mirror/observe.ts'
+import { checkpointSweep } from '../repository-mirror/sweep.ts'
+import { openDesk } from '../work-claims/examples/desk.mts'
+import { openLead } from './desk.mts'
+import { operationFor, readRequest, readReturn } from './pickup.ts'
+import { readOrderPage, type Pick } from './queue.ts'
+
+const repo = 'repos/aiur-team/aiur/'
+const file = 'contents/docs/product-review/queue/queue.json', branch = 'handoff/v1-lead'
+const minute = 60_000
+
+/** What one run may do. Each pass and the whole run are bounded. */
+export type Limits = {
+  /** End after this many checked returns. */
+  returns?: number
+  /** End at the latest after this time, and after as many passes. A clock that stands still cannot extend a run. */
+  minutes: number
+  /** Desk decisions in one pass, in total and for one GitHub account. */
+  perPass: number, perAccount: number
+  /** GitHub reads in one pass. The wait after it grows with the number used. */
+  reads: number
+}
+/** Limits for a first supervised trial. */
+export const trial: Limits = { minutes: 240, perPass: 4, perAccount: 2, reads: 250 }
+
+/** Runs the GitHub command line with fixed arguments and returns its output. */
+export type Exec = (args: string[], input?: string) => string
+/** Read any path of this repository, or publish new base64 content over the one file that still has this blob sha. */
+export type GitHub = { get(path: string): any, publish(content: string, sha: string): void }
+
+/** A failed GitHub call with its HTTP status, without its text. */
+export class Refused extends Error {
+  status: number
+  path: string
+  constructor(status: number, path: string) {
+    super('GitHub refused a call (' + (status || 'no answer') + ').')
+    this.status = status
+    this.path = path
+  }
+}
+
+/** The only two things that the host can do on GitHub: read this repository, and replace one file on one branch. */
+export function connect(exec: Exec): GitHub {
+  function call(args: string[], input?: string) {
+    try { return JSON.parse(exec(['api', '--hostname', 'github.com', '--method', ...args], input)) } catch (error) {
+      throw new Refused(Number(/\(HTTP (\d{3})\)/.exec(String((error as { stderr?: unknown }).stderr))?.[1] ?? 0), args[1].slice(repo.length))
+    }
+  }
+  return {
+    get: path => call(['GET', repo + path]),
+    // GitHub compares sha with the current file, so an update by anyone else is never overwritten.
+    publish: (content, sha) => void call(['PUT', repo + file, '--input', '-'],
+      JSON.stringify({ message: 'docs: update Donate claims from the desk [skip netlify]', branch, sha, content })),
+  }
+}
+
+/** A comment that waits for its turn. Only its number reaches the desk. `pass` is its last turn, `failed` counts refusals. */
+type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string, pass: number, failed: number }
+/** What waits for the desk, and the latest time seen. Losing it costs another read, never a second decision. */
+type Position = { waiting: Waiting[], pass: number, published: Claim[], returned: string[], clock: number }
+type Claim = [issue: number, generation: string, packetDigest: string]
+
+/** The run has to end and a person has to look. */
+class Halt extends Error {}
+/** This pass has used its GitHub reads. */
+class Spent extends Error {}
+/** What decides whose turn it is. */
+type Turn = { id: number, issue: number, account: number, pass: number, failed: number }
+const halt = (message: string): never => { throw new Halt(message) }
+const name = (row: Pick): Claim => [row.issue, row.generation, row.packetDigest]
+const among = (rows: Claim[]) => {
+  const keys = new Set(rows.map(row => row.join()))
+  return (row: Claim) => keys.has(row.join())
+}
+
+function openPosition(dir: string) {
+  const path = join(dir, 'host.json')
+  // Comments already handed on are only in this file. Without it the reader has to start again.
+  if (!existsSync(path)) rmSync(join(dir, readerFile), { force: true })
+  const empty: Position = { waiting: [], pass: 0, published: [], returned: [], clock: 0 }
+  const position: Position = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : empty
+  return { position, save() {
+    writeFileSync(path + '.next', JSON.stringify(position), { mode: 0o600, flush: true })
+    renameSync(path + '.next', path)
+  } }
+}
+
+/** Keep what the desk can read. Everything else in a comment is ignored, and its text is never kept. */
+function read(row: any): Waiting | undefined {
+  if (row?.user?.type !== 'User' || row.created_at !== row.updated_at) return
+  if (![row.id, row.user.id].every(Number.isSafeInteger)) return
+  const request = readRequest(row.body), back = readReturn(row.body), found = request ?? back
+  if (!found) return
+  return { id: row.id, issue: found.issue, account: row.user.id, kind: request ? 'request' : 'return',
+    op: request ? operationFor(row.user.id, request) : back!.op,
+    ...(request && { base: request.base }), pass: 0, failed: 0 }
+}
+
+const readerFile = 'host.reader.sqlite'
+const source = { repoId: '1241902373', scope: 'aiur', visibility: 'public' }
+const observed = (row: any): Observation => ({ ...source, kind: 'comment', objectId: String(row?.id ?? ''), version: row?.updated_at ?? '',
+  normalizedHash: createHash('sha256').update(String(row?.body)).digest('hex'), source: 'sweep' })
+
+/**
+ * Read new and changed comments in order, a few pages at a time. Repo Events keeps the position and every comment that
+ * was not handed on yet. Its file holds numbers, times and digests, never a text.
+ * @param since - Where a new file starts.
+ * @param hand - Takes one comment, or nothing if it is gone. False means later.
+ */
+function openReader(dir: string, get: GitHub['get'], since: string, hand: (id: number, row?: unknown) => boolean) {
+  const db = new DatabaseSync(join(dir, readerFile), { timeout: 5000 })
+  const fetch = (id: string) => {
+    try { return get('issues/comments/' + id) } catch (error) {
+      if (!(error instanceof Refused) || error.status !== 404) throw error
+    }
+  }
+  return { [Symbol.dispose]: () => db.close(), async read() {
+    for (let page = 0; page < 3; page++) {
+      const rows = new Map<string, unknown>()
+      let full = false
+      const { state, undelivered } = await checkpointSweep(source, db, {
+        async read({ since: cursor }) {
+          const from = cursor ?? since, found = get('issues/comments?sort=updated&direction=asc&per_page=100&since=' + encodeURIComponent(from))
+          if (!Array.isArray(found) || !found.every((row, i) => typeof row?.updated_at === 'string' &&
+            row.updated_at >= (i ? found[i - 1].updated_at : from.slice(0, 19)))) throw Error('Incomplete comment list.')
+          const until = found.at(-1)?.updated_at ?? from
+          full = found.length === 100
+          // Nothing of this page is saved, so the position stays before it.
+          if (full && until === from) halt('More than 100 comments changed in the second ' + until + '. Later comments are not read. A person must look.')
+          // Each page is a whole step that ends at its last time. An edit moves a comment to the end and can hide no other.
+          return { items: found.map(row => { const item = observed(row); rows.set(JSON.stringify(item), row); return item }), next: null, until }
+        },
+        // Two versions of one comment in the same second. Only a fresh read can tell.
+        async reread(item) {
+          const row = fetch(item.objectId)
+          return row ? observed(row) : { ...item, deleted: true }
+        },
+        async deliver(_event, item) {
+          return hand(Number(item.objectId), item.deleted ? undefined : rows.get(JSON.stringify(item)) ?? fetch(item.objectId))
+        },
+      }, 10)
+      if (!full || state !== 'complete' || undelivered) return
+    }
+  } }
+}
+
+/**
+ * Choose whose turn it is. Each ticket gets one turn before any gets a second, and the one that waited longest goes first.
+ * On one ticket the earlier comment goes first, and one that was refused goes behind the others.
+ * One account gets a few turns in each pass, so its flood cannot keep others away.
+ */
+export function turns<T extends Turn>(waiting: readonly T[], { perPass, perAccount }: { perPass: number, perAccount: number }): T[] {
+  const queues = [...Map.groupBy(waiting, ({ issue }) => issue).values()].map(rows => ({
+    last: Math.max(...rows.map(({ pass }) => pass)), rows: rows.sort((a, b) => a.failed - b.failed || a.id - b.id) }))
+  const order = queues.flatMap(({ last, rows }) => rows.map((row, turn) => ({ row, turn, last })))
+    .sort((a, b) => a.turn - b.turn || a.last - b.last || a.row.id - b.row.id)
+  const used = new Map<number, number>(), chosen: T[] = []
+  for (const { row } of order) {
+    const turn = used.get(row.account) ?? 0
+    if (chosen.length === perPass) break
+    if (turn >= perAccount) continue
+    used.set(row.account, turn + 1)
+    chosen.push(row)
+  }
+  return chosen
+}
+
+/** Only one host may use this folder. The lock ends with its process. */
+function alone(dir: string) {
+  const lock = new DatabaseSync(join(dir, 'host.lock.sqlite'), { timeout: 0 })
+  try { lock.exec('BEGIN EXCLUSIVE') } catch (error) {
+    lock.close()
+    if ((error as { errcode?: number }).errcode === 5) throw Error('Another host already uses this folder.')
+    throw error
+  }
+  return lock
+}
+
+const reason = (error: unknown) => !(error instanceof Error) || 'code' in error || error instanceof TypeError || error instanceof SyntaxError
+  ? 'Cannot read the desk or GitHub.' : error.message
+
+/** The host's surroundings. A test replaces them. */
+export type Setting = {
+  github: GitHub, head(): string, limits?: Partial<Limits>, clock?: () => number
+  /** Becomes true when a person asks for the end. The current step still finishes. */
+  stopping?: () => boolean
+  sleep?(ms: number): Promise<unknown>, log?(line: string): void
+}
+
+/**
+ * Repeat one pass until a limit, a stop or a fact that needs a person. Each pass starts from the desk, so a restart repeats nothing.
+ * Files stay held after a return. Nothing here can show that a donor stopped.
+ * @param dir - The lead's private folder. Only one host can use it at a time.
+ * @returns Why the run ended. `person` means that somebody has to look before the next start.
+ */
+export async function run(dir: string, setting: Setting): Promise<{ person: boolean, reason: string }> {
+  const { github, head, clock = Date.now, stopping = () => false, sleep = delay, log = console.log } = setting
+  const limits = { ...trial, ...setting.limits }
+  using _lock = alone(dir)
+  let reads = 0
+  const get = (path: string) => {
+    if (++reads > limits.reads) throw new Spent()
+    return github.get(path)
+  }
+  const lead = openLead(dir, { get, head, clock })
+  const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock)
+  const { position, save } = openPosition(dir)
+  const end = clock() + limits.minutes * minute
+  using comments = openReader(dir, get, new Date(clock() - 7 * 24 * 60 * minute).toISOString(), (id, row) => {
+    if (position.waiting.length >= 500) return false
+    const rest = position.waiting.filter(other => other.id !== id), found = read(row)
+    // A changed comment loses its place. The desk would refuse it as well.
+    if (found || rest.length < position.waiting.length) {
+      position.waiting = found ? [...rest, found] : rest
+      save()
+    }
+    return true
+  })
+
+  /** With an earlier time the desk cannot decide, and a live pickup would look expired. */
+  function steady() {
+    const at = clock()
+    if (at < position.clock) throw Error('The clock moved back.')
+    position.clock = at
+  }
+
+  /** Every delivery that this desk ever confirmed for the public list, also after a release. */
+  function known() {
+    const rows = readdirSync(dir).filter(file => file.endsWith('.pickup.json'))
+      .map(file => desk.lookup(JSON.parse(readFileSync(join(dir, file), 'utf8')).op)?.assignment)
+    return among(rows.flatMap(row => row ? [[Number(row.workKey), row.generation, row.packetDigest]] : []))
+  }
+
+  /** Read the public queue and compare it with the desk. Reads for publishing do not count against the limit of a pass. */
+  async function queue() {
+    const row = github.get(file + '?ref=' + encodeURIComponent(branch))
+    const page = await readOrderPage(() => row)
+    return { page, sha: row.sha as string, text: Buffer.from(row.content, 'base64').toString('utf8') }
+  }
+
+  /** Change only the claims. A queue file in another format is left alone. */
+  async function write(claims: Pick[]) {
+    const { page, sha, text } = await queue()
+    if (JSON.stringify(page, null, 2) + '\n' !== text) halt('The queue file has another format.')
+    const next = JSON.stringify({ ...page, claims }, null, 2) + '\n'
+    if (next === text) return
+    github.publish(Buffer.from(next).toString('base64'), sha)
+    if ((await queue()).text !== next) throw Error('Publication not confirmed.')
+    log('Published ' + claims.length + ' claims.')
+  }
+
+  async function check() {
+    const { page } = await queue(), base = github.get('git/ref/heads/v1').object.sha
+    if (page.mode !== 'pickup') halt('The queue is not open for pickup.')
+    if (head() !== base || page.base !== base) halt('V1 moved. Refresh the queue and this checkout.')
+    const published = (page.claims ?? []).map(name), open = among(lead.claims().map(name))
+    if (!published.every(known())) halt('The queue names a pickup that this desk does not know. Another or an older desk may exist.')
+    if (!position.published.filter(open).every(among(published))) halt('A published claim is missing from the queue.')
+    return base as string
+  }
+
+  async function publish() {
+    await check()
+    steady()
+    const claims = lead.claims().sort((a, b) => a.issue - b.issue)
+    await write(claims)
+    position.published = claims.map(name)
+    save()
+  }
+
+  /** A donor can take back a request that nobody answered. Confirming it later would hold files for nobody. */
+  function withdraw() {
+    for (const back of position.waiting.filter(row => row.kind === 'return')) {
+      const ask = position.waiting.find(row => row.kind === 'request' && row.op === back.op && row.account === back.account)
+      // With any saved decision the desk handles both lines itself.
+      if (!ask || existsSync(join(dir, back.op + '.pickup.json'))) continue
+      position.waiting = position.waiting.filter(row => row !== ask && row !== back)
+      log('Request on #' + ask.issue + ': withdrawn before an answer.')
+    }
+  }
+
+  async function decide(row: Waiting) {
+    const done = () => { position.waiting = position.waiting.filter(({ id }) => id !== row.id) }
+    const label = (row.kind === 'request' ? 'Request' : 'Return') + ' on #' + row.issue + ': '
+    row.pass = position.pass
+    steady()
+    try {
+      if (row.kind === 'return') {
+        const { op, recorded } = await lead.handback(row.id)
+        if (recorded && !position.returned.includes(op)) position.returned.push(op)
+        done()
+        log(label + (recorded ? 'checked.' : 'not recorded and not counted, because this pickup had expired or ended.') + ' Its files stay held.')
+      } else {
+        const { result } = await lead.take(row.id)
+        // Blocked is no decision. Earlier work on these files is unresolved. A conflict can come from the desk's clock.
+        if (result === 'conflict') row.failed++
+        else if (result !== 'blocked') done()
+        log(label + result + '.')
+      }
+    } catch (error) {
+      if (error instanceof Refused && error.status === 404 && error.path === 'issues/comments/' + row.id) {
+        done()
+        log(label + 'the comment is gone.')
+      } else if (error instanceof Refused || error instanceof Spent || (error as { code?: unknown }).code) throw error
+      else {
+        row.failed++
+        log(label + 'not accepted. ' + reason(error))
+      }
+    }
+    save()
+  }
+
+  async function pass() {
+    reads = 0
+    position.pass++
+    const base = await check()
+    // Publish first. An earlier run may have decided something that nobody has seen yet.
+    await publish()
+    try {
+      await comments.read()
+      // A request names its V1 commit, so it can never be accepted after V1 moved.
+      position.waiting = position.waiting.filter(row => row.kind === 'return' || row.base === base)
+      withdraw()
+      save()
+      // A refused comment waits longer each time, up to half an hour. A donor at their limit is refused as well.
+      const ready = position.waiting.filter(row => !row.failed || position.pass - row.pass >= Math.min(2 ** row.failed, 30))
+      // A return makes room for the next request of the same donor, so it goes first.
+      for (const row of turns(ready, limits).sort((a, b) => Number(a.kind === 'request') - Number(b.kind === 'request'))) {
+        if (stopping()) break
+        await decide(row)
+      }
+    } catch (error) {
+      if (!(error instanceof Spent)) throw error
+      log('Read limit of this pass reached. The rest waits for the next one.')
+    }
+    await publish()
+  }
+
+  async function repeat() {
+    for (let failures = 0, passes = 0; ; passes++) {
+      if (stopping()) return 'Stopped by a person.'
+      if (clock() >= end || passes >= limits.minutes) return 'The time limit is reached.'
+      try {
+        await pass()
+        failures = 0
+      } catch (error) {
+        if (error instanceof Halt) throw error
+        log('Pass not finished. ' + reason(error))
+        if (++failures === 10) halt('Ten passes failed in a row.')
+      }
+      if (limits.returns && position.returned.length >= limits.returns && !failures) return 'The planned returns are checked.'
+      // Stay below 3000 reads in an hour. After a failure wait longer each time.
+      await sleep(Math.min(Math.max(minute, reads * 1200, failures && minute * 2 ** failures), 15 * minute, Math.max(end - clock(), 0)))
+    }
+  }
+
+  // The published claims stay as they are in every case.
+  try {
+    const reason = await repeat()
+    position.returned = []
+    save()
+    return { person: false, reason }
+  } catch (error) {
+    if (!(error instanceof Halt)) throw error
+    return { person: true, reason: error.message }
+  }
+}
+
+async function main([action, dir, ...rest]: string[]) {
+  const usage = 'Use run with the private folder, then --returns and --minutes if needed.'
+  if (action !== 'run' || !dir || rest.length % 2) throw Error(usage)
+  const limits: Partial<Limits> = {}
+  for (let i = 0; i < rest.length; i += 2) {
+    const [flag, value] = rest.slice(i, i + 2), number = Number(value)
+    if (!/^[1-9]\d{0,3}$/.test(value) || (flag !== '--returns' && flag !== '--minutes') || (flag === '--minutes' && number > 1440)) throw Error(usage)
+    limits[flag === '--returns' ? 'returns' : 'minutes'] = number
+  }
+  const root = resolve(import.meta.dirname, '../..')
+  const command = (name: string, args: string[], input?: string) => execFileSync(name, args,
+    { cwd: root, encoding: 'utf8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024, input, stdio: ['pipe', 'pipe', 'pipe'] })
+  if (command('git', ['status', '--porcelain'])) throw Error('Use a clean trusted checkout.')
+  const ended = new AbortController()
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => ended.abort())
+  const answer = await run(dir, {
+    github: connect((args, input) => command('gh', args, input)),
+    head: () => command('git', ['rev-parse', 'HEAD']).trim(), limits,
+    stopping: () => ended.signal.aborted,
+    sleep: ms => delay(ms, undefined, { signal: ended.signal }).catch(() => {}),
+  })
+  console.log(answer.reason, answer.person ? 'A person must look before the next start.' : '')
+  if (answer.person) process.exitCode = 2
+}
+
+if (import.meta.main) {
+  main(process.argv.slice(2)).catch(error => {
+    console.error('Host not running.', reason(error))
+    process.exitCode = 2
+  })
+}
