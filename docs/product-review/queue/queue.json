@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.36",
+  "revision": "2027-01-01.37",
   "base": "bdb2cff3ef34416932e1690e056acdb07836710b",
-  "taken": "2027-01-01 06:32:49 UTC",
+  "taken": "2027-01-01 06:33:57 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -125,7 +125,6 @@
     "10404",
     "10291",
     "10521",
-    "10526",
     "10447",
     "10488",
     "10538",
@@ -1254,7 +1253,6 @@
       "scope": "V1 verification",
       "outcome": "Hosted check for #10537 timed out with 158 component files finished. Cost the same checks in parallel within the existing limit. No workflow changes yet.",
       "holds": [
-        "PR #10537",
         "assessment · Cloud C"
       ],
       "files": [
@@ -2267,10 +2265,8 @@
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
-      "outcome": "Carry saved ea98a6f4 forward with the one test-list entry. Require a fresh three-file reservation after the open file hold clears. No change to test selection.",
-      "holds": [
-        "PR #10537"
-      ],
+      "outcome": "Resume ea98a6f4 with the one selected test-list entry. Require a fresh three-file reservation after #10537 closed without a merge. No change to selection.",
+      "holds": [],
       "files": [
         "components/group-runner/examples/recover-report.mts",
         "components/group-runner/examples/recover-report.test.mts",
@@ -2324,6 +2320,9 @@
       }
     },
     "10538": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10538#issuecomment-8274908897"
+      ],
       "question": "Can an unchanged set of target paths hide a changed input required for the current run?",
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
