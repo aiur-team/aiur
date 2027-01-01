@@ -38,6 +38,7 @@ Each ticket in the published `queue.json` needs an entry in `donations`. A missi
 
 - `files` lists every file that the draft must change, and nothing else. Only component files can be named. Donate and Work Claims, agent rules, package manifests and lock files, CI and repository scripts always wait for the owner. Example guides in Donate and Work Claims can be named. An original ticket also keeps the files of its reviewed packet. Only such a packet can open a `SKILL.md`.
 - `needs` maps each completed prerequisite to the V1 PR that delivered it. Use `{}` if there is none. Open ones belong in `dependencies`.
+- An open V1 pull request holds the ticket that it works on and every ticket that may not run beside that one. Its branch (`donate/N`, `aiur/N-…`), its title (`#N`) or a linking word in its text shows this, such as “Refs #N”, “Advances #N”, “Part 2 of #N” or “Closes #N”, also before a list of tickets. “Follow-up to #N” and other mentions as background hold nothing. Changed files always count.
 - `holds` lists visible reasons to wait, for example an operator's ticket. A `hold` or `agent:blocked` label on GitHub also stops a ticket at once.
 - `ownerAction` is optional. It names the step of mixed work that stays with the owner.
 
@@ -50,16 +51,27 @@ For the lead, on the machine with the one [Work Claims desk](../work-claims/exam
 ```sh
 desk=components/donate/desk.mts
 node "$desk" take "$private" COMMENT_NUMBER 72
-node "$desk" watch "$private" OPERATION
 node "$desk" claims "$private"
 node "$desk" handback "$private" COMMENT_NUMBER
 node "$desk" release "$private" PICKUP --stopped --checked
 ```
 
-1. `take` reads one request with its author from GitHub, checks the ticket, queue and scope again, then reserves for the given hours. Repeat it after a lost reply. `lost` is final for that request, so release finished work before you decide the next one. `blocked` means that earlier work is unresolved. If internal work held this ticket before, add its last generation as the last argument. One account works on one ticket and can have at most three that are not released. The commands take turns on the private folder, also after a crash.
-2. `watch` lists internal work from the same desk, so donors are not offered its files.
-3. Put the output of `claims` in the `claims` field of the published `queue.json` after every change. Keep that file's `base` at the current V1 commit. Expired and returned pickups stay listed without a usable name.
-4. `handback` checks the donor's return against the ticket and the exact files of their PR, and records it. If the PR changes later, record a new return. Check yourself that they stopped and where their edits are, then `release`. An open PR keeps its files. Add `--revise` only so that its author can ask again. If a donor never returns, [reconcile at the desk](../work-claims/examples/README.md).
+1. `take` reads one request with its author from GitHub, checks the ticket, queue and scope again, then reserves for the given hours. It asks the [Scheduler](../group-scheduler/examples/README.md) for this donor's next ticket with the desk's current claims. Repeat it after a lost reply. A confirmed request keeps its first answer.
+
+   | Answer | Meaning |
+   | --- | --- |
+   | `confirmed` | The donor may start once you publish the claims. |
+   | `refresh queue` | Another ticket comes first for this donor now, or none can start. Nothing is reserved. Keep the request and decide again after the order changes. |
+   | `withdrawn` | The donor returned this request on its ticket before you decided. Nothing is reserved. |
+   | `blocked` | Other work on this desk holds the ticket or a file. Nothing is decided. Keep the request and decide again after its release. |
+   | `lost`, `conflict` | Final for this request. The desk refused it, for example because internal work did not use the shared lock. |
+   | `ended` | This pickup was confirmed and has ended. |
+
+   A message that starts with “Hold.” decides nothing either. Repeat it until you get an answer, unless V1 has moved. The donor cannot see a request that you drop.
+
+   One account works on one ticket and can have at most three that are not released. The commands take turns on the private folder, also after a crash. Internal work that reserves on this desk uses the same lock, `exclusive` of `openLead`.
+2. Put the output of `claims` in the `claims` field of the published `queue.json` after every change. Keep that file's `base` at the current V1 commit. Expired and returned pickups stay listed without a usable name. `claims` reads all unresolved tickets from the desk, also internal ones. Nobody has to announce them. Work without a ticket number is not on the page, but `take` respects its files. `claims` then names them on standard error. Put a queue hold on each ticket that needs one. Otherwise every donor is sent to a ticket that you cannot confirm.
+3. `handback` checks the donor's return against the ticket and the exact files of their PR, and records it. The answer names `pr` only for a draft that it checked. If the PR changes later, record a new return. Check yourself that they stopped and where their edits are, then `release`. An open PR keeps its files. Add `--revise` only so that its author can ask again. If a donor never returns, [reconcile at the desk](../work-claims/examples/README.md).
 
 Keep exactly one desk. A second one, or a copied record from a donor's Git folder, would allow two writers. The desk cannot stop a donor's editor or a push to their fork.
 

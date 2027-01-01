@@ -5,30 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 import { formatRequest, formatReturn, operationFor, ownPickup, packetFor, prepare, readRequest, readReturn } from './pickup.ts'
-import { root } from './plan.mjs'
-import { entry, project } from './test-services.mjs'
-
-// Real queued tickets with simulated file names. None of them is an example or has an original packet.
-const tasks = [
-  {issue:10238,title:'Tickets · recover abandoned work',file:'components/group-tickets/examples/abandoned.test.mts'},
-  {issue:10153,title:'V1 verification · compare coverage',file:'components/group-testing/examples/coverage.md'},
-  {issue:10376,title:'Dashboard · Build navigation',file:'components/dashboard/examples/build/keyboard.mjs'},
-].map(({file,...task})=>({...task,caller:'One bounded result for '+task.issue,files:[file],needs:[]}))
-const [first,second,third] = tasks
-const hour = 3_600_000
-const begin = issue => ['start',issue,'--spare-only']
-
-function setup(t,rows=tasks) {
-  const world = project(t,root,rows)
-  const location = createDesk(join(world.home,'desk.sqlite'),'1241902373')
-  world.write(join(world.lead,'location.json'),JSON.stringify(location))
-  const publish = (env={}) => world.publish({claims:world.desk(env,'claims').value})
-  /** The requests of one ticket, as comment numbers. */
-  const requests = issue => world.comments().filter(row=>row.body.startsWith('Donate pickup') &&
-    row.issue_url.endsWith('/'+issue)).map(row=>row.id)
-  const branch = (donor,issue) => donor.git('switch','-C','donate/'+issue)
-  return {...world,location,publish,set:world.publish,requests,branch,desk:(...args)=>world.desk({},...args),deskAt:world.desk}
-}
+import { begin, entry, first, given, hold, hour, second, setup, tasks, third } from './test-services.mjs'
 
 test('a line names the exact scope, and only its checkout recognizes the published pickup', () => {
   const base = 'a'.repeat(40), now = 1000
@@ -65,16 +42,19 @@ test('two fresh checkouts ask for one ticket at once: one starts, the other cann
   const a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58), c = w.checkout('c',second.issue,59)
   for (const [donor,task] of [[a,first],[b,first],[c,second]]) w.branch(donor,task.issue)
   assert.match(a.run('next').text,new RegExp('Candidate #'+first.issue+', P1, queue position 1\\.'))
-  const asked = await Promise.all([a.race('request',first.issue,'--post'),b.race('request',first.issue,'--post'),
-    c.race('request',second.issue,'--post')])
+  const asked = await Promise.all([a.race('request',first.issue,'--post'),b.race('request',first.issue,'--post')])
+  w.front(second)
+  asked.push(c.run('request',second.issue,'--post'))
+  w.front(first)
   for (const reply of asked) assert(reply.ok,reply.text)
   // A request alone starts nothing.
   for (const [donor,task] of [[a,first],[b,first],[c,second]])
     assert.match(donor.run(...begin(task.issue)).text,/No confirmed pickup/)
   const [one,two] = w.requests(first.issue), [three] = w.requests(second.issue)
-  const decided = await Promise.all([one,two,three].map(id=>w.deskRace({},'take',id)))
+  const decided = await Promise.all([one,two].map(id=>w.deskRace({},'take',id)))
+  decided.push(w.desk('take',three))
   for (const reply of decided) assert(reply.ok,reply.text)
-  assert.deepEqual(decided.slice(0,2).map(row=>row.value.result).sort(),['confirmed','lost'])
+  assert.deepEqual(decided.slice(0,2).map(row=>row.value.result).sort(),['blocked','confirmed'])
   assert.equal(decided[2].value.result,'confirmed')
   w.publish()
   const started = await Promise.all([a.race(...begin(first.issue)),b.race(...begin(first.issue)),c.race(...begin(second.issue))])
@@ -86,7 +66,7 @@ test('two fresh checkouts ask for one ticket at once: one starts, the other cann
   const loser = [a,b][1-winner]
   assert.match(started[1-winner].text,/Another pickup holds this ticket or file/)
   for (const args of [['verify',first.issue],['ready',first.issue],['request',first.issue,'--post']]) assert(!loser.run(...args).ok)
-  // The losing request stays lost. The next independent ticket is still open.
+  // The losing request says so. The next independent ticket is still open.
   assert.match(loser.run('next').text,/did not win or has ended[^]*\nNext: .* return 10238 --post$/m)
   assert(loser.run('return',first.issue,'--post').ok)
   assert.match(loser.run('next').text,new RegExp('#'+third.issue+','))
@@ -96,7 +76,7 @@ test('one donor with two checkouts of the same ticket still gets a single writer
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue)
   for (const donor of [a,b]) { w.branch(donor,first.issue); assert(donor.run('request',first.issue,'--post').ok) }
   const results = w.requests(first.issue).map(id=>w.desk('take',id).value.result)
-  assert.deepEqual(results,['confirmed','lost'])
+  assert.deepEqual(results,['confirmed','blocked'])
   w.publish()
   assert.equal([a,b].filter(donor=>donor.run(...begin(first.issue)).ok).length,1)
 })
@@ -111,9 +91,8 @@ test('internal work on one shared file wins or loses at the same desk', t => {
   const held = internal.reserve(task)
   assert.equal(typeof held,'object')
   const [id] = w.requests(first.issue)
-  assert.equal(w.desk('take',id).value.result,'lost')
-  // Published, the same hold also steers the next donor to other work.
-  assert(w.desk('watch','internal-1').ok)
+  assert.equal(w.desk('take',id).value.result,'blocked')
+  // Nobody announced it to Donate. Published, the same hold also steers the next donor to other work.
   w.publish()
   assert.deepEqual(w.page.claims.map(row=>row.issue),[10999])
   assert(!JSON.stringify(w.page.claims).match(/internal-1|maintainer/))
@@ -247,7 +226,7 @@ test('a returned draft keeps its files until the PR closes, and the file list is
   const back = w.comments().find(row=>row.body.startsWith('Donate return')).id
   assert.match(w.deskAt({...published,FILES:'["V1.md"]'},'handback',back).text,/exactly the assigned files/)
   assert.match(w.deskAt({...published,PUBLISHED:'f'.repeat(40)},'handback',back).text,/another head/)
-  assert.deepEqual(w.deskAt(published,'handback',back).value,{op,recorded:true})
+  assert.deepEqual(w.deskAt(published,'handback',back).value,{op,pr:701,recorded:true})
   w.publish()
   assert.equal(w.page.claims.length,1)
   assert.notEqual(w.page.claims[0].op,op)
@@ -291,15 +270,6 @@ const commit = (w,donor,text='// fixture\n') => {
   donor.git('commit','-m','fixture')
   return Object.assign(donor.env,{ISSUE:String(first.issue),PUBLISHED:donor.git('rev-parse','HEAD'),FILES:JSON.stringify(first.files)})
 }
-const given = w => w.comments().filter(row=>row.body.startsWith('Donate return')).sort((x,y)=>x.id-y.id).at(-1).id
-function hold(w,donor) {
-  w.branch(donor,first.issue)
-  assert(donor.run('request',first.issue,'--post').ok)
-  const {op} = w.desk('take',w.requests(first.issue).at(-1)).value
-  w.publish()
-  return op
-}
-
 test('a new V1 commit ends the pickup with a clear way out', t => {
   const w = setup(t), a = w.checkout('a',first.issue), op = hold(w,a)
   assert(a.run(...begin(first.issue)).ok && a.run('stop').ok)
@@ -359,7 +329,20 @@ test('a saved request without a decision is checked again, and half a file stops
   w.set({holds:[]})
   assert.match(w.deskAt({...later,OWNER:'99'},'take',mine(58)).text,/assigned/)
   w.write(join(w.lead,'interrupted.tmp'),'')
-  assert.equal(w.deskAt(later,'take',mine(58)).value.result,'confirmed')
+  // A process died after saving this request, before the desk saw it. Then someone else has the ticket in between.
+  const {body} = w.comments().find(row=>row.id===mine(58)), stale = operationFor(58,readRequest(body))
+  w.write(join(w.lead,stale+'.pickup.json'),JSON.stringify({op:stale,account:58,task:{workKey:String(first.issue),expectedGeneration:'1'}}))
+  const c = w.checkout('c',first.issue,59)
+  c.env.SHIFT = later.SHIFT
+  assert(c.run('request',first.issue,'--post').ok)
+  const between = w.deskAt(later,'take',mine(59)).value
+  assert.equal(between.generation,'2')
+  assert(c.run('return',first.issue,'--post').ok)
+  const back = w.comments().find(row=>row.user.id===59 && row.body.startsWith('Donate return')).id
+  assert(w.deskAt(later,'handback',back).ok && w.deskAt(later,'release',between.op,'--stopped','--checked').value.released)
+  const {result,generation} = w.deskAt(later,'take',mine(58)).value
+  assert.deepEqual([result,generation],['confirmed','3'])
+  assert.equal(w.deskAt(later,'take',mine(58)).value.generation,'3')
   assert(w.deskAt(later,'claims').ok)
 })
 
@@ -372,6 +355,8 @@ test('two commands in one checkout keep one request, and a return must reach the
   assert.match(a.run('request',second.issue,'--post').text,/Post it first/)
   assert(a.run('return',first.issue,'--post').ok)
   a.env.ISSUE = String(second.issue)
+  assert.match(a.run('request',second.issue,'--post').text,/#10238 comes before #10153 now\. Nothing posted/)
+  w.front(second)
   assert(a.run('request',second.issue,'--post').ok)
 })
 
@@ -414,11 +399,12 @@ test('the queue shows every reason, takes in a new ticket and returns a released
 test('tickets that must follow each other are not both confirmed, and only the donor can return a pickup', t => {
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
   w.set({conflicts:[[String(first.issue),String(second.issue)]]})
-  for (const [donor,task] of [[a,first],[b,second]]) assert(donor.run('request',task.issue,'--post').ok)
+  for (const [donor,task] of [[b,second],[a,first]]) { w.front(task); assert(donor.run('request',task.issue,'--post').ok) }
   const {op} = w.desk('take',w.requests(first.issue)[0]).value
   // Not published yet. The desk already knows.
   assert.match(w.desk('take',w.requests(second.issue)[0]).text,/Must follow #10238/)
-  const row = w.comments()[0], id = 99999
+  const row = w.comments().find(row=>row.user.id===57), id = 99999
+  w.publish()
   w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...row,id,user:{id:58,type:'User'},body:formatReturn({issue:first.issue,op})}))
   assert.match(w.desk('handback',id).text,/Not this donor/)
   // The owner of this pickup cannot return somebody else's PR either.
@@ -437,7 +423,7 @@ test('next tells a new contributor one reason and one next step in every case', 
     'https://github.com/aiur-team/aiur/issues/10238 ',first.title+' ','Result: '+first.caller+' ','Files: '+first.files[0],
     'Next: node components/donate/donate.mjs check 10238'].join('\n'))
   w.set({mode:'planning'})
-  says(a,true,'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456.')
+  says(a,true,'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
   w.set({mode:'pickup'})
   hold(w,a)
   for (const task of [second,third]) w.page.donations[task.issue].holds = ['waiting · review']
@@ -460,6 +446,7 @@ test('one account holds one ticket at work and at most three in all, and others 
   const w = setup(t,[...tasks,...more]), ops = []
   const ask = (name,task,account=57) => {
     const donor = w.checkout(name,task.issue,account)
+    w.front(task)
     assert(donor.run('request',task.issue,'--post').ok)
     return {donor,id:w.requests(task.issue).at(-1)}
   }
@@ -492,6 +479,7 @@ test('three waiting returns do not stop an author from answering a review', t =>
   const w = setup(t,[...tasks,extra])
   for (const task of tasks) {
     const donor = w.checkout('d'+task.issue,task.issue)
+    w.front(task)
     assert(donor.run('request',task.issue,'--post').ok)
     assert.equal(w.desk('take',w.requests(task.issue)[0]).value.result,'confirmed')
     assert(donor.run('return',task.issue,'--post').ok && w.desk('handback',given(w)).ok)
@@ -506,13 +494,13 @@ test('simultaneous decisions: serialized tickets and one account each get a sing
   for (let i=0; i<4; i++) {
     const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58), c = w.checkout('c',third.issue)
     w.set({conflicts:[[String(first.issue),String(second.issue)]]})
-    for (const [donor,task] of [[a,first],[b,second],[c,third]]) assert(donor.run('request',task.issue,'--post').ok)
+    for (const [donor,task] of [[c,third],[b,second],[a,first]]) { w.front(task); assert(donor.run('request',task.issue,'--post').ok) }
     const id = task => w.requests(task.issue)[0]
     // The first and second must follow each other. The first and third belong to one account.
     const got = await Promise.all([first,second,third].map(task=>w.deskRace({},'take',id(task))))
     const won = got.map(row=>row.value?.result==='confirmed')
-    assert(won[0] ? !won[1] && !won[2] : won[1] && won[2],got.map(row=>row.text).join())
-    for (const row of got) if (!row.ok) assert.match(row.text,/Must follow|has not returned/)
+    assert.deepEqual(won,[true,false,false],got.map(row=>row.text).join())
+    for (const row of got.slice(1)) assert.match(row.text,/Must follow|has not returned|refresh queue/)
   }
   // A process that dies while it decides leaves nothing that blocks the next one.
   const w = setup(t)
@@ -528,6 +516,7 @@ test('a return fits only its own ticket and its exact files, also for two ticket
   const w = setup(t,[first,wide,third]), ops = {}
   for (const task of [first,wide]) {
     const donor = w.checkout('d'+task.issue,task.issue)
+    w.front(task)
     assert(donor.run('request',task.issue,'--post').ok)
     ops[task.issue] = w.desk('take',w.requests(task.issue)[0]).value.op
     if (task===first) assert(donor.run('return',task.issue,'--post').ok && w.desk('handback',given(w)).ok)
@@ -643,6 +632,12 @@ test('the printed revision and return commands work as they stand', t => {
   const w = setup(t), a = w.checkout('a',first.issue)
   w.branch(a,first.issue)
   const env = {...commit(w,a)}
+  assert(a.run('request',first.issue,701).ok)
+  w.set({mode:'planning'})
+  const unseen = a.follow(a.run('next').text)
+  assert.match(unseen.line,/ return 10238 701$/)
+  assert.match(unseen.text,/never posted/)
+  w.set({mode:'pickup'})
   assert(a.run('request',first.issue,701,'--post').ok)
   assert.equal(w.deskAt(env,'take',w.requests(first.issue)[0]).value.result,'confirmed')
   w.publish()
@@ -719,7 +714,7 @@ test('a paused queue still shows a held pickup, and an unposted return is not ca
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
   hold(w,a)
   w.set({mode:'planning'})
-  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456.')
+  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
   const paused = a.run('next')
   assert(paused.ok)
   assert.match(paused.text,/^The queue is paused, and this checkout still has its request or pickup of #10238\.[^]*Shared pickup is pending\./)

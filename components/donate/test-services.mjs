@@ -1,12 +1,14 @@
 // Simulated GitHub, provider and clock. Git, the command lines, files and the lead's desk stay real.
 import cp, { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import assert from 'node:assert/strict'
+import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 const {env} = process
 const self = import.meta.filename
-let reads = 0
+let reads = 0, looks = 0, heads = 0, bases = 0
 const json = (file,otherwise) => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : otherwise
 
 function install() {
@@ -15,6 +17,12 @@ function install() {
   globalThis.fetch = async url => {
     if (!url.startsWith('https://platform.claude.com/')) throw Error('unexpected destination')
     return {ok:true,url,headers:new Headers(),text:()=> '| Claude API ID | `claude-opus-6-2` |'}
+  }
+  // The process dies right after it has put this file in place.
+  const rename = fs.renameSync
+  if (env.DIE) fs.renameSync = (from,to) => {
+    rename(from,to)
+    if (to.endsWith(env.DIE)) process.kill(process.pid,'SIGKILL')
   }
   const real = cp.execFileSync
   cp.execFileSync = (name,args,opts) => {
@@ -59,7 +67,7 @@ function github(api,write) {
     return response
   }
   if (api==='user') return env.SIGNED_OUT ? {} : user
-  if (api==='git/ref/heads/v1') return {object:{sha:env.BASE}}
+  if (api==='git/ref/heads/v1') return {object:{sha:env.LANDED && bases++ ? env.LANDED : env.BASE}}
   if (api==='contents/docs/product-review/queue/queue.json?ref=handoff%2Fv1-lead')
     // A later read in the same command can see a newer queue.
     return {type:'file',encoding:'base64',content:readFileSync(join(env.REMOTE,env.SWAP && reads++ ? env.SWAP : 'queue.json')).toString('base64')}
@@ -67,8 +75,20 @@ function github(api,write) {
   if (line) return json(join(lines,line[1]+'.json'))
   const issue = issues.find(row=>api==='issues/'+row.number || api.startsWith('issues/'+row.number+'/'))
   if (issue && api==='issues/'+issue.number) return issue
+  // A return can reach the ticket while the lead decides: just before or just after the last look at its comments.
+  if (env.LATE && posted.some(row=>api.endsWith('since='+encodeURIComponent(row.created_at))) && ++looks===2) {
+    if (env.LATE==='rival') {
+      // Internal work that ignores the shared lock.
+      const {location,task,release} = JSON.parse(env.RIVAL), desk = openDesk(location), row = desk.reserve(task)
+      if (release) desk.acknowledge(row) && desk.returnEvidence(row,release) && desk.release(row,release)
+      return posted
+    }
+    const arrive = () => renameSync(join(env.REMOTE,'late.json'),join(lines,'90001.json'))
+    if (env.LATE==='before') return arrive(), readdirSync(lines).map(name=>json(join(lines,name)))
+    return arrive(), posted
+  }
   if (issue && api.startsWith('issues/'+issue.number+'/comments?per_page=100&since='))
-    return env.HIDDEN ? [] : [...notes,...posted.filter(row=>row.issue_url.endsWith('/'+issue.number))]
+    return env.HIDDEN ? [] : env.CROWDED ? Array(100).fill({}) : [...notes,...posted.filter(row=>row.issue_url.endsWith('/'+issue.number))]
   // Several open drafts of one donor, each with its own branch and files.
   const drafts = JSON.parse(env.PULLS ?? '[]').map(row => ({number:row.number,state:'open',merged:false,user:{...user,id:57},
     title:'Draft',body:'Refs #'+row.issue,base:{ref:'v1'},head:{ref:'donate/'+row.issue,sha:row.head},files:row.files}))
@@ -79,6 +99,8 @@ function github(api,write) {
     const pr = {number:701,state:env.PR_STATE??'open',merged:false,auto_merge:null,user:{...user,id:57},comments:0,review_comments:0,
       base:{ref:'v1',sha:env.BASE,repo:{id:1241902373,full_name:'aiur-team/aiur'}},
       head:{ref:'donate/'+env.ISSUE,sha:env.PUBLISHED,repo:{fork:true,id:201,owner:{...user,id:57}}}}
+    // The draft can get a new head between two reads.
+    if (env.MOVED && api==='pulls/701' && heads++) return {...pr,head:{...pr.head,sha:env.MOVED}}
     if (api==='pulls/701' || api==='pulls/702') return pr
     if (/^pulls\/70[12]\/files\?per_page=100$/.test(api)) return JSON.parse(env.FILES).map(filename=>({filename,status:'added'}))
     if (api==='pulls/701/reviews?per_page=100') return [{id:1,body:'PRIVATE',
@@ -96,7 +118,7 @@ function github(api,write) {
 }
 
 const plan = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
-const sources = [...['donate','group-build-order','group-queue','work-claims'].map(name=>'components/'+name),
+const sources = [...['donate','group-build-order','group-queue','group-scheduler','work-claims'].map(name=>'components/'+name),
   ...['graph.json','tracker.json','tools/allowed-paths.mjs','launch/order.json','launch/donate-scopes.json'].map(name=>plan+name)]
 /** The published description of one ticket's bounded contribution. */
 export const entry = ({issue,title,caller,files,needs=[],proofs={}}) =>
@@ -124,6 +146,9 @@ export function project(t,root,tasks) {
   git(seed,'init','-b','v1')
   const identity = cwd => { git(cwd,'config','user.name','Fixture'); git(cwd,'config','user.email','fixture@example.org') }
   identity(seed)
+  // Git may otherwise repack the seed in the background while a checkout is cloned from it.
+  git(seed,'config','gc.auto','0')
+  git(seed,'config','maintenance.auto','false')
   git(seed,'add','.')
   git(seed,'commit','-m','base')
   common.BASE = git(seed,'rev-parse','HEAD')
@@ -138,7 +163,7 @@ export function project(t,root,tasks) {
   /** A separate clone with its own native session. Both stay with one GitHub account unless named otherwise. */
   function checkout(name,issue,account=57) {
     const cwd = join(home,name), profile = join(home,name+'-home')
-    git(home,'clone','--quiet',seed,cwd)
+    git(home,'clone','--quiet','--no-hardlinks',seed,cwd)
     identity(cwd)
     const id = 'aaaa0000-0000-0000-0000-'+String(account).padStart(12,'0')
     const mine = {...common,HOME:profile,CLAUDE_CODE_SESSION_ID:id,ISSUE:String(issue),TITLE:'',ACCOUNT:String(account)}
@@ -181,6 +206,11 @@ export function project(t,root,tasks) {
     const {status,stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch},encoding:'utf8',timeout:15000})
     return answer(status,stdout+stderr)
   }
+  /** The printed text of a command that also warns. */
+  function deskText(...args) {
+    const {stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:common,encoding:'utf8',timeout:15000})
+    return stderr+stdout
+  }
   const deskRace = (patch,...args) => new Promise(done=>{
     const child = spawn(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch}})
     let text = ''
@@ -188,7 +218,45 @@ export function project(t,root,tasks) {
     child.on('close',code=>done(answer(code,text)))
   })
   const comments = () => readdirSync(join(remote,'lines')).map(name=>json(join(remote,'lines',name)))
-  return {home,lead,seed,page,publish,checkout,desk,deskRace,comments,common,write}
+  return {home,lead,seed,page,publish,checkout,desk,deskText,deskRace,comments,common,write}
+}
+
+// Real queued tickets with simulated file names. None of them is an example or has an original packet.
+export const tasks = [
+  {issue:10238,title:'Tickets · recover abandoned work',file:'components/group-tickets/examples/abandoned.test.mts'},
+  {issue:10153,title:'V1 verification · compare coverage',file:'components/group-testing/examples/coverage.md'},
+  {issue:10376,title:'Dashboard · Build navigation',file:'components/dashboard/examples/build/keyboard.mjs'},
+].map(({file,...task})=>({...task,caller:'One bounded result for '+task.issue,files:[file],needs:[]}))
+export const [first,second,third] = tasks
+/** Milliseconds. */
+export const hour = 3_600_000
+/** Start with spare allowance only. */
+export const begin = issue => ['start',issue,'--spare-only']
+
+/** The simulated project with a new desk, and short ways to ask, decide and publish. */
+export function setup(t,rows=tasks) {
+  const world = project(t,join(import.meta.dirname,'../..'),rows)
+  const location = createDesk(join(world.home,'desk.sqlite'),'1241902373')
+  world.write(join(world.lead,'location.json'),JSON.stringify(location))
+  const publish = (env={}) => world.publish({claims:world.desk(env,'claims').value})
+  /** The requests of one ticket, as comment numbers. */
+  const requests = issue => world.comments().filter(row=>row.body.startsWith('Donate pickup') &&
+    row.issue_url.endsWith('/'+issue)).map(row=>row.id)
+  const branch = (donor,issue) => donor.git('switch','-C','donate/'+issue)
+  /** Publish an order in which this ticket comes first. */
+  const front = ({issue}) => world.publish({order:[String(issue),...world.page.order.filter(key=>key!==String(issue))]})
+  return {...world,location,publish,front,set:world.publish,requests,branch,desk:(...args)=>world.desk({},...args),deskAt:world.desk}
+}
+
+/** The newest return, as a comment number. */
+export const given = w => w.comments().filter(row=>row.body.startsWith('Donate return')).sort((x,y)=>x.id-y.id).at(-1).id
+/** Take the first ticket from request to published pickup. */
+export function hold(w,donor) {
+  w.branch(donor,first.issue)
+  assert(donor.run('request',first.issue,'--post').ok)
+  const {op} = w.desk('take',w.requests(first.issue).at(-1)).value
+  w.publish()
+  return op
 }
 
 if (env.REMOTE) install()

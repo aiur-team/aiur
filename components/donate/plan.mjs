@@ -1,4 +1,5 @@
 import { allowedPaths } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/allowed-paths.mjs'
+import { planTeam } from '../group-scheduler/examples/maintainers.mts'
 import { recentStarts } from './notice.mjs'
 import { pickupQueue } from './queue.ts'
 import { readFileSync } from 'node:fs'
@@ -101,15 +102,47 @@ export function priority(item) {
   return Number(tags[0].name.slice(9))
 }
 
+const ticket = /(?:https:\/\/github\.com\/aiur-team\/aiur\/issues\/|(?:aiur-team\/aiur)?#)([1-9]\d{0,8})(?!\d)/g
+const links = String.raw`\b(?:refs?|references?|advances?|addresses|completes?|delivers?|work for|parts?(?: [\w,]+){0,4} of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:-]*`
+const before = new RegExp(links + String.raw`(?:(?:issues?|tickets?)\s+)?(?:\[[^\]]*\]?\(?)?$`, 'i')
+const opens = new RegExp(links + '$', 'i')
+const first = /^\s*(?:(?:[-+]|\d{1,3}[.)])\s+(?:\[[ x]?\]\s+)?)?\[?$/i
+
+/**
+ * The tickets that a pull request works on. Its branch, its title or a linking word says so, also for a list.
+ * A mention as background is no work on a ticket. Anyone can write this text, so each step looks at a short piece only.
+ */
+export function worksOn({ head, title, body }) {
+  const found = [/^(?:donate|aiur)\/(\d+)(?:-|$)/.exec(head.ref)?.[1], ...[...(title ?? '').matchAll(ticket)].map(([,n]) => n)]
+  // A linking word or an unfinished list can end one line and continue on the next.
+  let open = false
+  for (const raw of (body ?? '').split('\n')) {
+    const line = raw.replace(/^(\s*)\*(?=\s)/,'$1-').replace(/[*_<>`]/g,'')
+    let end = 0, linked = false
+    for (const match of line.matchAll(ticket)) {
+      const gap = line.slice(end, match.index), near = gap.slice(-120)
+      const joined = linked && gap.length <= 120 && /^(?:[\s,;&+()[\]:-]|and\b)*$/i.test(gap.replace(/\([^()]*\)/g,' '))
+      linked = joined || before.test(near) || (open && !end && first.test(gap.slice(0,120)))
+      if (linked) found.push(match[1])
+      end = match.index + match[0].length
+    }
+    if (line.trim()) open = opens.test(line.slice(-120)) || (open && /^\s*(?:[-+]|\d{1,3}[.)])\s/.test(line)) ||
+      (linked && line.length-end < 20 && /^[\s)]*(?:,|;|&|and)+\s*$/i.test(line.slice(end)))
+  }
+  return new Set(found.map(Number))
+}
+
 async function pending(get, currentPR) {
   const prs = await get('pulls?state=open&base=v1&per_page=100')
   requireThat(Array.isArray(prs) && prs.length < 100, 'Incomplete pull request coverage.')
   const others = prs.filter(p=>!currentPR || p.number!==currentPR)
   const files = new Set()
   let checked = false
-  return async task => {
-    if (others.some(p=>p.head.ref==='donate/'+task.issue ||
-        new RegExp('(?:#|/issues/)'+task.issue+'(?![0-9])').test(p.title+'\n'+p.body))) return true
+  const work = others.map(pr=>({pr,tickets:worksOn(pr)}))
+  /** The open pull request that works on this ticket. */
+  const named = issue => work.find(({tickets})=>tickets.has(issue))?.pr
+  /** The files of this task that any other open pull request changes. */
+  async function shared(task) {
     if (!checked) for (const pr of others) {
       requireThat(Number.isSafeInteger(pr.number) && pr.number > 0 && !!pr.head.sha, 'Incomplete pull request identity.')
       const page = await get('pulls/'+pr.number+'/files?per_page=100')
@@ -124,8 +157,9 @@ async function pending(get, currentPR) {
       requireThat(latest.head?.sha===pr.head.sha, 'Pull request changed during pickup.')
     }
     checked = true
-    return task.files.some(f=>files.has(f))
+    return task.files.filter(f=>files.has(f))
   }
+  return { named, shared }
 }
 
 async function unblocked(task, get, project) {
@@ -141,28 +175,60 @@ async function unblocked(task, get, project) {
   return true
 }
 
+// One donor as the Scheduler sees them. Their allowance, model and consent stay with their own checks.
+const donor = 'donor'
+function worker(connectionRevision, observedMs) {
+  return { gateway:'github',optionId:donor,budget:donor,sampleId:'now',slots:1,observedMs,validUntilMs:observedMs+1,capabilities:['code'],
+    binding:{service:'github',tenantRef:donor,projectRef:'aiur',connectionRevision} }
+}
+
 /**
- * Take the first ticket in queue order that nothing holds. The same rule applies to every queued ticket.
+ * Ask the Scheduler for this donor's next ticket, by the same choice as for an internal worker. Donate only supplies
+ * the live facts, in queue order, until the Scheduler takes one. A ticket that no donor may edit has no worker.
+ * The donor's command and the lead's decision both call this.
  * @param skipped - Receives each ticket that only somebody's current work or GitHub holds. A reason names the latter.
+ * @param occupied - Files in use by work that has no ticket. Only the lead knows them.
  * @returns A candidate for a live recheck, or undefined if none is available.
  */
-export async function nextOffer(user, get, project, page, skipped = []) {
+export async function nextOffer(user, get, project, page, skipped = [], occupied = []) {
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
   const queue = units(page)
-  const overlaps = await pending(get)
-  for (const issue of queue.issues) {
-    const standing = queue.find(issue)
+  const open = await pending(get)
+  // Every ticket counts from the start, because a later one with an open pull request can hold its partner.
+  const issues = queue.issues.map(number => {
+    const pr = open.named(number)
+    return {number,id:String(number),updated:'now',open:true,clear:null,pull:pr ? {number:pr.number,head:pr.head.sha,action:null,writer:'other'} : null}
+  })
+  const jobs = [], claimed = [...occupied]
+  for (const fact of issues) {
+    const issue = fact.number, standing = queue.find(issue), { task } = standing
+    jobs.push({number:issue,original:null,id:fact.id,updated:fact.updated,operation:'code',needs:[],
+      workers:standing.waits.length ? [] : [donor],scopes:task?.files ?? ['ticket-'+issue]})
     if (standing.busy) skipped.push({issue})
     if (standing.waits.length) continue
     const item = await get('issues/'+issue)
-    const { task } = standing
     const skip = reason => { skipped.push({issue,reason}) }
     // One outdated ticket holds only itself. Another free ticket can still go ahead.
     const reason = unreleased(item,task)
     if (reason) { skip(reason); continue }
     if (priority(item) !== standing.priority) { skip('has another priority there than in the queue'); continue }
-    if (item.assignees.some(a=>a.id!==user.id) || await overlaps(task)) { skip(); continue }
-    if (!await unblocked(task,get,project)) { skip('has an open blocker or an unproven prerequisite'); continue }
+    if (item.assignees.some(a=>a.id!==user.id)) { skip(); continue }
+    if (!fact.pull) claimed.push(...await open.shared(task))
+    fact.clear = true
+    const now = Date.now()
+    const plan = planTeam({revision:page.base,observedMs:now,validUntilMs:now+1,newWork:1,checked:[],claimed,queue:page,
+      offers:[worker(page.base,now)],jobs,issues},[],now)
+    requireThat(!plan.problem, 'The Scheduler cannot use this Build Queue. Refresh the published order.')
+    if (plan.choices[0]?.number !== issue) {
+      const partner = /^must follow #\d+$/.exec(plan.held.find(row=>row.number===issue)?.reason)
+      skip(partner ? partner[0]+', which has an open pull request' : undefined)
+      continue
+    }
+    if (!await unblocked(task,get,project)) {
+      fact.clear = false
+      skip('has an open blocker or an unproven prerequisite')
+      continue
+    }
     // A start note informs the next person. It never changes the order, so nobody can defer a ticket with a comment.
     const recent = item.comments !== 0 && !!(await recentStarts(task,get))?.length
     return {...standing,revision:queue.revision,...(recent && {recent})}
@@ -181,8 +247,8 @@ export async function eligible(task, user, get, project = policy, currentPR) {
   requireThat(Number.isSafeInteger(user.id) && user.id>0, 'Confirm your GitHub login.')
   requireThat(!item.assignees.some(a=>a.id!==user.id), 'This issue is already assigned elsewhere. Try next.')
   requireThat(await unblocked(task,get,project), 'Open upstream issue or unconfirmed prerequisite delivery.')
-  const overlaps = await pending(get,currentPR)
-  requireThat(!await overlaps(task), 'Check overlapping V1 pull requests with the owner before starting.')
+  const open = await pending(get,currentPR)
+  requireThat(!open.named(task.issue) && !(await open.shared(task)).length, 'Check overlapping V1 pull requests with the owner before starting.')
   requireThat(typeof item.updated_at === 'string' && Number.isFinite(Date.parse(item.updated_at)), 'Issue update time missing.')
   // Posting our own comment changes updated_at. Bind the reviewed issue text and
   // labels instead. The live title, blockers and PRs are checked above.

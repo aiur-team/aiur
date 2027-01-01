@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test'
 import { simulatedDOM } from './test/simulated-dom.ts'
 import { ticketRequest, type TicketRequestHost } from './src/build-ticket-request.ts'
 import { request as reader, type Authority, type Project } from '../request/request-service/open.ts'
-import { request as writer, type ResponseAuthority } from '../request/request-service/respond.ts'
+import { request as writer, type ResponseAuthority, type ReviewResponse } from '../request/request-service/respond.ts'
 
 const selection = {
   key: { project:'P', repository:'repo', ticket:'7', generation:'opening-2' }, revision:12, attempt:'run-3',
@@ -192,4 +192,133 @@ test('a changed receipt signer or ticket opening cannot produce a confirmed choi
   assert.equal(calls.writes,1)
   await mount({link:()=>null})
   assert(!find('Which layout?'))
+})
+
+const cards=[{id:'a',label:'Compact'},{id:'b',label:'Wide'},{id:'c',label:'Split'}]
+const nothing={likes:[],dislikes:[],reviewAgain:false}
+const unseen=['Compact','Not rated','Wide','Not rated','Split','Not rated']
+type Snapshot=Exclude<Awaited<ReturnType<TicketRequestHost['read']>>,string>
+
+// The Request service and the widget's projection are real. A copy of the saved state stands in for a reload.
+function reviewed(t:TestContext, answer?:ReviewResponse['review'], mode:'single'|'multiple'='multiple') {
+  const page=setup(t), signer={kind:'user', id:'creator'} as const
+  let saved:Project={history:new Map(), notifications:new Map(), receipts:new Map(), gaps:[]}
+  const reads={project:'P', transact:((_,apply)=>apply(saved,signer.id,100,signer)) as Authority['transact']}
+  const writes={project:'P', transact:((_,apply)=>apply(saved,signer)) as ResponseAuthority['transact']}
+  const question={...card,options:[],review:{mode,cards}}
+  assert.equal(typeof reader.open(reads,question),'object')
+  const held=(revision?:number)=>{
+    const view=reader.read(reads,'layout',revision)
+    assert(typeof view==='object')
+    return view
+  }
+  if(answer) assert.equal(typeof writer.review(writes,{request_id:'layout',revision:1,optionsHash:held().optionsHash,key:'judge',review:answer}),'object')
+  saved=structuredClone(saved)
+  const before=structuredClone(saved)
+  /** Everything the ticket shows. A review never writes and never offers a control. */
+  async function show(custom:Partial<TicketRequestHost>={}) {
+    await page.mount({read:()=>held() as Snapshot,...custom})
+    const items=page.root.all()
+    assert(!items.some(item=>item.onclick))
+    assert.equal(page.calls.writes,0)
+    assert.deepEqual(saved,before)
+    return items.map(item=>item.textContent).filter(Boolean)
+  }
+  const replace=()=>{
+    assert.equal(typeof reader.open(reads,{...question,revision:2,key:'open-2'}),'object')
+    Object.assign(before,structuredClone(saved))
+  }
+  return {...page,show,held,replace}
+}
+const unavailable=['Request','Request unavailable']
+
+test('a saved review shows each rating and reason after a reload, and only an explicit verdict as a decision',async t=>{
+  const liked=[{id:'a',note:'Clear'},{id:'b'}], rest=[{id:'c',reason:'Too crowded'}]
+  const shortlist=['Compact','Liked','Note: Clear','Wide','Liked','Split','Disliked','Reason: Too crowded']
+  const favorite=shortlist.with(1,'Liked · Favorite'), several='Several options can be chosen'
+  for(const [answer,rows,result] of [
+    [{...nothing,likes:liked,dislikes:rest},shortlist,'No decision yet'],
+    [{...nothing,likes:liked,dislikes:rest,primary:'a'},favorite,'No decision yet'],
+    [{...nothing,dislikes:[{id:'a',reason:'Text too small'},{id:'b'},...rest]},
+      ['Compact','Disliked','Reason: Text too small','Wide','Disliked','Split','Disliked','Reason: Too crowded'],'No decision yet'],
+    [{...nothing,notes:'Keep the map'},[...unseen,'General note: Keep the map'],'No decision yet'],
+    [nothing,unseen,'No decision yet'],
+    [{...nothing,likes:liked,dislikes:rest,reviewAgain:true},shortlist,'No decision yet · Another review requested'],
+    [{...nothing,likes:liked,dislikes:rest,verdict:'revise'},shortlist,'Changes requested'],
+  ] as const) {
+    assert.deepEqual(await reviewed(t,answer).show(),
+      ['Request · '+result,'Revision 1 · Reviewed by creator','Which layout?',several,...rows,result])
+  }
+  assert.deepEqual(await reviewed(t).show(),
+    ['Request','Revision 1 · Review by creator','Which layout?',several,'Compact','Wide','Split','Waiting for a review · Read only'])
+})
+
+test('the same approval chooses only the favorite in single mode and every liked option in multiple mode',async t=>{
+  const answer={...nothing,likes:[{id:'a'},{id:'b'}],dislikes:[{id:'c'}],primary:'a'}
+  const lines=(result:string,rule:string,a:string,b:string)=>['Request · '+result,'Revision 1 · Reviewed by creator','Which layout?',
+    rule,'Compact',a,'Wide',b,'Split','Disliked',result]
+  const one='One option can be chosen', several='Several options can be chosen'
+  const approved={...answer,verdict:'approve'} as const
+  assert.deepEqual(await reviewed(t,approved,'single').show(),
+    lines('Approved · Compact',one,'Liked · Favorite · Chosen','Liked · Not chosen'))
+  assert.deepEqual(await reviewed(t,approved,'multiple').show(),
+    lines('Approved · Compact, Wide',several,'Liked · Favorite · Chosen','Liked · Chosen'))
+  assert.deepEqual(await reviewed(t,{...approved,primary:undefined}).show(),
+    lines('Approved · Compact, Wide',several,'Liked · Chosen','Liked · Chosen'))
+  // Without an approval the same ratings choose nothing in either mode.
+  for(const [mode,rule] of [['single',one],['multiple',several]] as const) {
+    assert.deepEqual(await reviewed(t,answer,mode).show(),lines('No decision yet',rule,'Liked · Favorite','Liked'))
+    assert.deepEqual(await reviewed(t,{...answer,verdict:'revise'},mode).show(),lines('Changes requested',rule,'Liked · Favorite','Liked'))
+  }
+})
+
+test('an unknown or damaged review is unavailable and never becomes a choice',async t=>{
+  const {show,held}=reviewed(t,{...nothing,likes:[{id:'a'}],primary:'a',verdict:'approve'})
+  const view=held(), answer=view.reviewCommand!
+  const judged=(change:object)=>({reviewCommand:{...answer,review:{...answer.review,...change}}})
+  for(const change of [judged({verdict:'later'}),judged({likes:undefined}),judged({likes:[],primary:undefined}),
+    judged({likes:[{id:'z'}],primary:'z'}),{reviewCommand:{...answer,responder:'other'}},{reviewCommand:{...answer,optionsHash:'old'}},
+    {review:{mode:'ranked',cards}},{review:null},{review:undefined},{reviewCommand:null},
+    // A complete choice card beside the review must not take over.
+    {options:card.options,...evidence}, {options:card.options,...evidence,review:undefined},
+    {command:{command_id:'c1',choice:'A',responder:'creator'}}]) {
+    assert.deepEqual(await show({read:()=>({...view,...change}) as Snapshot}),unavailable,JSON.stringify(change))
+  }
+})
+
+test('a review of an older revision never replaces the current one',async t=>{
+  const {show,held,replace,root,mount,find}=reviewed(t,{...nothing,likes:[{id:'a'}],primary:'a',verdict:'approve'})
+  const old=held(1) as Snapshot, latch=Promise.withResolvers<Snapshot>()
+  let link=reference
+  const delayed=mount({link:()=>link,read:()=>latch.promise})
+  const [stale]=root.children
+  replace()
+  link={...reference,revision:2}
+  const current=await show({link:()=>link})
+  assert.deepEqual(current.slice(0,2),['Request','Revision 2 · Review by creator'])
+  latch.resolve(old)
+  await delayed
+  assert.deepEqual(root.all().map(item=>item.textContent).filter(Boolean),current)
+  assert.deepEqual(stale.all().map(item=>item.textContent).filter(Boolean),['Request'])
+  assert.deepEqual(await show({link:()=>link,read:()=>old}),unavailable)
+  assert(!root.all().some(item=>item.textContent.includes('Approved')))
+})
+
+test('a review leaves with its access or its card, also while it is read',async t=>{
+  const {mount,held,host,root,controller,find}=reviewed(t,nothing), view=held() as Snapshot
+  let allowed=true
+  await mount({link:()=>allowed ? reference : null,read(){allowed=false;return view}})
+  assert.equal(root.children.length,0)
+  const latch=Promise.withResolvers<Snapshot>()
+  const run=ticketRequest({...host,read:()=>latch.promise})({
+    ...structuredClone(selection),root:root as unknown as HTMLElement,signal:controller.signal,current:()=>true,
+  })
+  run?.dispose()
+  latch.resolve(view)
+  await run?.ready
+  assert(!find('No decision yet'))
+  await mount({read:()=>view})
+  assert(find('No decision yet'))
+  controller.abort()
+  assert.equal(root.children.length,0)
 })
