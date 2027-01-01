@@ -6,6 +6,8 @@ import { stripTypeScriptTypes } from 'node:module'
 import test, { after, before } from 'node:test'
 import { request as questions, type Authority, type Project } from '../../request/request-service/open.ts'
 import { request as answers, type Response } from '../../request/request-service/respond.ts'
+import type { Review } from '../../request/request-service/review.ts'
+import type { renderRequest } from '../../request/request-widget/card.ts'
 import { address, openPage, startBrowser } from '../../ui-kit/test/browser.ts'
 import type { SavedDraft } from '../src/bind.ts'
 import type { mountReviewThread, OpenChoice, ReviewHost } from './game-editor.ts'
@@ -18,7 +20,7 @@ type World = {
   storage: Map<string, { drafts: Map<string, SavedDraft>, screenshots: Map<string, { slot: string, file: File }[]>, choices: Map<string, readonly OpenChoice[]> }>
   recorder: { say(text: string): void, final: string, ended: number }, uploads: string[], releases: string[], failUpload: boolean
 }
-declare const kit: { mountReviewThread: typeof mountReviewThread, w: World }
+declare const kit: { mountReviewThread: typeof mountReviewThread, renderRequest: typeof renderRequest, w: World }
 
 const source = (path: string) => stripTypeScriptTypes(readFileSync(new URL(path, import.meta.url), 'utf8')).replace(/(from ')[^']*\/([\w-]+)\.ts'/g, "$1./$2.js'")
 const pixel = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')
@@ -26,8 +28,8 @@ let browser: Awaited<ReturnType<typeof startBrowser>>
 before(async () => {
   browser = await startBrowser({
     [address]: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Editor</title><link rel="icon" href="data:,">
-<body><main></main><script type="module">import { mountReviewThread } from './game-editor.js'; globalThis.kit = { mountReviewThread }</script>`,
-    [address + 'game-editor.js']: source('./game-editor.ts'), [address + 'bind.js']: source('../src/bind.ts'), [address + 'media.js']: source('../src/media.ts'), [address + 'card.js']: source('../../request/request-widget/card.ts'),
+<body><main></main><script type="module">import { mountReviewThread } from './game-editor.js'; import { renderRequest } from './card.js'; globalThis.kit = { mountReviewThread, renderRequest }</script>`,
+    [address + 'game-editor.js']: source('./game-editor.ts'), [address + 'bind.js']: source('../src/bind.ts'), [address + 'media.js']: source('../src/media.ts'), [address + 'card.js']: source('../../request/request-widget/card.ts'), [address + 'review.js']: source('../../request/request-widget/review.ts'),
   })
 })
 after(() => browser?.close())
@@ -56,7 +58,7 @@ function mount(account: string, withRequest: boolean, pixel: string) {
 
 function look() {
   const panel = document.querySelector('.review'), text = (name: string) => panel?.querySelector('.review-' + name)?.textContent ?? null
-  return { request: text('request'), pictures: [...panel?.querySelectorAll('img') ?? []].map(node => node.src.split('#')[1]), text: panel?.querySelector('textarea')?.value ?? null, heard: text('heard'), files: [...panel?.querySelectorAll('li') ?? []].map(node => node.firstChild!.textContent), said: text('status'),
+  return { request: text('request'), pictures: [...panel?.querySelectorAll('img') ?? []].map(node => node.src.split('#')[1]), text: panel?.querySelector('textarea')?.value ?? null, heard: text('heard'), files: [...panel?.querySelectorAll('.review-files li') ?? []].map(node => node.firstChild!.textContent), said: text('status'),
     send: panel ? !panel.querySelector<HTMLButtonElement>('.review-send')!.disabled : null, buttons: [...panel?.querySelectorAll('button') ?? []].filter(node => !node.hidden && !node.disabled).map(node => node.textContent), wide: document.documentElement.scrollWidth > innerWidth }
 }
 const press = (label: string) => { const node = [...document.querySelectorAll('button')].find(node => node.textContent === label && !node.hidden); if (!node) throw new Error('no button ' + label); node.click(); return null }
@@ -69,12 +71,12 @@ async function world(width = 900) {
   const members = new Set(['ann', 'ben']), messages = new Map<string, { account: string, text: string, attachmentIds: string[] }>(), log: string[] = []
   const w = { hold: '', lose: new Set<string>(), drop: new Set<string>(), refuse: false, members, messages, log, commands: () => [...project.history.values()].flat().flatMap(({ command }) => command ? [command] : []) }
   let held: { id: number, reply: unknown } | undefined
-  const reads = (account: string): Authority => ({ transact: (_, decide) => members.has(account) ? decide(project, account, 5, { kind: 'user', id: account }) : 'forbidden' })
+  const reads = (account: string): Authority => ({ project: 'garden', transact: (_, decide) => members.has(account) ? decide(project, account, 5, { kind: 'user', id: account }) : 'forbidden' })
   const id = (key: { draftId: string, version: number }) => key.draftId + '/' + key.version
   const serve: Record<string, (account: string, input: never) => unknown> = {
     read(account, name: string) {
       const found = questions.read(reads(account), name)
-      return typeof found === 'string' ? found : { ...found, recommendation: 'compact', tradeoff: 'Less room for tools', previews: found.options.map(choice => ({ choice, description: 'The menu is ' + choice })) }
+      return typeof found === 'string' || found.review ? found : { ...found, recommendation: 'compact', tradeoff: 'Less room for tools', previews: found.options.map(choice => ({ choice, description: 'The menu is ' + choice })) }
     },
     submit: (account, answer: Response) => answers.respond({ transact: (_, decide) => members.has(account) ? decide(project, { kind: 'user', id: account }) : 'forbidden' }, answer),
     confirm(account, { request_id, revision, choice, key }: Response) {
@@ -114,8 +116,20 @@ async function world(width = 900) {
     assert.equal(typeof questions.open({ transact: (_, decide) => decide(project, 'editor', 5) }, { request_id: 'layout', revision, key: 'ask-' + revision, question: 'Which layout?', options: ['compact', 'wide'], evidenceHash,
       responder: { user: 'ann' }, blocking: true, requiredEffect: { step: 'Menu', reason: 'needs a layout' } }), 'object')
   }
+  /** Another revision of the same Request, as a whole review. */
+  function askReview(revision: number, mode: 'single' | 'multiple' = 'multiple') {
+    assert.equal(typeof questions.open({ project: 'garden', transact: (_, decide) => decide(project, 'editor', 5) }, { request_id: 'layout', revision, key: 'ask-' + revision, question: 'Which mood?', options: [], evidenceHash: 'art-' + revision,
+      review: { mode, cards: [{ id: 'a', label: 'Cozy' }, { id: 'b', label: 'Stormy' }] }, responder: { user: 'ann' }, blocking: true, requiredEffect: { step: 'Menu', reason: 'needs a mood' } }), 'object')
+  }
+  /** The creator answers somewhere else, through the real writer. */
+  function judge(revision: number, review: Partial<Review>) {
+    const row = questions.read(reads('ann'), 'layout', revision)
+    assert.ok(typeof row === 'object')
+    assert.equal(typeof answers.review({ project: 'garden', transact: (_, decide) => decide(project, { kind: 'user', id: 'ann' }) }, { request_id: 'layout', revision, key: 'judge-' + revision, optionsHash: row.optionsHash,
+      review: { likes: [], dislikes: [], reviewAgain: false, ...review } }), 'object')
+  }
   const open = async (account = 'ann', withRequest = true) => { await page.run(mount, account, withRequest, pixel); return settle() }
-  return { ...w, w, page, act, ask, open, settle, resume, sent: () => [...messages.values()].map(({ account, text, attachmentIds }) => [account, text, ...attachmentIds]) }
+  return { ...w, w, project, page, act, ask, askReview, judge, open, settle, resume, sent: () => [...messages.values()].map(({ account, text, attachmentIds }) => [account, text, ...attachmentIds]) }
 }
 
 test('a late receipt from the previous revision cannot discard the newer recovery key', async () => {
@@ -419,5 +433,121 @@ test('a removed panel leaves nothing behind, and the page asked nobody else', as
   const gone = await act(() => { kit.w.thread.dispose(); kit.w.recorder.say('late'); void kit.w.thread.reconnect(); return null })
   assert.deepEqual([gone.request, await page.run(() => [document.querySelector('main')!.childNodes.length, kit.w.recorder.ended])], [null, [0, 1]])
   assert.deepEqual([browser.refused, w.log], [[], ['read']])
+  await page.close()
+})
+
+const mood = (status: string, cozy = '', stormy = '', by = 'Reviewed by ann', mode = 'Several options can be chosen', notes = '') =>
+  (revision: number) => 'Revision ' + revision + ' · ' + by + 'Which mood?' + mode + 'Cozy' + cozy + 'Stormy' + stormy + notes + status
+const single = 'One option can be chosen', both = [{ id: 'a' }, { id: 'b' }]
+
+test('a saved whole review is shown in full beside the chat, and looking at it records nothing', async () => {
+  const { page, w, project, act, askReview, judge, open } = await world(390)
+  const cases: [Partial<Review> | undefined, ReturnType<typeof mood>, 'single'?][] = [
+    [undefined, mood('Not answered yet', '', '', 'Review by ann')],
+    [{}, mood('Answered with no picks', ' · Not rated', ' · Not rated')],
+    [{ likes: [{ id: 'a', note: 'Warm' }], primary: 'a', verdict: 'approve' }, mood('Approved', ' · Liked · FavoriteNote: Warm', ' · Not rated', undefined, single), 'single'],
+    [{ likes: both, verdict: 'approve' }, mood('Approved', ' · Liked', ' · Liked')],
+    [{ likes: both }, mood('No verdict yet', ' · Liked', ' · Liked')],
+    [{ likes: [{ id: 'b' }], dislikes: [{ id: 'a', reason: 'Too <b>soft</b>' }], reviewAgain: true }, mood('No verdict yet · Another review requested', ' · DislikedReason: Too <b>soft</b>', ' · Liked')],
+    // A reason, a note and another round need no pick and no verdict.
+    [{ dislikes: [{ id: 'a', reason: 'Too soft' }, { id: 'b' }], notes: 'Keep the map', verdict: 'revise', reviewAgain: true },
+      mood('Answered with no picks · Changes requested · Another review requested', ' · DislikedReason: Too soft', ' · Disliked', undefined, undefined, 'General note: Keep the map')],
+    [{ notes: 'Start over', reviewAgain: true }, mood('Answered with no picks · Another review requested', ' · Not rated', ' · Not rated', undefined, undefined, 'General note: Start over')],
+  ]
+  await open('ann', false)
+  await act(type, 'Unsent words')
+  await act(choose, 'one.png', '1')
+  for (const [i, [review, expected, mode]] of cases.entries()) {
+    const revision = i + 1
+    askReview(revision, mode)
+    if (review) judge(revision, review)
+    const before = structuredClone(project)
+    w.log.length = 0
+    const seen = await open()
+    assert.equal(seen.request, expected(revision))
+    assert.deepEqual([seen.pictures, seen.text, seen.files, seen.buttons, seen.wide], [['art-' + revision], 'Unsent words', ['one.png'], ['Remove one.png', 'Dictate', 'Send'], false])
+    assert.deepEqual([w.log, project], [['read'], before])
+  }
+  // Control: the card for a choice alone cannot show this saved answer.
+  const row = questions.read({ project: 'garden', transact: (_, decide) => decide(project, 'ann', 5, { kind: 'user', id: 'ann' }) }, 'layout')
+  assert.equal(await page.run(async row => {
+    const body = document.createElement('div')
+    document.body.append(body)
+    await kit.renderRequest(body, 'layout', { read: () => row as never }).ready
+    return body.textContent
+  }, row), 'Request unavailable')
+  // The words and the picture go out as before, and say nothing to the Request.
+  const before = structuredClone(project)
+  assert.equal((await act(press, 'Send')).said, 'Sent')
+  assert.deepEqual([[...w.messages.values()], project], [[{ account: 'ann', text: 'Unsent words', attachmentIds: ['ann/one.png'] }], before])
+  await page.close()
+})
+
+test('a late read of an older review, or for an account that left, paints nothing', async () => {
+  const { page, w, act, askReview, judge, open, resume } = await world()
+  askReview(1)
+  judge(1, { likes: both })
+  w.hold = 'read'
+  await open()
+  askReview(2)
+  const current = await act(() => { void kit.w.thread.reconnect(); return null })
+  const second = mood('Not answered yet', '', '', 'Review by ann')(2)
+  assert.deepEqual([current.request, current.pictures], [second, ['art-2']])
+  const late = await resume()
+  assert.deepEqual([late.request, late.pictures], [second, ['art-2']])
+  // The read for ann arrives after ben signed in, and ben has no access.
+  w.members.delete('ben')
+  w.hold = 'read'
+  await open()
+  const ben = await open('ben')
+  assert.deepEqual([ben.request, ben.pictures], ['Request unavailable', []])
+  const after = await resume()
+  assert.deepEqual([after.request, after.pictures], ['Request unavailable', []])
+  // Access can also end while the review is on the screen.
+  assert.equal((await open()).request, second)
+  w.members.delete('ann')
+  const gone = await act(() => { void kit.w.thread.reconnect(); return null })
+  assert.deepEqual([gone.request, gone.pictures, w.commands()], ['Request unavailable', [], []])
+  await page.close()
+})
+
+test('a damaged review shows no answer and offers no choice', async () => {
+  const { page, w, askReview, judge, open, resume } = await world()
+  askReview(1)
+  judge(1, { likes: both })
+  const scalar = { options: ['compact'], recommendation: 'compact', tradeoff: 'None', previews: [{ choice: 'compact', description: 'Small' }] }
+  const answer = { command_id: 'c', receipt: 'r', responder: 'ben', optionsHash: 'other', review: { likes: [], dislikes: [], reviewAgain: false } }
+  for (const change of [{ optionsHash: 'other' }, { responder: { user: 'ben' } }, scalar, { ...scalar, review: undefined, reviewCommand: answer }]) {
+    w.hold = 'read'
+    await open()
+    const seen = await resume(change)
+    assert.deepEqual([seen.request, seen.buttons], ['Request unavailable', ['Dictate', 'Send']], JSON.stringify(change))
+  }
+  await page.close()
+})
+
+test('a choice with a lost reply keeps its key and is found again beside a newer whole review', async () => {
+  const { page, w, act, ask, askReview, judge, open } = await world()
+  ask(1)
+  await open()
+  await act(press, 'wide')
+  w.lose.add('submit')
+  await act(press, 'Confirm choice')
+  askReview(2)
+  judge(2, { likes: [{ id: 'a' }] })
+  const review = mood('No verdict yet', ' · Liked', ' · Not rated')(2), choices = () => page.run(() => kit.w.storage.get('ann')!.choices.size)
+  w.drop.add('confirm')
+  const waiting = await open()
+  assert.deepEqual([waiting.request, waiting.pictures, await choices()], ['Your choice “wide” for revision 1 is not confirmedCheck again' + review, ['art-1', 'art-2'], 1])
+  w.drop.clear()
+  const found = await act(press, 'Check again')
+  assert.deepEqual([found.request, found.pictures, await choices()], ['Your choice “wide” for revision 1 was recorded' + review, ['art-1', 'art-2'], 0])
+  // The next revision asks for one choice again, and it can be answered.
+  ask(3)
+  await open()
+  await act(press, 'compact')
+  w.lose.clear()
+  assert.match((await act(press, 'Confirm choice')).request!, /Recorded choice · compact/)
+  assert.equal(w.log.filter(name => name === 'submit').length, 2)
   await page.close()
 })
