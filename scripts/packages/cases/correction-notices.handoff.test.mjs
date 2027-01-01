@@ -277,10 +277,13 @@ async function settled() {
     assert.equal(notices().has('D'), person === 'eve')
   }
   // An older host knows only `also` and writes its own key over it. The keys from before stay settled, and its key does, too.
-  for (const keep of [true, false]) {
+  for (const keep of [true, false]) for (const saved of ['now', 'before']) {
     const x = await start(), { w } = x
     await x.tell('A')
-    for (const key of ['B', 'C']) await x.tell(key, 'A')
+    await x.tell('B', 'A')
+    // The first key can be from before the list, too.
+    if (saved === 'before') delete w.state().notices.get('A').settled
+    await x.tell('C', 'A')
     x.heard('before the older host', 'wes')
     const record = w.state().notices.get('A')
     assert.deepEqual([record.also, record.settled], ['B', ['B', 'C']])
