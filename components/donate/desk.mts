@@ -18,7 +18,7 @@ const { eligible, free, nextOffer, policy, repo, units }: {
   policy: Policy, repo: string, units(page: OrderPage): Queue
   free(queue: Queue, issue: number, get: Get): Promise<Standing & { task: Unit }>
   eligible(task: Unit, user: { id: number }, get: Get, project: Policy, currentPR?: number): Promise<string>
-  nextOffer(user: { id: number }, get: Get, project: Policy, page: OrderPage): Promise<{ task: Unit } | undefined>
+  nextOffer(user: { id: number }, get: Get, project: Policy, page: OrderPage, skipped?: object[], occupied?: string[]): Promise<{ task: Unit } | undefined>
 } = source
 
 const repoId = '1241902373'
@@ -29,8 +29,8 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const op64 = (value: string) => /^[0-9a-f]{64}$/.test(value)
 
 type Get = (path: string) => any
-/** One selected request, saved before the desk sees it. A watched operation belongs to internal work. */
-type Entry = { op: string, task?: Task, account?: number }
+/** One selected request, saved before the desk sees it. */
+type Entry = { op: string, task: Task, account: number }
 /** The desk keeps the first digest. A later return of the same pickup can only correct the PR head. */
 type Return = Handback & { comment: number, digest: string, evidence: string }
 type Options = { get: Get, head: () => string, clock?: () => number, project?: Policy }
@@ -104,24 +104,33 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     return pr as { state: string, head: { sha: string } }
   }
 
-  /** The next generation follows every earlier pickup of this ticket that this folder knows. */
-  function prior(workKey: string) {
-    let last = 0n
-    for (const { op } of entries()) {
-      const row = desk.lookup(op)
-      if (row?.assignment.workKey === workKey && BigInt(row.assignment.generation) > last) last = BigInt(row.assignment.generation)
+  /** All unresolved work at one moment of the desk, also internal work that nobody announced here. */
+  function held() {
+    const { outstanding, generation } = desk.snapshot()
+    const ticket = (key: string) => /^[1-9]\d*$/.test(key) && Number.isSafeInteger(Number(key))
+    return {
+      generation, ops: outstanding.map(row => row.op).sort(),
+      /** Whether the desk would refuse this ticket and these files now. */
+      holds: (issue: number, files: readonly string[]) =>
+        outstanding.some(row => row.workKey === String(issue) || row.scopes.some(name => files.includes(name))),
+      /** Scopes of work that has no ticket, such as a review. The public page has no place for them. */
+      other: outstanding.filter(row => !ticket(row.workKey)).flatMap(row => row.scopes),
+      claims: outstanding.filter(row => ticket(row.workKey)).map(({ workKey, op, generation, expiresAtMs, scopes, packetDigest, ...row }): Pick => {
+        // Only a live, acknowledged pickup of a donor keeps its own name.
+        const usable = row.live && row.status === 'acknowledged' && op64(op) && existsSync(join(dir, op + '.pickup.json'))
+        return { issue: Number(workKey), op: usable ? op : digest('held ' + op), generation, expiresAtMs, files: scopes, packetDigest }
+      }),
     }
-    return String(last)
   }
 
   /** Count what one account still occupies on other tickets. Time alone never makes room. */
   function makesRoom(account: number, issue: number, pr?: number) {
-    const held = entries().filter(entry => entry.account === account && entry.task?.workKey !== String(issue)).filter(({ op }) => {
+    const held = entries().filter(entry => entry.account === account && entry.task.workKey !== String(issue)).filter(({ op }) => {
       const status = desk.lookup(op)?.status
       return status && status !== 'released' && status !== 'reconciled'
     })
     const working = held.find(({ op }) => !existsSync(join(dir, op + '.return.json')))
-    need(!working, 'This account has not returned #' + working?.task?.workKey + '.')
+    need(!working, 'This account has not returned #' + working?.task.workKey + '.')
     // Answering a review of an open draft adds no new ticket.
     need(pr || held.length < maxHeld, 'This account has ' + maxHeld + ' returned tickets that wait for a check.')
   }
@@ -134,7 +143,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     if (page.mode !== 'pickup') return page
     const files = (page.donations?.[issue] as { files?: unknown } | undefined)?.files
     const shared = (name: string) => Array.isArray(files) && files.includes(name)
-    return { ...page, claims: claims().filter(row => row.issue !== issue && !row.files.some(shared)) }
+    return { ...page, claims: held().claims.filter(row => row.issue !== issue && !row.files.some(shared)) }
   }
 
   /**
@@ -142,20 +151,15 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
    * `withdrawn` means that its donor returned it before any decision. `refresh queue` means that the Scheduler
    * names another ticket, or none, for this donor now. `blocked` means that known work still holds the ticket or a file.
    * None of them reserves anything or uses up the request.
-   * @param after - The last generation if internal work held this ticket before.
    */
-  async function take(id: number, hours = 72, after?: string) {
+  async function take(id: number, hours = 72) {
     need(Number.isSafeInteger(hours) && hours > 0 && hours <= 168, 'Choose 1 to 168 hours.')
     const asked = await comment(id), { account, issue } = asked
     const request = readRequest(asked.body)
     need(request && request.issue === issue, 'Not a pickup request for this ticket.')
     const op = operationFor(account, request), file = op + '.pickup.json'
     // Only a decision is replayed. Everything else is checked again.
-    if (desk.lookup(op)) {
-      const { task } = load(file) as Entry
-      need(task, 'This operation belongs to internal work.')
-      return settle(op, desk.reserve(task))
-    }
+    if (desk.lookup(op)) return settle(op, desk.reserve((load(file) as Entry).task))
     if (await withdrawn(op, asked)) return { op, result: 'withdrawn' as const }
     const base = (await get('git/ref/heads/v1')).object.sha
     need(request.base === base && head() === base, 'V1 moved. Ask for a new request.')
@@ -166,28 +170,34 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     makesRoom(account, issue, request.pr)
     const task: Task = {
       action: 'acquire', repoId, workKey: String(issue), holder: 'github-' + account, op, scopes: unit.files, base,
-      packetDigest: request.packet, expectedGeneration: after ?? prior(String(issue)), ttlMs: hours * hour,
+      packetDigest: request.packet, expectedGeneration: '0', ttlMs: hours * hour,
     }
-    let first: number | undefined, reason: string | undefined
+    let first: number | undefined, reason: string | undefined, seen: string[]
     return settle(op, await reserveSelected(task, {
       desk,
       // This command already holds the lock.
       exclusive: decide => decide(),
       async queue() {
-        const current = { ...page, claims: claims() }
+        const { claims, other, ops, holds } = held(), current = { ...page, claims }
+        seen = ops
         // The desk would refuse this for good, and the donor cannot see that. An open request may still win after the release.
-        if (current.claims.some(row => row.issue === issue || row.files.some(name => unit.files.includes(name)))) reason = 'blocked'
+        if (holds(issue, unit.files)) reason = 'blocked'
         // A revision continues an open PR, so it is no new choice.
-        else if (!request.pr) first = (await nextOffer({ id: account }, get, project, current))?.task.issue
+        else if (!request.pr) first = (await nextOffer({ id: account }, get, project, current, [], other))?.task.issue
         // The choice covers these live checks. Otherwise they name the exact reason if this ticket cannot start at all.
         if (first !== issue) await eligible(unit, { id: account }, get, project, request.pr)
         if (!reason && !request.pr && first !== issue) reason = 'refresh queue'
-        // The donor may have returned it during these reads.
+        // The donor may have returned it during these reads. This last look decides: a later return ends a confirmed pickup.
         if (!reason && await withdrawn(op, asked)) reason = 'withdrawn'
         return current
       },
     }, () => {
       if (reason) return reason
+      // Internal work may have changed the desk meanwhile. Look again in the same step as the reservation.
+      const now = held()
+      if (now.holds(issue, unit.files)) return 'blocked'
+      if (String(now.ops) !== String(seen)) return 'refresh queue'
+      task.expectedGeneration = now.generation(String(issue))
       // Save before the desk sees it. An earlier attempt without a decision can name an older generation.
       save(file, { op, account, task }, true)
     }))
@@ -198,25 +208,6 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     // The donor's own comment already accepts this exact scope and base, so delivery needs no second message.
     const acknowledged = desk.acknowledge(answer)
     return { op, result: acknowledged ? 'confirmed' as const : 'ended' as const, generation: answer.generation }
-  }
-
-  /** Publish the hold of internal work at the same desk, so nobody is offered its files. */
-  async function watch(op: string) {
-    const row = desk.lookup(op)
-    need(row && /^[1-9]\d*$/.test(row.assignment.workKey), 'No such operation for a numbered ticket.')
-    const file = digest(op) + '.pickup.json'
-    if (!existsSync(join(dir, file)) && !entries().some(entry => entry.op === op)) save(file, { op })
-  }
-
-  /** Every unresolved delivery, for the published queue. Only a live, acknowledged pickup keeps its own name. */
-  function claims(): Pick[] {
-    return entries().flatMap(({ op, task }) => {
-      const row = desk.lookup(op)
-      if (!row || row.status === 'released' || row.status === 'reconciled') return []
-      const { workKey, generation, expiresAtMs, scopes, packetDigest } = row.assignment
-      const usable = task && row.live && row.status === 'acknowledged'
-      return [{ issue: Number(workKey), op: usable ? op : digest('held ' + op), generation, expiresAtMs, files: scopes, packetDigest }]
-    })
   }
 
   /** A return without work must not hide the donor's own open PR. */
@@ -279,14 +270,14 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
 
   /** The same lock for internal work, so that it and a donor's request are decided one after the other. */
   const exclusive = <T,>(decide: () => Promise<T>): Promise<T> => alone(decide)()
-  return { take: alone(take), watch: alone(watch), claims, handback: alone(handback), release: alone(release), exclusive }
+  return { take: alone(take), claims: () => held().claims, handback: alone(handback), release: alone(release), exclusive }
 }
 
 async function main([action, dir, value, ...rest]: string[]) {
   const root = resolve(import.meta.dirname, '../..')
   const run = (name: string, args: string[]) =>
     execFileSync(name, args, { cwd: root, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  need(dir, 'Use take, watch, claims, handback or release with the private directory.')
+  need(dir, 'Use take, claims, handback or release with the private directory.')
   need(run('git', ['status', '--porcelain']) === '', 'Use a clean trusted checkout.')
   const lead = openLead(dir, {
     get: path => JSON.parse(run('gh', ['api', '--hostname', 'github.com', 'repos/' + repo + '/' + path])),
@@ -294,9 +285,8 @@ async function main([action, dir, value, ...rest]: string[]) {
   })
   if (action === 'claims' && !value) return lead.claims()
   need(value, 'Missing comment or operation.')
-  if (action === 'take' && rest.length <= 2) return lead.take(Number(value), rest[0] ? Number(rest[0]) : undefined, rest[1])
+  if (action === 'take' && rest.length <= 1) return lead.take(Number(value), rest[0] ? Number(rest[0]) : undefined)
   if (action === 'handback' && !rest.length) return lead.handback(Number(value))
-  if (action === 'watch' && !rest.length) { await lead.watch(value); return lead.claims() }
   need(action === 'release' && rest.every(flag => ['--stopped', '--checked', '--revise'].includes(flag)), 'Unknown action.')
   const has = (flag: string) => rest.includes(flag)
   return { op: value, released: await lead.release(value, { stopped: has('--stopped'), checked: has('--checked'), revise: has('--revise') }) }

@@ -102,15 +102,17 @@ export function priority(item) {
   return Number(tags[0].name.slice(9))
 }
 
+const links = String.raw`\b(?:refs?|references?|advances?|work for|part(?: \d+)? of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:*[]+(?:https://github\.com/aiur-team/aiur/issues/|(?:aiur-team/aiur)?#)`
+
 async function pending(get, currentPR) {
   const prs = await get('pulls?state=open&base=v1&per_page=100')
   requireThat(Array.isArray(prs) && prs.length < 100, 'Incomplete pull request coverage.')
   const others = prs.filter(p=>!currentPR || p.number!==currentPR)
   const files = new Set()
   let checked = false
-  /** The open pull request that names this ticket. */
-  const named = issue => others.find(p=>p.head.ref==='donate/'+issue ||
-    new RegExp('(?:#|/issues/)'+issue+'(?![0-9])').test(p.title+'\n'+p.body))
+  /** The open pull request that works on this ticket. Its branch, title or a linking word says so. A mere mention does not. */
+  const named = issue => others.find(p=>p.head.ref==='donate/'+issue || p.head.ref.startsWith('aiur/'+issue+'-') ||
+    new RegExp('#'+issue+'(?![0-9])').test(p.title) || new RegExp(links+issue+'(?![0-9])','i').test(p.body))
   /** The files of this task that any other open pull request changes. */
   async function shared(task) {
     if (!checked) for (const pr of others) {
@@ -157,9 +159,10 @@ function worker(connectionRevision, observedMs) {
  * the live facts, in queue order, until the Scheduler takes one. A ticket that no donor may edit has no worker.
  * The donor's command and the lead's decision both call this.
  * @param skipped - Receives each ticket that only somebody's current work or GitHub holds. A reason names the latter.
+ * @param occupied - Files in use by work that has no ticket. Only the lead knows them.
  * @returns A candidate for a live recheck, or undefined if none is available.
  */
-export async function nextOffer(user, get, project, page, skipped = []) {
+export async function nextOffer(user, get, project, page, skipped = [], occupied = []) {
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
   const queue = units(page)
   const open = await pending(get)
@@ -168,7 +171,7 @@ export async function nextOffer(user, get, project, page, skipped = []) {
     const pr = open.named(number)
     return {number,id:String(number),updated:'now',open:true,clear:null,pull:pr ? {number:pr.number,head:pr.head.sha,action:null,writer:'other'} : null}
   })
-  const jobs = [], claimed = []
+  const jobs = [], claimed = [...occupied]
   for (const fact of issues) {
     const issue = fact.number, standing = queue.find(issue), { task } = standing
     jobs.push({number:issue,original:null,id:fact.id,updated:fact.updated,operation:'code',needs:[],

@@ -1,8 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eligible, nextOffer, offers, policy, units } from './plan.mjs'
-import { entry } from './test-services.mjs'
+import { openLead } from './desk.mts'
+import { formatReturn, operationFor, readRequest } from './pickup.ts'
+import { begin, entry, first, given, hour, second, setup, tasks, third } from './test-services.mjs'
 import { planTeam } from '../group-scheduler/examples/maintainers.mts'
+import { reserveSelected } from '../group-scheduler/examples/team.mts'
+import { openDesk } from '../work-claims/examples/desk.mts'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const [a,b,c] = offers().filter(t => !t.needs.length)
 const user = {id:57}
@@ -57,6 +63,18 @@ test('the only existing pull changes a listed file without mentioning the issue'
     await eligible(b,user,get,policy,20)
   }
   await assert.rejects(choose({},host(pulls,Array(100).fill({filename:'unrelated'}))))
+})
+
+test('only a pull request that works on a ticket holds it, not one that mentions it', async () => {
+  const first = b.issue, url = 'https://github.com/aiur-team/aiur/issues/'+first
+  const pick = async patch => (await choose({},host([{number:20,title:'Other work',body:null,...patch,head:{ref:'aiur/900-other',sha:base,...patch.head}}],
+    [{filename:'an/independent/file'}]))).task.issue
+  for (const patch of [{body:'Advances #900. Related: #'+first+', see '+url},{body:'#'+first+' stays open'},{body:'Advances #'+first+'0'},
+    {head:{ref:'aiur/'+first+'0-more'}},{}])
+    assert.equal(await pick(patch),first,JSON.stringify(patch))
+  for (const patch of [{title:'Part one (#'+first+')'},{head:{ref:'aiur/'+first+'-part'}},{head:{ref:'donate/'+first}},{body:'Text.\n\nRefs #'+first},
+    {body:'Advances [#'+first+']('+url+')'},{body:'Closes: '+url},{body:'Part 1 of #'+first},{body:'Work for **#'+first+'**'}])
+    assert.equal(await pick(patch),a.issue,JSON.stringify(patch))
 })
 
 test('each missing or unreadable field holds its own ticket and leaves the next one free', async () => {
@@ -154,4 +172,255 @@ test('the internal planner and a donor name the same next ticket from one queue'
   assert.deepEqual(await both({conflicts:[[key(b),key(c)]]},{pull:c.issue}),[a.issue,a.issue])
   // A failed read names nobody.
   await assert.rejects(choose({},path => { if (path==='issues/'+b.issue) throw Error('offline'); return host()(path) }),/offline/)
+})
+
+const claimed = w => w.desk('claims').value.map(row=>row.issue)
+/** Post a saved line under another number or account, as GitHub would show it. */
+const say = (w,id,account,body,issue=first.issue) => w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...w.comments()[0],id,
+  user:{id:account,type:'User'},issue_url:'https://api.github.com/repos/aiur-team/aiur/issues/'+issue,body}))
+
+test('a request returned before the decision reserves nothing, and its donor can ask anew', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  // A new process, hours later, still shows one open request. Nothing is posted twice and no other ticket is offered.
+  a.env.SHIFT = String(hour)
+  for (let i=0; i<2; i++) assert.match(a.run('next').text,/has no answer yet/)
+  assert.match(a.run('request',second.issue,'--post').text,/already has a pickup/)
+  delete a.env.SHIFT
+  assert.equal(w.comments().length,1)
+  const [id] = w.requests(first.issue)
+  // The reply to the return is lost. The same command finds it.
+  a.env.LOST = 'yes'
+  assert.match(a.run('return',first.issue,'--post').text,/unconfirmed/)
+  delete a.env.LOST
+  assert.match(a.run('return',first.issue,'--post').text,/Comment is on the ticket[^]*checkout is finished/)
+  assert.equal(w.comments().length,2)
+  for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'withdrawn')
+  assert.deepEqual(claimed(w),[])
+  assert(!a.run(...begin(first.issue)).ok)
+  assert(a.run('request',first.issue,'--post').ok)
+  const fresh = w.requests(first.issue).find(row=>row!==id)
+  assert.deepEqual([w.desk('take',fresh).value.result,w.desk('take',id).value.result],['confirmed','withdrawn'])
+  w.publish()
+  assert(a.run(...begin(first.issue)).ok)
+})
+
+test('a confirmation that came first keeps its files after the return, until the lead checks it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), decision = w.desk('take',id).value
+  assert.equal(decision.result,'confirmed')
+  // The donor has not seen it. Later a new order and the return both leave the first answer as it is.
+  w.front(second)
+  assert(a.run('return',first.issue,'--post').ok)
+  assert.deepEqual(w.desk('take',id).value,decision)
+  w.publish()
+  assert(!a.run(...begin(first.issue)).ok)
+  assert.deepEqual(claimed(w),[first.issue])
+  a.env.ISSUE = String(second.issue)
+  assert(a.run('request',second.issue,'--post').ok)
+  const [other] = w.requests(second.issue)
+  assert.match(w.desk('take',other).text,/has not returned #10238/)
+  assert(w.desk('handback',given(w)).ok)
+  assert.equal(w.desk('take',other).value.result,'confirmed')
+  assert.deepEqual(claimed(w).sort(),[second.issue,first.issue])
+  assert.equal(w.desk('release',decision.op,'--stopped','--checked').value.released,true)
+  assert.deepEqual(claimed(w),[second.issue])
+})
+
+test('a request that waited behind other work can win after its release, whoever had it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58)
+  for (const donor of [a,b]) { w.branch(donor,first.issue); assert(donor.run('request',first.issue,'--post').ok) }
+  const theirs = w.comments().find(row=>row.user.id===58).id, [mine] = w.requests(first.issue).filter(id=>id!==theirs)
+  const {op} = w.desk('take',mine).value
+  assert.equal(w.desk('take',theirs).value.result,'blocked')
+  // The same donor returns and asks again before the lead has released the files.
+  assert(a.run('return',first.issue,'--post').ok && w.desk('handback',given(w)).ok)
+  assert(a.run('request',first.issue,'--post').ok)
+  const again = w.requests(first.issue).find(id=>id!==mine && id!==theirs)
+  for (const id of [theirs,again]) assert.equal(w.desk('take',id,12).value.result,'blocked')
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+  assert.equal(w.desk('take',again).value.result,'confirmed')
+  w.publish()
+  assert(a.run(...begin(first.issue)).ok)
+  assert(!b.run(...begin(first.issue)).ok)
+})
+
+test('only the account that asked can withdraw, and an incomplete comment list decides nothing', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body)), line = formatReturn({issue:first.issue,op})
+  assert.match(w.deskAt({CROWDED:'yes'},'take',id).text,/Cannot read all comments/)
+  say(w,90001,58,line)
+  say(w,90002,57,'> '+line)
+  say(w,90003,57,formatReturn({issue:first.issue,op:'a'.repeat(64)}))
+  assert.equal(w.desk('take',id).value.result,'confirmed')
+})
+
+test('the lead confirms only the ticket that comes first at that moment', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  assert.match(b.run('check',second.issue).text,/#10238 comes before #10153 now\. Nothing posted\.\nNext: .* next$/m)
+  // An old page decides nothing.
+  w.set({base:'e'.repeat(40)})
+  assert.match(w.desk('take',id).text,/Incomplete or changed Build Queue/)
+  w.set({base:w.common.BASE})
+  w.front(second)
+  for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'refresh queue')
+  assert.deepEqual(claimed(w),[])
+  const told = a.run('next').text
+  w.set({holds:w.page.order.filter(key=>key!==String(first.issue))})
+  a.env.LABELS = '["donate:open","priority:1","agent:blocked"]'
+  const stuck = a.run('next').text
+  assert.match(stuck,/no ticket can start now\. It stays open/)
+  delete a.env.LABELS
+  w.set({holds:[]})
+  assert.match(told,/Your request for #10238 has no answer, and #10153 comes first now\. Do not edit\.[^]*\nNext: .* return 10238 --post$/m)
+  // A live hold on the other ticket makes room again. Nothing was decided, so the open request can still win.
+  w.page.donations[second.issue].holds = ['waiting · review']
+  w.set()
+  assert.equal(w.desk('take',id).value.result,'confirmed')
+  w.publish()
+  // A later change of order takes nothing away from the confirmed writer.
+  w.page.donations[second.issue].holds = []
+  w.front(second)
+  w.branch(a,first.issue)
+  assert(a.run(...begin(first.issue)).ok)
+  // A ticket without files has no donor and does not stop the next one.
+  w.page.donations[second.issue].files = []
+  w.front(second)
+  b.env.ISSUE = String(third.issue)
+  assert(b.run('request',third.issue,'--post').ok)
+  assert.equal(w.desk('take',w.requests(third.issue)[0]).value.result,'confirmed')
+})
+
+test('a ticket waits while its partner has an open PR, and the PR’s author can still revise it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), c = w.checkout('c',second.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  // Released for a revision, so the desk holds nothing. Only GitHub still shows the partner's work.
+  const pulls = JSON.stringify([{number:701,issue:second.issue,head:w.page.base,files:second.files}])
+  w.common.PULLS = a.env.PULLS = c.env.PULLS = pulls
+  w.set({conflicts:[[String(first.issue),String(second.issue)]]})
+  const fresh = w.checkout('fresh',third.issue,58)
+  assert.match(fresh.run('next').text,/Candidate #10376/)
+  assert.equal(w.desk('take',id).value.result,'refresh queue')
+  w.page.donations[third.issue].holds = ['waiting · review']
+  w.set()
+  assert.match(fresh.run('next').text,/On GitHub, #10238 must follow #10153, which has an open pull request\./)
+  assert.match(fresh.run('check',first.issue).text,/No ticket can start now\. Nothing posted/)
+  // The revision does not wait behind new work.
+  w.page.donations[third.issue].holds = []
+  w.front(third)
+  assert(c.run('request',second.issue,701,'--post').ok)
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+})
+
+test('a return during the decision: the lead’s last look at the ticket says which came first', t => {
+  for (const [late,result] of [['before','withdrawn'],['after','confirmed']]) {
+    const w = setup(t), a = w.checkout('a',first.issue)
+    assert(a.run('request',first.issue,'--post').ok)
+    const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body))
+    const row = {...w.comments()[0],id:90001,body:formatReturn({issue:first.issue,op})}
+    w.write(join(w.home,'remote/late.json'),JSON.stringify(row))
+    assert.equal(w.deskAt({LATE:late},'take',id).value.result,result)
+    assert.deepEqual(claimed(w),late==='before' ? [] : [first.issue])
+    // Either way the next person gets the ticket. A confirmed pickup first needs the recorded return and its release.
+    if (late==='after') {
+      assert(w.desk('handback',90001).ok)
+      assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+    }
+    const b = w.checkout('b',first.issue,58)
+    assert(b.run('request',first.issue,'--post').ok)
+    const next = w.desk('take',w.comments().find(row=>row.user.id===58).id).value
+    assert.deepEqual([next.result,next.generation],['confirmed',late==='before' ? '1' : '2'])
+  }
+})
+
+test('internal work that nobody announced steers donors and the internal planner alike', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58), desk = openDesk(w.location)
+  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.page.base})
+  const task = (workKey,op,scopes,expectedGeneration='0') => ({action:'acquire',repoId:w.location.repoId,workKey,holder:'maintainer',op,scopes,
+    base:w.page.base,packetDigest:'d'.repeat(64),expectedGeneration,ttlMs:hour})
+  /** One free internal worker plans and reserves from the same desk and page, with the same lock. */
+  const internal = op => {
+    const choose = page => {
+      const now = Date.now(), offer = {gateway:'x',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:now,validUntilMs:now+9999,capabilities:['code'],
+        binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:page.base}}
+      const held = desk.snapshot().outstanding.filter(row=>!/^\d+$/.test(row.workKey)).flatMap(row=>row.scopes)
+      return planTeam({revision:page.base,observedMs:now,validUntilMs:now+9999,newWork:1,checked:[],claimed:held,queue:page,offers:[offer],
+        jobs:tasks.map(({issue,files})=>({number:issue,original:null,id:String(issue),updated:'1',operation:'code',workers:['A'],scopes:files,needs:[]})),
+        issues:tasks.map(({issue})=>({number:issue,id:String(issue),updated:'1',open:true,clear:true,pull:null}))},[],now).choices[0]
+    }
+    const queue = async () => ({...w.page,claims:lead.claims()})
+    return {plan:async () => choose(await queue()),
+      reserve:async job => reserveSelected(task(String(job.number),op,job.scopes),{desk,queue,exclusive:lead.exclusive},
+        page => choose(page)?.number===job.number ? undefined : 'refresh queue')}
+  }
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  // A review holds no file. Repair work without a ticket does, and the page cannot show it.
+  desk.reserve(task('review-42','r1',['review-42']))
+  const repair = desk.reserve(task('repair-7','r2',first.files))
+  assert.equal(w.desk('take',id).value.result,'blocked')
+  assert.deepEqual(claimed(w),[])
+  assert.equal((await internal('x').plan()).number,second.issue)
+  desk.acknowledge(repair)
+  assert(desk.returnEvidence(repair,'e'.repeat(64)) && desk.release(repair,'e'.repeat(64)))
+  // The internal worker and the donor both name the first ticket. The internal one is faster.
+  const one = internal('i1'), job = await one.plan()
+  assert.equal(job.number,first.issue)
+  const won = await one.reserve(job)
+  assert.equal(won.generation,'1')
+  assert.equal(w.desk('take',id).value.result,'blocked')
+  w.publish()
+  assert.match(b.run('next').text,/Candidate #10153/)
+  assert.equal((await internal('x').plan()).number,second.issue)
+  // The donor wins the next one, and the same internal plan reserves nothing.
+  const two = internal('i2'), plan = await two.plan()
+  b.env.ISSUE = String(second.issue)
+  assert(b.run('request',second.issue,'--post').ok)
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+  assert.equal(await two.reserve(plan),'refresh queue')
+  // After the internal release, the waiting request continues from the desk's own last generation.
+  desk.acknowledge(won)
+  assert(desk.returnEvidence(won,'e'.repeat(64)) && desk.release(won,'e'.repeat(64)))
+  const after = w.desk('take',id).value
+  assert.deepEqual([after.result,after.generation],['confirmed','2'])
+})
+
+test('internal work and a donor take turns on one lock', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.page.base})
+  let waiting
+  const inside = await lead.exclusive(async () => {
+    waiting = w.deskRace({},'take',w.requests(first.issue)[0])
+    await delay(1500)
+    assert.deepEqual(lead.claims(),[])
+    w.front(second)
+    return 'internal'
+  })
+  assert.equal(inside,'internal')
+  // The donor's decision began only afterwards, so it used the new order.
+  assert.equal((await waiting).value.result,'refresh queue')
+})
+
+test('a request that never reached its ticket closes here, without a public line or a claim', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  for (const flags of [[],['--post']]) {
+    assert(a.run('request',first.issue).ok)
+    w.front(second)
+    assert.match(a.run('next').text,/only saved in this checkout, and #10153 comes first now\. Close it here[^]*\nNext: .* return 10238$/m)
+    assert.match(a.run('check',first.issue).text,/comes before #10238 now/)
+    w.front(first)
+    const closed = a.run('return',first.issue,...flags)
+    assert(closed.ok)
+    assert.match(closed.text,/^Your request for #10238 was never posted, so it holds no file\./)
+    assert.match(a.follow(closed.text).text,/Candidate #10238/)
+  }
+  assert.equal(w.comments().length,0)
 })

@@ -4,9 +4,11 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import assert from 'node:assert/strict'
+import { createDesk } from '../work-claims/examples/desk.mts'
 const {env} = process
 const self = import.meta.filename
-let reads = 0
+let reads = 0, looks = 0
 const json = (file,otherwise) => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : otherwise
 
 function install() {
@@ -67,6 +69,12 @@ function github(api,write) {
   if (line) return json(join(lines,line[1]+'.json'))
   const issue = issues.find(row=>api==='issues/'+row.number || api.startsWith('issues/'+row.number+'/'))
   if (issue && api==='issues/'+issue.number) return issue
+  // A return can reach the ticket while the lead decides: just before or just after the last look at its comments.
+  if (env.LATE && posted.some(row=>api.endsWith('since='+encodeURIComponent(row.created_at))) && ++looks===2) {
+    const arrive = () => renameSync(join(env.REMOTE,'late.json'),join(lines,'90001.json'))
+    if (env.LATE==='before') return arrive(), readdirSync(lines).map(name=>json(join(lines,name)))
+    return arrive(), posted
+  }
   if (issue && api.startsWith('issues/'+issue.number+'/comments?per_page=100&since='))
     return env.HIDDEN ? [] : env.CROWDED ? Array(100).fill({}) : [...notes,...posted.filter(row=>row.issue_url.endsWith('/'+issue.number))]
   // Several open drafts of one donor, each with its own branch and files.
@@ -192,6 +200,44 @@ export function project(t,root,tasks) {
   })
   const comments = () => readdirSync(join(remote,'lines')).map(name=>json(join(remote,'lines',name)))
   return {home,lead,seed,page,publish,checkout,desk,deskRace,comments,common,write}
+}
+
+// Real queued tickets with simulated file names. None of them is an example or has an original packet.
+export const tasks = [
+  {issue:10238,title:'Tickets · recover abandoned work',file:'components/group-tickets/examples/abandoned.test.mts'},
+  {issue:10153,title:'V1 verification · compare coverage',file:'components/group-testing/examples/coverage.md'},
+  {issue:10376,title:'Dashboard · Build navigation',file:'components/dashboard/examples/build/keyboard.mjs'},
+].map(({file,...task})=>({...task,caller:'One bounded result for '+task.issue,files:[file],needs:[]}))
+export const [first,second,third] = tasks
+/** Milliseconds. */
+export const hour = 3_600_000
+/** Start with spare allowance only. */
+export const begin = issue => ['start',issue,'--spare-only']
+
+/** The simulated project with a new desk, and short ways to ask, decide and publish. */
+export function setup(t,rows=tasks) {
+  const world = project(t,join(import.meta.dirname,'../..'),rows)
+  const location = createDesk(join(world.home,'desk.sqlite'),'1241902373')
+  world.write(join(world.lead,'location.json'),JSON.stringify(location))
+  const publish = (env={}) => world.publish({claims:world.desk(env,'claims').value})
+  /** The requests of one ticket, as comment numbers. */
+  const requests = issue => world.comments().filter(row=>row.body.startsWith('Donate pickup') &&
+    row.issue_url.endsWith('/'+issue)).map(row=>row.id)
+  const branch = (donor,issue) => donor.git('switch','-C','donate/'+issue)
+  /** Publish an order in which this ticket comes first. */
+  const front = ({issue}) => world.publish({order:[String(issue),...world.page.order.filter(key=>key!==String(issue))]})
+  return {...world,location,publish,front,set:world.publish,requests,branch,desk:(...args)=>world.desk({},...args),deskAt:world.desk}
+}
+
+/** The newest return, as a comment number. */
+export const given = w => w.comments().filter(row=>row.body.startsWith('Donate return')).sort((x,y)=>x.id-y.id).at(-1).id
+/** Take the first ticket from request to published pickup. */
+export function hold(w,donor) {
+  w.branch(donor,first.issue)
+  assert(donor.run('request',first.issue,'--post').ok)
+  const {op} = w.desk('take',w.requests(first.issue).at(-1)).value
+  w.publish()
+  return op
 }
 
 if (env.REMOTE) install()
