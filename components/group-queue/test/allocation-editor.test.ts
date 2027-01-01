@@ -435,23 +435,61 @@ test('a priority move waits if the queue changes again, or if nothing is left to
   assert.deepEqual(done.w.notices().slice(1), ['P/2 to Bo'])
 })
 
-test('limit: a decision that changes between the check and the save needs the next revision of the queue', async t => {
-  const { w, ada, bo, confirm, connect } = await urgent(t), store = connect('Ada')
-  // The saved move goes first, then the check, then the edit.
-  let sends = 0
-  const authority: QueueAuthority = { ...store, writer: { transact(queue, decide) {
-    if (++sends === 3) w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
-    return store.writer!.transact(queue, decide)
-  } } }
-  assert.equal(await ada.reconnect({ authority, confirm }), 'needs review')
-  // The local copy has used its one edit for this revision.
-  assert.equal(await ada.reconnect({ nextKey: () => 'move-3', confirm }), 'needs review')
-  assert.deepEqual([w.receipts(), w.notices()], [1, []])
+test('limit: any decision that changes while the queue revision stays the same keeps the move saved until the next revision', async t => {
+  const nobody = async () => assert.fail('asked for a review that cannot be saved')
+  const order = ['P/2', 'Q/1', 'P/1', 'P/3']
+  // The smallest case: only the setter changes while Ada is offline.
+  const { w, editor } = world(t, mixed), ada = editor('Ada', 'laptop'), draft = edit('Ada', 'move-1', { order, priority: w.fresh(['P/1', 'P/2'], 'Urgent') })
+  ada.open()
+  ada.draft(draft)
+  w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
+  for (let i = 0; i < 2; i++) assert.equal(await ada.reconnect({ confirm: nobody }), 'needs a newer queue')
+  assert.deepEqual([w.head().revision, w.receipts(), ada.open().pending], ['r1', 0, draft])
+
+  // Or after a confirmed edit that never reached the host, or between the check and the save.
+  for (const lost of [true, false]) {
+    const all = await urgent(t), { w, ada, bo, confirm } = all, store = all.connect('Ada'), change = () => w.rank({ ...w.ranks()[0], decision: 'd2', setter: 'Cy' })
+    let sends = 0
+    const authority: QueueAuthority = { ...store, writer: { transact(queue, decide) {
+      // The saved move goes first, then the check, then the edit.
+      if (++sends === 3) { if (lost) throw Error('not reached'); change() }
+      return store.writer!.transact(queue, decide)
+    } } }
+    assert.equal(await ada.reconnect({ authority, confirm }), lost ? 'waiting' : 'needs a newer queue')
+    if (lost) change()
+    for (let i = 0; i < 2; i++) assert.equal(await ada.reconnect({ confirm: nobody }), 'needs a newer queue')
+    assert.deepEqual([w.receipts(), w.notices(), all.pending()?.priority?.reason], [1, [], 'Still urgent'])
+    bo.open()
+    bo.draft(edit('Bo', 'share-1', { expected: 'r2', change: 'weeklyBps', order: mixed.order, weights, weeklyBps: share }))
+    assert.equal(await bo.reconnect(), 'applied')
+    assert.equal(await ada.reconnect({ nextKey: () => 'move-4', confirm }), 'applied')
+    assert.deepEqual(w.notices(), ['P/1 to Cy'])
+  }
+})
+
+test('a first draft with a wrong review is reported as invalid, and the person can make it again', async t => {
+  const { w, editor } = world(t, mixed), ada = editor('Ada', 'laptop'), good = w.fresh(['P/1', 'P/2']), order = ['P/2', 'Q/1', 'P/1', 'P/3']
+  const right = edit('Ada', 'move-1', { order, priority: good })
+  ada.open()
+  for (const change of [{ order, priority: w.fresh(['P/1']) }, { order: ['P/2', 'P/1', 'Q/1', 'P/3'], priority: good }]) {
+    // The local copy does not check a priority, so it accepts this one. While it is saved, it takes no other edit.
+    ada.draft(edit('Ada', 'wrong', change))
+    assert.equal(syncQueue({ ...ada.choice, proposal: right }, ada.local), 'conflict')
+    assert.equal(await ada.reconnect(), 'invalid')
+    assert.deepEqual([w.head(), w.receipts(), await ada.reconnect()], [mixed, 0, 'nothing pending'])
+  }
+  ada.draft(right)
+  assert.equal(await ada.reconnect(), 'applied')
+  assert.deepEqual(w.notices(), ['P/1 to creator of P/1'])
+
+  // The same answer, when a confirmed plain move has nothing left to change.
+  const plain = world(t), one = plain.editor('Ada', 'laptop'), bo = plain.editor('Bo', 'desktop')
+  one.open()
   bo.open()
-  bo.draft(edit('Bo', 'share-1', { expected: 'r2', change: 'weeklyBps', order: mixed.order, weights, weeklyBps: share }))
+  one.draft(moved)
+  bo.draft({ ...moved, actor: 'Bo' })
   assert.equal(await bo.reconnect(), 'applied')
-  assert.equal(await ada.reconnect({ nextKey: () => 'move-4', confirm }), 'applied')
-  assert.deepEqual(w.notices(), ['P/1 to Cy'])
+  assert.deepEqual([await one.reconnect(), await one.reconnect(), plain.w.receipts()], ['invalid', 'nothing pending', 1])
 })
 
 test('a priority move keeps the current groups', async t => {

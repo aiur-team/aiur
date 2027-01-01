@@ -55,24 +55,28 @@ function check(edit: QueueCommit, { writer }: QueueAuthority) {
  * It never confirms by itself, and it never touches a reservation.
  * @returns The receipt of the queue when it has the move, or why it does not have it from this editor yet. `priority.demotions` of the receipt
  * names who to tell. Nothing is sent here. If this editor stops before it uses the receipt, only the queue's host still has it.
+ * After `invalid` the move is no longer saved, because a saved invalid one would block every other edit. The person makes it again.
+ * `needs a newer queue` stands for any decision that changes while the queue revision stays the same. The local copy takes no second edit
+ * for that revision, so nobody is asked, and the move stays saved until the next change of the queue.
  */
-export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'nothing pending' | 'offline' | 'waiting' | 'needs review' | 'task is gone' | 'denied' | 'unavailable' | 'invalid'> {
+export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'nothing pending' | 'offline' | 'waiting' | 'needs review' | 'needs a newer queue' | 'task is gone' | 'denied' | 'unavailable' | 'invalid'> {
   const { choice, local, authority } = editor, move = { ...editor.move }
   if (!authority) return 'offline'
   const sent = syncQueue({ ...choice, replay: true }, local, authority)
   if (typeof sent === 'string') return sent === 'conflict' ? 'needs review' : sent
   if (typeof sent.submission === 'object') return sent.submission
   if (sent.submission === undefined) return 'nothing pending'
-  if (sent.submission === 'denied') return 'denied'
+  if (sent.submission === 'denied' || sent.submission === 'invalid') return sent.submission
   if (sent.submission !== 'conflict') return 'waiting'
   const { head, pending } = sent
   if (!head || pending?.change !== 'order') return 'needs review'
+  if (pending.expected === head.revision) return 'needs a newer queue'
   let order = place(head.order, move), full: Head | undefined
   if (!order) return 'task is gone'
   const { revision, weeklyBps, holds, weights, groups } = head, review: Review = { head: structuredClone({ revision, order: head.order, weeklyBps }), move: { ...move }, order }
   if (pending.priority) {
     const { project, reason } = pending.priority
-    try { full = structuredClone(authority.read(choice.queue)) } catch { return 'needs review' }
+    try { full = authority.read(choice.queue) } catch { return 'needs review' }
     if (full?.revision !== revision) return 'needs review'
     const next = order = within(project, order, full)
     review.priority = { project, reason, affected: full.order.filter((key, i) => key !== next[i]) }
@@ -89,5 +93,7 @@ export async function reconnectEditor(editor: Editor): Promise<QueueReceipt | 'n
   const again = syncQueue({ ...choice, proposal, replay: true }, local, authority)
   if (typeof again === 'string') return again === 'conflict' ? 'needs review' : again
   if (typeof again.submission === 'object') return again.submission
-  return again.submission === 'conflict' ? 'needs review' : again.submission === 'denied' ? 'denied' : 'waiting'
+  if (again.submission === 'denied' || again.submission === 'invalid') return again.submission
+  if (again.submission !== 'conflict') return 'waiting'
+  return again.head?.revision === revision ? 'needs a newer queue' : 'needs review'
 }
