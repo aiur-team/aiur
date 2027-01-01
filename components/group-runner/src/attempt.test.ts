@@ -52,6 +52,33 @@ test('direct reservation survives reconnect and binds every prepared field once'
   assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: false })
 })
 
+// Negative control: reserveAttempt without its db.isTransaction check admits twice here.
+test('an open transaction is refused, so a rollback cannot undo an admission', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const original = reserveAttempt(intent, db)
+  assert.ok(typeof original !== 'string')
+  const bind = { ...original, payload }
+  db.exec('BEGIN')
+  assert.equal(reserveAttempt({ ...intent, key: 'other' }, db), 'denied')
+  assert.equal(reserveAttempt(intent, db, bind), 'denied')
+  db.exec('ROLLBACK')
+  assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: true })
+})
+
+// Negative control: replacing the attempt comparison with `if (!binding)` admits the wrong id here.
+test('another attempt id neither admits nor recovers a reservation', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const original = reserveAttempt(intent, db)
+  assert.ok(typeof original !== 'string')
+  const bind = { ...original, payload }, wrong = { ...bind, attempt: 'other' }
+  assert.equal(reserveAttempt(intent, db, wrong), 'conflict')
+  assert.equal(inspectAdmission(intent, db, bind), 'reserved')
+  assert.deepEqual(reserveAttempt(intent, db, bind), { ...original, admitted: true })
+  assert.equal(reserveAttempt(intent, db, wrong), 'conflict')
+})
+
 test('two coordinated callers share a reservation and only one simulated admission', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
