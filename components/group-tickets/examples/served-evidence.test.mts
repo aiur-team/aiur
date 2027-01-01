@@ -450,8 +450,8 @@ test('two results with one start are unknown, and the same result twice is one',
 })
 
 /** The proof of this moment. */
-function proof(w: World) {
-  const { result: { steps: [row] }, evidence } = w.judge()
+function proof(w: World, other: Partial<Owners> = {}) {
+  const { result: { steps: [row] }, evidence } = w.judge(other)
   assert.ok(row.met === true && row.earned, JSON.stringify(row))
   return { earned: row.earned, evidence }
 }
@@ -665,4 +665,274 @@ test('a check counts for its own step only', async t => {
   assert.equal(asked, 0)
   assert.deepEqual([w.judge({}, landing).continuity, w.judge({}, landing).evidence], ['no check', []])
   assert.deepEqual(w.judge({}, none).result, { accepted: null, steps: [{ ...w.step, met: null, reason: 'no agreed end' }] })
+})
+
+type Revision = NonNullable<Owners['revision']>
+/** The owner of the target wrote these down as they happened. D2 came after D1. */
+const recorded: Revision = (_, deployment, at) => new Map([['D1 7', 107], ['D1 8', 108], ['D2 1', 201], ['D2 2', 202], ['D2 7', 207], ['D2 8', 208]]).get(deployment + ' ' + at) ?? null
+/** Readers of a target whose deployments count alone. */
+const counting = (w: World, revision: Revision = recorded): Partial<Owners> =>
+  ({ revision, exposure: (target, cohort) => ({ target, cohort, enabled: w.last().enabled, at: w.last().at, deployment: w.last().deployment }) })
+
+/**
+ * A earns revision 7 of D1. Then B is there and its check fails, which starts a repair if that is allowed, and a later check passes.
+ * Each call reads the saved file again, and `lost` sends every one twice. The host takes a revision only from the evidence.
+ */
+async function replaced(t: TestContext, next: Pick<Served, 'deployment' | 'at'>, other: (w: World) => Partial<Owners> = () => ({}), lost = false) {
+  const w = setup(t), reserved: string[] = [], starts: string[] = [], found: unknown[] = []
+  w.log[0].at = 7
+  const readers = other(w), look = async (run: Run) => { for (let i = 0; i < (lost ? 2 : 1); i++) await w.look({ ...readers, check: async () => run }) }
+  await look(await w.play())
+  const { result: { steps: [first] } } = w.judge(readers)
+  assert.ok(first.met === true && first.earned)
+  const original = first.earned, runs: Parameters<typeof repair>[2]['runs'][number][] = [], failures: Parameters<typeof repair>[0]['failures'][number][] = []
+  w.change({ ...B, ...next })
+  for (const passed of [false, true]) {
+    const run = { ...await w.play(), passed }
+    await look(run)
+    for (let i = 0; i < (lost ? 2 : 1); i++) {
+      const { evidence: [row] } = w.judge(readers), use = row.facts.kind === 'live' ? row.facts.use : null, place = { target: 'play', cohort: 'players' }
+      if (use) runs.push({ ...place, check, receipt: run.receipt, at: use.at, ranMs: run.startedMs })
+      if (!passed) failures.push({ ...w.step, ...place, source: 'probe', receipt: run.receipt, at: use?.at ?? null, failedMs: run.startedMs })
+      const answer = repair({ original, failures, reserved, restored: [] }, w.set, { evidence: [row], elsewhere: [], runs })
+      if (answer.state === 'open' && answer.start) { starts.push(answer.key); reserved.push(answer.key) }
+      const at = answer.state === 'restored' ? [answer.earned.at] : []
+      if (!i) found.push(...passed ? [] : [checkEarned(original, w.set, [row]).state], answer.state, ...at)
+      // A second reading of the same run keeps its first time, and starts nothing again.
+      else assert.deepEqual([answer.state, row.observedMs], [answer.state === 'open' ? 'open' : found.at(at.length ? -2 : -1), w.judge(readers).evidence[0].observedMs])
+    }
+  }
+  return { w, readers, original, found, starts: starts.length, seen: w.judge(readers).evidence[0].observedMs }
+}
+
+test('a deployment that counts again is compared only by the revision that the owner of the target recorded', async t => {
+  const restored = (at: number) => [['regressed', 'open', 'restored', at], 1], unclear = [['unknown', 'unresolved', 'unresolved'], 0]
+  const places = [{ deployment: 'D1', at: 8 }, { deployment: 'D2', at: 8 }, { deployment: 'D2', at: 1 }, { deployment: 'D2', at: 7 }]
+  // Without `revision` the host says that `at` is the one of the target. Then 8 is later, 1 is older, and 7 names two deployments, so it says nothing.
+  const plain = [restored(8), restored(8), unclear, unclear], mapped = [108, 208, 201, 207].map(restored)
+  for (const lost of [false, true]) for (const [i, place] of places.entries()) {
+    const name = JSON.stringify(place) + lost, bare = await replaced(t, place, undefined, lost), known = await replaced(t, place, w => counting(w), lost)
+    assert.deepEqual([bare.found, bare.starts], plain[i], name)
+    assert.deepEqual([known.original.at, known.found, known.starts], [107, ...mapped[i]], name)
+  }
+  // The first answer got lost, so each run was saved twice. The time is still the one of the first reading.
+  const times = []
+  for (const lost of [false, true]) { const { original, w } = await replaced(t, places[2], w => counting(w), lost); times.push(original.observedMs); assert.ok(w.log.length === 2) }
+  assert.equal(times[0], times[1])
+})
+
+test('a revision that the owner cannot say or does not keep apart compares nothing', async t => {
+  const d1: Revision = (...place) => place[1] === 'D1' ? recorded(...place) : null
+  const wrong: [string, Revision][] = [['no answer for the new one', d1], ['it fails', (...place) => d1(...place) ?? down()], ['no number', (...place) => d1(...place) ?? NaN],
+    ['the same one again', () => 107], ['an earlier one', (...place) => d1(...place) ?? 50]]
+  for (const at of [1, 7, 8]) for (const [name, revision] of wrong) {
+    const { found, starts } = await replaced(t, { deployment: 'D2', at }, w => counting(w, revision))
+    assert.deepEqual([found, starts], [['unknown', 'unresolved', 'unresolved'], 0], name + ' at ' + at)
+  }
+  // The switch is still read from the deployment before, or nobody says from which one.
+  for (const deployment of ['D1', undefined]) {
+    const w = setup(t), readers: Partial<Owners> = { revision: recorded, exposure: (target, cohort) => ({ target, cohort, enabled: true, at: 7, deployment }) }
+    w.log[0].at = 7
+    w.change({ ...B, deployment: 'D2', at: 7 })
+    await w.look(readers)
+    assert.deepEqual(w.now(readers), unproven(deployment ? 'steady' : 'unknown'))
+    assert.deepEqual(w.now(counting(w)), [true, 207, 'steady'])
+  }
+  // The owner gives both deployments one number. On a first proof no saved row shows that, and the two readers do.
+  for (const missed of [false, true]) {
+    const w = setup(t), readers: Partial<Owners> = { revision: () => 207, exposure: (target, cohort) => ({ target, cohort, enabled: true, at: 7, deployment: missed ? 'D1' : 'D2' }) }
+    w.log[0] = { ...w.log[0], ...B, deployment: 'D2', at: 7 }
+    await w.look(readers)
+    assert.deepEqual(w.now(readers), missed ? unproven('steady') : [true, 207, 'steady'])
+    // Nobody checked yet, and the switch is off. Off where?
+    const fresh = setup(t, { first: off }), switched: Partial<Owners> = { ...readers, exposure: (...place) => ({ ...readers.exposure!(...place)!, enabled: false }) }
+    fresh.log[0] = { ...fresh.log[0], deployment: 'D2', at: 7 }
+    assert.deepEqual(fresh.now(switched), missed ? unproven('no check') : [false, 'not switched on', 'no check'])
+  }
+})
+
+test('a first proof needs a recorded revision, and a wrong one blocks only what shares it', async t => {
+  const w = setup(t)
+  w.log[0].at = 7
+  for (const revision of [() => null, down, () => -1]) {
+    await w.look(counting(w, revision))
+    assert.deepEqual([w.now(counting(w, revision)), w.judge(counting(w, revision)).seen], [unproven('unknown'), null])
+  }
+  await w.look(counting(w))
+  assert.deepEqual(w.now(counting(w)), [true, 107, 'steady'])
+  // D2 gets the number of D1. The next change has one of its own and counts again.
+  const same: Revision = (...place) => place[1] === 'D2' && place[2] === 1 ? 107 : recorded(...place)
+  w.change({ ...B, deployment: 'D2', at: 1 })
+  await w.look(counting(w, same))
+  assert.deepEqual(w.now(counting(w, same)), unproven('steady'))
+  w.change(A)
+  await w.look(counting(w, same))
+  assert.deepEqual(w.now(counting(w, same)), [true, 202, 'steady'])
+  // Nobody says from which deployment the switch is. An owner that answers for any name does not make up for that.
+  const any = () => 202
+  assert.deepEqual([w.now(counting(w, any)), w.now({ ...counting(w, any), exposure: w.owners.exposure })], [[true, 202, 'steady'], unproven('unknown')])
+  // Two counts of one deployment get one number.
+  w.change({})
+  await w.look(counting(w, () => 202))
+  assert.deepEqual(w.now(counting(w, () => 202)), unproven('steady'))
+
+  // A check from before the host had `revision` proves nothing under it. A new one does.
+  const old = setup(t)
+  old.log[0].at = 7
+  await old.look()
+  assert.deepEqual([old.now(), old.now(counting(old))], [[true, 7, 'steady'], unproven('changed')])
+  await old.look(counting(old))
+  assert.deepEqual(old.now(counting(old)), [true, 107, 'steady'])
+})
+
+test('reading a saved check again never gives it another revision or time, whatever the owner says now', async t => {
+  const w = setup(t), run = await w.play(), look = (revision?: Revision) => w.look({ ...counting(w, revision), check: async () => run })
+  w.log[0].at = 7
+  await look()
+  const { earned } = proof(w, counting(w)), file = () => { using db = new DatabaseSync(join(w.root, 'seen.db')); return db.prepare('SELECT data FROM observations ORDER BY id').all().map(({ data }) => data) }
+  const [first] = file()
+  for (const revision of [() => 300, () => 50, () => null, down]) {
+    const other = counting(w, revision), { seen, evidence: [row] } = w.judge(other)
+    assert.deepEqual([w.now(other)[1], seen?.at, row.observedMs, file()], ['no evidence', 107, earned.observedMs, [first]])
+    assert.equal(checkEarned(earned, w.set, [row]).state, 'unknown')
+  }
+  assert.deepEqual(proof(w, counting(w)).earned, earned)
+  // The same run is saved again under the other number. Nobody knows which one is right, so only a new check helps.
+  await look(() => 300)
+  assert.equal(file()[0], first)
+  for (const revision of [() => 300, recorded]) assert.deepEqual([w.now(counting(w, revision)), w.judge(counting(w, revision)).seen], [unproven('unknown'), null])
+  await w.look(counting(w, () => 300))
+  assert.deepEqual(w.now(counting(w, () => 300)), unproven('steady'))
+})
+
+test('without a mapping one revision of two deployments earns nothing until the target has another one', async t => {
+  const w = setup(t)
+  w.log[0].at = 7
+  await w.look()
+  const { earned } = proof(w)
+  w.change({ ...B, deployment: 'D2', at: 7 })
+  await w.look()
+  for (const back of [false, true]) {
+    // Also if the target goes back to the deployment that earned it.
+    if (back) { w.change({ ...A, deployment: 'D1', at: 7 }); await w.look() }
+    for (let i = 0; i < 2; i++) assert.deepEqual([w.now(), w.judge().seen?.at], [unproven('steady'), 7])
+  }
+  w.change({ ...B, deployment: 'D2', at: 8 })
+  assert.deepEqual(w.now(), unproven('changed'))
+  await w.look()
+  assert.deepEqual([w.now(), earned.at], [[true, 8, 'steady'], 7])
+
+  // 8 was D1's, and only the later history shows it. So the switch that is off at D2's 8 breaks no promise, and the one at 9 does.
+  const off8 = setup(t)
+  off8.log[0].at = 7
+  await off8.look()
+  const first = proof(off8).earned, state = () => checkEarned(first, off8.set, off8.judge().evidence).state
+  off8.change(B)
+  off8.change({ ...off, deployment: 'D2', at: 8 })
+  assert.deepEqual([off8.now(), state()], [unproven('changed'), 'unknown'])
+  // The switch alone names no deployment, but its revision is the same one.
+  const blind = { controller: () => null }
+  assert.deepEqual([off8.now(blind), checkEarned(first, off8.set, off8.judge(blind).evidence).state], [unproven('changed'), 'unknown'])
+  off8.change({ build: 'C', changes: [], enabled: true, at: 8 })
+  assert.deepEqual([off8.now(), state()], [unproven('changed'), 'unknown'])
+  off8.change(off)
+  assert.deepEqual([off8.now(), state()], [[false, 'not switched on', 'changed'], 'regressed'])
+})
+
+test('a revision that goes back earns nothing until the target has passed the highest one', async t => {
+  // D2 gets 50 after 107 was saved, for a check that failed or passed.
+  const back: Revision = (...place) => place[1] === 'D2' ? new Map([[1, 50], [2, 107], [3, 108]]).get(place[2]) ?? null : recorded(...place)
+  for (const passed of [false, true]) {
+    const w = setup(t), readers = counting(w, back), { look } = w
+    w.log[0].at = 7
+    await look({ ...readers, check: async () => ({ ...await w.play(), passed }) })
+    w.change({ ...B, deployment: 'D2', at: 1 })
+    await look(readers)
+    assert.deepEqual([w.now(readers), w.judge(readers).result.accepted], [unproven('steady'), null])
+    // Nor does it break a promise. Equal is not past it.
+    w.change(off)
+    assert.deepEqual(w.now(readers), unproven('changed'))
+    w.change(B)
+    await look(readers)
+    assert.deepEqual(w.now(readers), [true, 108, 'steady'])
+  }
+  // The higher one is only in the later history. Without `revision` the host vouches for its numbers, and a lower one counts as before.
+  const w = setup(t)
+  w.log[0].at = 7
+  await w.look()
+  w.change({ at: 1 })
+  await w.look()
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+  const seen = setup(t), other = counting(seen, back)
+  seen.log[0] = { ...seen.log[0], deployment: 'D2' }
+  await seen.look(other)
+  seen.change({ deployment: 'D1', at: 7 })
+  seen.change({ ...off, deployment: 'D2', at: 1 })
+  assert.deepEqual(seen.now(other), unproven('changed'))
+})
+
+test('only a history of this target can dispute a revision, also one from before the clock ran back', async t => {
+  const w = setup(t), strange: Owners['history'] = (...range) => { const found = w.owners.history(...range)!; return { ...found, target: 'staging', states: found.states.map(state => ({ ...state, deployment: 'S1' })) } }
+  w.log[0].at = 7
+  await w.look({ history: strange })
+  assert.deepEqual(w.now(), unproven('unknown'))
+  await w.look()
+  assert.deepEqual([w.now(), w.now({ history: strange })], [[true, 7, 'steady'], unproven('unknown')])
+  // The same answer about this target is a contradiction.
+  await w.look({ history: (...range) => ({ ...strange(...range)!, target: 'play' }) })
+  await w.look()
+  assert.deepEqual(w.now(), unproven('steady'))
+
+  for (const mapped of [false, true]) {
+    const back = setup(t), readers = mapped ? counting(back, () => 107) : {}
+    back.log[0].at = 7
+    back.setClock(500)
+    await back.look(readers)
+    back.setClock(100)
+    back.change({ ...B, deployment: 'D2', at: 7 })
+    await back.look(readers)
+    // The row at 500 proves nothing any more, but D1 had this revision.
+    assert.deepEqual(back.now(readers), unproven('steady'))
+  }
+})
+
+test('a high revision holds back its own target only, and every saved check keeps the time of its first reading', async t => {
+  const w = setup(t), { owners } = w, high: Revision = (target, ...place) => target === 'staging' ? 900 : place[0] === 'D2' ? 50 : recorded(target, ...place)
+  const readers = counting(w, high), rows = () => { using db = new DatabaseSync(join(w.root, 'seen.db')); return db.prepare('SELECT data FROM observations ORDER BY id').all().map(({ data }) => String(data)) }
+  w.log[0].at = 7
+  // Another step of the same ticket waits for staging, which is at 900, in the same file.
+  const step = { ...w.step, outcome: 'O2' }, set: PromiseSet = { ...w.set, agreements: [{ ...step, end: { ...end, target: 'staging' }, agreedMs: 5 }], steps: [{ ...step, status: 'active' }] }
+  const staging: Owners = { ...owners, ...readers, check: async () => ({ ...await w.play(), target: 'staging' }) }
+  const other = () => { using db = new DatabaseSync(join(w.root, 'seen.db')); const [row] = credit(step, set, staging, db).result.steps; return row.met === true ? row.earned?.at : row.reason }
+  { using db = new DatabaseSync(join(w.root, 'seen.db')); assert.equal(await observe(step, set, staging, db), 'saved') }
+  // Even the history of this step can answer for staging once.
+  await w.look({ ...readers, history: (_, ...range) => owners.history('staging', ...range), revision: () => 900 })
+  const run = await w.play(), look = (own: Run) => w.look({ ...readers, check: async () => own })
+  await look(run)
+  assert.deepEqual([w.now(readers), other()], [[true, 107, 'steady'], 900])
+
+  // Now this target goes back. Its first proof keeps its time, and so does the later check that is read twice.
+  const { earned } = proof(w, readers), saved = rows()
+  w.change({ ...B, deployment: 'D2', at: 1 })
+  const late = await w.play()
+  await look(late)
+  const { observedMs } = w.judge(readers).evidence[0]
+  await look(late)
+  assert.deepEqual([w.now(readers), w.judge(readers).evidence[0].observedMs], [unproven('steady'), observedMs])
+  assert.deepEqual([rows().slice(0, saved.length), JSON.parse(saved.at(-1)!).observedMs], [saved, earned.observedMs])
+  assert.ok(earned.observedMs < observedMs)
+  assert.equal(checkEarned(earned, w.set, w.judge(readers).evidence).state, 'unknown')
+})
+
+test('a lower revision for the next count of the same deployment earns nothing either', async t => {
+  const w = setup(t), readers = counting(w, (_, __, at) => new Map([[7, 107], [8, 50], [9, 108]]).get(at) ?? null)
+  w.log[0].at = 7
+  await w.look(readers)
+  assert.deepEqual(w.now(readers), [true, 107, 'steady'])
+  w.change({ at: 8 })
+  await w.look(readers)
+  assert.deepEqual(w.now(readers), unproven('steady'))
+  w.change({ at: 9 })
+  await w.look(readers)
+  assert.deepEqual(w.now(readers), [true, 108, 'steady'])
 })
