@@ -6,8 +6,12 @@ import { deliver, readReceipt, type DeliveryState, type Direction, type Observat
 import { openInbox, reconcileFindings, unresolved, type Host, type Inbox } from './feedback-inbox.mts'
 
 type Saved = NonNullable<DeliveryState['saved']>
-/** The inbox with the one saved delivery of each finding. `enqueue` of the host saves it with `keep`, together with the message. A record must stay as long as its finding, or the message is sent again. */
-export type Receipts = Inbox & { messages: Map<string, Saved> }
+type Accepted = Extract<Observation, { kind: 'accepted' }>
+/**
+ * The inbox with the one saved delivery of each finding. `enqueue` of the host saves it with `keep`, together with the message. A record must stay as long as its finding, or the message is sent again.
+ * `early` holds what a turn accepted before its read was proven. Message Delivery does not keep that. It proves no read, no wake and no finished task. An older file does not have it. Remove it together with the message.
+ */
+export type Receipts = Inbox & { messages: Map<string, Saved>, early?: Map<string, readonly Accepted[]> }
 /** A plain object, because its methods are copied. */
 export type ReceiptHost<S extends Receipts> = Omit<Host<S>, 'delivery'> & {
   /** The same state that the host gives to `deliver` when it sends, at the present time. */
@@ -15,7 +19,7 @@ export type ReceiptHost<S extends Receipts> = Omit<Host<S>, 'delivery'> & {
   /** Ask the endpoint about this message, with all that it knows under its ID. `deliver` decides which facts belong to this attempt. An empty list means that it knows nothing now. Use null or an error if it did not answer. Limit its time. */
   observe(key: Direction): Promise<readonly Observation[] | null>
 }
-/** `saved` means that this look added a fact that can change what happens next. `unanswered` shows only what was known before. After `failed` the save is in doubt, so look again. It needs a person if it stays. */
+/** `saved` means that this look added a fact that can change what happens next, an early acceptance or an earlier delivery time. `unanswered` shows only what was known before. After `failed` the save is in doubt, so look again. It needs a person if it stays. */
 export type Look = { id: string, look: 'saved' | 'nothing new' | 'unanswered' | 'failed', receipt: ReturnType<typeof readReceipt> }
 
 const view = (saved: Saved, { nowMs, readUntilMs, origin }: ReturnType<ReceiptHost<Receipts>['now']>) =>
@@ -31,14 +35,35 @@ const known = ({ status: { receipt, acceptedTask, ...more }, issued }: Saved) =>
  */
 export function keep({ messages }: Receipts, id: string, save: Saved | undefined) {
   const saved = messages.get(id)
-  if (!save || (saved && isDeepStrictEqual(known(save), known(saved)))) return false
-  messages.set(id, save)
+  if (!save) return false
+  if (!saved || !isDeepStrictEqual(known(save), known(saved))) messages.set(id, save)
+  // An earlier delivery changes only its own time. A new miss beside it would come from the clock.
+  else if (save.deliveredAtMs !== saved.deliveredAtMs) messages.set(id, { ...saved, deliveredAtMs: save.deliveredAtMs })
+  else return false
+  return true
+}
+
+/** Hold each acceptance for exactly this direction until the read of a turn is saved. Then `deliver` has used it, or it belongs to another turn. */
+function holdEarly(state: Receipts, id: string, answer: readonly Observation[]) {
+  const { key, status } = state.messages.get(id)!, before = state.early?.get(id) ?? [], held = [...before]
+  if (status.turn || status.receipt === 'conflict') {
+    state.early?.delete(id)
+    return false
+  }
+  for (const fact of answer) {
+    if (fact.kind !== 'accepted' || !Object.entries(key).every(([name, value]) => fact.key[name as keyof Direction] === value)) continue
+    const { turn, task } = fact
+    if (![turn, task].every(name => typeof name === 'string' && name.trim())) continue
+    if (!held.some(other => other.turn === turn && other.task === task)) held.push({ key, kind: 'accepted', turn, task })
+  }
+  if (held.length === before.length) return false
+  ;(state.early ??= new Map()).set(id, held)
   return true
 }
 
 /**
  * Save the evidence for every saved message, each in its own transaction. Repeat it after a lost reply: the same evidence changes nothing.
- * Any new fact short of a read, such as `queued` or `delivered`, also records the miss if it is first seen after the deadline.
+ * Any new fact short of a read, such as `queued` or `delivered`, also records the miss if it is first seen after the deadline. An early acceptance or an earlier delivery time does not.
  */
 export async function saveReceipts<S extends Receipts>(inbox: ReturnType<typeof openInbox<S>>, host: ReceiptHost<S>) {
   const looks: Look[] = []
@@ -52,8 +77,8 @@ export async function saveReceipts<S extends Receipts>(inbox: ReturnType<typeof 
       // A damaged record, an unreadable fact or wrong settings stay `failed`. Then nothing is saved, also if another fact in the answer was good.
       let look: Look['look'] = 'failed'
       deliver({ ...saved.key, settingsRevision: now.settings.revision, operation: 'reconcile' }, { transact(_, __, decide) {
-        const { save, result } = decide({ ...now, lookup: 'existing', saved, observations: answer })
-        if (result !== 'unavailable') look = keep(state, id, save) ? 'saved' : 'nothing new'
+        const { save, result } = decide({ ...now, lookup: 'existing', saved, observations: answer.concat(state.early?.get(id) ?? []) })
+        if (result !== 'unavailable') look = [keep(state, id, save), holdEarly(state, id, answer)].includes(true) ? 'saved' : 'nothing new'
         return result
       } })
       return { id, look, receipt: view(state.messages.get(id)!, now) }
