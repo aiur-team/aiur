@@ -3765,8 +3765,8 @@
       "action": "Four published files follow #10779. The proposed six-file replacement tests selection first, then V1 and #10792 on a new candidate. Keep the original draft and all checks. Scope and hosted run remain held.",
       "authorization": false,
       "restriction": "CI maintainer. No lost or weakened test, timeout change or manual hosted run.",
-      "next_actor": "Project owner",
-      "next_observation": "Settle four versus six files after #10779.",
+      "next_actor": "Lead",
+      "next_observation": "Reconcile the selected six-file plan now. #10779 applies to the older scope. No edit.",
       "card": "tickets/10153.md",
       "study": "../../research/2027-01-01-v1-work/10153.md"
     },
@@ -4407,7 +4407,7 @@
       "action": "Site owner to decide minimum size. The first line measured 10.2 and 11.4 CSS pixels at 320 and 390. Recheck with longer text, wrapping and large type in preview.",
       "authorization": false,
       "next_actor": "Site owner",
-      "next_observation": "Decide the headline size and wrapping rule.",
+      "next_observation": "Decide the subtitle size and wrapping rule.",
       "card": "tickets/10452.md",
       "study": "../../research/2027-01-01-v1-work/10452.md"
     },
@@ -6592,5 +6592,31 @@
     "9320",
     "9323",
     "9343"
-  ]
+  ],
+  "scope_review": {
+    "id": "10153",
+    "selected_plan_only": true,
+    "candidate_paths": [
+      "scripts/ci/groups.mts",
+      "scripts/ci/run.mts",
+      "checks/ci-groups.test.mjs",
+      ".github/workflows/v1.yml",
+      "checks/outside-work.test.mjs",
+      "TESTING.md"
+    ],
+    "prior_input": "10779",
+    "candidate_open_inputs": [],
+    "wave_counts_if_replaced": [
+      58,
+      25,
+      9,
+      8,
+      2,
+      1,
+      1
+    ],
+    "prior_capture_unchanged": true,
+    "authorization": false,
+    "decision": "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291667814"
+  }
 }

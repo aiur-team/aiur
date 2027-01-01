@@ -30,7 +30,7 @@ The following questions belong to the existing order. Each reference opens the e
 
 [#10452 · Website layout](../../plans/2027-01-01-v1-work/tickets/10452.md) · [Study](../../research/2027-01-01-v1-work/10452.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/10452.md#worked-examples-and-acceptance)
 
-**Site owner** · Decide the headline size and wrapping rule.
+**Site owner** · Decide the subtitle size and wrapping rule.
 
 ### Issue 10133
 

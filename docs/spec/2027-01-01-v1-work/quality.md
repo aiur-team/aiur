@@ -46,4 +46,4 @@ The following questions belong to the existing order. Each reference opens the e
 
 [#10153 · V1 verification](../../plans/2027-01-01-v1-work/tickets/10153.md) · [Study](../../research/2027-01-01-v1-work/10153.md) · [Acceptance](../../plans/2027-01-01-v1-work/tickets/10153.md#worked-examples-and-acceptance)
 
-**Project owner** · Settle four versus six files after #10779.
+**Lead** · Reconcile the selected six-file plan now. #10779 applies to the older scope. No edit.
