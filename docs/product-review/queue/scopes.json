@@ -302,29 +302,6 @@
     },
     "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
   },
-  "10679": {
-    "files": [
-      "components/group-tickets/examples/served-evidence.mts",
-      "components/group-tickets/examples/served-evidence.test.mts"
-    ],
-    "needs": {
-      "9094": 9897,
-      "10541": 10577,
-      "10584": 10612
-    }
-  },
-  "10680": {
-    "files": [
-      "components/group-triggers/examples/audit-observer.mts",
-      "components/group-triggers/examples/audit-observer.test.mts"
-    ],
-    "needs": {
-      "9128": 9548,
-      "10583": 10614,
-      "10642": 10660,
-      "10663": 10670
-    }
-  },
   "10682": {
     "files": [
       "components/fleet-view/client/read.ts",
@@ -349,5 +326,40 @@
       "9172": 9701,
       "10593": 10648
     }
+  },
+  "10687": {
+    "files": [
+      "components/work-claims/src/claim.test.ts"
+    ],
+    "needs": {
+      "9069": 9445
+    },
+    "ownerAction": "A project worker runs this test in Work Claims. Independent readers can compare the two observed handbacks."
+  },
+  "10688": {
+    "files": [
+      "components/release-automation/examples/publication-holds.mts",
+      "components/release-automation/examples/publication-holds.test.mts"
+    ],
+    "needs": {
+      "9223": 9716,
+      "9224": 9745,
+      "9225": 9745,
+      "9226": 9982
+    }
+  },
+  "10689": {
+    "files": [
+      "components/merge-queue/src/admission-holds.ts",
+      "components/merge-queue/src/admission-holds.test.ts",
+      "components/merge-queue/package.json"
+    ],
+    "needs": {
+      "9100": 9460,
+      "9101": 9885,
+      "9102": 9885,
+      "9103": 9900
+    },
+    "ownerAction": "A project worker owns the package entry. The host supplies a scoped read of one consistent snapshot. The actual Inbox integration stays in #10414."
   }
 }
