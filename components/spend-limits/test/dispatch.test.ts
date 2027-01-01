@@ -112,6 +112,7 @@ const evidence = (db: DatabaseSync, ours: Omit<Scope, 'snapshot'>, limitRef: str
   stop: () => ({ ...ours, limitRef, stopReceipt, stopped: true }),
   currentUsage() {
     const { project, provider, run, attempt, unit } = ours
+    // Usage has no public read for the current position of one attempt. This query stands in for it and only finds the position.
     // A row under another account or for another attempt counts too. It can be a correction, so an earlier reference is no longer current.
     const last = db.prepare(`SELECT (SELECT id FROM usage_ledger) || '/' || max(position) AS snapshot FROM measurements
       WHERE provider=? AND unit=? AND (stream=? OR (project=? AND run=? AND attempt=?))`).get(provider, unit, attempt, project, run, attempt)
