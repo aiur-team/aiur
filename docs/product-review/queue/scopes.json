@@ -293,19 +293,6 @@
     },
     "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
   },
-  "10682": {
-    "files": [
-      "components/fleet-view/client/read.ts",
-      "components/fleet-view/client/read.test.ts",
-      "components/dashboard/build-fleet.test.ts"
-    ],
-    "needs": {
-      "9207": 9733,
-      "9208": 9748,
-      "9209": 9747,
-      "10495": 10518
-    }
-  },
   "10686": {
     "files": [
       "components/group-scheduler/examples/continuation.mts",

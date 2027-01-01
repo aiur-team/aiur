@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.98",
-  "base": "610d345a8f0894358d72f956308ed4dfd6132161",
-  "taken": "2027-01-01 12:16:46 UTC",
+  "revision": "2027-01-01.99",
+  "base": "70afcef818cfd1d207dc578fbcc6f5ba57d387c3",
+  "taken": "2027-01-01 12:19:11 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 88,
+    "queued": 87,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -60,7 +60,6 @@
     "10544",
     "10559",
     "10634",
-    "10682",
     "10696",
     "10376",
     "10235",
@@ -148,7 +147,6 @@
     "10544",
     "10559",
     "10634",
-    "10682",
     "10376",
     "10235",
     "10237",
@@ -272,7 +270,6 @@
     "10659": 1,
     "10673": 1,
     "10674": 1,
-    "10682": 2,
     "10686": 1,
     "10688": 1,
     "10689": 1,
@@ -316,7 +313,6 @@
       "10659",
       "10673",
       "10674",
-      "10682",
       "10686",
       "10688",
       "10689",
@@ -525,8 +521,7 @@
     ],
     "9210": [
       9183,
-      9206,
-      10682
+      9206
     ],
     "9254": [
       9064
@@ -811,11 +806,10 @@
       "offered": true,
       "title": "Fleet View — Verify one view in two consumers",
       "scope": "Fleet View",
-      "outcome": "Compare both consumers at one cutoff after a peer disappears. Keep a second partial report visible through #10682. A real host reconnect is still required.",
+      "outcome": "The combined partial report passed on V1 in #10695. Verify a real operator reconnect with the same cutoff in both consumers. Document any shared-capacity warning.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #9183, #9206, #10682",
-        "PR #10695",
+        "Waiting for #9183, #9206",
         "needs-triage",
         "human:todo",
         "owner · operator"
@@ -1951,7 +1945,6 @@
       "scope": "Project continuation",
       "outcome": "Through 13:54 UTC. Recheck a confirmed project worker at a command boundary. Use the same operation, evidence and original handback.",
       "holds": [
-        "PR #10691",
         "active · Cloud F"
       ],
       "files": [
@@ -2134,28 +2127,6 @@
         "10661": 10675
       },
       "ownerAction": "A project writer owns the installed case. Keep #10661’s settlement implementation intact and supply the missing inputs from Intake."
-    },
-    "10682": {
-      "question": "When A is missing and B has a separate partial report, does B show the same coverage alone and in the combined read?",
-      "offered": true,
-      "title": "Fleet View · Keep a second project’s partial report visible during a gateway outage",
-      "scope": "Independent fleet coverage",
-      "outcome": "Stopped at 574cd608 for review. Verify partial, complete and unknown alongside a budget shared between projects. Through 13:54 UTC.",
-      "holds": [
-        "PR #10695",
-        "active · test-t2"
-      ],
-      "files": [
-        "components/fleet-view/client/read.ts",
-        "components/fleet-view/client/read.test.ts",
-        "components/dashboard/build-fleet.test.ts"
-      ],
-      "needs": {
-        "9207": 9733,
-        "9208": 9748,
-        "9209": 9747,
-        "10495": 10518
-      }
     },
     "10686": {
       "question": "Can an installed case survive an unrelated landing while a changed package, newly imported file or existing outside caller forces a fresh decision?",
@@ -2367,18 +2338,6 @@
         "components/group-scheduler/examples/team.test.mts"
       ],
       "packetDigest": "a7124af2da4b97d002bdd614bb4651e412dbcde51c0254f8c32395e2adfa0a61"
-    },
-    {
-      "issue": 10682,
-      "op": "f391bc2c287435a675e6b59b54bdf3a296e52f77151f53a2acbfeb7022305bb3",
-      "generation": "1",
-      "expiresAtMs": 1798811698948,
-      "files": [
-        "components/dashboard/build-fleet.test.ts",
-        "components/fleet-view/client/read.test.ts",
-        "components/fleet-view/client/read.ts"
-      ],
-      "packetDigest": "0b6f2066bf66c96f48d7500a24378cd3381c25f4bc9f5afee76eca2a017584de"
     },
     {
       "issue": 10686,
