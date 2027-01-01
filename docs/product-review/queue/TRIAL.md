@@ -2,11 +2,21 @@
 
 [Release status](https://github.com/aiur-team/aiur/issues/10456) · [Queue](README.md) · [Pickup instructions](PICKUP.md)
 
-**Waiting for the trusted release.** The volunteer [confirmed participation](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8271986918) for two eligible tasks. The plan below covers one bounded trial. Read the current published mode before taking any action.
+**Planning only. Both field returns are still pending.** The volunteer [confirmed participation](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8271986918) for two eligible tasks. The plan below covers one bounded trial. Read the current published mode before taking any action.
 
 ## Shared selection before release
 
-The [Donate reader](https://github.com/aiur-team/aiur/pull/10464), [shared Scheduler](https://github.com/aiur-team/aiur/pull/10490) and [Work Claims desk read](https://github.com/aiur-team/aiur/pull/10499) landed. The [contributor adapter](https://github.com/aiur-team/aiur/issues/10494) and [bounded host](https://github.com/aiur-team/aiur/issues/10456) still need a joint check before opening the queue. Verify both entry points against the same live desk and queue revision. A simulated offer cannot establish a successful pickup.
+The [Scheduler](https://github.com/aiur-team/aiur/pull/10490), [Work Claims view](https://github.com/aiur-team/aiur/pull/10499), [contributor entry point](https://github.com/aiur-team/aiur/pull/10533) and [bounded host](https://github.com/aiur-team/aiur/pull/10534) have landed. The [host handback](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8276436149) identifies remaining return handling. Check the newest return for one draft, an older return arriving late and recovery on the same desk. Retain every unclear claim.
+
+### What has been observed
+
+- At `22b76978`, 132 local host, helper, Scheduler and Work Claims checks passed. They substituted the network and users.
+- The [full project preparation comparison](https://github.com/aiur-team/aiur/issues/10494#issuecomment-8276641228) compared both callers with the same eligibility. An open PR without a linked issue still occupies files. Omitting those files on one path made the two paths disagree. Keep that case in [#10580](https://github.com/aiur-team/aiur/issues/10580) and the already occupied worker case in [#10553](https://github.com/aiur-team/aiur/issues/10553).
+- On a private copy of [page .59](https://github.com/aiur-team/aiur/blob/6f8894c052531bdbf0689e53471e60ee37f6af50/docs/product-review/queue/queue.json), both selectors skipped all nine recorded reservations and agreed on the nine successive eligible tickets under contributor file rules. Each choice was held in the fixture before the next read. No public request or real checkout was made. The project subsequently [assigned #10582](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8276970507) from that page.
+
+### What to check on the release revision
+
+Read the [host contract](https://github.com/aiur-team/aiur/blob/v1/components/donate/HOST.md) and use one current base, queue and desk. Verify there are at least two independent scopes that fit the contributor’s agreed terms. Recheck both callers against the same facts.
 
 1. Make the worker’s local availability the only difference. With equal capability, authority, operation and available time, expect the same first eligible ticket and exact files. Include an implementation ticket. Do not reserve easier tasks for a donated worker.
 2. Reverse the rollout order, permute issue arrivals and put a courtesy comment on the top ticket. Expect the Build Queue order. Hold the first item and verify the next independent item wins on both paths. Include two follow-ups of one original.
@@ -35,7 +45,7 @@ For the second ticket, show that the first draft still occupies its scope. The s
 
 ## Host boundaries
 
-Use one existing claims desk for maintainers and donors. Wait for the trusted CLI and host to land. Hold other base and queue changes during the run. Only the claims field of the published queue may be updated by the trial host. Stop after two verified returns, the agreed time limit, a changed base or an inconsistent view. An uncertain return stays held. Restore planning mode at the end and reconcile any outstanding work. Permanent hosting is a separate decision.
+Use one existing claims desk for maintainers and donors. Use a clean trusted release with the return repair. Agree on a fixed base and queue interval before switching modes. The later opt-in for unrelated landings in [#10538](https://github.com/aiur-team/aiur/issues/10538) is outside this run. Only the claims field of the published queue may be updated by the trial host. Use the existing bounds of one contributor, two pickups, 240 minutes and 240 passes. Stop at the first applicable limit, a changed base or an inconsistent view. A restart keeps the same trial. An ended pickup without a verified draft leaves the trial incomplete and earns no replacement. An uncertain return stays held. Restore planning mode at the end and reconcile any outstanding work. Permanent hosting is a separate decision.
 
 ## Baseline
 

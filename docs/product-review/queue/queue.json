@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.59",
+  "revision": "2027-01-01.60",
   "base": "300de75c724bf769583aa41de8c235f3fa800ed0",
-  "taken": "2027-01-01 08:26:47 UTC",
+  "taken": "2027-01-01 08:29:08 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -128,6 +128,7 @@
     "10573",
     "10574",
     "10580",
+    "10582",
     "10447",
     "10538",
     "9064",
@@ -1975,7 +1976,7 @@
       "offered": true,
       "title": "Tickets · Measure the served build across a user check before crediting delivery",
       "scope": "Served evidence reader",
-      "outcome": "Check #10577 on return to the saved clock time after a newer observation. Retain the two-file PR hold.",
+      "outcome": "Check catch-up after rollback on #10577. An old saved pass can displace a newer failure when the clock reaches that old time again. Keep both files held.",
       "holds": [
         "PR #10577",
         "review · Cloud F"
@@ -2240,7 +2241,9 @@
       "title": "Quota · Preserve the designated weekly limit when two windows have the same duration",
       "scope": "Quota window identity",
       "outcome": "Supply the listener with Quota windows in the configured order by exact limit and account. Equal durations must never swap the plan and family schedules.",
-      "holds": [],
+      "holds": [
+        "active · Cloud F"
+      ],
       "files": [
         "components/group-quota/examples/ordered-windows.mts",
         "components/group-quota/test/listener.test.ts"
@@ -2394,6 +2397,17 @@
         "docs/formal/BO-25/ledger.mts"
       ],
       "packetDigest": "dc8a8150a5715131d9a2f7f8aa76f54a6e62e4c6e6418adcb481071752e52633"
+    },
+    {
+      "issue": 10582,
+      "op": "6314648fdbdb60d7896ce49c345f0e8ffc05bf9f9877bcb5d6eaf838584194dd",
+      "generation": "1",
+      "expiresAtMs": 1798799234282,
+      "files": [
+        "components/group-quota/examples/ordered-windows.mts",
+        "components/group-quota/test/listener.test.ts"
+      ],
+      "packetDigest": "f6f7234960788da13c5c4125040ea99d9e29f7b1f28febc262746cd26d30bcfa"
     }
   ]
 }
