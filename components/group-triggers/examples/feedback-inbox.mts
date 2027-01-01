@@ -18,15 +18,17 @@ export type Inbox = { findings: Map<string, Finding>, ledger: ReviewLedger }
 export type Host<S extends Inbox> = Pick<ReviewHost, 'admit' | 'lookup' | 'booksRepairOnce'> & {
   /**
    * Fresh facts with this finding on its pull request, at the head where it was written. Keep the saved notifications map.
-   * An edited, deleted or handled comment is no longer actionable.
+   * A webhook can leave that head out. Then ask the source for it, and never take the current head instead.
+   * A replaced revision, a deleted comment and a handled one are not actionable.
    */
   facts(state: S, id: string): ReviewSnapshot
   /**
    * Put at most one message in an outbox in `state`, and only if allowed. Return what is known about it.
-   * This runs before the commit, so send nothing here. Submit from the outbox afterwards, as `DeliveryStore` describes.
+   * This runs before the commit, so send nothing here. Before the later submission, check `mayDispatchRepair` and the holds
+   * again under the delivery lock, because the head can move in between.
    */
   enqueue(state: S, id: string, receipt: Receipt, allowed: boolean): string
-  /** What is proven about the message, or undefined while none was issued. */
+  /** What is proven about the message, or undefined while none was issued or held. */
   delivery(state: S, id: string): string | undefined
 }
 
@@ -49,7 +51,8 @@ export function openInbox<S extends Inbox>(file: string, first: S) {
     read, change, close: () => db.close(),
     /**
      * For `deliver` of the sweep, with findings only. True means saved, not sent. A webhook and a sweep can report the same
-     * event with other details. Contradicting content under a known ID is refused, and the sweep shows it as undelivered.
+     * event with other details. Contradicting content for the same object is refused. The sweep then shows it as undelivered,
+     * and every later event waits behind it for a person.
      */
     receive: (id: string, input: Observation) => change(({ findings }) => {
       const known = findings.get(id)
@@ -106,7 +109,7 @@ async function attempt<S extends Inbox>(id: string, { change }: ReturnType<typeo
 function offer(id: string, change: Observation, { ticket, writer }: ReviewSnapshot): Repair | undefined {
   const pr = ticket.evidence.prs.find(({ finding }) => finding?.revision === id), found = pr?.finding
   const { scope, ref, generation, attempt, wait } = ticket
-  if (!writer?.claimGeneration || !attempt || !wait || !found?.step || found.head !== change.head || change.deleted) return
+  if (!writer?.claimGeneration || !attempt || !wait || !found?.step || found.head !== (change.head ?? found.head) || change.deleted) return
   const { actor, claimGeneration } = writer
   const wake = { kind: 'wake' as const, pull: { id: pr!.id, head: found.head, base: found.base }, attempt, wait: wait.id, finding: id }
   const { notification } = reconcileTicket({ scope, ref, generation, actor, claimGeneration, ...wake },

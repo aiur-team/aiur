@@ -299,14 +299,20 @@ test('a booking with a lost reply stays open until it is found, and is not booke
 test('a stop before the booking recovers if the host promises one booking for each repair', async t => {
   const root = await start(t), base = open(root)
   let stopped = false
-  const run = open(root, { booksRepairOnce: true, async admit(order, recheck) {
-    if (stopped) return await base.host.lookup(order.key) ?? base.host.admit(order, recheck)
-    stopped = true
-    throw Error('stopped')
-  } })
+  const run = open(root, { booksRepairOnce: true, admit: async ({ key, work }, recheck) => base.inbox.change(state => {
+    if (!stopped) { stopped = true; throw Error('stopped') }
+    // Look, check and book in one step, so two passes cannot both book.
+    const known = state.booked.find(row => row.key === key), current = work.kind === 'repair' && recheck(base.host.facts(state, work.finding))
+    if (known) return known
+    if (!current) return 'refused'
+    const receipt = { key, attempt: 'repair-' + (state.booked.length + 1) }
+    state.booked.push(receipt)
+    return receipt
+  }) })
   assert.deepEqual(await run.sweep(page), done)
   assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 pending'])
-  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  await Promise.all([run.reconcile(), run.reconcile()])
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
   const { sent, booked } = run.inbox.read()
   assert.deepEqual([sent, booked.length], [['F1', 'F3'], 2])
   run.close()
@@ -355,6 +361,20 @@ test('a lost sweep journal repeats known events from the other source, and F3 st
   const { findings, sent } = run.inbox.read()
   assert.deepEqual([[...findings.values()].map(row => row.change), sent], [[{ ...F1, source: 'hook' }, F2, F3], ['F1', 'F3']])
   run.close()
+})
+
+test('a first webhook without a head holds nothing back, and the head comes from the source', async t => {
+  const root = await start(t), plain = open(root), run = open(root, { facts(state, id) {
+    const { ticket, ...view } = plain.host.facts(state, id), [pr] = ticket.evidence.prs
+    const head = { F1: 'H1', F2: 'H1', F3: 'H2' }[state.findings.get(id)!.change.objectId]!
+    return { ...view, ticket: { ...ticket, evidence: { ...ticket.evidence, prs: [{ ...pr, finding: { ...pr.finding!, head } }] } } }
+  } })
+  for (const change of [F2, F3]) run.hook({ ...change, head: undefined })
+  assert.deepEqual(await run.sweep(page), done)
+  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  assert.deepEqual([run.inbox.read().sent, [...run.inbox.read().findings.values()].map(row => row.change.head)], [['F1', 'F3'], ['H1', undefined, undefined]])
+  run.close()
+  plain.close()
 })
 
 test('contradicting content under a known ID is refused, and a deletion is never offered', async t => {
