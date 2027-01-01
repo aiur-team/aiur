@@ -213,6 +213,80 @@ test('an incomplete page or one for another commit starts nothing', async t => {
   assert.equal(desk.lookup('one-11'), undefined)
 })
 
+const link = (issue: number) => 'https://github.com/aiur-team/aiur/issues/' + issue + '#issuecomment-1'
+const entry = (issue: number, more: object = {}) => ({
+  title: 'Title ' + issue, outcome: 'Outcome ' + issue, question: 'Question ' + issue + '?', offered: true, holds: [], needs: {},
+  files: ['components/x/' + issue + '.ts'], ...more,
+})
+const shown = (issue: number) => ({ title: 'Title ' + issue, outcome: 'Outcome ' + issue, question: 'Question ' + issue + '?' })
+
+test('every worker reads what the page says about a ticket, also one that it cannot start', () => {
+  const queue = readQueue(page([10431, 11, 12, 13], { holds: ['10431', '11'], donations: {
+    10431: entry(10431, { files: [], holds: ['Awaiting exact return files'], reports: [link(10431)] }),
+    11: entry(11, { files: ['scripts/ci/run.mts'] }), 12: entry(12), 99: entry(99),
+  } }), base)!
+  assert.deepEqual(queue.description(10431), { ...shown(10431), reports: [link(10431)] })
+  assert.equal(queue.stops(10431, [], 'code'), 'held in the queue')
+  // Only the project may write the file of 11. Its text is there for both kinds of worker.
+  assert.deepEqual([11, 12].map(queue.description), [shown(11), shown(12)])
+  // 13 has no entry. 99 has one but no place in this order.
+  assert.deepEqual([13, 99].map(queue.description), [undefined, undefined])
+})
+
+test('an unreadable field is left out and hides no other field or ticket', () => {
+  const cases: [unknown, unknown][] = [
+    [{ title: 'Title 11' }, { title: 'Title 11' }],
+    [entry(11, { title: ' ', outcome: 7 }), { question: 'Question 11?' }],
+    [entry(11, { question: 'One\nTwo' }), { title: 'Title 11', outcome: 'Outcome 11' }],
+    [entry(11, { question: 'x'.repeat(601) }), { title: 'Title 11', outcome: 'Outcome 11' }],
+    [entry(11, { reports: link(11) }), shown(11)],
+    [entry(11, { reports: [] }), shown(11)],
+    [entry(11, { reports: [null, 'https://example.com/1', 'https://github.com/a b', link(11)] }), { ...shown(11), reports: [link(11)] }],
+    [{ reports: [link(11)] }, { reports: [link(11)] }],
+    [{ offered: true }, undefined], [null, undefined], ['Title 11', undefined], [[entry(11)], undefined],
+  ]
+  for (const [given, expected] of cases) {
+    const queue = readQueue(page([11, 12], { donations: { 11: given, 12: entry(12) } }), base)!
+    assert.deepEqual([11, 12].map(queue.description), [expected, shown(12)], JSON.stringify(given))
+  }
+})
+
+test('a description stays that of the revision that was read, and a stale page gives none', () => {
+  const reports = [link(11)], row = entry(11, { reports }), donations: Record<string, unknown> = { 11: row }
+  const source = page([11, 12], { donations })
+  const queue = readQueue(source, base)!
+  Object.assign(row, { title: 'Changed' })
+  reports.push(link(12))
+  donations[12] = entry(12)
+  assert.deepEqual([11, 12].map(queue.description), [{ ...shown(11), reports: [link(11)] }, undefined])
+  // One reader cannot change it for the next.
+  assert.throws(() => Object.assign(queue.description(11)!, { title: 'Changed' }), TypeError)
+  assert.throws(() => (queue.description(11)!.reports as string[]).push(link(12)), TypeError)
+  const next = readQueue({ ...source, revision: 'q2' }, base)!
+  assert.deepEqual([next.revision, next.description(11)?.title, queue.revision, queue.description(11)?.title], ['q2', 'Changed', 'q1', 'Title 11'])
+  assert.equal(readQueue(source, 'b'.repeat(40)), undefined)
+})
+
+test('a description changes no order, position, stop, pair, claim or start', async t => {
+  const order = [11, 12, 13, 14, 15], files = ['src/11', 'src/12', 'src/13', 'src/14', 'src/15']
+  const more: Partial<QueuePage> = {
+    holds: ['11'], dependencies: { 12: [15] }, conflicts: [['13', '14']], claims: [{ issue: 13, files: ['src/13'] }, { issue: 99, files: ['src/9'] }],
+  }
+  const facts = (donations?: unknown) => {
+    const queue = readQueue(page(order, { ...more, donations } as Partial<QueuePage>), base)!
+    return [queue.revision, queue.order, [...order, 99].map(n => [queue.position(n), queue.needs(n), queue.partners(n),
+      (['code', 'repair', 'review'] as const).flatMap(operation => files.map(file => [queue.stops(n, [file], operation), queue.busy(n, [file], operation)]))])]
+  }
+  const all = (change: object) => Object.fromEntries([...order, 99].map(n => [n, entry(n, change)]))
+  const plain = await setup(t, { order, more }).run()
+  assert.deepEqual(plain.picked, [15])
+  // The entries claim the opposite of the page, lack everything or are no entries at all.
+  for (const donations of [all({ offered: true, holds: [], needs: {} }), all({ offered: false, holds: ['Stop'], priority: 1 }), {}, null, [], 'none', { 11: null, 15: 7 }]) {
+    assert.deepEqual(facts(donations), facts(), JSON.stringify(donations))
+    assert.deepEqual(await setup(t, { order, more: { ...more, donations } as Partial<QueuePage> }).run(), plain)
+  }
+})
+
 test('a page that changes before the reservation asks for a new plan only if another job comes first', async t => {
   const { batch, host, run, desk } = setup(t, { order: [11, 12] })
   let next = page([12, 11], { revision: 'q2' })

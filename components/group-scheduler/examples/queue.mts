@@ -16,6 +16,15 @@ export type QueuePage = {
   /** Two tickets that must not be in progress at once. */
   conflicts: readonly (readonly [string, string])[]
   claims: readonly QueueClaim[]
+  /** The published entry of each ticket. This reads only its description. It stays optional and decides nothing. */
+  donations?: Readonly<Record<string, unknown>>
+}
+
+/** Published text for display. It is untrusted, and a field that is missing or unreadable is left out. */
+export type QueueDescription = {
+  readonly title?: string, readonly outcome?: string, readonly question?: string
+  /** Links to earlier reports on this ticket. */
+  readonly reports?: readonly string[]
 }
 
 type Operation = 'code' | 'repair' | 'review'
@@ -23,6 +32,26 @@ type Operation = 'code' | 'repair' | 'review'
 const numbered = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
 const key = (k: unknown) => typeof k === 'string' && numbered(Number(k)) && String(Number(k)) === k
 const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)
+// One printable line, so published text cannot imitate another part of the output.
+// This is a copy of the rule in donate/queue.ts, which does not export it.
+const line = (value: unknown) => typeof value === 'string' && !!value.trim() && value.length <= 600 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
+const report = (value: unknown) => line(value) && /^https:\/\/github\.com\/[\w./#-]+$/.test(String(value))
+
+/** Copy the descriptions, so they stay those of this revision. An unreadable entry leaves the page itself readable. */
+function describe({ order, donations }: QueuePage) {
+  const found = new Map<number, QueueDescription>()
+  if (record(donations)) for (const k of order) {
+    const entry = donations![k]
+    if (!record(entry)) continue
+    const { title, outcome, question, reports } = entry as Record<string, unknown>
+    const links = Array.isArray(reports) ? reports.filter(report) : []
+    const text = Object.entries({ title, outcome, question }).filter(([, value]) => line(value))
+    if (text.length || links.length) {
+      found.set(Number(k), Object.freeze({ ...Object.fromEntries(text), ...links.length && { reports: Object.freeze(links) } }))
+    }
+  }
+  return found
+}
 
 function complete(page: QueuePage) {
   const { order, holds, priorities, dependencies, conflicts, claims, queue, project, base } = page
@@ -66,6 +95,7 @@ export function readQueue(page: QueuePage | undefined, base: string) {
       pairs.set(a, [...pairs.get(a) ?? [], b])
       pairs.set(b, [...pairs.get(b) ?? [], a])
     }
+    const descriptions = describe(page)
     const partners = (issue: number): readonly number[] => pairs.get(issue) ?? []
 
     /** What the current claims stop. A review only reads. A repair keeps its own claim. */
@@ -82,6 +112,8 @@ export function readQueue(page: QueuePage | undefined, base: string) {
     return {
       revision, order: [...positions.keys()], partners, busy,
       position: (issue: number) => positions.get(issue),
+      /** What this revision says about a ticket, also if it is held or has no file to write. It is no reason to start. */
+      description: (issue: number) => descriptions.get(issue),
       /** Prerequisites that the queue still lists as open. */
       needs: (issue: number): readonly number[] => dependencies[issue] ?? [],
       /** Queue holds stop new work. A review or repair of an open PR depends on its own live checks. */
