@@ -15,7 +15,7 @@ Once the donor has agreed to a setup, read those saved terms privately and start
 | --- | --- |
 | You finish a check or a step | Save the next action and begin it in the same turn. A progress note is a checkpoint, never the end of the turn. |
 | `stop` or the 15 minutes end a file session | Your work goes on. Start a [new session](#start-contributing) or take the next allowed action. |
-| A command refuses because readings are older than five minutes, the checkout is unclean or behind V1, the branch or commit has the wrong shape, the pickup is missing or has ended, or the 15 minutes are over | Fix exactly that with true values and go on. |
+| A command refuses because a reading is not less than five minutes old, the checkout is unclean or behind V1, the branch or commit has the wrong shape, the pickup is missing or has ended, or the 15 minutes are over | Fix exactly that with true values and go on. |
 | The ticket is taken or assigned to someone else | Return your own request if there is one, then run `next`. |
 | `request` or `return` says “unconfirmed” | Run the same command again. It looks for the line and never posts it twice. If it is missing, follow the printed advice. |
 | A connection failed | Look for the result, then repeat the same command once. If it fails again, end and tell the donor. |

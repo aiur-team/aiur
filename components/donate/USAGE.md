@@ -35,7 +35,7 @@ Choose when to check again. Refresh all readings after work settles. Include con
 - **Claude Code** — check [`/usage`](https://code.claude.com/docs/en/costs#when-the-usage-request-fails) and any separate model limits. Reject last-known values. Confirm [extra usage](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) is unavailable.
 - **Both** — verify the active plan, that all potentially consumed usage is spare, and that there are no spendable credits, auto-reload, paid fallback or competing unsettled charges. Never fetch tokens or ask for a screenshot. If the current model is ineligible, the donor can select a verified exact release in the official client or start `codex -m MODEL_ID` or `claude --model MODEL_ID` interactively. Check the new session against the existing setup grant and verify fresh usage. The helper does not launch sessions.
 
-Save only these numbers and times outside the repository, privately readable by the donor. Replace the sample timestamps with **fresh UTC readings**. Include every other binding window, or `[]` only if none apply. Count donations across all projects since that window’s reset. Never invent missing values.
+Save only these numbers and times outside the repository, privately readable by the donor. Replace the sample timestamps with **fresh UTC readings**. Include every other binding window, or `[]` only if none apply. Count donations across all projects since that window’s reset. Never invent missing values. If you read a window at another time, give it its own `observedAt`. Without one it uses the time at the top, so leave it out only if you read both together.
 
 ```json
 {
@@ -45,7 +45,7 @@ Save only these numbers and times outside the repository, privately readable by 
   "remainingPercent": 50,
   "donatedPercent": 20,
   "otherWindows": [
-    { "reset": "2026-12-22T09:00:00Z", "remainingPercent": 55, "donatedPercent": 0 }
+    { "observedAt": "2026-12-22T07:01:30Z", "reset": "2026-12-22T09:00:00Z", "remainingPercent": 55, "donatedPercent": 0 }
   ]
 }
 ```
@@ -57,4 +57,4 @@ node components/donate/donate.mjs preview < ~/usage.json
 node components/donate/donate.mjs reminder < ~/usage.json > ~/donate.ics
 ```
 
-The second command is optional. Import the file yourself for one display reminder at the next tier or reset. Remove the event to cancel. No model, worker or recurring timer runs. [Start contributing](SKILL.md#start-contributing) only under active contribution settings. Recheck every window with readings at most five minutes old. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first.
+The second command is optional. Import the file yourself for one display reminder at the next tier or reset. Remove the event to cancel. No model, worker or recurring timer runs. [Start contributing](SKILL.md#start-contributing) only under active contribution settings. Recheck every window with readings less than five minutes old. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first.
