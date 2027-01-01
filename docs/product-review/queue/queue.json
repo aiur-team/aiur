@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.110",
+  "revision": "2027-01-01.111",
   "base": "26cd70d81fd08f01058dfe79c6571fff65a6e654",
-  "taken": "2027-01-01 13:10:16 UTC",
+  "taken": "2027-01-01 13:16:24 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 91,
+    "queued": 93,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -18,7 +18,6 @@
     "10487",
     "10406",
     "10433",
-    "10412",
     "10413",
     "10291",
     "10600",
@@ -30,11 +29,14 @@
     "10689",
     "10698",
     "10708",
+    "10724",
+    "10725",
     "10447",
     "10461",
     "10488",
     "10494",
     "10408",
+    "10412",
     "10437",
     "10414",
     "9064",
@@ -59,7 +61,6 @@
     "10559",
     "10634",
     "10696",
-    "10701",
     "10710",
     "10718",
     "10719",
@@ -80,6 +81,7 @@
     "10262",
     "10332",
     "10452",
+    "10726",
     "9179",
     "9202",
     "9419",
@@ -111,11 +113,9 @@
     "10487",
     "10406",
     "10433",
-    "10412",
     "10413",
     "10291",
     "10600",
-    "10613",
     "10659",
     "10673",
     "10674",
@@ -128,6 +128,7 @@
     "10488",
     "10494",
     "10408",
+    "10412",
     "10437",
     "10414",
     "9064",
@@ -152,8 +153,11 @@
     "10559",
     "10634",
     "10696",
-    "10701",
     "10710",
+    "10718",
+    "10719",
+    "10720",
+    "10722",
     "10376",
     "10235",
     "10237",
@@ -279,14 +283,16 @@
     "10689": 1,
     "10696": 2,
     "10698": 1,
-    "10701": 2,
     "10708": 1,
     "10710": 2,
     "10717": 1,
     "10718": 2,
     "10719": 2,
     "10720": 2,
-    "10722": 2
+    "10722": 2,
+    "10724": 1,
+    "10725": 1,
+    "10726": 3
   },
   "waves": [
     [
@@ -304,7 +310,6 @@
       "10372",
       "10374",
       "10406",
-      "10412",
       "10413",
       "10431",
       "10433",
@@ -326,13 +331,15 @@
       "10689",
       "10696",
       "10698",
-      "10701",
       "10708",
       "10710",
       "10718",
       "10719",
       "10720",
       "10722",
+      "10724",
+      "10725",
+      "10726",
       "9318",
       "9321",
       "9349",
@@ -347,6 +354,7 @@
       "10376",
       "10405",
       "10408",
+      "10412",
       "10414",
       "10437",
       "10488",
@@ -629,6 +637,9 @@
     "10408": [
       10674
     ],
+    "10412": [
+      10725
+    ],
     "10414": [
       10689,
       10698
@@ -637,6 +648,7 @@
       10708
     ],
     "10488": [
+      10724,
       10659
     ],
     "10494": [
@@ -1398,6 +1410,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10719, #10234, #10235, #10237, #10238",
+        "PR #10727",
         "waiting · integration"
       ],
       "files": [],
@@ -1452,6 +1465,7 @@
       "outcome": "OGM polls only the newest 60 rows. Compare the off-by-default fix in OGM #5160. Verify a quiet withdrawal and a second still-visible withdrawal before moving the switch.",
       "holds": [
         "Awaiting exact return files",
+        "PR #10728",
         "field · NUC - GM"
       ],
       "files": [],
@@ -1504,6 +1518,7 @@
       "scope": "Runner pause",
       "outcome": "Take over B’s stopped draft from f39a5dec once. Check accepted turn identity and reused counters. C reads. Through 14:54 UTC.",
       "holds": [
+        "PR #10729",
         "active · cloud-h"
       ],
       "files": [
@@ -1625,24 +1640,14 @@
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
-      "outcome": "Contested exit check landed in c3cb88b4. Per-ticket authority, recovery across versions and reconciliation by the operator remain open.",
+      "outcome": "Check the account of older receipts in #10725 after #10705. Per-ticket evidence, installed caller and operator reconciliation remain open.",
       "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10725",
         "assessment · integration"
       ],
-      "files": [
-        "components/merge-queue/src/resume.ts",
-        "components/merge-queue/test/queue-consumer.test.mts",
-        "components/merge-queue/test/shared-landing.test.mts",
-        "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md"
-      ],
-      "needs": {
-        "9100": 9460,
-        "9101": 9885,
-        "9102": 9885,
-        "9103": 9900,
-        "10607": 10611
-      },
-      "ownerAction": "A project worker takes the stopped draft once. Keep the Integration note scoped to the two settlement reports. The parent stays open for the installed caller and mixed readers."
+      "files": [],
+      "needs": {}
     },
     "10413": {
       "question": "After reopening a sent notice and losing the reply, which saved operation distinguishes a delivered wake from a pending one?",
@@ -1844,10 +1849,10 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Shared capacity accounting landed in e560759c. Compare the two discovery callers after #10659 with the host review in #10456 still held.",
+      "outcome": "Verify #10724 on a mid-pass priority change. Compare discovery after #10659 while #10456 remains held.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10659",
+        "Waiting for #10724, #10659",
         "assessment · integration"
       ],
       "files": [],
@@ -1987,10 +1992,8 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Generation 3 returned locally at c2a603e4. Keep all five files held until proof-p2 and the handback confirm the exact revision.",
-      "holds": [
-        "reserved · cloud-ci"
-      ],
+      "outcome": "Next generation from the stopped c2a603e4 only. Keep the second upload from duplicating the open message and verify retry after storage recovers.",
+      "holds": [],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts",
@@ -2003,7 +2006,8 @@
         "9287": 9695,
         "9288": 9939,
         "10560": 10579
-      }
+      },
+      "ownerAction": "Local continuation from the independently reviewed and stopped five-file checkout at c2a603e4. Only the writer with that checkout can continue. Keep #10643 for a separate post-landing replay."
     },
     "10634": {
       "question": "Can a correction to the previous attempt change the current cost even when the settling attempt has no new row?",
@@ -2201,31 +2205,12 @@
         "10633": 10662
       }
     },
-    "10701": {
-      "question": "On reconnect, can a missing receipt on one child trigger another admission or erase a verified outcome on the other?",
-      "offered": true,
-      "title": "Executor · Recover two existing Workflow children from separate Runner receipts",
-      "scope": "Two-child recovery",
-      "outcome": "One-file recovery exercise in #10721 at 144c963e. Clean stop recorded. Actual interrupted service is still separate.",
-      "holds": [
-        "review · project reviewer"
-      ],
-      "files": [
-        "components/executor-fallback/examples/absent-executor.test.mts"
-      ],
-      "needs": {
-        "9061": 9443,
-        "9063": 9497,
-        "9131": 9550,
-        "9345": 9690
-      }
-    },
     "10708": {
       "question": "Can a third finding on one repair pass a reserved or delivered but unread second finding after restart?",
       "offered": true,
       "title": "Triggers · Hold a third repair finding until the same writer reads the second",
       "scope": "Third repair finding",
-      "outcome": "Read the installed third-finding case in #10723 at 32d03374. H checks both event orders and the same writer’s read.",
+      "outcome": "D and I are checking a change of route and account independently from a changed session on #10723. Keep claim until the read is final.",
       "holds": [
         "PR #10723",
         "active · cloud-d"
@@ -2292,8 +2277,10 @@
       "offered": true,
       "title": "Tickets · Withhold closure when two different checks claim the same run",
       "scope": "One run per receipt",
-      "outcome": "Compare run identity across promised outcomes before closing. Conflicting checks share no credit. Keep valid reuse and separate audiences working.",
-      "holds": [],
+      "outcome": "Generation 1 through 15:10. J with G reading. Withhold closure for incompatible checks on one receipt. Verify both the repair and acceptance readers.",
+      "holds": [
+        "active · cloud-j"
+      ],
       "files": [
         "components/group-tickets/src/acceptance.ts",
         "components/group-tickets/src/acceptance.test.ts"
@@ -2312,8 +2299,11 @@
       "offered": true,
       "title": "Triggers · Keep a missed check retryable when a closed ticket lacks proof",
       "scope": "Unproven closed ticket",
-      "outcome": "Leave the scheduled check incomplete if a closed ticket still has an unproven promise. A corrected new run must reread that same window.",
-      "holds": [],
+      "outcome": "#10727 at 6c8acd30 passed the journal reopen and next-window read. Writer stopped and files held on PR.",
+      "holds": [
+        "PR #10727",
+        "review · project reviewer"
+      ],
       "files": [
         "components/group-triggers/examples/promise-source.mts",
         "components/group-triggers/examples/promise-source.test.mts"
@@ -2331,8 +2321,11 @@
       "offered": true,
       "title": "Dashboard · Retire a withdrawn conversation mark even when Timeline is visible",
       "scope": "Hidden reading mark",
-      "outcome": "Clear an obsolete reading mark when its entry disappears behind another tab. Preserve a still-present mark across a hidden refresh.",
-      "holds": [],
+      "outcome": "Generation 1 through 15:10. E with I reading. Retire withdrawn marks on hidden tabs and preserve the visible notice.",
+      "holds": [
+        "PR #10728",
+        "active · cloud-e"
+      ],
       "files": [
         "components/dashboard/src/build-ticket-reading.ts",
         "components/dashboard/build-reading.test.ts"
@@ -2348,8 +2341,10 @@
       "offered": true,
       "title": "Tickets · Align the next-action model with the no-change closure rule",
       "scope": "Contradictory closure proof",
-      "outcome": "Reconcile the independent Tickets model with the delivered no-change rule and compare the two bounded domains. Preserve the production decision.",
-      "holds": [],
+      "outcome": "Generation 1 through 15:10. Compare 576 cases with test-t2 reading. Separate a listed merge from a verified one. Keep the 411264 case sweep.",
+      "holds": [
+        "active · cloud-runner"
+      ],
       "files": [
         "docs/formal/BO-09/next-action.mts",
         "docs/formal/BO-09/next-action.test.mts",
@@ -2361,6 +2356,61 @@
         "10496": 10519
       },
       "ownerAction": "Project writer for the model and a separate comparison reader."
+    },
+    "10724": {
+      "question": "Can ticket 13 take the last real place while higher-ranked 12 is offered on paper to a worker who already took 11?",
+      "offered": true,
+      "title": "Scheduler · Keep a newly reserved worker out of a changed priority decision",
+      "scope": "Occupied worker on recheck",
+      "outcome": "Recheck a priority change between two reservations with the first worker already occupied. Keep 11 with A and put the remaining place toward 12.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/team.mts",
+        "components/group-scheduler/examples/available.test.mts"
+      ],
+      "needs": {
+        "9172": 9701,
+        "9174": 9712,
+        "10553": 10594,
+        "10603": 10628,
+        "10671": 10676,
+        "10700": 10706
+      }
+    },
+    "10725": {
+      "question": "Does a new singleton report look like a duplicate of an inferred old receipt and let two independent admissions both take credit for S?",
+      "offered": true,
+      "title": "Merge Queue · Keep new conflicting landing evidence when reopening an older journal",
+      "scope": "Older landing evidence",
+      "outcome": "Distinguish an inferred old receipt from an actual new report. Keep contested retries held across reopen while unrelated admissions progress.",
+      "holds": [],
+      "files": [
+        "components/merge-queue/src/resume.ts",
+        "components/merge-queue/test/shared-landing.test.mts"
+      ],
+      "needs": {
+        "9100": 9460,
+        "9101": 9885,
+        "9102": 9885,
+        "9103": 9900,
+        "10607": 10611
+      }
+    },
+    "10726": {
+      "question": "When Usage returns 0.75 for both reads of a child, why does Activity lose the charge if the retry displayed 0.7500?",
+      "offered": true,
+      "title": "Analytics · Keep one known child charge when a retry formats the same amount differently",
+      "scope": "Repeated child charge",
+      "outcome": "Retain one known charge and a repeated link on retry when both representations are the same exact amount and currency.",
+      "holds": [],
+      "files": [
+        "components/group-delivery/examples/activity.mts",
+        "components/group-delivery/examples/activity.test.mts"
+      ],
+      "needs": {
+        "9142": 9656,
+        "9185": 9677
+      }
     }
   },
   "claims": [
@@ -2374,20 +2424,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10613,
-      "op": "bf8ee0b4679c99a017c200da77eeaa8b677e5b226f049c0fe13321a86e0cb8d4",
-      "generation": "3",
-      "expiresAtMs": 1798808929034,
-      "files": [
-        "components/conversation-widget/examples/game-editor.test.ts",
-        "components/conversation-widget/examples/game-editor.ts",
-        "components/conversation-widget/src/bind.test.ts",
-        "components/conversation-widget/src/bind.ts",
-        "components/documentation-site/test/public-site.spec.ts"
-      ],
-      "packetDigest": "99072c42582d01303677b910ffa5406c91e15c407d75c39473855ba95524dd0d"
     },
     {
       "issue": 10686,
@@ -2458,6 +2494,40 @@
         "docs/formal/BO-30/hosts.mts"
       ],
       "packetDigest": "68b83abeeab2b65271550f1e011be2178d1ac9046d9c83ebf571bbb9dc791d11"
+    },
+    {
+      "issue": 10718,
+      "op": "7743027f50cd0473896d7205c56a04f7c86f4345fa76f0d02535606ea1347694",
+      "generation": "1",
+      "expiresAtMs": 1798816255913,
+      "files": [
+        "components/group-tickets/src/acceptance.test.ts",
+        "components/group-tickets/src/acceptance.ts"
+      ],
+      "packetDigest": "44d0888dbcb3e6d0066a8abd8aaf45b103090a6081d982c5aafda102f426fdaa"
+    },
+    {
+      "issue": 10720,
+      "op": "645fe216114366ef978c52b2a27bc562f7fa86ca17da79f5c7d2609a0fb6aceb",
+      "generation": "1",
+      "expiresAtMs": 1798816256602,
+      "files": [
+        "components/dashboard/build-reading.test.ts",
+        "components/dashboard/src/build-ticket-reading.ts"
+      ],
+      "packetDigest": "dc0159ce8816e7881a1f937f4236c82cfaa89146404b693fd8ac84d09f5799b5"
+    },
+    {
+      "issue": 10722,
+      "op": "f75492b3de788f1b3038d67cdd2f9536dbf49b62bd34d8486cf68372b03afe41",
+      "generation": "1",
+      "expiresAtMs": 1798816257070,
+      "files": [
+        "components/group-tickets/src/decision-comparison.test.ts",
+        "docs/formal/BO-09/next-action.mts",
+        "docs/formal/BO-09/next-action.test.mts"
+      ],
+      "packetDigest": "66df30b1901b47959fbe2869022024c63bc3e956770db8b8361edcab5821bd1a"
     }
   ]
 }

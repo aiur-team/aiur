@@ -69,22 +69,6 @@
     },
     "ownerAction": "A project maintainer runs the existing installed example. This observes the original effective limit in a local receiver only. The native pilot stays held."
   },
-  "10412": {
-    "files": [
-      "components/merge-queue/src/resume.ts",
-      "components/merge-queue/test/queue-consumer.test.mts",
-      "components/merge-queue/test/shared-landing.test.mts",
-      "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md"
-    ],
-    "needs": {
-      "9100": 9460,
-      "9101": 9885,
-      "9102": 9885,
-      "9103": 9900,
-      "10607": 10611
-    },
-    "ownerAction": "A project worker takes the stopped draft once. Keep the Integration note scoped to the two settlement reports. The parent stays open for the installed caller and mixed readers."
-  },
   "10456": {
     "files": [
       "components/donate/host.mts",
@@ -182,7 +166,8 @@
       "9287": 9695,
       "9288": 9939,
       "10560": 10579
-    }
+    },
+    "ownerAction": "Local continuation from the independently reviewed and stopped five-file checkout at c2a603e4. Only the writer with that checkout can continue. Keep #10643 for a separate post-landing replay."
   },
   "10634": {
     "files": [
@@ -299,17 +284,6 @@
       "10633": 10662
     }
   },
-  "10701": {
-    "files": [
-      "components/executor-fallback/examples/absent-executor.test.mts"
-    ],
-    "needs": {
-      "9061": 9443,
-      "9063": 9497,
-      "9131": 9550,
-      "9345": 9690
-    }
-  },
   "10708": {
     "files": [
       "scripts/packages/cases/review-cycle.handoff.test.mjs"
@@ -400,5 +374,42 @@
       "10496": 10519
     },
     "ownerAction": "Project writer for the model and a separate comparison reader."
+  },
+  "10724": {
+    "files": [
+      "components/group-scheduler/examples/team.mts",
+      "components/group-scheduler/examples/available.test.mts"
+    ],
+    "needs": {
+      "9172": 9701,
+      "9174": 9712,
+      "10553": 10594,
+      "10603": 10628,
+      "10671": 10676,
+      "10700": 10706
+    }
+  },
+  "10725": {
+    "files": [
+      "components/merge-queue/src/resume.ts",
+      "components/merge-queue/test/shared-landing.test.mts"
+    ],
+    "needs": {
+      "9100": 9460,
+      "9101": 9885,
+      "9102": 9885,
+      "9103": 9900,
+      "10607": 10611
+    }
+  },
+  "10726": {
+    "files": [
+      "components/group-delivery/examples/activity.mts",
+      "components/group-delivery/examples/activity.test.mts"
+    ],
+    "needs": {
+      "9142": 9656,
+      "9185": 9677
+    }
   }
 }
