@@ -157,20 +157,6 @@
       "9186": 9677
     }
   },
-  "10511": {
-    "files": [
-      "components/build-activity-board/src/queue-reconnect.test.ts"
-    ],
-    "needs": {
-      "9168": 9700,
-      "9169": 9720,
-      "9170": 9720,
-      "9213": 9528,
-      "9279": 9670,
-      "9280": 9681,
-      "9281": 9681
-    }
-  },
   "10512": {
     "files": [
       "components/github-access/src/admission.ts",
@@ -199,20 +185,6 @@
       "9116": 9449,
       "9117": 9484,
       "10492": 10503
-    }
-  },
-  "10540": {
-    "files": [
-      "components/group-workflow/examples/chosen-input.mts",
-      "components/group-workflow/examples/chosen-input.test.mts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9130": 9542,
-      "9131": 9550,
-      "9295": 9729,
-      "9296": 9749
     }
   },
   "10541": {
@@ -282,7 +254,8 @@
       "9144": 9659,
       "9251": 9444,
       "9252": 9529,
-      "10522": 10529
+      "10522": 10529,
+      "10524": 10565
     },
     "ownerAction": "The shared contributor reader reserves changes to Donate itself for a project worker. Outside contributors can verify the listener decision offline."
   },

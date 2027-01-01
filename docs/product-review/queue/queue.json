@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.50",
-  "base": "2baaa3e7dec3582c2e69bfb6d218e20cb3398d35",
-  "taken": "2027-01-01 07:42:54 UTC",
+  "revision": "2027-01-01.51",
+  "base": "11883eb50e0876f14d9e094dcbc41549945a7dad",
+  "taken": "2027-01-01 07:48:20 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 96,
+    "queued": 94,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,7 +28,6 @@
     "10437",
     "10414",
     "10291",
-    "10540",
     "10553",
     "10557",
     "10566",
@@ -50,7 +49,6 @@
     "10405",
     "10415",
     "10153",
-    "10511",
     "10523",
     "10531",
     "10541",
@@ -126,7 +124,6 @@
     "10437",
     "10414",
     "10291",
-    "10540",
     "10553",
     "10557",
     "10566",
@@ -148,7 +145,6 @@
     "10405",
     "10415",
     "10153",
-    "10511",
     "10523",
     "10531",
     "10541",
@@ -276,12 +272,10 @@
     "10494": 1,
     "10497": 3,
     "10498": 3,
-    "10511": 2,
     "10512": 3,
     "10523": 2,
     "10531": 2,
     "10538": 1,
-    "10540": 1,
     "10541": 2,
     "10542": 2,
     "10544": 2,
@@ -334,11 +328,9 @@
       "10494",
       "10497",
       "10498",
-      "10511",
       "10512",
       "10523",
       "10531",
-      "10540",
       "10541",
       "10542",
       "10544",
@@ -1937,29 +1929,6 @@
         "9186": 9677
       }
     },
-    "10511": {
-      "question": "Can a delayed release from one peer make a newly held item look available on another?",
-      "offered": true,
-      "title": "Activity Board · Keep a stale peer from clearing a current queue hold",
-      "scope": "Queue reconnect",
-      "outcome": "Read a new queue hold and delayed old release on separate peers. Withhold a mixed board, then recover current rank and held work.",
-      "holds": [
-        "PR #10569",
-        "review · Cloud D"
-      ],
-      "files": [
-        "components/build-activity-board/src/queue-reconnect.test.ts"
-      ],
-      "needs": {
-        "9168": 9700,
-        "9169": 9720,
-        "9170": 9720,
-        "9213": 9528,
-        "9279": 9670,
-        "9280": 9681,
-        "9281": 9681
-      }
-    },
     "10512": {
       "question": "Is another call held for the documented interval at the exact reset boundary?",
       "offered": true,
@@ -1976,12 +1945,16 @@
       }
     },
     "10523": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10523#issuecomment-8274562240"
+      ],
       "question": "Can a replay recover an edit without guessing who was moved from the final permutation?",
       "offered": true,
       "title": "Build Queue · Preserve which ticket an offline editor moved through lost replies",
       "scope": "Offline priority edit",
-      "outcome": "Replay an offline priority edit through a lost response. Distinguish a retry from a different intended ticket with the same final list.",
+      "outcome": "Recreate the editor after a lost reply. Refreshing the host revision must keep the saved ticket with its pending edit. See #10570.",
       "holds": [
+        "PR #10570",
         "active · Cloud H"
       ],
       "files": [
@@ -2003,7 +1976,7 @@
       "scope": "Blocking answer coverage",
       "outcome": "Reject unmatched saved choices in revision work. Preserve intact answers and mark every page partial until the latest evidence is usable.",
       "holds": [
-        "reserved · Cloud E"
+        "active · Cloud E"
       ],
       "files": [
         "components/request/request-service/open.ts",
@@ -2032,32 +2005,6 @@
       "files": [],
       "needs": {}
     },
-    "10540": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10540#issuecomment-8275086357"
-      ],
-      "question": "Do two identical approved displays prove the next writer read the same version of the chosen input?",
-      "offered": true,
-      "title": "Workflow · Prove the next writer consumed the specific design the creator chose",
-      "scope": "Approved design input",
-      "outcome": "Keep the original host intent across a lost order and a lost reply. Use the independently measured design. Hold another round until settled.",
-      "holds": [
-        "PR #10549",
-        "review · Cloud F"
-      ],
-      "files": [
-        "components/group-workflow/examples/chosen-input.mts",
-        "components/group-workflow/examples/chosen-input.test.mts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9117": 9484,
-        "9130": 9542,
-        "9131": 9550,
-        "9295": 9729,
-        "9296": 9749
-      }
-    },
     "10541": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10541#issuecomment-8275086643"
@@ -2068,7 +2015,7 @@
       "scope": "Served evidence reader",
       "outcome": "Build a callable reader from current deployment, exposure and a user check. Reject a mid-probe switch even when both endpoints match.",
       "holds": [
-        "reserved · Cloud F"
+        "active · Cloud F"
       ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
@@ -2090,7 +2037,7 @@
       "scope": "Repair pickup",
       "outcome": "Recheck the shared repair at claim time. Two reports still produce one lease and restored behavior no longer starts a repair.",
       "holds": [
-        "reserved · Cloud D"
+        "active · Cloud D"
       ],
       "files": [
         "components/group-intake/examples/repair-pickup.mts",
@@ -2174,7 +2121,7 @@
       "offered": true,
       "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
       "scope": "Donor listener",
-      "outcome": "Use one supplied listener tick to check consent and remaining weekly allowance across workspaces. Preserve Listener and Usage ownership.",
+      "outcome": "Recheck the two listener files using #10565. Missing window evidence waits. A settled source can reach the ordinary queue. Confirm the transition of the existing checkout first.",
       "holds": [
         "active · Cloud G"
       ],
@@ -2188,7 +2135,8 @@
         "9144": 9659,
         "9251": 9444,
         "9252": 9529,
-        "10522": 10529
+        "10522": 10529,
+        "10524": 10565
       },
       "ownerAction": "The shared contributor reader reserves changes to Donate itself for a project worker. Outside contributors can verify the listener decision offline."
     },
@@ -2202,7 +2150,7 @@
       "scope": "Promise corrections",
       "outcome": "Track a correction by ticket generation and outcome version even with unchanged work key. Reopen an audit around a missed day and lost response.",
       "holds": [
-        "reserved · Cloud B"
+        "active · Cloud B"
       ],
       "files": [
         "components/group-triggers/examples/promise-source.mts",
@@ -2312,7 +2260,8 @@
       "scope": "Review catch-up",
       "outcome": "Save each ready observation before acknowledging it. Reopen and recover the second eligible PR while the first remains held.",
       "holds": [
-        "active · PC-Aiurv1"
+        "PR #10571",
+        "review · PC-Aiurv1"
       ],
       "files": [
         "components/group-triggers/examples/ready-inbox.mts",
