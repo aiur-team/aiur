@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.25",
+  "revision": "2027-01-01.26",
   "base": "d7e7850868f4e07799c5c8fca230415bfb0d1a31",
-  "taken": "2027-01-01 05:43:56 UTC",
+  "taken": "2027-01-01 05:46:36 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 94,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -27,7 +27,6 @@
     "10437",
     "10404",
     "10291",
-    "10504",
     "10505",
     "10447",
     "10461",
@@ -42,8 +41,6 @@
     "10371",
     "10372",
     "10233",
-    "10491",
-    "10492",
     "10431",
     "10409",
     "10238",
@@ -83,9 +80,9 @@
     "10497",
     "10498",
     "10512",
+    "10513",
     "10514",
     "10460",
-    "10513",
     "9179",
     "9202",
     "9419",
@@ -126,7 +123,6 @@
     "10437",
     "10404",
     "10291",
-    "10504",
     "10505",
     "10447",
     "10461",
@@ -141,12 +137,11 @@
     "10371",
     "10372",
     "10233",
-    "10491",
-    "10492",
     "10431",
     "10238",
     "10405",
     "10415",
+    "10153",
     "10376",
     "10374",
     "10235",
@@ -165,7 +160,6 @@
     "10262",
     "10332",
     "10452",
-    "10513",
     "9179",
     "9202",
     "9419",
@@ -269,8 +263,6 @@
     "10470": 2,
     "10487": 1,
     "10488": 1,
-    "10491": 2,
-    "10492": 2,
     "10493": 1,
     "10494": 1,
     "10495": 2,
@@ -279,7 +271,6 @@
     "10498": 3,
     "10500": 2,
     "10501": 2,
-    "10504": 1,
     "10505": 1,
     "10506": 2,
     "10507": 2,
@@ -325,8 +316,6 @@
       "10460",
       "10461",
       "10487",
-      "10491",
-      "10492",
       "10494",
       "10495",
       "10496",
@@ -334,7 +323,6 @@
       "10498",
       "10500",
       "10501",
-      "10504",
       "10505",
       "10506",
       "10507",
@@ -343,6 +331,7 @@
       "10510",
       "10511",
       "10512",
+      "10513",
       "10514",
       "9318",
       "9321",
@@ -365,7 +354,6 @@
       "10470",
       "10488",
       "10493",
-      "10513",
       "9064",
       "9319",
       "9322"
@@ -680,9 +668,6 @@
     ],
     "10493": [
       10494
-    ],
-    "10513": [
-      10491
     ]
   },
   "donations": {
@@ -1259,7 +1244,9 @@
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
       "outcome": "Compare required coverage, missing jobs and slowest files on exact revisions before any timing change. Count failures and reruns separately, including the workspace case.",
-      "holds": [],
+      "holds": [
+        "assessment · Cloud C"
+      ],
       "files": [
         "components/ci-diagnosis/examples/VERIFICATION.md"
       ],
@@ -1598,10 +1585,11 @@
       "offered": true,
       "title": "Request · surface an explicit request to review again after a missed notice",
       "scope": "Review request",
-      "outcome": "Update the existing review guide for the landed #10503 partial list. Demonstrate the difference between the retained good rows here and the unavailable Inbox view. No new service.",
+      "outcome": "Also document paging across changes in WAITS.md. Update the existing review guide for the landed #10503 partial list. Demonstrate the difference between the retained good rows here and the unavailable Inbox view. No new service.",
       "holds": [],
       "files": [
-        "components/request/examples/REVIEWS.md"
+        "components/request/examples/REVIEWS.md",
+        "components/request/examples/WAITS.md"
       ],
       "needs": {}
     },
@@ -1926,38 +1914,6 @@
       },
       "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
     },
-    "10491": {
-      "offered": true,
-      "title": "Usage · never call a ticket total complete after older usage was retired",
-      "scope": "Usage coverage",
-      "outcome": "#10502 landed. Confirm handback on the issue. Keep the independent model correction in #10513.",
-      "holds": [
-        "review · Cloud lead"
-      ],
-      "files": [
-        "components/group-usage/ticket.ts",
-        "components/group-usage/ticket.test.ts"
-      ],
-      "needs": {
-        "9140": 9438
-      }
-    },
-    "10492": {
-      "offered": true,
-      "title": "Request · never call an author’s revision list complete when an answer is damaged",
-      "scope": "Request coverage",
-      "outcome": "#10503 landed. Record the Inbox boundary and verified return on the issue.",
-      "holds": [
-        "review · Cloud C"
-      ],
-      "files": [
-        "components/request/request-service/open.ts",
-        "components/request/request-service/review.test.ts"
-      ],
-      "needs": {
-        "9116": 9449
-      }
-    },
     "10493": {
       "offered": true,
       "title": "Work Claims · Let every worker see unresolved assignments from the same desk",
@@ -2103,23 +2059,6 @@
         "9116": 9449,
         "9118": 9532,
         "9119": 9894
-      }
-    },
-    "10504": {
-      "offered": true,
-      "title": "Runner · Keep a recovered session current through the host display handoff",
-      "scope": "Recovery handoff",
-      "outcome": "#10516 landed. The stopped checkout was verified and returned. Keep the actual display consumer test in #10434.",
-      "holds": [
-        "review · Cloud lead"
-      ],
-      "files": [
-        "components/group-runner/test/display-handoff.test.mts"
-      ],
-      "needs": {
-        "9061": 9443,
-        "9062": 9483,
-        "9063": 9497
       }
     },
     "10505": {
@@ -2277,15 +2216,13 @@
       "title": "Usage verification · Preserve partial coverage when the retained ticket has no other gap",
       "scope": "Usage model",
       "outcome": "Reconcile the BO-22 model with retained totals after compaction. Run all 144 ticket cases and a wrong version that trusts only the visible row.",
-      "holds": [
-        "Waiting for #10491",
-        "waiting · eligible maintainer"
-      ],
+      "holds": [],
       "files": [
         "docs/formal/BO-22.mts"
       ],
       "needs": {
-        "9140": 9438
+        "9140": 9438,
+        "10491": 10502
       },
       "ownerAction": "Maintainer writes the independent model after #10491 lands."
     },

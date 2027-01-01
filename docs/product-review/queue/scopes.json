@@ -64,7 +64,8 @@
   },
   "10409": {
     "files": [
-      "components/request/examples/REVIEWS.md"
+      "components/request/examples/REVIEWS.md",
+      "components/request/examples/WAITS.md"
     ],
     "needs": {}
   },
@@ -136,24 +137,6 @@
       "9172": 9701
     },
     "ownerAction": "Scheduler PR landed. Hold editing pending evidence from both callers."
-  },
-  "10491": {
-    "files": [
-      "components/group-usage/ticket.ts",
-      "components/group-usage/ticket.test.ts"
-    ],
-    "needs": {
-      "9140": 9438
-    }
-  },
-  "10492": {
-    "files": [
-      "components/request/request-service/open.ts",
-      "components/request/request-service/review.test.ts"
-    ],
-    "needs": {
-      "9116": 9449
-    }
   },
   "10493": {
     "files": [
@@ -248,16 +231,6 @@
       "9116": 9449,
       "9118": 9532,
       "9119": 9894
-    }
-  },
-  "10504": {
-    "files": [
-      "components/group-runner/test/display-handoff.test.mts"
-    ],
-    "needs": {
-      "9061": 9443,
-      "9062": 9483,
-      "9063": 9497
     }
   },
   "10505": {
@@ -360,7 +333,8 @@
       "docs/formal/BO-22.mts"
     ],
     "needs": {
-      "9140": 9438
+      "9140": 9438,
+      "10491": 10502
     },
     "ownerAction": "Maintainer writes the independent model after #10491 lands."
   },
