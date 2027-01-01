@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.108",
+  "revision": "2027-01-01.109",
   "base": "c2a2c3144f3455c9b63565af8a794ed2c1944f17",
-  "taken": "2027-01-01 13:02:15 UTC",
+  "taken": "2027-01-01 13:07:46 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -155,6 +155,7 @@
     "10634",
     "10696",
     "10701",
+    "10710",
     "10376",
     "10235",
     "10237",
@@ -1629,9 +1630,9 @@
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
-      "outcome": "#10705 landed at c3cb88b4. Reconcile the stopped checkout before releasing. Keep per-ticket authority and recovery across versions open.",
+      "outcome": "Contested exit check landed in c3cb88b4. Per-ticket authority, recovery across versions and reconciliation by the operator remain open.",
       "holds": [
-        "active · cloud-j"
+        "assessment · integration"
       ],
       "files": [
         "components/merge-queue/src/resume.ts",
@@ -1723,6 +1724,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10697, #10708",
+        "PR #10723",
         "assessment · integration"
       ],
       "files": [],
@@ -2190,7 +2192,7 @@
       "offered": true,
       "title": "Tickets · Show the distinct findings recorded for the current repair wait",
       "scope": "Repair notice visibility",
-      "outcome": "Empty stored findings must remain unavailable. Recheck #10712 and the no-notice case on the same writer.",
+      "outcome": "The stored empty-list case is corrected at 2ac54795. Keep until exact return and the independent reader’s confirmation.",
       "holds": [
         "PR #10712",
         "active · cloud-request"
@@ -2249,8 +2251,9 @@
       "offered": true,
       "title": "Triggers · Hold a third repair finding until the same writer reads the second",
       "scope": "Third repair finding",
-      "outcome": "Installed third-finding case. H checks both event orders and when the same writer read the earlier notice. Through 14:49 UTC.",
+      "outcome": "Read the installed third-finding case in #10723 at 32d03374. H checks both event orders and the same writer’s read.",
       "holds": [
+        "PR #10723",
         "active · cloud-d"
       ],
       "files": [
@@ -2271,8 +2274,10 @@
       "offered": true,
       "title": "Scheduler · Compare the reference model with real host selection in a three-host tie",
       "scope": "Scheduler tied hosts",
-      "outcome": "Compare three-host ties in the model against actual placement and keep the two-host checks. Change only the reference and comparison tests.",
-      "holds": [],
+      "outcome": "Generation 1 acknowledged through 15:03 UTC. Compare three-host placement ties with the bounded model. test-t1 reads.",
+      "holds": [
+        "active · cloud-proof"
+      ],
       "files": [
         "docs/formal/BO-30.mts",
         "docs/formal/BO-30/hosts.mts",
@@ -2422,19 +2427,6 @@
       "packetDigest": "15119830618153d0c44d9ccd227ba5466849232ae9f82c8c6b1e7db38d049a20"
     },
     {
-      "issue": 10412,
-      "op": "c7da5c9c50f090801043d9a9700c3bdb33d327fc7f7b0bee314841ee0f0e96aa",
-      "generation": "1",
-      "expiresAtMs": 1798812739498,
-      "files": [
-        "components/merge-queue/src/resume.ts",
-        "components/merge-queue/test/queue-consumer.test.mts",
-        "components/merge-queue/test/shared-landing.test.mts",
-        "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md"
-      ],
-      "packetDigest": "b388923d6f9437c63f9d54fbff0cc2683f20c52f573b1ff1f7c2de921b6a27da"
-    },
-    {
       "issue": 10697,
       "op": "5e2afba2ad0a99e7d7deee23b81e6b30f5faeef6396e0fdfb0d502c902b4a46f",
       "generation": "1",
@@ -2501,6 +2493,18 @@
         "scripts/packages/cases/turn-pause.handoff.test.mjs"
       ],
       "packetDigest": "c038571f94887ff27c69c2bf6ed899c7cf0de96d1b39e07179eac3463a6e4564"
+    },
+    {
+      "issue": 10710,
+      "op": "83a8907a3b2b08d71d1b7f0a537d66deb8fb89e296e9c1619768f7a0b777db7e",
+      "generation": "1",
+      "expiresAtMs": 1798815785483,
+      "files": [
+        "components/group-scheduler/test/host-comparison.test.mts",
+        "docs/formal/BO-30.mts",
+        "docs/formal/BO-30/hosts.mts"
+      ],
+      "packetDigest": "68b83abeeab2b65271550f1e011be2178d1ac9046d9c83ebf571bbb9dc791d11"
     }
   ]
 }
