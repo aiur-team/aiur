@@ -235,19 +235,6 @@
       "9285": 9934
     }
   },
-  "10560": {
-    "files": [
-      "components/conversation-widget/examples/game-editor.ts",
-      "components/conversation-widget/examples/game-editor.test.ts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9118": 9532,
-      "9119": 9894,
-      "9288": 9939
-    }
-  },
   "10561": {
     "files": [
       "components/dashboard/src/build-links.ts",
@@ -334,6 +321,43 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
+    }
+  },
+  "10582": {
+    "files": [
+      "components/group-quota/examples/ordered-windows.mts",
+      "components/group-quota/test/listener.test.ts"
+    ],
+    "needs": {
+      "9144": 9659,
+      "9145": 9673,
+      "10557": 10578
+    }
+  },
+  "10583": {
+    "files": [
+      "components/group-triggers/examples/request-source.mts",
+      "components/group-triggers/examples/request-source.test.mts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9127": 9539,
+      "9128": 9548,
+      "9195": 9662,
+      "9196": 9682,
+      "10531": 10572
+    }
+  },
+  "10584": {
+    "files": [
+      "components/group-tickets/src/acceptance.ts",
+      "components/group-tickets/src/acceptance.test.ts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9094": 9897,
+      "10366": 10402
     }
   }
 }

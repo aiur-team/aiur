@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.57",
-  "base": "4e6515e282f18e38e844ab9e89157785e9117cec",
-  "taken": "2027-01-01 08:14:23 UTC",
+  "revision": "2027-01-01.58",
+  "base": "ff48201b03d56b0c607e791d259d0dae7cd3ee1c",
+  "taken": "2027-01-01 08:20:44 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 93,
+    "queued": 95,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -32,6 +32,7 @@
     "10573",
     "10574",
     "10580",
+    "10582",
     "10447",
     "10538",
     "9064",
@@ -55,11 +56,12 @@
     "10544",
     "10555",
     "10559",
-    "10560",
     "10561",
     "10562",
     "10567",
     "10576",
+    "10583",
+    "10584",
     "10458",
     "10459",
     "10376",
@@ -125,6 +127,8 @@
     "10291",
     "10553",
     "10573",
+    "10574",
+    "10580",
     "10447",
     "10538",
     "9064",
@@ -148,8 +152,8 @@
     "10544",
     "10555",
     "10559",
-    "10560",
     "10561",
+    "10562",
     "10376",
     "10374",
     "10235",
@@ -278,14 +282,16 @@
     "10553": 1,
     "10555": 2,
     "10559": 2,
-    "10560": 2,
     "10561": 2,
     "10562": 2,
     "10567": 2,
     "10573": 1,
     "10574": 1,
     "10576": 2,
-    "10580": 1
+    "10580": 1,
+    "10582": 1,
+    "10583": 2,
+    "10584": 2
   },
   "waves": [
     [
@@ -332,7 +338,6 @@
       "10553",
       "10555",
       "10559",
-      "10560",
       "10561",
       "10562",
       "10567",
@@ -340,6 +345,9 @@
       "10574",
       "10576",
       "10580",
+      "10582",
+      "10583",
+      "10584",
       "9318",
       "9321",
       "9349",
@@ -1947,11 +1955,11 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "The first matrix found changes to direct callers and imported inputs. Work out the shared response to incomplete coverage before changing the fixed-base behavior.",
+      "outcome": "Check a mid-command landing through one Scheduler decision with current internal and contributor callers. Confirmed work needs complete inputs and opt-in. Keep the bounded trial fixed to one base.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10494, #10456",
-        "waiting · Cloud lead"
+        "assessment · Cloud lead"
       ],
       "files": [],
       "needs": {}
@@ -1989,7 +1997,8 @@
       "scope": "Repair pickup",
       "outcome": "Recheck the shared repair at claim time. Two reports still produce one lease and restored behavior no longer starts a repair.",
       "holds": [
-        "active · Cloud D"
+        "PR #10581",
+        "review · Cloud D"
       ],
       "files": [
         "components/group-intake/examples/repair-pickup.mts",
@@ -2089,31 +2098,6 @@
         "9285": 9934
       }
     },
-    "10560": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10560#issuecomment-8275771329"
-      ],
-      "question": "Can the game editor show the creator’s full review rather than saying a valid saved answer is unavailable?",
-      "offered": true,
-      "title": "Conversation · Display the full saved creator review beside the game chat",
-      "scope": "Review in game chat",
-      "outcome": "Use the existing review renderer to show the saved review in the editor chat. Keep the draft, screenshot and scalar writer intact.",
-      "holds": [
-        "PR #10579",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/conversation-widget/examples/game-editor.ts",
-        "components/conversation-widget/examples/game-editor.test.ts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9117": 9484,
-        "9118": 9532,
-        "9119": 9894,
-        "9288": 9939
-      }
-    },
     "10561": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10561#issuecomment-8275857387"
@@ -2144,7 +2128,9 @@
       "title": "Verify · Reconcile the Spend Limits model with a correction after a window reset",
       "scope": "Spend Limits model",
       "outcome": "Correct BO-25’s late reset case and compare both traces with the local SQLite owner. Reject empty comparisons and the wrong decision after reset.",
-      "holds": [],
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "docs/formal/BO-25.mts",
         "docs/formal/BO-25/ledger.mts",
@@ -2211,7 +2197,9 @@
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
       "outcome": "Reuse #10571 in the installed review cycle. Persist both events, recover the second admission and prove one correctly addressed turn while the first waits.",
-      "holds": [],
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/group-triggers/ready-inbox.ts",
         "components/group-triggers/examples/ready-inbox.mts",
@@ -2256,7 +2244,9 @@
       "title": "Scheduler · Keep the full project preparation and contributor pickup on one desk in a regression test",
       "scope": "End-to-end selection",
       "outcome": "Join the full preparation call with the existing contributor commands, desk and host. Test open PR files, changed priority, stale observations and one writer across two processes.",
-      "holds": [],
+      "holds": [
+        "active · Cloud B"
+      ],
       "files": [
         "components/group-scheduler/examples/contributor.test.mts"
       ],
@@ -2264,6 +2254,61 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
+      }
+    },
+    "10582": {
+      "question": "With two weekly limits and different resets, does the configured plan or the first sorted limit set the schedule?",
+      "offered": true,
+      "title": "Quota · Preserve the designated weekly limit when two windows have the same duration",
+      "scope": "Quota window identity",
+      "outcome": "Supply the listener with Quota windows in the configured order by exact limit and account. Equal durations must never swap the plan and family schedules.",
+      "holds": [],
+      "files": [
+        "components/group-quota/examples/ordered-windows.mts",
+        "components/group-quota/test/listener.test.ts"
+      ],
+      "needs": {
+        "9144": 9659,
+        "9145": 9673,
+        "10557": 10578
+      }
+    },
+    "10583": {
+      "question": "If waits and revision work are both empty, will a coordinator still recover a changed provisional choice after a missed day?",
+      "offered": true,
+      "title": "Triggers · Recover a missed choice change in the right Inbox after a scheduled check",
+      "scope": "Request check and Inbox",
+      "outcome": "Join Request changes, revisions and waits to their actual Inbox readers. Recover the right actionable link after a missed day or lost reply.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/request-source.mts",
+        "components/group-triggers/examples/request-source.test.mts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9127": 9539,
+        "9128": 9548,
+        "9195": 9662,
+        "9196": 9682,
+        "10531": 10572
+      }
+    },
+    "10584": {
+      "question": "Can the same observation receipt prove a pass and then open a repair as a later failure?",
+      "offered": true,
+      "title": "Tickets · Keep a contradictory copy of an earned check from opening a repair",
+      "scope": "Delivery receipt identity",
+      "outcome": "Treat a changed result or revision under the original earned receipt as unknown. Preserve a real later failure and independent switch evidence.",
+      "holds": [],
+      "files": [
+        "components/group-tickets/src/acceptance.ts",
+        "components/group-tickets/src/acceptance.test.ts"
+      ],
+      "needs": {
+        "9092": 9453,
+        "9094": 9897,
+        "10366": 10402
       }
     }
   }
