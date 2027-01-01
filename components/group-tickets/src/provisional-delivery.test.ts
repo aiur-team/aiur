@@ -66,7 +66,7 @@ class Game {
     assert.ok(typeof newest === 'object')
     return newest.command?.choice ?? newest.provisionalOption
   }
-  /** Complete only if each changed answer has its version and the newest decision is what the active version promises. `changes` alone compares an answer only with its own question. */
+  /** Complete only if each answer that `changes` shows has its version and the newest decision is what the active version promises. `changes` alone compares an answer only with its own question. */
   settled() { return this.changed().every(({ reference }) => this.bound.has(reference)) && this.wanted() === this.choice }
   list(complete = this.settled()): PromiseSet {
     return { ...ticket, version: 'list-' + this.steps.length, complete, steps: this.steps, agreements: this.agreements }
@@ -163,7 +163,7 @@ test('an answer to an older question cannot be bound after the next question', (
   assert.equal(game.steps.length, 2)
 })
 
-test('an answer that was never bound keeps the list open, also when the next question hides it', () => {
+test('an answer that the next question hides keeps the list open while it differs from the active promise', () => {
   // B is the answer to both questions. The second one already offers B, so `changes` shows nothing.
   const lost = delivered()
   lost.game.answer(1, 'B')
@@ -184,7 +184,8 @@ test('an answer that was never bound keeps the list open, also when the next que
   game.ask(3, 'A')
   game.answer(3, 'B')
   assert.deepEqual([game.changed().length, game.judge(facts)], [1, { accepted: null, steps: [] }])
-  // The limit: if the next question offers A again, nothing here remembers the lost B. A host must bind an answer before it asks again.
+  // The limit: if the next question offers A again, nothing here remembers the lost B. A host must bind an answer before it asks again,
+  // and the next question must offer the active choice. Otherwise the list stays open and `changes` never shows the answer that could close it.
   const again = delivered()
   again.game.answer(1, 'B')
   again.game.ask(2, 'A')
