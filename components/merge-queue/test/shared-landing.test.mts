@@ -412,6 +412,7 @@ test('a verified exit and a full landing of the same admission are contested in 
         const lines = (await q.observe(key => stopped && !order.some(kind => kind === 'exit') && key === '8' ? step.landing.read() : undefined,
           [ask('retry', [8]), ask('other', [50])]))
         const found = lines.filter(({ key }) => ends.includes(key))
+        assert.deepEqual(found.map(({ key }) => key), ends, label)
         if (!order.some(kind => kind === 'exit')) {
           assert.ok(found.every(({ state, commit }) => state === 'landed' && commit === 'S'), label)
           continue
