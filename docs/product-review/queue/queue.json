@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.72",
-  "base": "017f122fd470eda52012331fbcf89e0d08c7fc30",
-  "taken": "2027-01-01 09:23:46 UTC",
+  "revision": "2027-01-01.73",
+  "base": "58e8f2d2f965db1b4b18246f965d1e913ab96d00",
+  "taken": "2027-01-01 09:27:29 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 102,
+    "queued": 101,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,7 +29,6 @@
     "10574",
     "10580",
     "10593",
-    "10596",
     "10597",
     "10603",
     "10607",
@@ -133,9 +132,9 @@
     "10574",
     "10580",
     "10593",
-    "10596",
     "10597",
     "10603",
+    "10607",
     "10447",
     "10488",
     "10406",
@@ -300,7 +299,6 @@
     "10586": 2,
     "10588": 2,
     "10593": 1,
-    "10596": 1,
     "10597": 1,
     "10598": 2,
     "10599": 2,
@@ -361,7 +359,6 @@
       "10586",
       "10588",
       "10593",
-      "10596",
       "10597",
       "10598",
       "10599",
@@ -1599,7 +1596,7 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Three local commits through e80891c3 preserved. Confirm the stopped generation before continuing six paths on #10439. Hold the other two PR paths.",
+      "outcome": "Generation 3 reconciled at stopped e80891c3. Next writer continues six paths, preserving the entire local history and both other files held by #10439.",
       "holds": [
         "PR #10439",
         "reserved · cloud-v1-claude"
@@ -1682,9 +1679,9 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "Generation 1 reserved for the original author to reapply 85bdbdc0 on current V1. No further work until acknowledgement.",
+      "outcome": "Generation 1 through 11:12 UTC. Verify the late reply without another open. Separate the post-restart evidence that needs an additional owner.",
       "holds": [
-        "reserved · cloud-v1-claude"
+        "active · cloud-v1-claude"
       ],
       "files": [
         "components/group-runner/src/session.ts",
@@ -2035,10 +2032,10 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "Capacity and class-host repairs on #10594 are under review. Recheck the rival, lost reservation and partial count cases.",
+      "outcome": "The second reader found a rival that starts and ends between observations and a repair reusing a previous operation. Recheck both on #10594.",
       "holds": [
         "PR #10594",
-        "review · Cloud C"
+        "active · Cloud C"
       ],
       "files": [
         "components/group-scheduler/examples/available.mts",
@@ -2288,39 +2285,14 @@
         "9172": 9701
       }
     },
-    "10596": {
-      "question": "Can the same provider version and normalized hash hide the first known head and leave a ready review permanently incomplete?",
-      "offered": true,
-      "title": "Repository Events · Recover a ready review when a later sweep first supplies the PR head",
-      "scope": "Incomplete review event",
-      "outcome": "All three #10606 files match. The 53 landed checks passed. Confirm the reopened inbox admits one review after a missing head.",
-      "holds": [
-        "assessment · integration"
-      ],
-      "files": [
-        "components/repository-mirror/observe.ts",
-        "components/repository-mirror/observe.test.ts",
-        "components/repository-mirror/sweep.test.ts"
-      ],
-      "needs": {
-        "9124": 9526,
-        "9125": 9543,
-        "9126": 9926,
-        "9129": 9647,
-        "10378": 10395,
-        "10379": 10397,
-        "10566": 10571
-      }
-    },
     "10597": {
       "question": "Can a screenshot removed in the second panel still be attached by the first when the upload finishes?",
       "offered": true,
       "title": "Game chat · Send exactly the screenshots still visible after two editors change one draft",
       "scope": "Game draft attachments",
-      "outcome": "Compare the exact attachments visible in both game editors against #10610. Keep the lost-reply and failed-save case separate.",
+      "outcome": "The two-editor fix landed in #10610. Recheck in Chromium with disposable fixtures. The failed storage case belongs to Composer.",
       "holds": [
-        "PR #10610",
-        "review · Cloud A"
+        "assessment · integration"
       ],
       "files": [
         "components/conversation-widget/examples/game-editor.ts",
@@ -2467,7 +2439,10 @@
       "title": "Review Policy · Report the exact ticket evaluated for the reviewed revision",
       "scope": "Review identity",
       "outcome": "Expose the evaluated repository and ticket alongside the landing review. Keep a missing assignment distinct from a linked ticket.",
-      "holds": [],
+      "holds": [
+        "PR #10611",
+        "active · Cloud A"
+      ],
       "files": [
         "components/review-policy/findings.ts",
         "components/review-policy/findings.test.ts"
@@ -2521,19 +2496,6 @@
     }
   },
   "claims": [
-    {
-      "issue": 10408,
-      "op": "41292826643a6f658ce237bbd3ab39a6600ee6b1b685a0383661047a6ed31344",
-      "generation": "3",
-      "expiresAtMs": 1798754463411,
-      "files": [
-        "components/group-intake/examples/OUTCOMES.md",
-        "components/group-intake/src/submit.ts",
-        "components/group-tracker/src/submission.ts",
-        "scripts/packages/cases/correction-notices.handoff.test.mjs"
-      ],
-      "packetDigest": "d704c61e104d13a041ada5fe0ce873614c011f119f091b1b3e4c078de7a4d399"
-    },
     {
       "issue": 10559,
       "op": "a71fd31c1081e187e24decc8664c4ed7233a1e90a447fd4da6d93bd30d37e577",
@@ -2653,6 +2615,17 @@
         "components/spend-limits/test/dispatch.test.ts"
       ],
       "packetDigest": "14b2271e3eaf1af13197683e39b5f37da395bbf2a44cc24b7fb3afa5ee746859"
+    },
+    {
+      "issue": 10607,
+      "op": "9dc5fb3cfe4af5db7f0455fce222a2f78a8fd1e16e07ca5c0a4a9cd272c29b23",
+      "generation": "1",
+      "expiresAtMs": 1798802688581,
+      "files": [
+        "components/review-policy/findings.test.ts",
+        "components/review-policy/findings.ts"
+      ],
+      "packetDigest": "60c33bbf243cdae45ca1a16c9a814889902d98847f41df59b8b9c833f587f183"
     }
   ]
 }

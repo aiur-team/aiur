@@ -335,22 +335,6 @@
       "9172": 9701
     }
   },
-  "10596": {
-    "files": [
-      "components/repository-mirror/observe.ts",
-      "components/repository-mirror/observe.test.ts",
-      "components/repository-mirror/sweep.test.ts"
-    ],
-    "needs": {
-      "9124": 9526,
-      "9125": 9543,
-      "9126": 9926,
-      "9129": 9647,
-      "10378": 10395,
-      "10379": 10397,
-      "10566": 10571
-    }
-  },
   "10597": {
     "files": [
       "components/conversation-widget/examples/game-editor.ts",
