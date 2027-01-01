@@ -22,11 +22,15 @@ export type Owners = {
   check(end: Live): Promise<Run | null>
 }
 
-/** The check and the history around it, as they were read. Nobody changes a saved row. */
-type Observation = { observedMs: number, toMs: number, run: Run, history: History | null }
+/**
+ * The check and the history around it, as they were read. Nobody changes a saved row.
+ * Every row up to `after` was there before `observedMs`. `toMs` is the time of the save.
+ */
+type Observation = { after: number, observedMs: number, toMs: number, run: Run, history: History | null }
 /**
  * steady: one state for the whole time. changed: another state was seen. no check: nothing is saved.
  * unknown: a fact is missing. Without `seen` it is the history of the check, or two results have one start, so observe a new check.
+ * After the clock ran back, an older result can also look new. Then only a check that starts while `observe` waits for it helps.
  * With `seen` a present fact or the later history is missing. If that history no longer exists, only a new check helps.
  */
 export type Continuity = 'steady' | 'changed' | 'unknown' | 'no check'
@@ -35,7 +39,7 @@ const ask = <T,>(read: () => T | null) => { try { return read() } catch { return
 const keyOf = ({ scope, ref, generation, outcome, version, workKey }: OutcomeStep) =>
   JSON.stringify([scope, ref, generation, outcome, version, workKey])
 const table = `CREATE TABLE IF NOT EXISTS observations
-  (id INTEGER PRIMARY KEY, step TEXT NOT NULL, started INTEGER NOT NULL, data TEXT NOT NULL) STRICT`
+  (id INTEGER PRIMARY KEY, step TEXT NOT NULL, data TEXT NOT NULL) STRICT`
 
 function agreed(step: OutcomeStep, set: PromiseSet) {
   const end = set.agreements.find(row => keyOf(row) === keyOf(step))?.end
@@ -61,34 +65,53 @@ function steady(read: () => History | null, { target, cohort }: Live, fromMs: nu
   }) ?? 'unknown'
 }
 
-/** The observations that count, newest first. They all have the same start. */
-function newest(db: DatabaseSync, step: OutcomeStep, nowMs: number): Observation[] {
-  // A check that started later counts, even if an older one was saved after it. A start in the future came from a wrong clock.
-  // Once something newer is saved, neither that row nor any before it counts.
-  const rows = db.prepare(`SELECT started, data FROM observations WHERE step=?1 AND id >=
-    coalesce((SELECT max(id) FROM observations WHERE step=?1 AND started>?2), 0) ORDER BY started>?2, started DESC, id DESC`).all(keyOf(step), nowMs)
-  return rows.filter(row => row.started === rows[0].started).map(row => JSON.parse(String(row.data)))
+/**
+ * The observations that count, newest first. They all have the same start. A check that started later counts, even if an older one was saved after it.
+ * The saved rows alone show if the clock ran back: a row has an earlier time than one that was saved before it. Such an earlier row never counts again,
+ * and nothing before it. The present time cannot decide this, because it passes a wrong time some day.
+ * An older result that is found later can still count wrongly if no row shows that the clock ran back. The same is true if that result was never
+ * saved and started after the lost time or within the later wait. The rows cannot tell it from a new check.
+ */
+function newest(db: DatabaseSync, step: OutcomeStep) {
+  const all = db.prepare('SELECT id, data FROM observations WHERE step=? ORDER BY id').all(keyOf(step))
+    .map(({ id, data }) => ({ id: Number(id), ...JSON.parse(String(data)) as Observation }))
+  const last = all.findLastIndex((row, i) => all.slice(i + 1).some(later =>
+    later.toMs < row.toMs || (row.id <= later.after && later.observedMs < row.toMs)))
+  const gone = all.slice(0, last + 1), rest = all.slice(last + 1), passedMs = Math.max(...gone.map(({ toMs }) => toMs))
+  const startedMs = Math.max(...rest.map(({ run }) => run.startedMs)), rows = rest.filter(({ run }) => run.startedMs === startedMs).reverse()
+  // This check can be older than a row that is gone: it is in one itself, it was there before someone asked for it, or that row was not saved yet.
+  const doubt = startedMs <= passedMs && (gone.some(({ run }) => run.receipt === rows[0].run.receipt) ||
+    rows.every(({ after, observedMs }) => startedMs < observedMs || after < all[last].id))
+  return { rows, doubt }
 }
 
 /**
  * Wait for the check and save it with the history of the same time. This credits nothing. The wait has no limit here, so the host sets one.
+ * The history is read while the file is locked, so give the connection a timeout.
  * @returns none if there is no check, and failed if nobody could say or save it, or its times are impossible. An earlier row stays in both cases.
  */
 export async function observe(step: OutcomeStep, set: PromiseSet, owners: Owners, db: DatabaseSync) {
   const end = agreed(step, set)
   if (!end) return 'no agreed end'
+  let locked = false
   try {
+    db.exec(table)
+    // First the rows, then the time. Another process can save while this one waits.
+    const after = Number(db.prepare('SELECT coalesce(max(id), 0) AS id FROM observations').get()!.id)
     const observedMs = owners.nowMs(), run = await owners.check(end)
     if (!run) return 'none'
+    // Under the lock the times grow with the rows, unless the clock runs back.
+    db.exec('BEGIN IMMEDIATE')
+    locked = true
     const toMs = owners.nowMs()
     // A start in the future would hide every later check.
     if (!(run.startedMs <= run.endedMs && run.endedMs <= toMs)) return 'failed'
     const history = ask(() => owners.history(end.target, end.cohort, run.startedMs - 1, toMs))
-    db.exec(table)
-    db.prepare('INSERT INTO observations (step, started, data) VALUES (?, ?, ?)')
-      .run(keyOf(step), run.startedMs, JSON.stringify({ observedMs, toMs, run, history } satisfies Observation))
+    db.prepare('INSERT INTO observations (step, data) VALUES (?, ?)')
+      .run(keyOf(step), JSON.stringify({ after, observedMs, toMs, run, history } satisfies Observation))
+    db.exec('COMMIT')
     return 'saved'
-  } catch { return 'failed' }
+  } catch { return 'failed' } finally { if (locked && db.isTransaction) db.exec('ROLLBACK') }
 }
 
 /**
@@ -100,10 +123,10 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
   const end = agreed(step, set)
   if (!end) return { result: acceptance(step, set, []), evidence: [], continuity: 'no check' as Continuity, seen: null }
   db.exec(table)
-  const startMs = owners.nowMs(), rows = newest(db, step, startMs)
+  const startMs = owners.nowMs(), { rows, doubt } = newest(db, step)
   const before = ({ history, run, toMs }: Observation) => steady(() => history, end, run.startedMs, toMs)
   // The same run can be observed again while its history cannot be read. The earlier history still holds.
-  const saved = rows.find(row => before(row) !== 'unknown') ?? rows[0], agree = rows.every(({ run }) => isDeepStrictEqual(run, saved.run))
+  const saved = rows.find(row => before(row) !== 'unknown') ?? rows[0], agree = !doubt && rows.every(({ run }) => isDeepStrictEqual(run, saved.run))
   const landing = ask(() => owners.landing(end.branch)), controller = ask(() => owners.controller(end.target))
   const exposure = ask(() => owners.exposure(end.target, end.cohort))
 

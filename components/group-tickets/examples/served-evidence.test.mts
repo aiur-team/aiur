@@ -279,6 +279,9 @@ test('a clock that was wrong for a while blocks nothing for good', async t => {
   // The pass from before the wrong time is no longer in the future, and still cannot hide the newer failure.
   w.setClock(600)
   assert.deepEqual(w.now(), [false, 'check failed', 'steady'])
+  // No row is in the future any more. Each read opens the file again.
+  w.setClock(1e9 + 10)
+  for (let i = 0; i < 2; i++) assert.deepEqual(w.now(), [false, 'check failed', 'steady'])
   await w.look()
   assert.deepEqual(w.now(), [true, 1, 'steady'])
   // A wrong clock in another project takes nothing away here.
@@ -286,6 +289,144 @@ test('a clock that was wrong for a while blocks nothing for good', async t => {
   other.setClock(1e9)
   await other.look()
   assert.deepEqual(w.now(), [true, 1, 'steady'])
+})
+
+/** A pass from 1000 to 1001, saved at 1002. Then the clock goes back to `to`. */
+async function rollback(t: TestContext, to: number) {
+  const w = setup(t)
+  w.setClock(998)
+  assert.equal(await w.look(), 'saved')
+  w.setClock(to)
+  return w
+}
+
+test('a clock that goes back a little cannot bring the earlier pass back', async t => {
+  // The failure starts at 995. Its save is before, at and after the one of the pass.
+  for (const endedMs of [997, 1001, 1005]) {
+    const w = await rollback(t, 993)
+    await w.look({ check: async () => { const run = { ...await w.play(), passed: false, endedMs }; assert.equal(run.startedMs, 995); w.setClock(endedMs); return run } })
+    for (const ms of [1010, 1e9]) {
+      w.setClock(ms)
+      assert.deepEqual(w.now(), [false, 'check failed', 'steady'], endedMs + ' at ' + ms)
+    }
+    await w.look()
+    assert.deepEqual(w.now(), [true, 1, 'steady'])
+  }
+  // With a normal clock the same times mean something else: this failure started before the pass and was only saved later, or found later.
+  // The second save, or the second look, comes in the same millisecond as the first save.
+  for (const found of [false, true]) {
+    const w = setup(t)
+    w.setClock(993)
+    const run = { ...await w.play(), passed: false }, pass = async () => { w.setClock(998); await w.look(); w.setClock(1001); return run }
+    if (found) await pass()
+    await w.look({ check: found ? async () => run : pass })
+    assert.deepEqual(w.now(), [true, 1, 'steady'])
+  }
+  // Another result was asked for before the pass and is saved between the start and the end of the failing check.
+  const three = setup(t)
+  /** The check ends now, and its save waits for the call. */
+  const held = async (passed: boolean) => {
+    let save = () => {}
+    const done = three.look({ check: async () => { const run = { ...await three.play(), passed }; await new Promise<void>(next => { save = next }); return run } })
+    await new Promise(setImmediate)
+    return () => { save(); return done }
+  }
+  three.setClock(900)
+  const first = await held(true)
+  three.setClock(998)
+  await three.look()
+  three.setClock(993)
+  const failing = await held(false)
+  three.setClock(1005)
+  assert.deepEqual([await first(), await failing()], ['saved', 'saved'])
+  assert.deepEqual(three.now(), [false, 'check failed', 'steady'])
+})
+
+test('after the clock ran back an older pass that is saved late is unknown, never newer than the failure', async t => {
+  const failing = (w: World) => async () => ({ ...await w.play(), passed: false })
+  // One was there before someone asked for it. The other was asked for before the failure was saved.
+  for (const late of [false, true]) {
+    const w = setup(t)
+    w.setClock(450)
+    let pass = late ? undefined : await w.play()
+    const save = async () => { w.setClock(500); await w.look({ check: failing(w) }); w.setClock(480) }
+    if (!late) await save()
+    await w.look({ check: async () => { if (!pass) { pass = await w.play(); await save() } return pass } })
+    for (const ms of [490, 600]) {
+      w.setClock(ms)
+      assert.deepEqual([w.now(), w.judge().seen], [unproven('unknown'), null], late + ' at ' + ms)
+    }
+    // A check that starts now is newer, whatever it says.
+    await w.look({ check: failing(w) })
+    assert.deepEqual(w.now(), [false, 'check failed', 'steady'])
+    await w.look()
+    assert.deepEqual(w.now(), [true, 1, 'steady'])
+    // The clock is past the lost time, so a result that was already there counts again.
+    const ready = await w.play()
+    await w.look({ check: async () => ready })
+    assert.deepEqual([w.now(), w.judge().seen?.receipt], [[true, 1, 'steady'], ready.receipt])
+  }
+  // A new check counts at once after the clock ran back. Finding it a second time takes nothing away from it.
+  const w = await rollback(t, 500)
+  let run: Run
+  // It starts in the millisecond in which someone asks for it.
+  await w.look({ check: async () => { const now = await w.play(); return run = { ...now, startedMs: now.startedMs - 1 } } })
+  await w.look({ check: async () => run })
+  assert.deepEqual([w.now(), w.judge().seen?.startedMs], [[true, 1, 'steady'], run!.startedMs])
+  // A result that was already there counts only from after the lost time, and that reaches to 1002 even if the clock ran back again from 500.
+  w.setClock(300)
+  await w.look()
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+  for (const startedMs of [800, 1002, 1003]) {
+    w.setClock(startedMs - 1)
+    const ready = await w.play()
+    await w.look({ check: async () => ready })
+    assert.deepEqual([ready.startedMs, w.now()], [startedMs, startedMs > 1002 ? [true, 1, 'steady'] : unproven('unknown')])
+  }
+})
+
+test('a pass from before the clock ran back is not new when it is found again', async t => {
+  // It starts at 1000 and is saved at 1002. The failure after it starts at 995.
+  const w = setup(t)
+  w.setClock(998)
+  const old = { ...await w.play(), startedMs: 1000 }
+  await w.look({ check: async () => old })
+  w.setClock(993)
+  await w.look({ check: async () => ({ ...await w.play(), passed: false }) })
+  assert.deepEqual(w.now(), [false, 'check failed', 'steady'])
+  // Someone asks before 1000, and the answer comes after it. So the old pass looks as if it started during the wait.
+  w.setClock(998)
+  await w.look({ check: async () => { w.setClock(1010); return old } })
+  for (const ms of [1020, 1e9]) {
+    w.setClock(ms)
+    assert.deepEqual(w.now(), unproven('unknown'), String(ms))
+  }
+  await w.look()
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+})
+
+test('two processes save in the order of their times, and a busy file saves nothing', async t => {
+  const w = setup(t), file = join(w.root, 'seen.db')
+  // Nobody else can save from the moment in which the time of this save is read.
+  let played = false, locked = 0
+  await w.look({ check: async () => { played = true; return await w.play() }, nowMs() {
+    using other = new DatabaseSync(file)
+    if (played) assert.throws(() => other.exec('BEGIN IMMEDIATE'), /locked/, String(++locked))
+    return w.owners.nowMs()
+  } })
+  assert.deepEqual([locked, w.now()], [1, [true, 1, 'steady']])
+  using busy = new DatabaseSync(file)
+  busy.exec('BEGIN IMMEDIATE')
+  assert.equal(await w.look(), 'failed')
+  busy.exec('ROLLBACK')
+  // The caller can keep its connection after a failure.
+  using db = new DatabaseSync(file)
+  assert.equal(await observe(w.step, w.set, { ...w.owners, check: async () => ({ ...await w.play(), endedMs: 1e9 }) }, db), 'failed')
+  assert.equal(await observe(w.step, w.set, w.owners, db), 'saved')
+  assert.deepEqual([w.now(), w.judge().seen?.receipt], [[true, 1, 'steady'], 'run 4'])
+  // A transaction that the caller has open is not ours to end.
+  db.exec('BEGIN')
+  assert.deepEqual([await observe(w.step, w.set, w.owners, db), db.isTransaction], ['failed', true])
 })
 
 test('two results with one start are unknown, and the same result twice is one', async t => {
