@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.65",
+  "revision": "2027-01-01.66",
   "base": "4cb167345800dbe7dd7c44b7b280e7839bd53ae4",
-  "taken": "2027-01-01 08:48:22 UTC",
+  "taken": "2027-01-01 08:52:11 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 96,
+    "queued": 100,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -34,6 +34,8 @@
     "10582",
     "10585",
     "10593",
+    "10596",
+    "10597",
     "10447",
     "10538",
     "9064",
@@ -63,6 +65,8 @@
     "10584",
     "10586",
     "10588",
+    "10598",
+    "10599",
     "10458",
     "10459",
     "10376",
@@ -130,6 +134,7 @@
     "10574",
     "10580",
     "10582",
+    "10585",
     "10447",
     "10538",
     "9064",
@@ -153,6 +158,7 @@
     "10555",
     "10559",
     "10561",
+    "10567",
     "10576",
     "10583",
     "10584",
@@ -294,7 +300,11 @@
     "10585": 1,
     "10586": 2,
     "10588": 2,
-    "10593": 1
+    "10593": 1,
+    "10596": 1,
+    "10597": 1,
+    "10598": 2,
+    "10599": 2
   },
   "waves": [
     [
@@ -352,6 +362,10 @@
       "10586",
       "10588",
       "10593",
+      "10596",
+      "10597",
+      "10598",
+      "10599",
       "9318",
       "9321",
       "9349",
@@ -1860,7 +1874,7 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Run the full project and contributor comparison in #10580. Check busy capacity in #10553 before adding any more host logic.",
+      "outcome": "#10580 compares two real callers. #10553 checks busy workers. #10593 adds a shared decision on a changed base. Keep the trial on one base.",
       "holds": [
         "assessment · integration"
       ],
@@ -2025,10 +2039,10 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "Reconcile offered workers against Work Claims before and during the shared Scheduler decision. Keep a busy writer out and admit a free peer.",
+      "outcome": "Address the intake limit with a rival and preserve stateful host calls on #10594. Keep both files held.",
       "holds": [
         "PR #10594",
-        "active · Cloud C"
+        "review · Cloud C"
       ],
       "files": [
         "components/group-scheduler/examples/available.mts",
@@ -2117,7 +2131,9 @@
       "title": "Project Setup · Invalidate an installed preview when an inherited default changes",
       "scope": "Setup preview",
       "outcome": "Bind the proposed inherited setting and owner revision to the Setup preview. Check stale with no writes and fresh approval without a partial result.",
-      "holds": [],
+      "holds": [
+        "active · Cloud C"
+      ],
       "files": [
         "scripts/packages/cases/setup.test.mjs"
       ],
@@ -2137,7 +2153,7 @@
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
-      "outcome": "Check the installed review cycle in #10592 and the two restart cases. No second writer on the package files.",
+      "outcome": "Keep the store receiver during recovery on #10592 and verify it through the installed nine-package review.",
       "holds": [
         "PR #10592",
         "review · Cloud E"
@@ -2206,9 +2222,10 @@
       "offered": true,
       "title": "Quota · Preserve the designated weekly limit when two windows have the same duration",
       "scope": "Quota window identity",
-      "outcome": "Supply the listener with Quota windows in the configured order by exact limit and account. Equal durations must never swap the plan and family schedules.",
+      "outcome": "Verify the same-duration schedule, account and period identity in #10595 after landing. Real provider measurements stay open.",
       "holds": [
-        "active · Cloud F"
+        "PR #10595",
+        "review · Cloud F"
       ],
       "files": [
         "components/group-quota/examples/ordered-windows.mts",
@@ -2268,7 +2285,9 @@
       "title": "Message Delivery · Show one writer state across delayed replies for the same repair attempt",
       "scope": "Repair readback",
       "outcome": "Read the same writer once per display after collecting repair replies. Keep independent delivery and missed deadlines on each finding.",
-      "holds": [],
+      "holds": [
+        "active · Cloud F"
+      ],
       "files": [
         "components/message-delivery/examples/repair-readback.mts",
         "components/message-delivery/examples/repair-readback.test.mts"
@@ -2332,6 +2351,80 @@
         "9168": 9700,
         "9172": 9701
       }
+    },
+    "10596": {
+      "question": "Can the same provider version and normalized hash hide the first known head and leave a ready review permanently incomplete?",
+      "offered": true,
+      "title": "Repository Events · Recover a ready review when a later sweep first supplies the PR head",
+      "scope": "Incomplete review event",
+      "outcome": "Recheck an active PR when a later observation first names its head. Use the existing bounded correction path. Admit once only after confirmation.",
+      "holds": [],
+      "files": [
+        "components/repository-mirror/observe.ts",
+        "components/repository-mirror/observe.test.ts",
+        "components/repository-mirror/sweep.test.ts"
+      ],
+      "needs": {
+        "9124": 9526,
+        "9125": 9543,
+        "9126": 9926,
+        "9129": 9647,
+        "10378": 10395,
+        "10379": 10397,
+        "10566": 10571
+      }
+    },
+    "10597": {
+      "question": "Can a screenshot removed in the second panel still be attached by the first when the upload finishes?",
+      "offered": true,
+      "title": "Game chat · Send exactly the screenshots still visible after two editors change one draft",
+      "scope": "Game draft attachments",
+      "outcome": "Keep the visible screenshot list, pending uploads and submitted attachments identical for one shared game draft, including after a late upload.",
+      "holds": [],
+      "files": [
+        "components/conversation-widget/examples/game-editor.ts",
+        "components/conversation-widget/examples/game-editor.test.ts"
+      ],
+      "needs": {
+        "9286": 9672,
+        "9287": 9695,
+        "9288": 9939,
+        "10560": 10579
+      }
+    },
+    "10598": {
+      "question": "At the same head, does a queued retry with PR number zero count as a known foreign pull request?",
+      "offered": true,
+      "title": "Verify · Align BO-10 with the PR evidence reader when a retry has no usable order or PR number",
+      "scope": "PR evidence model",
+      "outcome": "Compare BO-10 to the landed PR evidence reader for invalid retry identity and ordering. Keep an uncertain result distinct from genuine foreign evidence.",
+      "holds": [],
+      "files": [
+        "docs/formal/BO-10.mts",
+        "docs/formal/BO-10/verify.mts",
+        "components/pr-evidence-check/test/attempt-comparison.test.ts"
+      ],
+      "needs": {
+        "9096": 9876,
+        "9098": 9890
+      },
+      "ownerAction": "Model changes need a project worker. The same independent comparison is available within existing contributor terms."
+    },
+    "10599": {
+      "question": "Can two callers produce the same final receipt even though the design was built twice?",
+      "offered": true,
+      "title": "Workflow · Prove a competing design consumer cannot build twice before the first receipt commits",
+      "scope": "Chosen input race",
+      "outcome": "Make the chosen-input concurrency test pause inside the first build. Count the second callback as well as comparing the final receipt on reopen.",
+      "holds": [],
+      "files": [
+        "components/group-workflow/examples/chosen-input.test.mts"
+      ],
+      "needs": {
+        "9130": 9542,
+        "9131": 9550,
+        "10540": 10549
+      }
     }
   },
   "claims": [
@@ -2347,17 +2440,6 @@
         "scripts/packages/cases/correction-notices.handoff.test.mjs"
       ],
       "packetDigest": "d704c61e104d13a041ada5fe0ce873614c011f119f091b1b3e4c078de7a4d399"
-    },
-    {
-      "issue": 10553,
-      "op": "709a1f345deec0169511ac8165592640bec253982edee8424cf93b269917cc7b",
-      "generation": "1",
-      "expiresAtMs": 1798794655688,
-      "files": [
-        "components/group-scheduler/examples/available.mts",
-        "components/group-scheduler/examples/available.test.mts"
-      ],
-      "packetDigest": "2d9dc2c008bb1f92d74ae5ef49b7ed6fa9d399760f88b0f2bdda4fc8ca919e80"
     },
     {
       "issue": 10559,
@@ -2390,17 +2472,6 @@
         "components/group-scheduler/examples/contributor.test.mts"
       ],
       "packetDigest": "859b9c9d10fa6ac714d89f1df962f1454e549e51fb871fbafccb7291745deb74"
-    },
-    {
-      "issue": 10582,
-      "op": "6314648fdbdb60d7896ce49c345f0e8ffc05bf9f9877bcb5d6eaf838584194dd",
-      "generation": "1",
-      "expiresAtMs": 1798799234282,
-      "files": [
-        "components/group-quota/examples/ordered-windows.mts",
-        "components/group-quota/test/listener.test.ts"
-      ],
-      "packetDigest": "f6f7234960788da13c5c4125040ea99d9e29f7b1f28febc262746cd26d30bcfa"
     },
     {
       "issue": 10541,
@@ -2446,6 +2517,27 @@
         "components/donate/host.test.mts"
       ],
       "packetDigest": "1320e8e408eb3ecc684f6d9419ee57f46c963214419cd980183f4cee1071c7aa"
+    },
+    {
+      "issue": 10585,
+      "op": "41851b1bcebaea62c54ff5d386a732c944f131528641523e56dd6a9874f892f9",
+      "generation": "1",
+      "expiresAtMs": 1798800582462,
+      "files": [
+        "components/message-delivery/examples/repair-readback.mts",
+        "components/message-delivery/examples/repair-readback.test.mts"
+      ],
+      "packetDigest": "539e192952b738731ae401aaedd1c60f3e8b733c4345fe83033f2ca70f055215"
+    },
+    {
+      "issue": 10567,
+      "op": "c6fc793d9e79658cf943e71bea023c6c67223fdc946f22699577c2189efc60f1",
+      "generation": "1",
+      "expiresAtMs": 1798800582636,
+      "files": [
+        "scripts/packages/cases/setup.test.mjs"
+      ],
+      "packetDigest": "ada31e8d2fc6b445aad8832e46bbc00a103169e3148b2749a725d4b806cf0712"
     }
   ]
 }

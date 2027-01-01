@@ -379,5 +379,55 @@
       "9168": 9700,
       "9172": 9701
     }
+  },
+  "10596": {
+    "files": [
+      "components/repository-mirror/observe.ts",
+      "components/repository-mirror/observe.test.ts",
+      "components/repository-mirror/sweep.test.ts"
+    ],
+    "needs": {
+      "9124": 9526,
+      "9125": 9543,
+      "9126": 9926,
+      "9129": 9647,
+      "10378": 10395,
+      "10379": 10397,
+      "10566": 10571
+    }
+  },
+  "10597": {
+    "files": [
+      "components/conversation-widget/examples/game-editor.ts",
+      "components/conversation-widget/examples/game-editor.test.ts"
+    ],
+    "needs": {
+      "9286": 9672,
+      "9287": 9695,
+      "9288": 9939,
+      "10560": 10579
+    }
+  },
+  "10598": {
+    "files": [
+      "docs/formal/BO-10.mts",
+      "docs/formal/BO-10/verify.mts",
+      "components/pr-evidence-check/test/attempt-comparison.test.ts"
+    ],
+    "needs": {
+      "9096": 9876,
+      "9098": 9890
+    },
+    "ownerAction": "Model changes need a project worker. The same independent comparison is available within existing contributor terms."
+  },
+  "10599": {
+    "files": [
+      "components/group-workflow/examples/chosen-input.test.mts"
+    ],
+    "needs": {
+      "9130": 9542,
+      "9131": 9550,
+      "10540": 10549
+    }
   }
 }
