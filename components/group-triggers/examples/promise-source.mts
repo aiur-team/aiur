@@ -15,7 +15,7 @@ type Asked = Parameters<typeof recoverPromise>[0]
  * their saved links. If this reader may not see one of them, the page is not complete. `next` is null only on the last page.
  * Every ticket with an active promise needs its current report, a live attempt one with `stop: null`. No report means that it could not
  * be read. List the step of each active promise until the ticket has a proven end. Without both, nobody can tell whether the step is done or
- * was not read. So a ticket that somebody closed without a proof makes the source incomplete until its record is repaired.
+ * was not read. So a ticket that somebody closed without a proof makes the source incomplete until its record is repaired, also while its step is listed.
  */
 export type PromisePage = { project: string, revision: string, readMs: number, complete: boolean, tickets: readonly Ticket[], next: string | null }
 export type PromiseHost = {
@@ -64,10 +64,12 @@ function ended(ticket: Ticket, atMs: number) {
 /**
  * Whether nothing that decides this promise is unknown. `recoverPromise` names only its first reason, so a gap can hide behind it. This covers
  * everything that it calls `coverage`, for lists without holes. It allows unread prerequisites of other steps, and one more state: a proven end without a step.
+ * A closed ticket needs an end that `decide` accepts, also while the step is listed.
  */
 function known(ticket: Ticket, atMs: number, { workKey }: Promised) {
   const { evidence, report, publishedHead } = ticket, steps = evidence.steps.filter(({ id }) => id === workKey)
-  return report !== null && evidence.complete === true && (steps.length === 1 || ended(ticket, atMs)) && decide({ ...ticket, atMs, evidence: { ...evidence, steps } }).coverage.complete &&
+  const { coverage, delivered } = decide({ ...ticket, atMs, evidence: { ...evidence, steps } })
+  return report !== null && evidence.complete === true && (steps.length === 1 || ended(ticket, atMs)) && (evidence.closed === false || delivered !== null) && coverage.complete &&
     evidence.steps.every(({ id }) => text(id)) && new Set(evidence.steps.map(({ id }) => id)).size === evidence.steps.length &&
     evidence.children.every(child => typeof child === 'boolean') &&
     evidence.prs.every(({ id, head, base }) => [id, head, base].every(text)) &&
