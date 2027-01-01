@@ -31,7 +31,9 @@ function machine(saved = records(), status = { now: 100, online: true, alerts: t
   const reads = { requests: 0, incidents: 0, assignments: 0, chat: 0 }
   const grants = new Set<() => void>()
   const spool: string[] = []
+  // A whole review is bound to its project, so Request reads and saves one only for the named project.
   const authority: Authority = {
+    project,
     transact(permission, decide) {
       if (!status.visible) return 'forbidden'
       if (permission === 'request:read') reads.requests++
@@ -47,15 +49,33 @@ function machine(saved = records(), status = { now: 100, online: true, alerts: t
     })
     assert.ok(typeof result === 'object')
   }
+  /** A creator review of two cards. It has no option to choose. */
+  function openReview(object: string, revision = 1) {
+    const result = request.open(authority, {
+      request_id: object, key: 'ask-' + object + '-' + revision, revision, responder: { user: 'person' },
+      question: 'private question', options: [], evidenceHash: 'mock-' + revision, blocking: true,
+      requiredEffect: { step: 'design', reason: 'reserved choice' },
+      review: { mode: 'multiple', cards: [{ id: 'short', label: 'Short' }, { id: 'long', label: 'Long' }] },
+    })
+    assert.ok(typeof result === 'object')
+  }
+  const writer = (actor: string): ResponseAuthority => ({
+    project,
+    transact(_, decide) {
+      if (!status.visible) return 'forbidden'
+      if (!status.online) return 'unavailable'
+      return decide(saved.questions, { kind: 'user', id: actor })
+    },
+  })
   function respond(object: string, revision = 1, actor = 'person') {
-    const writer: ResponseAuthority = {
-      transact(_, decide) {
-        if (!status.visible) return 'forbidden'
-        if (!status.online) return 'unavailable'
-        return decide(saved.questions, { kind: 'user', id: actor })
-      },
-    }
-    return commands.respond(writer, { request_id: object, revision, choice: 'approve', key: 'reply-' + object + '-' + revision })
+    return commands.respond(writer(actor), { request_id: object, revision, choice: 'approve', key: 'reply-' + object + '-' + revision })
+  }
+  /** Answer exactly the review that this person sees. */
+  function review(object: string, revision = 1) {
+    const shown = request.read(authority, object, revision)
+    if (typeof shown === 'string') return shown
+    return commands.review(writer('person'), { request_id: object, revision, key: 'reply-' + object + '-' + revision, optionsHash: shown.optionsHash,
+      review: { likes: [{ id: 'long' }], dislikes: [], reviewAgain: false, verdict: 'approve', primary: 'long' } })
   }
   function assign(link: CaseLink, actor = 'person') {
     return takeCase({ link, key: 'take' }, {
@@ -64,7 +84,7 @@ function machine(saved = records(), status = { now: 100, online: true, alerts: t
         const current = request.read(authority, link.object)
         if (typeof current === 'string') return 'unavailable'
         return decide(saved.assignments, { actor, allowed: id => id === actor,
-          current: { ...requestLink(current.request_id, current.revision), open: !current.command } })
+          current: { ...requestLink(current.request_id, current.revision), open: !current.command && !current.reviewCommand } })
       },
     })
   }
@@ -73,7 +93,7 @@ function machine(saved = records(), status = { now: 100, online: true, alerts: t
     else status.channel = false
     for (const drop of grants) drop()
   }
-  return { saved, status, authority, reads, grants, spool, open, respond, assign, revoke }
+  return { saved, status, authority, reads, grants, spool, open, openReview, respond, review, assign, revoke }
 }
 type Machine = ReturnType<typeof machine>
 
@@ -81,13 +101,17 @@ type Machine = ReturnType<typeof machine>
 // for the previous panel, never the choice, question, private evidence or retry key.
 function requestPage(host: Machine, previous: Row[], confirmed: Map<string, string>): CasePage | 'forbidden' {
   const page = request.list({
+    project,
     transact(permission, decide) {
       return host.authority.transact(permission, (owner, ...session) => {
-        if (!owner.gaps.length) for (const { link } of previous) {
+        // Request reads each earlier revision from this same snapshot. It answers nothing for a damaged or lost decision.
+        const snapshot: Authority = { project, transact: (_, read) => read(owner, ...session) }
+        for (const { link } of previous) {
           if (link.source !== 'requests' || link.project !== project) continue
-          const entry = owner.history.get(link.object)?.[link.revision - 1]
-          if (entry?.input.request_id === link.object && entry.input.revision === link.revision &&
-              entry.command?.command_id) confirmed.set(key(link), entry.command.command_id)
+          const exact = request.read(snapshot, link.object, link.revision)
+          if (typeof exact === 'string' || exact.request_id !== link.object || exact.revision !== link.revision) continue
+          const decision = exact.command ?? exact.reviewCommand
+          if (decision?.command_id) confirmed.set(key(link), decision.command_id)
         }
         return decide(owner, ...session)
       })
@@ -193,6 +217,10 @@ function panel(host: Machine) {
     answer(link: CaseLink) {
       if (link.source !== 'requests' || !view?.rows.some(row => key(row.link) === key(link))) return 'forbidden'
       return host.respond(link.object, link.revision)
+    },
+    review(link: CaseLink) {
+      if (link.source !== 'requests' || !view?.rows.some(row => key(row.link) === key(link))) return 'forbidden'
+      return host.review(link.object, link.revision)
     },
     close() { host.grants.delete(drop); view = undefined },
   }
@@ -375,6 +403,144 @@ test('clean discovery reports both page cuts. Only the incident owner closes an 
   assert.equal(client.paint(), undefined)
   assert.equal(client.refresh(), undefined)
   client.close()
+})
+
+const objects = (view?: View) => view?.rows.filter(({ link }) => link.source === 'requests').map(({ link }) => link.object + '@' + link.revision).sort()
+const gap = (source: CaseLink['source']) => ({ kind: 'source', project, source })
+/** What a person can still act on. Only the panel that was open before also reports the decisions. */
+const shown = (view?: View) => view && { rows: view.rows, gaps: view.gaps, chat: view.chat }
+
+for (const cut of ['unavailable', 'longer than a page']) test(`an answered review retires with an ordinary answer while the incident list is ${cut}`, () => {
+  const a = machine()
+  // An incident page has 200 rows, so this list ends with a next page although every request fits.
+  if (cut !== 'unavailable') for (let i = 0; i < 201; i++) failure(a, 'outage ' + i, 'worker ' + i)
+  a.open('A')
+  a.openReview('B')
+  a.open('C')
+  a.openReview('D')
+  const clients = [panel(a), panel(a)], late = panel(a)
+  for (const client of [...clients, late]) assert.deepEqual(objects(client.refresh()), ['A@1', 'B@1', 'C@1', 'D@1'])
+  const answer = clients[0].answer(requestLink('A')), review = clients[0].review(requestLink('B'))
+  assert.ok(typeof answer === 'object' && typeof review === 'object')
+  assert.deepEqual(clients[1].review(requestLink('B')), review)
+  assert.equal(clients[0].answer(requestLink('D')), 'invalid')
+  // An answered review needs no handler any more.
+  assert.deepEqual([a.assign(requestLink('B')), typeof a.assign(requestLink('D'))], ['stale', 'object'])
+  a.status.alerts = cut !== 'unavailable'
+  for (const client of clients) {
+    const partial = client.refresh()
+    assert.deepEqual([objects(partial), partial?.gaps], [['C@1', 'D@1'], [gap('incidents')]])
+    assert.deepEqual(new Set(partial?.decisions), new Set([answer.command_id, review.command_id]))
+    // Each decision is reported once, and its private content never.
+    assert.equal(partial?.decisions.length, 2)
+    assert.ok(!/private|approve|likes|reply-|Long/.test(JSON.stringify(partial)))
+    for (let i = 0; i < 2; i++) assert.deepEqual([objects(client.refresh()), client.paint()?.decisions], [['C@1', 'D@1'], []])
+    assert.equal(client.review(requestLink('B')), 'forbidden')
+  }
+
+  // The next revision replaces nothing that is still open. A panel that was away during all this finds the same.
+  a.openReview('B', 2)
+  for (const owed of [2, 0]) {
+    const fresh = panel(a), expected = fresh.refresh()
+    assert.deepEqual(objects(expected), ['B@2', 'C@1', 'D@1'])
+    for (const client of clients) assert.deepEqual(shown(client.refresh()), shown(expected))
+    const caught = late.refresh()
+    assert.deepEqual([shown(caught), caught?.decisions.length], [shown(expected), owed])
+    fresh.close()
+    a.status.alerts = true
+  }
+  for (const client of [...clients, late]) client.close()
+
+  // The stores are closed and opened again.
+  const b = restart(a), recovered = panel(b), view = recovered.refresh()
+  assert.deepEqual([objects(view), view?.decisions], [['B@2', 'C@1', 'D@1'], []])
+  const second = recovered.review(requestLink('B', 2))
+  assert.ok(typeof second === 'object' && second.command_id !== review.command_id)
+  assert.deepEqual([objects(recovered.refresh()), recovered.paint()?.decisions], [['C@1', 'D@1'], [second.command_id]])
+  const last = panel(b)
+  assert.deepEqual(shown(last.refresh()), shown(recovered.refresh()))
+  for (const client of [recovered, last]) client.close()
+})
+
+test('a decision that Request cannot read back retires nothing', () => {
+  type Entry = NonNullable<ReturnType<Project['history']['get']>>[number]
+  const damage: [string, (owner: Project, ordinary: Entry, review: Entry) => void, kept: string[], gaps: string[]][] = [
+    ['nothing is missing', () => {}, [], []],
+    ['a gap in the history', owner => { owner.gaps.push('partial history') }, ['A@1', 'B@1'], ['requests']],
+    ['both commands are lost, and their receipts remain', (_, ordinary, review) => { delete ordinary.command; delete review.reviewCommand }, ['A@1', 'B@1'], []],
+    ['both histories are lost', owner => { owner.history.clear() }, ['A@1', 'B@1'], ['requests']],
+    ['neither command has an identity', (_, ordinary, review) => { ordinary.command!.command_id = ''; review.reviewCommand!.command_id = '' }, ['A@1', 'B@1'], ['requests']],
+    ['the review is no longer the one that was answered', (_, __, review) => { review.input.evidenceHash = 'other' }, ['B@1'], []],
+    ['another person is in the review', (_, __, review) => { review.reviewCommand!.responder = 'stranger' }, ['B@1'], []],
+  ]
+  for (const [name, act, kept, gaps] of damage) for (const alerts of [true, false]) {
+    const host = machine(), client = panel(host), owner = host.saved.questions
+    host.open('A')
+    host.openReview('B')
+    client.refresh()
+    assert.ok(typeof client.answer(requestLink('A')) === 'object' && typeof client.review(requestLink('B')) === 'object')
+    const saved = structuredClone(owner)
+    act(owner, owner.history.get('A')![0], owner.history.get('B')![0])
+    host.status.alerts = alerts
+    const all = [...alerts ? [] : [gap('incidents')], ...gaps.map(source => gap(source as CaseLink['source']))]
+    for (let i = 0; i < 2; i++) {
+      const view = client.refresh()
+      assert.deepEqual([objects(view), view?.gaps], [kept, all], name)
+      assert.equal(view?.decisions.length, i ? 0 : 2 - kept.length, name)
+    }
+    // With the fact back, the rest retires once.
+    host.saved.questions = saved
+    const view = client.refresh()
+    assert.deepEqual([objects(view), view?.decisions.length], [[], kept.length], name)
+    assert.deepEqual(client.refresh()?.decisions, [])
+    client.close()
+  }
+
+  // An incident with the same name as an answered request is another case.
+  const named = machine(), twin = { ...requestLink('A'), source: 'incidents' as const }
+  named.open('A')
+  assert.ok(typeof named.respond('A') === 'object')
+  named.status.alerts = false
+  const before: View = { rows: [{ link: twin, ageMs: null, handler: null }], gaps: [], at: 100, chat: { count: 0, rows: [], gaps: [] }, decisions: [] }
+  const after = restoreCases(named, before)
+  assert.deepEqual([after?.rows.map(({ link }) => link), after?.decisions], [[twin], []])
+
+  // An answer to one revision says nothing about another one, and a row in the wrong place confirms neither.
+  for (const wrong of ['nothing', 'the next revision', 'another request']) {
+    const host = machine(), client = panel(host)
+    host.openReview('B')
+    host.open('A')
+    client.refresh()
+    host.openReview('B', 2)
+    host.open('A', 2)
+    assert.ok(typeof host.review('B', 2) === 'object' && typeof host.respond('A', 2) === 'object')
+    host.open('X')
+    host.openReview('Y')
+    assert.ok(typeof host.respond('X') === 'object' && typeof host.review('Y') === 'object')
+    const { history } = host.saved.questions
+    for (const [object, other] of [['A', 'X'], ['B', 'Y']]) {
+      const rows = history.get(object)!
+      if (wrong !== 'nothing') rows[0] = wrong === 'another request' ? history.get(other)![0] : rows[1]
+    }
+    const view = client.refresh()
+    assert.deepEqual([objects(view), view?.gaps, view?.decisions], [['A@1', 'B@1'], [gap('requests')], []], wrong)
+    client.close()
+  }
+})
+
+// Present limit: nothing was decided, so a new revision alone confirms nothing. Only a fresh panel drops the old card.
+test('a revision replaced without an answer stays in an open panel beside the new one', () => {
+  const host = machine(), client = panel(host)
+  host.open('A')
+  host.openReview('B')
+  client.refresh()
+  host.open('A', 2)
+  host.openReview('B', 2)
+  const view = client.refresh(), fresh = panel(host)
+  assert.deepEqual([objects(view), view?.gaps, view?.decisions], [['A@1', 'A@2', 'B@1', 'B@2'],
+    [gap('requests'), ...['A', 'B'].map(object => ({ kind: 'conflict', link: requestLink(object) }))], []])
+  assert.deepEqual([objects(fresh.refresh()), fresh.paint()?.gaps], [['A@2', 'B@2'], []])
+  for (const open of [client, fresh]) open.close()
 })
 
 test('25 answers reach both full panels once across a restart without retiring a newer revision', () => {
