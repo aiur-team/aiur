@@ -4,7 +4,10 @@ import { acceptance, type AgreedEnd, type Evidence, type OutcomeStep, type Promi
 
 type Live = AgreedEnd & { kind: 'live' }
 type Facts = Evidence['facts'] & { kind: 'live' }
-/** What one audience got from a target. `at` is the controller's revision. A new deployment can start to count again. */
+/**
+ * What one audience got from a target. Without `revision` the host promises that `at` is the revision of the whole target: it advances on every change, also
+ * when a new deployment takes over. If a new deployment can start to count again, `at` is only its own count, and the host must supply `revision`.
+ */
 export type Served = { deployment: string, at: number, build: string, changes: readonly string[], enabled: boolean }
 /** Every state between both times, including the one at the start. `complete` is true only if no page or source is missing. */
 export type History = { target: string, cohort: string, fromMs: number, toMs: number, complete: boolean, states: readonly Served[] }
@@ -16,17 +19,25 @@ export type Owners = {
   nowMs(): number
   landing(branch: string): Facts['landing']
   controller(target: string): (NonNullable<Facts['serving']> & { deployment: string }) | null
-  exposure(target: string, cohort: string): Facts['exposure']
+  /** With `revision` it must name the deployment that it was read from. Without the name it can be the switch of an earlier one. */
+  exposure(target: string, cohort: string): (NonNullable<Facts['exposure']> & { deployment?: string }) | null
   history(target: string, cohort: string, fromMs: number, toMs: number): History | null
+  /**
+   * The target's revision at exactly this count of this deployment, as the owner of the target recorded it. Supply it if a deployment can count again.
+   * Null means that the owner cannot say it, and then nothing is compared. Never work it out from names, times or an offset.
+   */
+  revision?(target: string, deployment: string, at: number): number | null
   /** Find or wait for the newest independent result. Null means that there is none. */
   check(end: Live): Promise<Run | null>
 }
 
+/** `at` is the revision of the target, and `count` the one that its deployment gave, if the host has `revision`. */
+type State = Served & { count?: number }
 /**
  * The check and the history around it, as they were read. Nobody changes a saved row.
  * Every row up to `after` was there before `observedMs`. `toMs` is the time of the save.
  */
-type Observation = { after: number, observedMs: number, toMs: number, run: Run, history: History | null }
+type Observation = { after: number, observedMs: number, toMs: number, run: Run, history: (History & { states: readonly State[] }) | null }
 /**
  * steady: one state for the whole time. changed: another state was seen. no check: nothing is saved.
  * unknown: a fact is missing. Without `seen` it is the history of the check, or two results have one start, so observe a new check.
@@ -50,6 +61,32 @@ function agreed(step: OutcomeStep, set: PromiseSet) {
 function facts({ deployment, at, build, changes, enabled }: Served) {
   if (!deployment || !build || !Number.isSafeInteger(at) || typeof enabled !== 'boolean' || !Array.isArray(changes)) throw Error('Incomplete state.')
   return JSON.stringify([deployment, at, build, [...new Set(changes)].sort(), enabled])
+}
+
+type Named = { deployment?: string, at: number, count?: number }
+/** The same state at the revision of the target. It throws if its owner cannot say that revision. */
+function placed<T extends Named>(owners: Owners, { target }: Live, state: T): T & { count?: number } {
+  if (!owners.revision) return state
+  const { deployment, at: count } = state, at = deployment && Number.isSafeInteger(count) ? owners.revision(target, deployment, count) : null
+  if (at === null || !Number.isSafeInteger(at) || at < 0) throw Error('No revision.')
+  return { ...state, at, count }
+}
+function past(owners: Owners, end: Live, fromMs: number, toMs: number) {
+  const history = owners.history(end.target, end.cohort, fromMs, toMs)
+  return history && { ...history, states: history.states.map(state => placed(owners, end, state)) }
+}
+/** A saved or broken history can have no list. */
+const states = (history: Observation['history']) => Array.isArray(history?.states) ? history.states : []
+/**
+ * One revision of a target names one deployment, and with `revision` one count of it, which has no other revision. Two states that break this say nothing about order.
+ * Only a state with the same revision or the same count can contradict this one. A later change with a revision of its own can go on.
+ */
+function disputed(now: Named, known: readonly (Named | null)[]) {
+  return known.some(row => {
+    if (!row?.deployment || !now.deployment) return false
+    const counted = row.count !== undefined && now.count !== undefined, here = row.deployment === now.deployment
+    return row.at === now.at ? !here || (counted && row.count !== now.count) : counted && here && row.count === now.count
+  })
 }
 
 /**
@@ -85,7 +122,7 @@ function newest(db: DatabaseSync, step: OutcomeStep) {
   const doubt = startedMs <= passedMs && (gone.some(({ run }) => run.receipt === rows[0].run.receipt) ||
     rows.every(({ after, observedMs }) => startedMs < observedMs || after < all[last].id))
   const disputed = all.some(({ run }) => run.receipt === rows[0].run.receipt && !isDeepStrictEqual(run, rows[0].run))
-  return { rows, doubt: doubt || disputed }
+  return { rows, all, doubt: doubt || disputed }
 }
 
 /**
@@ -110,7 +147,7 @@ export async function observe(step: OutcomeStep, set: PromiseSet, owners: Owners
     const toMs = owners.nowMs()
     // A start in the future would hide every later check.
     if (!(run.startedMs <= run.endedMs && run.endedMs <= toMs)) return 'failed'
-    const history = ask(() => owners.history(end.target, end.cohort, run.startedMs - 1, toMs))
+    const history = ask(() => past(owners, end, run.startedMs - 1, toMs))
     db.prepare('INSERT INTO observations (step, data) VALUES (?, ?)')
       .run(keyOf(step), JSON.stringify({ after, observedMs, toMs, run, history } satisfies Observation))
     db.exec('COMMIT')
@@ -128,7 +165,7 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
   if (!agreement) return { result: acceptance(step, set, []), evidence: [], continuity: 'no check' as Continuity, seen: null }
   const { end, agreedMs } = agreement
   db.exec(table)
-  const startMs = owners.nowMs(), { rows, doubt } = newest(db, step)
+  const startMs = owners.nowMs(), { rows, all, doubt } = newest(db, step)
   const before = ({ history, run, toMs }: Observation) => steady(() => history, end, run.startedMs, toMs)
   // The same run can be observed again while its history cannot be read. The earlier history still holds.
   const readable = rows.filter(row => before(row) !== 'unknown'), saved = readable[0] ?? rows[0]
@@ -136,15 +173,15 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
   const shown = readable.map(before).map(part => typeof part === 'string' ? part : facts(part))
   const agree = !doubt && rows.every(({ run }) => isDeepStrictEqual(run, saved.run)) && (shown[0] === 'changed' || new Set(shown).size < 2)
   let observedMs = saved?.observedMs ?? startMs
-  const landing = ask(() => owners.landing(end.branch)), controller = ask(() => owners.controller(end.target))
-  const exposure = ask(() => owners.exposure(end.target, end.cohort))
-
-  const { deployment, ...serving } = controller ?? {}
+  const landing = ask(() => owners.landing(end.branch)), controller = ask(() => { const now = owners.controller(end.target); return now && placed(owners, end, now) })
+  const exposure = ask(() => { const now = owners.exposure(end.target, end.cohort); return now && placed(owners, end, now) })
+  const known = all.flatMap(({ history }) => states(history))
   let continuity: Continuity = 'no check', seen: (Run & { at: number }) | null = null
   if (saved) {
     const { run, toMs } = saved, during = agree ? before(saved) : 'unknown'
     // Read this last. It also shows a change that came after the reads above.
-    const nowMs = owners.nowMs(), since = steady(() => owners.history(end.target, end.cohort, toMs - 1, nowMs), end, toMs, nowMs)
+    const nowMs = owners.nowMs(), later = ask(() => past(owners, end, toMs - 1, nowMs)), since = steady(() => later, end, toMs, nowMs)
+    known.push(...states(later))
     const now = ask(() => controller && exposure && facts({ ...controller, enabled: exposure.enabled })) ?? 'unknown'
     const parts = [...[during, since].map(part => typeof part === 'string' ? part : facts(part)), now]
     continuity = parts.includes('changed') ? 'changed' : parts.includes('unknown') ? 'unknown' : new Set(parts).size === 1 ? 'steady' : 'changed'
@@ -156,12 +193,17 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
       observedMs = (readable.findLast(row => row.observedMs >= agreedMs) ?? saved).observedMs
     }
   }
+  // A disputed revision is a missing fact for every reader that gave it, also for a switch that names no deployment.
+  const now = [controller, exposure], usable = ![...now, ...known.filter(row => now.some(fact => fact && fact.at === row?.at))]
+    .some(row => row && disputed(row, [controller, ...known]))
+  const bare = <T extends Named>({ deployment: _, count: __, ...fact }: T) => fact
   let use: Facts['use'] = null
-  if (seen && continuity === 'steady') {
-    const { startedMs: _, endedMs: __, ...checked } = seen
+  if (seen && usable && continuity === 'steady') {
+    const { startedMs, endedMs, ...checked } = seen
     use = checked
   }
   const evidence: Evidence[] = [{ ...step, observedMs,
-    facts: { kind: 'live', landing, serving: controller && serving as Facts['serving'], exposure, use } }]
+    facts: { kind: 'live', landing, use,
+      serving: usable && controller ? bare(controller) : null, exposure: usable && exposure ? bare(exposure) : null } }]
   return { result: acceptance(step, set, evidence), evidence, continuity, seen }
 }

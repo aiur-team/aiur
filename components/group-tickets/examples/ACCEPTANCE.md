@@ -149,6 +149,24 @@ Do not mark the key as used after `unresolved`. The next failed check has the sa
 
 Intake's `repeat` compares the time of the message with the proof of the agreed place, and can say `raise: true`. That is a reason to call `repair` and no permission to raise. Tickets compares the time of the failure with every proof, so it can answer `settled` or `unresolved` for the same report. Intake holds a report about the agreed place as `same place`, so the host must check that place again. A failure can also be real if Intake answers `report before proof`. Save its row and call `repair` if a person confirmed the same fault.
 
+## When a deployment counts again
+
+Build A earned the promise at revision 7 of deployment D1. Then D2 takes over and starts its own count. Its 1 looks older than the proof, so a real failure stays `unknown` and a fresh pass restores nothing. Its 7 names a second deployment. Neither number says what came first.
+
+Only the owner of the target can. It records one revision of the target for each count of each deployment. [`served-evidence.mts`](served-evidence.mts) takes it from the reader `revision(target, deployment, at)`.
+
+| What the host has | What it does |
+| --- | --- |
+| `at` already advances across deployments | Leave `revision` out. The code trusts this promise. It notices one number for two deployments, but not that D2's 8 comes from a new count |
+| Each deployment counts alone | Supply `revision`, and name the `deployment` in `exposure`. Every `at` is then read through it |
+| The owner cannot say a revision | Nothing is compared and no proof is earned, also not the first one |
+| One revision names two deployments or counts, or one count gets two revisions | The same, for as long as the target is there. A later change with a revision of its own and a new check can go on. It does not prove the earlier result |
+
+- **Never work it out** from the names of deployments, from times or from an offset.
+- **A saved check keeps its revision and its time.** If the owner now says another revision for the same count, that check earns nothing meanwhile. A check from before you had `revision` needs a new run.
+- **Take the `at` of a failure and of a run from `evidence`**, and use `null` for the failure if `use` is missing there. `seen` is history and can have a revision that the code refused.
+- **A plausible wrong number is not seen.** The code finds a missing or repeated one, and a lower one proves and breaks nothing. In this example the owner is simulated. Show the recorded order on a real target before you rely on it.
+
 ## Limits
 
 - `repair` trusts the clock, the probe and the owner of each failure. All times must be on one clock. A wrong start time looks like a real one.
@@ -162,7 +180,7 @@ Intake's `repeat` compares the time of the message with the proof of the agreed 
 - The same evidence can arrive twice. Copies must have the same `observedMs` and `facts`. Your own fields beside them do not matter, but a field inside `facts` does.
 - Use one name for one target in every agreement and fact. The code cannot see that two names mean the same place, or that two targets belong together.
 - `checkEarned` reads the evidence for its own step only. It does not compare it with the other steps on that target.
-- `at` must advance on every change of the build or its exposure. Without such a revision, a switch that went off and on again between two looks stays invisible.
+- `at` is the revision of the target. It must advance on every change of the build or its exposure, also when a new deployment takes over. Without such a revision, a switch that went off and on again between two looks stays invisible. If a deployment counts from the start, see [below](#when-a-deployment-counts-again).
 - The list of links must be complete. Its reader joins the tickets of [Intake's outcomes](../../group-intake/examples/OUTCOMES.md), including requests that are not settled.
 
 ## Try a shared ticket
