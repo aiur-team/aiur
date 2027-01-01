@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createRequire } from 'node:module'
+import { createRequire, isBuiltin } from 'node:module'
 import { posix } from 'node:path'
 import { isDeepStrictEqual as same } from 'node:util'
 import { compare, snapshot, type Tree } from '../../../scripts/ci/revisions.mts'
@@ -77,8 +77,8 @@ type Answer = Continuation extends infer A ? A extends unknown ? Omit<A, 'op' | 
 const rules = /^(?:CONTRIBUTING|CONTRIBUTORS|SECURITY|TESTING|V1)\.md$|^\.agents\/skills\//
 const component = (file: string) => file.split('/').slice(0, 2).join('/') + '/'
 const script = /\.[cm]?[jt]sx?$/
-/** CI's graph follows the imports of code in components only. */
-const unfollowed = (file: string) => script.test(file) && !file.startsWith('components/')
+/** CI's graph follows the imports of code in components only. This decision follows the rest itself. */
+const outside = (file: string) => script.test(file) && !file.startsWith('components/')
 const plain = (file: string) => posix.normalize(file) === file && !/^(?:\/|\.\.(?:\/|$))/.test(file)
 
 /** The tree with the worker's own text, so that an import it only just added counts too. */
@@ -89,11 +89,95 @@ function overlay(tree: Tree, work: Work): Tree {
 }
 
 type Graph = (tree: Tree) => (changed: string[]) => Set<string>
+
+/**
+ * Add the text of the code that CI does not load, from the same commit. CI leaves it empty, which says nothing about the file.
+ * One file that Git cannot give in full stops the question, because nobody knows what it uses.
+ */
+function complete(tree: Tree): Tree {
+  const rows = [...tree].filter(([path, { code }]) => outside(path) && !code).map(([path, { oid }]) => ({ path, oid, id: oid.slice(oid.indexOf(':') + 1) }))
+  if (!rows.length) return tree
+  const batch = execFileSync('git', ['cat-file', '--batch'], { input: rows.map(row => row.id).join('\n') + '\n', maxBuffer: 2 ** 28, stdio: ['pipe', 'pipe', 'ignore'] })
+  const result = new Map(tree)
+  let start = 0
+  for (const { path, oid, id } of rows) {
+    const line = batch.indexOf(10, start), [found, type, size] = batch.toString('utf8', start, line).split(' '), end = line + 1 + Number(size)
+    if (found !== id || type !== 'blob' || batch[end] !== 10) throw Error('Incomplete source ' + path)
+    result.set(path, { oid, code: batch.toString('utf8', line + 1, end) })
+    start = end + 1
+  }
+  return result
+}
+
+/**
+ * What one file outside components names. `imports` are values, types, later imports and files beside it. `near` is every other
+ * text that can be the path of a file beside it. `open` says that it computes a name, so it can use anything.
+ */
+function links(ts: typeof Compiler, file: string, code: string) {
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true), imports: string[] = [], near: string[] = []
+  let open = false
+  function visit(node: Compiler.Node) {
+    const call = ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || /^(?:require(?:\.resolve)?|import\.meta\.resolve)$/.test(node.expression.getText()))
+    const beside = ts.isNewExpression(node) && node.expression.getText() === 'URL' && node.arguments?.[1]?.getText() === 'import.meta.url'
+    const name = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier : ts.isExternalModuleReference(node) ? node.expression :
+      ts.isImportTypeNode(node) ? ts.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument : call || beside ? node.arguments?.[0] : undefined
+    if (name && ts.isStringLiteralLike(name)) beside && !name.text.startsWith('.') ? near.push('./' + name.text) : imports.push(name.text)
+    else if (call || name) open = true
+    if (ts.isStringLiteralLike(node) && /^\.{1,2}\//.test(node.text)) near.push(node.text)
+    // A type in a comment counts too.
+    for (const note of (node as { jsDoc?: Compiler.Node[] }).jsDoc ?? []) visit(note)
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  for (const { fileName } of source.referencedFiles) imports.push(fileName.startsWith('.') ? fileName : './' + fileName)
+  return { code, imports, near, open }
+}
+/** The last text of each file. Resolution belongs to the tree that is asked about. */
+const last = new Map<string, ReturnType<typeof links>>()
+
+/**
+ * Extend CI's graph by what code outside components names.
+ * `lost` says what such a file imports and nobody finds in V1, and `open` which files can import anything.
+ */
+function follow(affectedBy: Graph, ts: typeof Compiler, tree: Tree) {
+  const inside = affectedBy(tree), edges = new Map<string, Set<string>>(), lost: [string, string][] = [], open = new Set<string>()
+  for (const [path, { code }] of tree) {
+    if (!outside(path)) continue
+    if (last.get(path)?.code !== code) last.set(path, links(ts, path, code))
+    const found = last.get(path)!, at = (name: string) => posix.join(posix.dirname(path), name)
+    const edge = (input: string) => edges.set(input, (edges.get(input) ?? new Set()).add(path))
+    if (found.open) { open.add(path); lost.push([path, path + ' has a computed import or path']) }
+    for (const name of found.imports) {
+      if (/^\.{1,2}(?:\/|$)/.test(name)) {
+        // Node reads a name as a URL, and CI's graph also finds the source of a built name and a name without an ending.
+        // Such a name can be the file, so it counts. Whether it really is one stays unknown.
+        const input = at(name.replace(/[?#].*$/, '').replace(/%[0-7][0-9a-f]/gi, decodeURIComponent))
+        for (const file of [input, input.replace(/\.([cm]?)js$/, '.$1ts'), ...posix.extname(input) ? [] : ['.ts', '.mts', '.js', '.mjs', '/index.ts', '/index.js'].map(end => input + end)]) edge(file)
+        if (!tree.has(at(name))) lost.push([path, path + ' imports ' + at(name)])
+      } else if (!isBuiltin(name) && !name.startsWith('@aiur/')) {
+        lost.push([path, path + ' imports ' + name])
+        if (/^(?:[#/]|file:)/.test(name)) open.add(path)
+      }
+    }
+    for (const name of found.near) if (tree.has(at(name))) edge(at(name))
+  }
+  function reached(changed: string[]) {
+    let found = inside(changed)
+    for (let size = -1; size !== found.size;) {
+      size = found.size
+      const more = [...found].flatMap(path => [...edges.get(path) ?? []]).filter(path => !found.has(path))
+      if (more.length) found = inside([...found, ...more])
+    }
+    return found
+  }
+  return { reached, lost, open }
+}
+
 /** A package's published part. Nobody imports its tests and examples by name. */
 const published = (path: string, folder: string) => path.startsWith(folder) && !/\/(?:tests?|examples|tools)\/|\.(?:test|spec)\./.test(path)
 /** Follow CI's graph of imports and declared reads through both commits. It says what feeds the work and what landed on it. */
 function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree, files: readonly string[], work: Work, procedure: readonly string[], selection: readonly string[], own: boolean) {
-  const trees = [overlay(before, work), overlay(after, work)], graphs = trees.map(affectedBy)
+  const trees = [overlay(before, work), overlay(after, work)], followed = trees.map(tree => follow(affectedBy, ts, tree)), graphs = followed.map(({ reached }) => reached)
   const consumers = (paths: readonly string[]) => new Set(graphs.flatMap(graph => [...graph([...paths])]))
   const all = [...new Set(trees.flatMap(tree => [...tree.keys()]))], unwritten = files.filter(file => work[file] === null)
   // A file without text has no imports yet. Its whole component stands for it, with everything that the component uses.
@@ -150,17 +234,21 @@ function trace(affectedBy: Graph, ts: typeof Compiler, before: Tree, after: Tree
     return known.get(path)!
   }
   const feeds = (path: string) => used(path) || manifest(path, used)
-  const landed = compare(before, after), callers = users(files)
+  const landed = compare(before, after)
+  // Code outside components can also open an assigned file by its path from the root.
+  const callers = users([...files, ...all.filter(path => outside(path) && trees.some(tree => files.some(file => tree.get(path)?.code.includes(file))))])
   return {
     feeds, inputs: () => all.filter(path => !files.includes(path) && feeds(path)).sort(),
     changed: landed.find(path => callers.has(path) || (own ? feeds(path) : firm(path))), reached: landed.find(feeds),
     /** Imports of a project package that V1 does not have. */
     unknown: [...unknown],
-    /** Code in components that the written files import, whatever it opens itself. */
-    below: all.filter(path => script.test(path) && !unfollowed(path) && !files.includes(path) && reaches(path, files.filter(file => work[file] !== null))),
-    /** Code that nobody followed any further. */
-    blind: [...new Set([...files, ...procedure, ...all])].filter(path => unfollowed(path) &&
-      (files.includes(path) || reaches(path, own ? [...sources, ...helpers] : helpers))),
+    /** Code that the written files import, whatever it opens itself. */
+    below: all.filter(path => script.test(path) && !files.includes(path) && reaches(path, files.filter(file => work[file] !== null))),
+    /** Code outside components that the procedure uses. No check records what it opens. */
+    aids: all.filter(path => outside(path) && reaches(path, helpers)),
+    /** Imports outside components that lead nowhere known. A landed file that uses a computed one can use this work. */
+    lost: followed.flatMap(({ lost, open }) => lost.filter(([path]) => (open.has(path) && reaches(path, landed)) ||
+      (files.includes(path) ? own : reaches(path, own ? [...sources, ...helpers] : helpers))).map(([, text]) => text)),
   }
 }
 
@@ -181,12 +269,11 @@ function imported(ts: typeof Compiler, text: string) {
 /** Node's modules that open no file by themselves, apart from the few calls of its test runner named below, and the harmless parts of `process`. */
 const pure = /^node:(?:assert(?:\/strict)?|crypto|path|test|url|util)$/, plainProcess = /^(?:cwd|env|exitCode|platform)$/
 /**
- * Whether code can lead to a file that nobody sees: an unknown import, a module that opens files, or code made at run time.
- * @param followed - CI's graph follows the relative imports of this code.
+ * Whether code can lead to a file that nobody follows: an unknown import, a module that opens files, or code made at run time.
  */
-function leads(ts: typeof Compiler, text: string, followed: boolean) {
+function leads(ts: typeof Compiler, text: string) {
   const source = ts.createSourceFile('code.mts', text, ts.ScriptTarget.Latest, true)
-  const known = (node?: Compiler.Node) => !!node && ts.isStringLiteralLike(node) && (pure.test(node.text) || (followed && /^\.{1,2}\//.test(node.text)))
+  const known = (node?: Compiler.Node) => !!node && ts.isStringLiteralLike(node) && (pure.test(node.text) || /^\.{1,2}\//.test(node.text))
   const ways = /^(?:constructor|eval|fileSnapshot|Function|global|globalThis|module|process|require)$/
   function visit(node: Compiler.Node): boolean {
     if (ts.isExternalModuleReference(node)) return true
@@ -258,11 +345,11 @@ async function judge({ assignment, queue: source, checkout, procedure, command }
   const { affectedBy } = await import('../../../scripts/ci/consumers.mts')
   // The graph has just checked and loaded this same compiler.
   const ts: typeof Compiler = createRequire(import.meta.url)(process.env.AIUR_TYPESCRIPT ?? 'typescript/lib/typescript.js')
-  const before = snapshot(base), after = snapshot(tip), lost = procedure.filter(path => !before.has(path))
-  if (lost.length) return hold('the first base has no such procedure', lost)
+  const before = complete(snapshot(base)), after = complete(snapshot(tip)), missing = procedure.filter(path => !before.has(path))
+  if (missing.length) return hold('the first base has no such procedure', missing)
   // The lead does not see the work. It judges the landed text and leaves new imports to the worker's own question.
   const work = own?.work ?? Object.fromEntries(scopes.map(file => [file, before.get(file)?.code ?? null]))
-  const { changed, reached, feeds, blind, unknown, below, inputs } = trace(affectedBy, ts, before, after, scopes, work, procedure, own?.checks?.ran ? own.checks.selection : [], !!own), checks = own?.checks
+  const { changed, reached, feeds, lost, aids, unknown, below, inputs } = trace(affectedBy, ts, before, after, scopes, work, procedure, own?.checks?.ran ? own.checks.selection : [], !!own), checks = own?.checks
   const reads = checks?.ran ? checks.reads : [], other = reads.filter(path => !scopes.includes(path))
   const landed = changed ?? other.find(path => before.get(path)?.oid !== after.get(path)?.oid)
   if (landed) return fresh('V1 changed ' + landed)
@@ -272,15 +359,14 @@ async function judge({ assignment, queue: source, checkout, procedure, command }
     if (checks.ran && (checks.checkout !== checkout || checks.command !== command || checks.work !== workDigest(work))) return hold('the checks ran on other work')
     if (checks.ran && checks.revision.base !== base) return hold('the checks ran on another base')
   }
-  const ends = (path: string) => before.has(path) && !scopes.includes(path) && !leads(ts, git('show', base + ':' + path), false)
   const ran = checks?.ran ? [...new Set([...scopes, ...checks.selection])] : []
   const gaps = !checks ? [] : checks.ran ? checks.gaps : checks.unaccounted
   // Before the first check, only the text of the work and of its imports can say what they open. A file without text has used nothing yet.
-  const unseen = checks?.ran !== false ? [] : [...scopes.filter(path => script.test(path) && !!work[path] && leads(ts, work[path], true)),
-    ...below.filter(path => leads(ts, before.get(path)?.code ?? '', true))]
+  const unseen = checks?.ran !== false ? [] : [...scopes.filter(path => script.test(path) && !!work[path] && leads(ts, work[path])),
+    ...below.filter(path => leads(ts, before.get(path)?.code ?? ''))]
   const unopened = ran.filter(path => script.test(path) && work[path] !== null && !reads.includes(path)).map(path => path + ' was not opened')
   const absent = ran.filter(path => !scopes.includes(path) && !before.has(path)).map(path => path + ' is not on the first base')
-  const uncovered = [...new Set([...gaps, ...absent, ...unknown, ...unseen, ...unopened, ...blind.filter(path => !ends(path)), ...other.filter(path => !plain(path) || !feeds(path))])].sort()
+  const uncovered = [...new Set([...gaps, ...absent, ...unknown, ...unseen, ...unopened, ...lost, ...aids.filter(path => leads(ts, before.get(path)?.code ?? '')), ...other.filter(path => !plain(path) || !feeds(path))])].sort()
   return uncovered.length ? hold('inputs that nobody declared or recorded', uncovered) : { decision, inputs: inputs(), ...(!own && reached && { reached }) }
 }
 
