@@ -2,7 +2,8 @@
 // Request, the gate display, the handoff, the writer's receipt, the saved checks and the acceptance decision are real. So are the SQLite
 // files, the design files, the game file and the process that plays it.
 // The identities, grants, design source, landing, controller, exposure, history, clock and interruption are simulated. Nothing is deployed.
-// So is the host that gives a replaced design a new outcome version and its own check. No component does this yet.
+// So is the host that decides which promise an approved round belongs to, and gives a replaced design a new outcome version and its own check.
+// No component does this yet.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -11,11 +12,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { credit, observe, type Owners, type Run, type Served } from '../../group-tickets/examples/served-evidence.mts'
 import { checkEarned, type PromiseSet } from '../../group-tickets/src/acceptance.ts'
 import { request, type Project } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
-import type { GateReader } from '../review.ts'
+import { readGateReview, type GateReader } from '../review.ts'
 import { consume, evidenceOf, findReceipt, handOver, keyOf, refuse, type Design, type Host, type Order, type Writer } from './chosen-input.mts'
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
@@ -77,10 +79,10 @@ function choose(t: TestContext) {
   }
   let now = round(1, records)
   const { order } = now
-  /** The creator approves the later version of the same option. Nobody has built it yet. */
-  function replace() {
+  /** The creator approves the same option again, normally in its later version. Nobody has built from this round yet. */
+  function replace(designs = replaced) {
     writeFileSync(file(replaced[1]), farther)
-    now = round(2, replaced)
+    now = round(2, designs)
     return now.order
   }
   const host: Host = {
@@ -148,12 +150,21 @@ function setup({ dir, host, order }: Omit<ReturnType<typeof choose>, 'replace'>,
   const step = { scope: 'game', ref: '7', generation: '1', outcome: 'O1', version: 1, workKey: 'jump' }
   let current = step, set: PromiseSet = { scope: 'game', ref: '7', generation: '1', version: 'links', complete: true,
     agreements: [{ ...step, end, agreedMs: 5 }], steps: [{ ...step, status: 'active' }] }
+  // The approved round that the host's list was made for.
+  let covers = order.revision
   /** The host's own decision, simulated: the outcome gets a second version with this check. The first one stays in the list. */
   function promise(check: string) {
     current = { ...step, version: 2 }
     set = { ...set, version: 'links-2', agreements: [...set.agreements, { ...current, end: { ...end, check }, agreedMs: ++ms }],
       steps: [{ ...step, status: 'replaced' }, { ...current, status: 'active' }] }
   }
+  /** The host compares its round with the one that is approved now. While they differ it has not decided, so its list is not complete. */
+  function compare() {
+    const review = { request_id: order.request_id, revision: covers, verdict: 'approved' }
+    set = { ...set, complete: isDeepStrictEqual(readGateReview(gate, host.reader), { step: gate.step, review }) }
+  }
+  /** The host has decided which promise this round belongs to. */
+  const resolve = (round: Order) => { covers = round.revision; compare() }
   async function look(run?: Run) {
     using db = new DatabaseSync(join(root, 'seen.db'))
     return await observe(current, set, { ...owners, ...(run && { check: async () => run }) }, db)
@@ -167,7 +178,7 @@ function setup({ dir, host, order }: Omit<ReturnType<typeof choose>, 'replace'>,
   /** What the files keep for the first version: its saved checks and the writer's receipt. */
   const past = () => [inDb('seen.db', db => db.prepare('SELECT * FROM observations WHERE step=? ORDER BY id').all(JSON.stringify(Object.values(step)))),
     inDb('writer.db', db => findReceipt(db, keyOf(order)))]
-  return { root, file, build, publish, serve, play, land, promise, look, assess, now, past, set: () => set, built: () => built }
+  return { root, file, build, publish, serve, play, land, promise, compare, resolve, look, assess, now, past, set: () => set, built: () => built }
 }
 
 test('two builders consume the same approved jump, and only the one that plays it earns credit', async t => {
@@ -257,7 +268,7 @@ test('a good file that is there only while somebody plays earns nothing for the 
   assert.deepEqual([trail, world.now()], [expected, [null, 'evidence does not match', 'steady']])
 })
 
-test('a replaced design earns credit only with the check of its own order, and the first result stays in its history', async t => {
+test('a replaced design needs the check of its own order, because the old check still credits the first design', async t => {
   for (const own of [false, true]) {
     const choice = choose(t), world = setup(choice, 'chosen'), keyA = keyOf(choice.order)
     await world.build()
@@ -313,5 +324,58 @@ test('a replaced design earns credit only with the check of its own order, and t
     // The first version is over. Its saved check, receipt and proof are as they were.
     assert.deepEqual([world.past(), checkEarned(first.earned, world.set(), evidence).state], [past, 'ended'])
     assert.deepEqual([first.earned.receipt, first.earned.end.check, world.built()], ['run 1', check, 2])
+  }
+})
+
+test('an approved round without a decided promise withholds the old result, whether the design changed or not', async t => {
+  for (const designs of [records, replaced]) {
+    const choice = choose(t), world = setup(choice, 'chosen'), same = designs === records
+    await world.build()
+    world.serve()
+    const old = world.play()
+    await world.look(old.run)
+    const { result: { steps: [first] } } = world.assess()
+    assert.ok(first.met && first.earned)
+    const { earned } = first
+    /** Whether the ticket is accepted now, and the state of the first proof. */
+    const state = () => { const { result, evidence } = world.assess(); return [result.accepted, checkEarned(earned, world.set(), evidence).state] }
+    world.compare()
+    assert.deepEqual(state(), [true, 'holds'])
+
+    // Both rounds give a new order key. So the key alone cannot say if the promise changed.
+    const order = choice.replace(designs)
+    assert.deepEqual([keyOf(order) === keyOf(choice.order), isDeepStrictEqual(order.design, choice.order.design)], [false, same])
+    assert.deepEqual(state(), [true, 'holds'], 'the control: a host that does not compare keeps the old result')
+    world.compare()
+    assert.deepEqual(state(), [null, 'unknown'])
+
+    if (same) {
+      // The host says that it is still the first promise. Its check and the build fit, so the first result counts again.
+      world.resolve(order)
+      assert.deepEqual([state(), world.now(), world.set().agreements.length, world.built()], [[true, 'holds'], [true, 'run 1', 'steady'], 1, 1])
+      continue
+    }
+    // Neither another look at the first design nor the first round once more decides anything.
+    await world.look(world.play().run)
+    world.resolve(choice.order)
+    assert.deepEqual(state(), [null, 'unknown'])
+
+    // The host says that it is a new promise, and agrees on the check of this order.
+    const mine = checkOf(keyOf(order))
+    world.promise(mine.check)
+    assert.deepEqual(state(), [null, 'unknown'], 'an agreement alone does not say which round the list is for')
+    world.resolve(order)
+    assert.deepEqual([state(), world.now()], [[null, 'ended'], [null, 'no evidence', 'no check']])
+    await world.look(old.run)
+    assert.deepEqual([state(), world.now()], [[null, 'ended'], [null, 'evidence does not match', 'steady']], 'the earlier check')
+    await world.look(world.play(mine).run)
+    assert.deepEqual([state(), world.now()], [[false, 'ended'], [false, 'check failed', 'steady']], 'the stale build')
+
+    await world.build()
+    world.land(order)
+    world.serve()
+    const last = world.play(mine)
+    await world.look(last.run)
+    assert.deepEqual([last.trail, state(), world.now()], [mine.expected, [true, 'ended'], [true, last.run.receipt, 'steady']])
   }
 })
