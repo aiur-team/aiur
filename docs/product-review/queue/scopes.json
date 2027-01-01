@@ -437,18 +437,6 @@
       "10616": 10664
     }
   },
-  "10774": {
-    "files": [
-      "components/workspace-prewarming/examples/ready.mts",
-      "components/workspace-prewarming/examples/ready.test.mts"
-    ],
-    "needs": {
-      "9160": 9702,
-      "9161": 9717,
-      "9162": 9717,
-      "9163": 9980
-    }
-  },
   "10775": {
     "files": [
       "scripts/packages/cases/review-start.handoff.test.mjs"
@@ -476,19 +464,6 @@
     },
     "ownerAction": "Project CI writer. The owner decides on this revision."
   },
-  "10781": {
-    "files": [
-      "components/group-scheduler/examples/README.md",
-      "components/group-scheduler/examples/project-return.test.mts"
-    ],
-    "needs": {
-      "9168": 9700,
-      "9172": 9701,
-      "10553": 10594,
-      "10603": 10628,
-      "10671": 10676
-    }
-  },
   "10782": {
     "files": [
       "scripts/packages/cases/corrected-worker.handoff.test.mjs"
@@ -499,17 +474,6 @@
       "10470": 10677
     },
     "ownerAction": "A project writer owns the installed case. The owner decides on this revision."
-  },
-  "10786": {
-    "files": [
-      "TESTING.md"
-    ],
-    "needs": {
-      "9340": 9446,
-      "10144": 10150,
-      "10148": 10152
-    },
-    "ownerAction": "Project documentation writer. The owner decides on the revision."
   },
   "10790": {
     "files": [
@@ -604,5 +568,21 @@
       "10724": 10742,
       "10738": 10766
     }
+  },
+  "10800": {
+    "files": [
+      "docs/formal/BO-36.mts",
+      "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts",
+      "docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-36.md"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9195": 9662,
+      "9196": 9682,
+      "9198": 9958,
+      "10780": 10787
+    },
+    "ownerAction": "Project writer for the formal and generated documents. Leave the original filing and its receipt intact."
   }
 }
