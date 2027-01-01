@@ -20,8 +20,9 @@ const saved: Plan = {
     { kind: 'suggested_after', from: 'sign', to: 'door' },
   ],
 }
-/** The next revision: the bell now also needs the sign. */
-const revised: Plan = { ...saved, revision: 'r2', edges: [...saved.edges, { kind: 'depends_on', from: 'bell', to: 'sign' }] }
+/** The next revision: the bell now also needs the sign and the gate. */
+const revised: Plan = { ...saved, revision: 'r2', edges: [...saved.edges,
+  { kind: 'depends_on', from: 'bell', to: 'sign' }, { kind: 'gates', from: 'bell', to: 'artwork' }] }
 const overlap = [['game/bell', 'game/map']]
 
 /** The same plan with every list, and both names of each pair, the other way round. */
@@ -72,9 +73,9 @@ test('a result of an earlier revision frees nothing in the next one', () => {
   // Both results were true for r1. The answer has no tickets at all, so nobody can read a free one from it.
   const earlier = { revision: 'r1', checks: ['game/door', 'game/sign'], gates: ['artwork'] }
   assert.deepEqual(analyze(revised, earlier), { ok: false, path: 'verified.revision', message: 'Stale revision' })
-  const next = { door: [], sign: [], bell: ['check game/door', 'check game/sign'], map: ['gate artwork'], overlap }
+  const next = { door: [], sign: [], bell: ['check game/door', 'check game/sign', 'gate artwork'], map: ['gate artwork'], overlap }
   assert.deepEqual(work(revised), next)
-  // Verified again for r2, the door clears its own hold, and the new one stays until the sign is done too.
-  assert.deepEqual(work(revised, ['game/door']), { ...next, bell: ['check game/sign'] })
-  assert.deepEqual(work(revised, ['game/door', 'game/sign']), { ...next, bell: [] })
+  // Verified again for r2, the door clears its own hold. The sign clears the new one, and the gate stays.
+  assert.deepEqual(work(revised, ['game/door']), { ...next, bell: ['check game/sign', 'gate artwork'] })
+  assert.deepEqual(work(revised, ['game/door', 'game/sign']), { ...next, bell: ['gate artwork'] })
 })
