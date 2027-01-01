@@ -61,20 +61,31 @@ test('approval stops at 15 minutes or ten minutes before reset, whichever is soo
   }
 })
 
-test('live labels rank eligible offers, recent comments nudge selection and overlapping work is skipped', async () => {
+function board(rows) {
+  const order = rows.map(([n])=>String(n))
+  return { project:'aiur',queue:'aiur/v1',revision:'r2',base:'a'.repeat(40),mode:'pickup',
+    priorities:Object.fromEntries(rows),order,holds:[],dependencies:{},conflicts:[],claims:[] }
+}
+
+const other = ref => ({number:20,head:{ref,sha:'a'.repeat(40)}})
+
+test('live labels match the queue, recent comments nudge selection and overlapping work is skipped', async () => {
   const [first,second] = offers().filter(t => t.needs.length === 0)
   const open = (t,priority) => ({...item, number:t.issue,title:t.title, assignees:[],
     labels:[{name:'donate:open'},{name:'priority:'+priority}]})
   const a = open(first,3), b = open(second,1)
-  const query = (page,prs=[],blocked=[]) => nextOffer(user,path=>{
+  const ranked=board([[b.number,1],[a.number,3]])
+  const query = (page,prs=[],blocked=[],snapshot=ranked) => nextOffer(user,path=>{
     if (path==='issues?state=open&labels=donate%3Aopen&per_page=100') return page
     if (path.startsWith('pulls?')) return prs
+    if (path.startsWith('pulls/20/files?')) return [{filename:'an/independent/file'}]
+    if (path === 'pulls/20') return prs[0]
     if (path.includes('/dependencies/blocked_by?')) return blocked
     throw Error('Unexpected request')
-  })
+  },policy,snapshot)
   assert.equal((await query([a,b])).task.issue,second.issue)
-  assert.equal((await query([b,open(first,1)])).task.issue,first.issue)
-  assert.equal((await query([a,b],[{head:{ref:'donate/'+b.number}}])).task.issue,first.issue)
+  assert.equal((await query([b,open(first,1)],[],[],board([[a.number,1],[b.number,1]]))).task.issue,first.issue)
+  assert.equal((await query([a,b],[other('donate/'+b.number)])).task.issue,first.issue)
   assert.equal(await query([{...item,number:999999}]),undefined)
   assert.equal(await query([a,b],[],[{state:'open'}]),undefined)
   assert.equal(await query([{...a,assignees:[{id:9}]}]),undefined)
@@ -86,7 +97,7 @@ test('live labels rank eligible offers, recent comments nudge selection and over
     if (path.startsWith('issues/'+b.number+'/comments?')) return [
       {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}]
     return []
-  })
+  },policy,ranked)
   assert.equal((await current([a,b])).task.issue,a.number)
   assert.equal((await current([b])).recent,true)
 })
@@ -98,10 +109,12 @@ test('next skips unaccepted prerequisites locally and still checks live blockers
   const calls=[]
   const result=await nextOffer(user,async path=>{
     if(path.startsWith('issues?')) return rows
-    if(path.startsWith('pulls?')) return [{head:{ref:'donate/'+viable[0].issue}}]
+    if(path.startsWith('pulls?')) return [other('donate/'+viable[0].issue)]
+    if(path.startsWith('pulls/20/files?')) return [{filename:'an/independent/file'}]
+    if(path==='pulls/20') return other('donate/'+viable[0].issue)
     calls.push(path)
     return calls.length===1 ? [{state:'open'}] : []
-  },{...policy,accepted:{}})
+  },{...policy,accepted:{},followUps:[]},board(tasks.map(t=>[t.issue,1])))
   assert.equal(result.task.issue,viable[2].issue)
   assert.deepEqual(calls,viable.slice(1,3).map(t=>'issues/'+t.issue+'/dependencies/blocked_by?per_page=100'))
 })

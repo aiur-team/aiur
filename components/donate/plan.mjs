@@ -1,5 +1,6 @@
 import { allowedPaths } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/allowed-paths.mjs'
 import { recentStarts } from './notice.mjs'
+import { pickupQueue } from './queue.ts'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -39,6 +40,26 @@ export function offers(project = policy) {
   }).sort((a,b) => a.rank - b.rank)
 }
 
+/** Keep the historical offer list intact. Only trusted project policy can add a one-file follow-up. */
+export function reviewedOffers(project = policy) {
+  const originals = offers(project)
+  const { issues } = read(join(plan,'tracker.json'))
+  const known = new Set(Object.values(issues))
+  const paths = new Set(originals.flatMap(task=>task.files))
+  const extra = (project.followUps ?? []).map(({issue,title,caller,needs,file}) => {
+    requireThat(Number.isSafeInteger(issue) && issue > 0 && !known.has(issue) &&
+      typeof title === 'string' && title.trim() && typeof caller === 'string' && caller.trim() &&
+      Array.isArray(needs) && needs.length && new Set(needs).size === needs.length &&
+      needs.every(n=>Object.values(issues).includes(n) && Number.isSafeInteger(project.accepted?.[n])) &&
+      typeof file === 'string' && /^components\/[a-z0-9-]+\/(?:examples\/[\w-]+\.md|test\/[\w-]+\.test\.ts)$/.test(file) &&
+      !paths.has(file), 'Check the approved follow-up and exact file.')
+    paths.add(file)
+    known.add(issue)
+    return {issue,title,caller,needs,files:[file],brief:needs.at(-1)}
+  })
+  return [...originals,...extra]
+}
+
 function released(item, task) {
   if (!item || item.number !== task.issue || item.state !== 'open' || item.pull_request ||
       item.title !== task.title || item.locked !== false || !Array.isArray(item.assignees)) return false
@@ -47,7 +68,8 @@ function released(item, task) {
     /^(?:human:|needs-triage|agent:|(?:.*:)?(?:paused?|blocked|hold|on-hold)|model:)/.test(l))
 }
 
-function priority(item) {
+/** Read the only valid live GitHub priority. @internal */
+export function priority(item) {
   const tags = item.labels.filter(l => l.name.startsWith('priority:'))
   if (tags.length !== 1 || !/^priority:[1-9]\d?$/.test(tags[0].name)) return
   return Number(tags[0].name.slice(9))
@@ -56,8 +78,28 @@ function priority(item) {
 async function pending(get, currentPR) {
   const prs = await get('pulls?state=open&base=v1&per_page=100')
   requireThat(Array.isArray(prs) && prs.length < 100, 'Incomplete pull request coverage.')
-  return task => prs.some(p => !(currentPR && p.number===currentPR) && (p.head.ref === 'donate/' + task.issue ||
-    new RegExp('(?:#|/issues/)' + task.issue + '(?![0-9])').test(p.title + '\n' + p.body)))
+  const others = prs.filter(p=>!currentPR || p.number!==currentPR)
+  const files = new Set()
+  let checked = false
+  return async task => {
+    if (others.some(p=>p.head.ref==='donate/'+task.issue ||
+        new RegExp('(?:#|/issues/)'+task.issue+'(?![0-9])').test(p.title+'\n'+p.body))) return true
+    if (!checked) for (const pr of others) {
+      requireThat(Number.isSafeInteger(pr.number) && pr.number > 0 && !!pr.head.sha, 'Incomplete pull request identity.')
+      const page = await get('pulls/'+pr.number+'/files?per_page=100')
+      requireThat(Array.isArray(page) && page.length > 0 && page.length < 100 &&
+        page.every(f=>typeof f.filename==='string' && f.filename &&
+          (f.status!=='renamed' || f.previous_filename)), 'Incomplete pull request files.')
+      for (const file of page) {
+        files.add(file.filename)
+        if (file.previous_filename) files.add(file.previous_filename)
+      }
+      const latest = await get('pulls/'+pr.number)
+      requireThat(latest.head?.sha===pr.head.sha, 'Pull request changed during pickup.')
+    }
+    checked = true
+    return task.files.some(f=>files.has(f))
+  }
 }
 
 async function unblocked(task, get, project) {
@@ -74,26 +116,31 @@ async function unblocked(task, get, project) {
 }
 
 /**
- * Find eligible work by priority and build rank, preferring issues without recent starts.
+ * Find eligible work in the reviewed Build Queue. The saved order narrows live offers.
  * @returns A candidate for a live recheck, or undefined if none is available.
  */
-export async function nextOffer(user, get, project = policy) {
+export async function nextOffer(user, get, project = policy, order) {
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
   const page = await get('issues?state=open&labels=donate%3Aopen&per_page=100')
   requireThat(Array.isArray(page) && page.length < 100, 'Incomplete offer list. Check GitHub.')
-  const tasks = offers(project)
+  const tasks = reviewedOffers(project)
+  requireThat(order, 'A current Build Queue is required.')
+  const queue = pickupQueue(order)
   const available = tasks.map(task => ({task, item:page.find(i => i.number === task.issue)}))
     .filter(({item,task}) => released(item,task) && priority(item) && !item.assignees.some(a=>a.id!==user.id))
-    .sort((a,b) => priority(a.item)-priority(b.item) || a.task.rank-b.task.rank)
+    .map(({task,item})=>({task,item,position:queue.position(task,priority(item))}))
+    .filter(({position})=>position)
+    .sort((a,b) => a.position-b.position)
   if (!available.length) return
   const overlaps = await pending(get)
   let fallback
-  for (const {task,item} of available) {
-    if (overlaps(task) || !await unblocked(task,get,project)) continue
+  for (const {task,item,position} of available) {
+    if (await overlaps(task) || !await unblocked(task,get,project)) continue
+    const result = {task,position,priority:priority(item),revision:queue.revision}
     // Prefer an equally available issue without a recent start. A comment alone
     // must never let a stranger reserve a whole project or deny others access.
-    if (item.comments === 0 || !(await recentStarts(task,get))?.length) return {task}
-    fallback ??= {task,recent:true}
+    if (item.comments === 0 || !(await recentStarts(task,get))?.length) return result
+    fallback ??= {...result,recent:true}
   }
   return fallback
 }
@@ -111,7 +158,7 @@ export async function eligible(task, user, get, project = policy, currentPR) {
   requireThat(!item.assignees.some(a=>a.id!==user.id), 'This issue is already assigned elsewhere. Try next.')
   requireThat(await unblocked(task,get,project), 'Open upstream issue or unconfirmed prerequisite delivery.')
   const overlaps = await pending(get,currentPR)
-  requireThat(!overlaps(task), 'Check overlapping V1 pull requests with the owner before starting.')
+  requireThat(!await overlaps(task), 'Check overlapping V1 pull requests with the owner before starting.')
   requireThat(typeof item.updated_at === 'string' && Number.isFinite(Date.parse(item.updated_at)), 'Issue update time missing.')
   // Posting our own comment changes updated_at. Bind the reviewed issue text and
   // labels instead. The live title, blockers and PRs are checked above.

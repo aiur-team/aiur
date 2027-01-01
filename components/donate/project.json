@@ -1,5 +1,9 @@
 {
-  "families": ["astra", "fable", "opus"],
+  "families": [
+    "astra",
+    "fable",
+    "opus"
+  ],
   "accepted": {
     "9061": 9443,
     "9062": 9483,
@@ -45,5 +49,36 @@
     "9340": 9446,
     "9341": 9466,
     "9342": 9467
-  }
+  },
+  "followUps": [
+    {
+      "issue": 10458,
+      "title": "Build Order · Show which work is ready after a prerequisite changes",
+      "caller": "A new contributor must tell an independent ticket from work that still waits on a decision.",
+      "file": "components/group-build-order/test/ready-work.test.ts",
+      "needs": [
+        9211,
+        9212
+      ]
+    },
+    {
+      "issue": 10459,
+      "title": "Tickets · Explain why a blocked change can still have useful work",
+      "caller": "A contributor reading a ticket wants to help without reopening a hold or duplicating an outstanding review.",
+      "file": "components/group-tickets/examples/NEXT.md",
+      "needs": [
+        9092
+      ]
+    },
+    {
+      "issue": 10460,
+      "title": "Work Claims · Show how to hand over a ticket after a lost reply",
+      "caller": "A maintainer needs to distinguish retrying a lost handover from starting a second worker.",
+      "file": "components/work-claims/examples/CONTENTION.md",
+      "needs": [
+        9069,
+        9070
+      ]
+    }
+  ]
 }
