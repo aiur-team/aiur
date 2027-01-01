@@ -16,7 +16,7 @@ const caller = 'components/c/caller.ts', other = 'components/d/x.ts', guide = 'c
 const text = "import '../../b/src/input.ts'\n"
 
 /** One Git history and one desk. The first ticket is confirmed for a project worker or a contributor. */
-function setup(t: TestContext, { holder = 'project-worker', files = [target], confirm = true, procedure = [] as string[] } = {}) {
+function setup(t: TestContext, { holder = 'project-worker', files = [target], confirm = true, procedure = [] as string[], extra = {} as Record<string, string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'aiur-continue-')), repo = join(dir, 'repo')
   t.after(() => { process.chdir(home); rmSync(dir, { recursive: true, force: true }) })
   mkdirSync(repo)
@@ -29,7 +29,7 @@ function setup(t: TestContext, { holder = 'project-worker', files = [target], co
   }
   git('init', '-q')
   const base = land({ [target]: text, [input]: "import './deep.ts'\n", [deep]: 'export {}\n', [caller]: "import '../a/src/target.ts'\n", [other]: 'export {}\n',
-    [guide]: 'guide\n', 'components/donate/plan.mjs': 'export {}\n', 'components/donate/project.json': '{}\n', 'scripts/one.mts': "import './two.mts'\n", 'scripts/two.mts': "import { join } from 'node:path'\n", 'scripts/reads.mts': "import { readFileSync } from 'node:fs'\n" })
+    [guide]: 'guide\n', 'components/donate/plan.mjs': 'export {}\n', 'components/donate/project.json': '{}\n', 'scripts/one.mts': "import './two.mts'\n", 'scripts/two.mts': "import { join } from 'node:path'\n", 'scripts/reads.mts': "import { readFileSync } from 'node:fs'\n", ...extra })
   process.chdir(repo)
   const location = createDesk(join(dir, 'desk.sqlite'), repoId)
   let now = 1000
@@ -66,12 +66,12 @@ const held = (reason: string) => ({ decision: 'hold', reason })
 test('project workers and contributors get the same answer for the same landing', async t => {
   for (const [holder, procedure] of [['project-worker', []], ['github-57', [guide]]] as [string, string[]][]) {
     const w = setup(t, { holder, procedure }), docs = w.only({ 'components/d/README.md': 'text' })
-    assert.deepEqual(await w.ask(w.base), { decision: 'continue', tip: w.base, inputs: [] })
+    assert.deepEqual(await w.ask(w.base), { decision: 'continue', op: 'op-1', tip: w.base, inputs: [] })
     const went = await w.ask(docs)
-    assert.deepEqual(went, { decision: 'continue', tip: docs, inputs: [...new Set([deep, input, ...w.confirmed.procedure])].sort() })
+    assert.deepEqual(went, { decision: 'continue', op: 'op-1', tip: docs, inputs: [...new Set([deep, input, ...w.confirmed.procedure])].sort() })
     // A higher rank for another ticket orders new work only.
     assert.deepEqual(await w.ask(docs, { page: w.page(docs, { order: ['2', '3', '1'], priorities: { 2: 1, 3: 1, 1: 3 } }) }), went)
-    for (const file of [target, input, deep, caller, 'components/a/package.json', 'AGENTS.md', 'CONTRIBUTING.md', '.agents/skills/x/SKILL.md'])
+    for (const file of [target, input, deep, caller, 'components/a/package.json', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'TESTING.md', '.agents/skills/x/SKILL.md'])
       assert.deepEqual(await w.ask(w.only({ [file]: '// changed\n' })), changed(file))
     // Only the contributor agreed to this guide.
     const guided = await w.ask(w.only({ [guide]: 'new\n' }))
@@ -133,6 +133,19 @@ test('code outside components holds, because nobody follows its imports', async 
   assert.equal((await w.ask(docs, { local: w.own({ work: leaf }) })).decision, 'continue')
   assert.deepEqual(await w.ask(docs, { local: w.own({ work: { [target]: "import '../../../scripts/reads.mts'\n" } }) }), { decision: 'hold', reason, uncovered: ['scripts/reads.mts'] })
   assert.deepEqual(await w.ask(w.only({ 'scripts/two.mts': '// changed\n' }), { local: w.own({ work: leaf }) }), changed('scripts/two.mts'))
+  // Each other way to a file holds, also beside a harmless import.
+  const pure = "import { join } from 'node:path'\n"
+  for (const code of ["export * from './two.mts'\n", "require('./two.mts')\n", "process.binding('fs')\n", "process.getBuiltinModule('fs')\n", 'eval(code)\n', '/// <reference path="./two.mts" />\n',
+    "type T = import('./two.mts').T\n", "globalThis['pro' + 'cess']\n", pure + "import fs from 'node:fs'\n", 'import(`./two.mts`)\n' + pure]) {
+    const u = setup(t, { extra: { 'scripts/two.mts': code } })
+    assert.deepEqual(await u.ask(u.only({ 'docs/new.md': 'x' }), { local: u.own({ work: leaf }) }), { decision: 'hold', reason, uncovered: ['scripts/two.mts'] }, code)
+  }
+  // A new file without text stands for its component, which uses a script that nobody follows.
+  const n = setup(t, { files: ['components/a/new.mts'], extra: { 'components/a/user.mts': "import '../../scripts/one.mts'\n" } })
+  assert.deepEqual(await n.ask(n.only({ 'docs/new.md': 'x' })), { decision: 'hold', reason, uncovered })
+  // An assigned script can import more than it did at the first base.
+  const s = setup(t, { files: ['scripts/two.mts'] })
+  assert.deepEqual(await s.ask(s.only({ 'docs/new.md': 'x' }), { local: s.own({ work: { 'scripts/two.mts': "import './one.mts'\n" } }) }), { decision: 'hold', reason, uncovered: ['scripts/two.mts'] })
   const v = setup(t, { files: [script] })
   for (const local of [v.own(), 'elsewhere' as const]) assert.deepEqual(await v.ask(v.only({ 'docs/new.md': 'x' }), { local }), { decision: 'hold', reason, uncovered })
   const u = setup(t, { procedure: [script] })
@@ -146,6 +159,14 @@ test('only a start may go on before the first check, and a record counts for one
   assert.equal((await w.ask(docs, { local: w.own({ stage: 'start', checks: none }) })).decision, 'continue')
   assert.deepEqual(await w.ask(docs, { local: w.own({ stage: 'start', checks: { ran: false, unaccounted: ['an earlier session'] } }) }),
     { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: ['an earlier session'] })
+  // Nobody can see what such a text opens before a check has recorded it.
+  for (const code of ["import '@aiur/b/input'\n", "import { readFileSync } from 'node:fs'\n"]) {
+    const work = { [target]: code }
+    assert.deepEqual(await w.ask(docs, { local: w.own({ stage: 'start', work, checks: none }) }), { decision: 'hold', reason: 'inputs that nobody declared or recorded', uncovered: [target] })
+    assert.equal((await w.ask(docs, { local: w.own({ stage: 'start', work }) })).decision, 'continue')
+  }
+  const harmless = { [target]: "// from a process, import nothing\nimport test from 'node:test'\nimport '../../b/src/input.ts'\nprocess.env.X\n" }
+  assert.equal((await w.ask(docs, { local: w.own({ stage: 'start', work: harmless, checks: none }) })).decision, 'continue')
   for (const stage of ['start', 'verify', 'ready'] as const) {
     assert.deepEqual(await w.ask(docs, { local: w.own({ stage, checks: undefined }) }), held('no record of the checks'))
     if (stage !== 'start') assert.deepEqual(await w.ask(docs, { local: w.own({ stage, checks: none }) }), held('no check has run yet'))
@@ -165,10 +186,16 @@ test('the local answer can only narrow what the lead said about the same commit'
   // Neither answer stands alone, and no local answer lifts the lead's.
   assert.deepEqual(narrow(local, local), held('the lead has no local evidence'))
   assert.deepEqual(narrow(lead, lead), held('cannot read local'))
-  const stopped = await w.ask(w.only({ [input]: '// changed\n' }), { local: 'elsewhere' }), stale = await w.ask(docs, { local: 'elsewhere', page: w.page(w.base) })
-  assert.deepEqual([narrow(stopped, local), narrow(stale, local)], [changed(input), held('refresh queue')])
+  const stopped = await w.ask(w.only({ [target]: '// changed\n' }), { local: 'elsewhere' }), stale = await w.ask(docs, { local: 'elsewhere', page: w.page(w.base) })
+  assert.deepEqual([narrow(stopped, local), narrow(stale, local)], [changed(target), held('refresh queue')])
   // V1 moved between the two questions.
-  assert.deepEqual(narrow(lead, await w.ask(w.only({ 'docs/next.md': 'x' }))), held('both answers name another V1 commit'))
+  assert.deepEqual(narrow(lead, await w.ask(w.only({ 'docs/next.md': 'x' }))), held('both answers name another operation or V1 commit'))
+  assert.deepEqual(narrow({ ...lead, op: 'op-2' } as typeof lead, local), held('both answers name another operation or V1 commit'))
+  // The landed text uses this input. Whether the work still does is for the worker to say.
+  const used = w.only({ [input]: '// changed\n' }), asked = await w.ask(used, { local: 'elsewhere' })
+  assert.deepEqual([asked.decision, 'reached' in asked && asked.reached], ['allowed', input])
+  assert.deepEqual(narrow(asked, await w.ask(used)), changed(input))
+  assert.equal(narrow(asked, await w.ask(used, { local: w.own({ work: { [target]: 'export {}\n' } }) })).decision, 'continue')
   // Only the worker sees the import that it just added.
   const landed = w.only({ [other]: '// changed\n' })
   assert.deepEqual(narrow(await w.ask(landed, { local: 'elsewhere' }), await w.ask(landed, { local: w.own({ work: { [target]: "import '../../d/x.ts'\n" } }) })), changed(other))
