@@ -1,6 +1,7 @@
 // Save every ready pull request before the sweep is acknowledged, then give each one its own review pass. So a withdrawn
 // pull request stops no later one. Real: Triggers and the SQLite file of feedback-inbox.mts, with one ledger for reviews and repairs.
-// The host supplies the facts and the booking. A receipt proves a booking only, so check `mayDispatchReview` again before a reviewer starts.
+// The host supplies the facts and the booking. Workflow counts another base or reviewer as another review, also at the same head, so the
+// destination must not let two of them run together. A receipt proves a booking only, so check `mayDispatchReview` again before a reviewer starts.
 import { observe, type Observation } from '../../repository-mirror/observe.ts'
 import { reviewPass, type ReviewHost, type ReviewSignal, type ReviewSnapshot } from '../review.ts'
 import type { Inbox, openInbox } from './feedback-inbox.mts'
@@ -50,7 +51,7 @@ export async function reconcileReady<S extends ReadyInbox>(inbox: Store<S>, host
 
 async function attempt<S extends ReadyInbox>(id: string, inbox: Store<S>, host: ReadyHost<S>) {
   const facts = (state: S) => host.facts(state, state.ready.get(id)!)
-  // First settle an older booking of this event, also if its head is old or it was withdrawn. A later round needs that receipt.
+  // First settle an older booking at this head, also if the head is old or the pull request was withdrawn. A later round needs that receipt.
   if (!await settled(id, inbox, host)) return { status: 'pending' }
   const state = inbox.read(), signal = offer(state, id, facts(state))
   if (typeof signal === 'string') return { status: signal }
@@ -66,8 +67,12 @@ async function attempt<S extends ReadyInbox>(id: string, inbox: Store<S>, host: 
 }
 
 const origin = 'ready inbox'
-const inDoubt = ({ ledger }: ReadyInbox, id: string) => [...ledger.observations.values()].filter(({ signal, key }) =>
-  signal.origin === origin && JSON.parse(signal.signalId)[0] === id && ledger.receipts.get(key)?.receipt === null).map(({ key }) => key)
+/** Bookings without an answer for the pull request and head of this event, also when an earlier event asked for them. */
+function inDoubt({ ledger, ready }: ReadyInbox, id: string) {
+  const { repoId, objectId, head } = ready.get(id)!
+  return [...ledger.observations.values()].filter(({ signal: s, key }) => s.origin === origin && s.repoId === repoId &&
+    s.pull.id === objectId && s.pull.head === head && ledger.receipts.get(key)?.receipt === null).map(({ key }) => key)
+}
 
 async function settled<S extends ReadyInbox>(id: string, { read, change }: Store<S>, host: ReadyHost<S>) {
   for (const key of inDoubt(read(), id)) {
@@ -91,7 +96,7 @@ function offer(state: ReadyInbox, id: string, { complete, review }: ReviewSnapsh
   // An event without a head waits for a later one, because the head of the facts can be another.
   if (complete !== true || !target || !head || target.repoId !== repoId || target.pull.id !== objectId) return 'incomplete'
   if (target.pull.head !== head) return 'another head'
-  const { scope, ref, generation, pull, round } = target
+  const { scope, ref, generation, pull, round, definition, step } = target
   // Triggers ties a signal to its first facts, also after a refusal. So other facts need another signal, and a repeat keeps its own.
-  return { kind: 'review', repoId, scope, ref, generation, pull, round, origin, signalId: JSON.stringify([id, ref, generation, round, pull.base]) }
+  return { kind: 'review', repoId, scope, ref, generation, pull, round, origin, signalId: JSON.stringify([id, ref, generation, round, pull.base, definition, step]) }
 }

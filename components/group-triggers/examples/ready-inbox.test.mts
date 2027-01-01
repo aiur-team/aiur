@@ -23,7 +23,7 @@ const ready = (objectId: string, head = 'H1', minute = 1, more: Partial<Observat
 const P8 = ready('8'), P9 = ready('9', 'H1', 2)
 
 /** Complete facts of one ticket with a ready pull request in its first round. */
-function facts(ref: string, id: string, head = 'H1', base = 'B', generation = 'one'): ReviewSnapshot {
+function facts(ref: string, id: string, head = 'H1', base = 'B', generation = 'one', reader = 'reader'): ReviewSnapshot {
   const project = { repoId: '7', scope: 'game', ref, generation }, pull = { id, head, base }
   const writer = { ...project, actor: 'writer', claimGeneration: '5', actions: ['requestReview'] as const, expiresAtMs: 90 }
   const ticket: ReviewSnapshot['ticket'] = {
@@ -41,17 +41,17 @@ function facts(ref: string, id: string, head = 'H1', base = 'B', generation = 'o
   assert.ok(notification)
   const steps: Step[] = [
     { id: 'make', by: { id: 'writer', family: 'one' }, kind: 'work', needs: [], instructions: 'code', retries: 0 },
-    { id: 'read', by: { id: 'reader', family: 'two' }, kind: 'review', needs: ['make'], reviews: ['make'], instructions: 'review', differentFamily: true, retries: 0 },
+    { id: 'read', by: { id: reader, family: 'two' }, kind: 'review', needs: ['make'], reviews: ['make'], instructions: 'review', differentFamily: true, retries: 0 },
   ]
-  const available = new Set(['reader']), graph = advance({ steps, available })
+  const available = new Set([reader]), graph = advance({ steps, available })
   assert.ok(!graph.error)
   const { definition } = graph
-  const approved = { feedback: 'none', change: 'work', target: { ...project, pull, round: 1, notification, step: 'read', writer: 'writer', reviewer: 'reader', claimGeneration: '5', definition } }
+  const approved = { feedback: 'none', change: 'work', target: { ...project, pull, round: 1, notification, step: 'read', writer: 'writer', reviewer: reader, claimGeneration: '5', definition } }
   const review: ReviewInput = { steps, available, approved, current: structuredClone(approved), receipts: [{ step: 'make', definition, by: 'writer' }],
     open: true, ready: true, complete: true, eligible: true, previous: [] }
   const round = reviewRound(review)
   assert.ok(round.status === 'ready')
-  return { enabled: true, complete: true, ticket, writer, review, reviewer: { actor: 'reader', role: 'review', readOnly: true, expiresAtMs: 80, handoff: round.handoff } }
+  return { enabled: true, complete: true, ticket, writer, review, reviewer: { actor: reader, role: 'review', readOnly: true, expiresAtMs: 80, handoff: round.handoff } }
 }
 
 /** The first review found F1, and the writer fixed it on H2. */
@@ -81,7 +81,7 @@ function initial(): State {
 function open(root: string, more: Partial<ReadyHost<State>> = {}) {
   const inbox = openInbox(join(root, 'host.sqlite'), initial()), mirror = new DatabaseSync(join(root, 'mirror.sqlite'))
   const host: ReadyHost<State> = {
-    facts: ({ views }, { repoId, objectId }) => views.get(repoId === '7' ? objectId : repoId + '/' + objectId)!,
+    facts: ({ views }, { repoId, scope, objectId }) => views.get(repoId === '7' && scope === 'game' ? objectId : 'other')!,
     admit: async ({ key, work }, recheck) => inbox.change(state => {
       if (!recheck(state)) return 'refused'
       const receipt = { key, attempt: 'review-' + (state.booked.length + 1) }
@@ -228,8 +228,9 @@ test('facts that change before the booking refuse it, and the next pass tries ag
   assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 superseded', '9 superseded', '9 accepted review-1'], ['9']])
 })
 
-test('after a refusal another base or a reopened ticket still gets its review, and a booking in doubt blocks both', async t => {
-  const changes: [string, () => ReviewSnapshot][] = [['another base', () => facts('43', '9', 'H1', 'C')], ['a reopened ticket', () => facts('43', '9', 'H1', 'B', 'two')]]
+test('after a refusal the pull request gets its review also with other facts, and a booking in doubt at the same head blocks it', async t => {
+  const changes: [string, () => ReviewSnapshot][] = [['another base', () => facts('43', '9', 'H1', 'C')], ['a reopened ticket', () => facts('43', '9', 'H1', 'B', 'two')],
+    ['another ticket', () => facts('44', '9')], ['another reviewer', () => facts('43', '9', 'H1', 'B', 'one', 'second reader')]]
   for (const [name, view] of changes) {
     for (const [answer, status] of [['refused', '9 accepted review-1'], [null, '9 pending']] as const) {
       const run = start(t)(), { admit } = run.host
@@ -239,6 +240,9 @@ test('after a refusal another base or a reopened ticket still gets its review, a
       run.host.admit = admit
       run.inbox.change(({ views }) => views.set('9', view()))
       assert.deepEqual([await run.pass(), run.booked()], [['8 held', status], answer ? ['9'] : []], name)
+      // GitHub reports a new base as a new event. It changes nothing about the doubt.
+      await run.sweep([ready('9', 'H1', 3)])
+      assert.deepEqual([(await run.pass()).slice(1), run.booked()], answer ? [['9 superseded', '9 recovered review-1'], ['9']] : [['9 pending', '9 pending'], []], name)
     }
   }
 })
@@ -257,13 +261,13 @@ test('a review is found again after its reply was lost and a new head arrived, s
   assert.deepEqual((await run.pass()).at(-1), '9 recovered review-2')
 })
 
-test('the same number in another repository is another pull request', async t => {
+test('the same number in another repository or scope is another pull request', async t => {
   const run = start(t)()
   await run.sweep(page)
   const other = facts('43', '9')
-  run.inbox.change(({ views }) => views.set('8/9', { ...other, complete: false }))
-  assert.equal(receiveReady(run.inbox, 'other', { ...P9, repoId: '8' }), true)
-  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 accepted review-1', '9 incomplete'], ['9']])
+  run.inbox.change(({ views }) => views.set('other', { ...other, complete: false }))
+  for (const more of [{ repoId: '8' }, { scope: 'other' }]) assert.equal(receiveReady(run.inbox, JSON.stringify(more), { ...P9, ...more }), true)
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 accepted review-1', '9 incomplete', '9 incomplete'], ['9']])
 })
 
 test('a repair in the same file and ledger stays a repair, and its booking in doubt says nothing about a review', async t => {
