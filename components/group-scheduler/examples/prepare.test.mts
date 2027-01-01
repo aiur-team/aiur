@@ -14,7 +14,7 @@ import { type Host, type Step, prepareTeam } from './team.mts'
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 const cached = 'vendor/prepared.js'
-const catalog = [{ original: 9157, order: 1, needs: [9156] }]
+const catalog = [{ original: 9157, needs: [9156] }]
 
 // Git, setup, checkout registration and the claim journal are real. The role text and issue tracker are fixtures.
 function project(t: TestContext, numbers = [11]) {
@@ -40,7 +40,10 @@ function project(t: TestContext, numbers = [11]) {
   const registrations = new Map<string, ManagedRecord>()
   const batch: Batch = {
     revision, observedMs, validUntilMs, newWork: numbers.length, checked: [9156, 9157],
-    offers: [], issues: [], jobs: [], claimed: [],
+    offers: [], issues: [], jobs: [], claimed: [], queue: {
+      queue: 'aiur/v1', project: 'aiur', base: revision, revision: 'q1', order: numbers.map(String), holds: [], dependencies: {}, conflicts: [],
+      priorities: Object.fromEntries(numbers.map(n => [n, 1])), claims: [],
+    },
   }
   const steps = new Map<number, Step>()
   const tickets = new Map<number, {
@@ -119,6 +122,7 @@ function project(t: TestContext, numbers = [11]) {
   const run = () => {
     const host: Host = {
       desk, repoId: 'repo', now: Date.now, current: () => available, ...localWriters(local),
+      queue: async () => batch.queue!, exclusive: decide => decide(),
       instructions(input) {
         const text = JSON.stringify(input)
         return text + '\n\nPacket · sha256 ' + digest(text)

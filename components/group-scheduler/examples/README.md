@@ -6,32 +6,37 @@ The lead calls `planTeam(batch, catalog, now)` once per snapshot. This is a prev
 
 ## Build the input
 
-- **Order** — From [the existing rollout](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts), use `originals(ranked, (component, id) => !!deferredNotice(component) || id === graph.capstone)`. Keep excluded rows in the catalog. They cannot get work under another identity.
-- **Scope** — Each job pairs an approved issue with its original and any extra prerequisites. Use the immutable issue ID, last observed update, exact file names and the authorized workers for this role. Keep issue prose outside instructions.
+- **Queue** — Set `batch.queue` to the published Build Queue page for this V1 commit and [join every unreleased claim](queue.mts) from the desk, also while public pickup is closed. The queue alone decides which ticket comes first, for every worker. Its holds, open prerequisites and pairs stop new work. A review or repair of an open PR depends on its own live checks. An incomplete page starts nothing.
+- **Prerequisites** — From [the existing rollout](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts), use `originals(ranked, (component, id) => !!deferredNotice(component) || id === graph.capstone)`. Its rank has no effect. Keep excluded rows in the catalog. They cannot get work under another identity.
+- **Scope** — Each job pairs an approved issue with its original and any extra prerequisites. Use `original: null` if it has none. Never guess it. An original says where the work comes from and is no prerequisite by itself. Supply a job for every ticket that looks free, with no workers if nobody may take it. Otherwise later new work waits. Use the immutable issue ID, last observed update, exact file names and the authorized workers for this role. Keep issue prose outside instructions.
 - **State** — Pin the V1 revision and observation window. Check open work, current holds, assignments, permissions and PRs with their owners. Set `clear` only on a positive answer. Use `pull: null` only after checking there is no existing PR. Otherwise bind its number, head, current writer and allowed action. List independently verified prerequisites in `checked`. Include live and unresolved reservations in `claimed` — the exact files for writers and `review-<PR number>` for readers.
 - **Capacity** — Offer each authenticated session once, with one stable option ID and the capabilities of that specific session. Use the same budget and observation for workers sharing capacity. Set `newWork` to the remaining authorized starts after [landing pressure](../src/pace.ts) and limits. Use zero when intake is uncertain.
 
 ## Hand off
 
-The lead authenticates participants, resolves aliases before comparing identities, accepts evidence and checks the merge independently. An independent reviewer can read a pinned PR while the writer keeps the ticket. A review reserves only its PR. A repair stays with the writer and waits for that review to finish. Include the complete footprint of other open PRs when checking for conflicting writes. If two repairs overlap, the lead must resolve the conflict and refresh the plan. Unrelated work can continue. The scheduler then considers fresh tickets in the original order. A cycle blocks its members and dependents while unrelated work continues. Inspect `held` for missing evidence.
+The lead authenticates participants, resolves aliases before comparing identities, accepts evidence and checks the merge independently. An independent reviewer can read a pinned PR while the writer keeps the ticket. A review reserves only its PR. A repair stays with the writer and waits for that review to finish. Include the complete footprint of other open PRs when checking for conflicting writes. If two repairs overlap, the lead must resolve the conflict and refresh the plan. Unrelated work can continue. The scheduler then considers fresh tickets in queue order. A cycle blocks its members and dependents while unrelated work continues. Inspect `held` for missing evidence.
 
 ## Prepare before handoff
 
 For a trusted lead with existing workers, [team.mts](team.mts) joins Build Order, Scheduler, Work Claims and the [worker packet](../../../CONTRIBUTING.md#hand-over-a-follow-up). Supply one durable operation key per attempt. Keep the input and the original key private before calling.
 
 ```ts
-const host = { desk, repoId, now, current, verify, ...localWriters(project) }
+const host = { desk, repoId, now, queue, exclusive, current, verify, ...localWriters(project) }
 const { ready, held } = await prepareTeam(batch, catalog, steps, host)
 ```
 
 | Input | What the lead supplies |
 | --- | --- |
 | `steps` | Map issue number to operation, expected prior generation, lease length, approved branch, scope, languages, stop condition and acceptance check. |
+| `queue` | Read the current page again and join the claims of this desk. |
+| `exclusive` | One lock for every process that reserves on this desk, donor pickup included. Hold it until the decision returns. |
 | `current` | Recheck the authenticated worker, capacity, permissions, funding, live issue, PR and target. Exclude conflicting writes. A read-only review can coexist with the original writer. Recognize only our confirmed effects on the ticket. |
 | `project` | [Local writer inputs](prepare.mts) for one trusted repository. Give each new ticket its own path, generation, reviewed slug, scope, notice policy and deadline. Share one [setup host](../../workspace-prewarming/examples/README.md) for identical inputs. |
 | `verify` | Check the prepared branch and commit, ownership record, actual tools, permitted skills and delivery route to this session. A reader needs only trusted context and read access. |
 
 `localWriters` covers new branches. Its [Tickets adapter](../../group-tickets/examples/publication.md) requires a verified destination. For GitHub, use one supervised publisher. Recheck access and live facts before each action, persist the intended operation before sending and verify its receipt after sending. A lost response leaves the action unresolved. An existing PR needs a recovery host that checks its exact branch and head. A review skips both workspace and publication.
+
+Each reservation repeats the whole selection on the current page, inside the lock. `refresh queue` means that another job now comes first for this worker. Plan again without asking anyone. A confirmed writer keeps the ticket after a later change of order. For a worker with its own checkout, such as a donor, use `planTeam` and [`reserveSelected`](team.mts) directly. A replay returns the original reservation.
 
 Serialize each operation with a single lead. Give every writer a distinct folder. Use the same clock as the desk and bound each host call by the remaining time. After all calls settle, recheck the batch, offer and lease deadlines at one instant. The local ticket deadline bounds checkout and publication. A timeout never proves that a worker stopped, a checkout is clean or a PR succeeded. Use a fresh operation only after reconciling the previous one.
 
@@ -39,7 +44,7 @@ A ready item still needs a live check and the worker's acknowledgement. Recheck 
 
 ### One approved follow-up outside the build order
 
-Use `prepareStandalone(batch, step, source, host)` for one separately authorized maintainer and an existing standalone component. [Verify’s catalog](../../../docs/formal/catalog.mts) owns the issue and specification mapping. The 285 original tickets, automatic eligibility and Donate offers stay unchanged.
+Use `prepareStandalone(batch, step, source, host)` for one separately authorized maintainer and an existing standalone component. [Verify’s catalog](../../../docs/formal/catalog.mts) owns the issue and specification mapping. The 285 original tickets, automatic eligibility and Donate offers stay unchanged. A ticket that stands in the Build Queue keeps its place there and cannot take this route.
 
 | Lead supplies | Example from [the notice test](https://github.com/aiur-team/aiur/issues/10262) |
 | --- | --- |
@@ -55,14 +60,14 @@ Keep two private records by operation. Save the request before `desk.reserve` an
 **Try it locally** with Node 24 in a trusted checkout. For pickup set `AIUR_TYPESCRIPT` to the [isolated installation](../../../TESTING.md#check-the-changed-components)’s `node_modules/typescript/lib/typescript.js`.
 
 ```sh
-node --test components/group-scheduler/examples/{team,prepare,pickup}.test.mts
+node --test components/group-scheduler/examples/{queue,team,prepare,pickup}.test.mts
 ```
 
 The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.
 
 ## A selected ticket keeps declining
 
-Suppose A and B can use the last slot. A's ticket check finds a local hold. Add an optional [preflight](selection.mts) to the lead. It can try B in this pass before reserving anything. The original planner still ranks every choice and counts every open PR and dependency.
+Suppose A and B can use the last slot. A's ticket check finds a local hold. Add an optional [preflight](selection.mts) to the lead. It can try B in this pass before reserving anything. The same planner still ranks every choice and counts every open PR and dependency.
 
 ```ts
 const preflight = { pass, history, inspect, threshold: 3, cooldown: 3 }

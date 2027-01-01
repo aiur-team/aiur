@@ -1,6 +1,7 @@
-import { type Assignment, type openDesk } from '../../work-claims/examples/desk.mts'
-import { type Preflight, selectTeam } from './selection.mts'
+import { type Assignment, type Task, type openDesk } from '../../work-claims/examples/desk.mts'
+import { type Basis, type Preflight, selectTeam } from './selection.mts'
 import { type Batch, type Job, fitStandalone, planTeam } from './maintainers.mts'
+import { type QueuePage, readQueue } from './queue.mts'
 import { isDeepStrictEqual as same } from 'node:util'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -10,7 +11,7 @@ import { join, resolve } from 'node:path'
 
 /** One explicit contributor instruction. Obtain the text from the trusted lead, never from a PR. */
 export type Brief = {
-  original: number, followUp: number, base: string, role: 'code' | 'review'
+  original: number | null, followUp: number, base: string, role: 'code' | 'review'
   scope: string, stop: string, check: string, languages: string[], paths: string[], tools: string[]
   standalone?: { source: string, needs: number[] }
 }
@@ -62,6 +63,10 @@ export type Host = {
   preflight?: Preflight
   repoId: string
   now(): number
+  /** Read the current Build Queue page and join every unreleased claim from this desk. Called only inside exclusive. */
+  queue(): Promise<QueuePage>
+  /** Run one decision at a time under the lock that every user of this desk shares, also across processes. */
+  exclusive<T>(decide: () => Promise<T>): Promise<T>
   /** Recheck ticket, holds, PR head, worker identity, permissions and funding. A newly reserved review stops a repair. */
   current(job: Choice): boolean
   instructions?(input: Brief): string
@@ -98,6 +103,23 @@ function availability(job: Choice, batch: Batch, host: Host, approved = () => tr
 }
 
 type Window = ReturnType<typeof availability>
+/** Why the job is no longer the right one for this page, or nothing when it still is. */
+type Recheck = (page: QueuePage) => string | undefined
+
+/**
+ * Make one claim decision under the lock that all users of the desk share. Every kind of worker uses it.
+ * A replay of a confirmed request returns its original reservation, whatever the queue says by then.
+ * Otherwise `recheck` repeats the selection on the current page. A reason from it reserves nothing and asks for a new plan.
+ */
+export function reserveSelected(task: Task, host: Pick<Host, 'desk' | 'queue' | 'exclusive'>, recheck: Recheck) {
+  return host.exclusive(async () => {
+    if (!host.desk.lookup(task.op)) {
+      const reason = recheck(await host.queue())
+      if (reason) return reason
+    }
+    return host.desk.reserve(task)
+  })
+}
 
 function live(host: Host, assignment: Assignment, window: Window) {
   try {
@@ -109,7 +131,7 @@ function live(host: Host, assignment: Assignment, window: Window) {
   } catch { return false }
 }
 
-async function prepareOne(job: Choice, step: Step, host: Host, window: Window, standalone?: { source: string, root?: string }) {
+async function prepareOne(job: Choice, step: Step, host: Host, window: Window, recheck: Recheck, standalone?: { source: string, root?: string }) {
   const { current } = window
   const { op, expectedGeneration, ttlMs, branch } = step
   let phase = 'check assignment'
@@ -124,10 +146,14 @@ async function prepareOne(job: Choice, step: Step, host: Host, window: Window, s
     const digest = packetDigest(text)
     if (!digest || !current()) return 'check instructions'
 
-    phase = 'reconcile reservation'
-    const assignment = host.desk.reserve({
+    phase = 'refresh queue'
+    const assignment = await reserveSelected({
       ...footprint(job), repoId: host.repoId, holder: job.worker, action: 'acquire',
       op, expectedGeneration, ttlMs, base: job.base, packetDigest: digest,
+    }, host, page => {
+      const reason = recheck(page) ?? (current() ? undefined : 'refresh snapshot')
+      if (!reason) phase = 'reconcile reservation'
+      return reason
     })
     if (typeof assignment === 'string') return assignment
     const active = () => live(host, assignment, window)
@@ -179,13 +205,20 @@ export async function prepareStandalone(snapshot: Batch, draft: Step, source: st
     !/^aiur\/[1-9]\d*-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(step.branch)) return hold('check follow-up')
   const mandate = { repoId: host.repoId, base: batch.revision, source, job: batch.jobs[0], step }
   const window = availability(selected, batch, host, () => same(host.approval(step.op), mandate))
-  const item = await prepareOne(selected, step, host, window, { source, root: host.trustedRoot })
+  const item = await prepareOne(selected, step, host, window, page => {
+    const queue = readQueue(page, batch.revision)
+    if (!queue) return 'refresh queue'
+    // A queued ticket keeps its place. A separate mandate cannot move it forward.
+    return queue.position(selected.number) ? 'select from the queue' : queue.busy(selected.number, selected.scopes, selected.operation)
+  }, { source, root: host.trustedRoot })
   if (typeof item === 'string') return hold(item)
   return { ready: [item], held: [] }
 }
 
 /**
- * Prepare already authorized, active maintainers. Use one serialized lead per assignment operation.
+ * Prepare already authorized, active workers from the current Build Queue. Each reservation repeats the selection first.
+ * `refresh queue` means that another job now comes first for this worker. Plan again without asking anyone.
+ * Use one serialized lead per assignment operation.
  * A ready result is a handoff for the selected worker only. It does not prove delivery or launch.
  */
 export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: ReadonlyMap<number, Step>, host: Host): Promise<Result> {
@@ -193,11 +226,13 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
   // Count every role before a decline can remove the other holder of an ambiguous key.
   const counts = new Map<string, number>()
   for (const step of drafts.values()) if (step?.op) counts.set(step.op, (counts.get(step.op) ?? 0) + 1)
-  const plan = host.preflight ? selectTeam(batch, catalog, host.now.bind(host), host.preflight, number => {
+  const plan: ReturnType<typeof selectTeam> = host.preflight ? selectTeam(batch, catalog, host.now.bind(host), host.preflight, number => {
     const op = drafts.get(number)?.op
     if (!op || counts.get(op) !== 1) return 'check operation'
     if (host.desk.lookup(op)) return 'recover existing operation'
   }) : planTeam(batch, catalog, host.now())
+  const basis: Basis = plan.basis ?? { batch }
+  const confirmed = new Set<number>()
   const result: Result = { ready: [], held: [...plan.held] }
   if (plan.problem) return { ...result, problem: plan.problem }
   const outcomes = await Promise.all(plan.choices.map(async job => {
@@ -207,7 +242,14 @@ export async function prepareTeam(snapshot: Batch, catalog: Catalog, steps: Read
       return { number, reason: 'check operation' }
     }
     const window = availability(job, batch, host)
-    const outcome = await prepareOne(job, step, host, window)
+    const outcome = await prepareOne(job, step, host, window, page => {
+      // Repeat the whole selection. Claims from this pass already have their place in it.
+      const queue = { ...page, claims: page.claims?.filter(claim => !confirmed.has(claim.issue)) }
+      const fresh = planTeam({ ...basis.batch, queue }, catalog, host.now(), basis.pending)
+      if (fresh.problem) return fresh.problem
+      if (!fresh.choices.some(choice => choice.number === number && choice.worker === job.worker)) return 'refresh queue'
+      if (job.operation !== 'review') confirmed.add(number)
+    })
     return typeof outcome === 'string' ? { number, op: step.op, reason: outcome } : { number, outcome, window }
   }))
   const checked = outcomes.map(row => row.reason === undefined && live(host, row.outcome.assignment, row.window))
