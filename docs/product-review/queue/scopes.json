@@ -85,5 +85,145 @@
       "9069": 9445,
       "9070": 9465
     }
+  },
+  "10465": {
+    "files": [
+      "components/group-build-order/examples/VERIFY-10465.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 1/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10466": {
+    "files": [
+      "components/group-queue/examples/VERIFY-10466.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 2/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10467": {
+    "files": [
+      "components/group-tickets/examples/VERIFY-10467.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 3/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10468": {
+    "files": [
+      "components/work-claims/examples/VERIFY-10468.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 4/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10469": {
+    "files": [
+      "components/group-tracker/examples/VERIFY-10469.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 5/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10470": {
+    "files": [
+      "components/group-intake/examples/VERIFY-10470.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 6/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10471": {
+    "files": [
+      "components/event-journal/examples/VERIFY-10471.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 7/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10472": {
+    "files": [
+      "components/repository-mirror/examples/VERIFY-10472.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 8/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10473": {
+    "files": [
+      "components/group-triggers/examples/VERIFY-10473.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 9/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10474": {
+    "files": [
+      "components/group-workflow/examples/VERIFY-10474.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 10/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10475": {
+    "files": [
+      "components/workspace-prewarming/examples/VERIFY-10475.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 11/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10476": {
+    "files": [
+      "components/host-capacity/examples/VERIFY-10476.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 12/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10477": {
+    "files": [
+      "components/group-scheduler/examples/VERIFY-10477.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 13/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10478": {
+    "files": [
+      "components/group-telemetry/examples/VERIFY-10478.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 14/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10479": {
+    "files": [
+      "components/run-snapshots/examples/VERIFY-10479.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 15/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10480": {
+    "files": [
+      "components/attention-inbox/examples/VERIFY-10480.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 16/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10481": {
+    "files": [
+      "components/fleet-view/examples/VERIFY-10481.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 17/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10482": {
+    "files": [
+      "components/message-delivery/examples/VERIFY-10482.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 18/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10483": {
+    "files": [
+      "components/build-activity-board/examples/VERIFY-10483.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 19/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
+  },
+  "10484": {
+    "files": [
+      "components/ticket-details/examples/VERIFY-10484.md"
+    ],
+    "needs": {},
+    "ownerAction": "Read-only comparison 20/20 assigned in #10405. Return notes to Carmen. File work requires a separate release and confirmed claim."
   }
 }

@@ -153,6 +153,8 @@ const md=[
   '',
   '**[Donate offers]('+query+') · '+offers.length+' of '+order.length+' tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).',
   '',
+  "**[Carmen’s 20 verification tickets](https://github.com/aiur-team/aiur/issues/10405#issuecomment-8272163326)** are reserved for her agent. Start at the first unfinished row, skip blockers and return notes to Carmen. No file claim is needed for these comparisons. Other contributors should skip these rows.",
+  '',
   'The [return files](scopes.json) describe the next deliverables. Only a confirmed claim allows editing.',
   '',
   '## Checks awaiting shared pickup',
