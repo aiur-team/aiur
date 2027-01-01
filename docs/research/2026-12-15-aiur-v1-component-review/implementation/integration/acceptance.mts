@@ -63,7 +63,7 @@ export function runtimeReview(id:string, text:string){
 // The filing and the receipts keep the earlier sentence.
 const replacement=[
   'R leaves the open list only after its owner confirms the matching Command.',
-  'A revision of R leaves the open list only after its owner confirms the matching Command or a newer current revision of R. A replacement creates no decision. An answered revision keeps its Command, which never removes a newer one. A missing row, partial or conflicting history or a silent owner proves no replacement and leaves a gap.'
+  'A revision of R leaves the open list only after its owner confirms the matching Command or a newer current revision of R. A replacement creates no decision. An answered revision keeps its Command, which never removes a newer one. A missing row alone proves no replacement. Missing coverage, conflicting copies or a silent owner leaves a gap.'
 ]
 function replacementReview(id:string, text:string){
   if(id!=='V1-36-D')return text

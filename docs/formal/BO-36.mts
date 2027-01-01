@@ -37,8 +37,8 @@ export const contract = {
     'A panel shows its last read. A newer revision appears at the next read, not by itself.',
     'A handler who lost access keeps the case until an operator gives it to the other one.',
     'The time between the end of access at the source and the notice to the panel (live check).',
-    'Missing, partial or conflicting history of a Request. It proves no replacement, so the old revision stays with a gap. The panel test of #9198 covers damaged history. This model has none.',
-    'The panel of #9198. Until #10794 lands, an open panel keeps an unanswered old revision beside the newer one, with a conflict and a source gap.',
+    'Damaged history of a Request. This model has none. An open panel keeps the old card with a gap while Request cannot confirm that it was answered or replaced (panel test of #9198). A fresh panel has no old card.',
+    'How an open panel joins its old cards with a new read. At V1 383e2f9f it keeps an unanswered old revision beside the newer one, with a conflict and a source gap. #10794 is the separate check of the panel.',
     'Which case matters most (a judgment), the text of a case, the answer itself (BO-15), and chat membership (BO-49).',
   ],
   tickets: {
