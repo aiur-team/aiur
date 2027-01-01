@@ -1,4 +1,4 @@
-import { describeBatch, observeCapacity, projectPairs } from './start.mjs'
+import { checkProjection, describeBatch, observeCapacity, projectPairs } from './start.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -163,6 +163,12 @@ const publicPage={queue,project,revision,base,taken,mode,availability,order,hold
   dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
   donations}
 
+// The planning snapshot carries a read-only observation. The journal stays with the lead.
+if (src.claimsDigest !== undefined) {
+  const { pickupQueue } = await import(new URL('donate/queue.ts',root))
+  const records = process.argv[3] ? JSON.parse(readFileSync(process.argv[3],'utf8')) : JSON.parse(local('queue.json')).claims
+  publicPage.claims = checkProjection(publicPage,records,src.claimsDigest,pickupQueue)
+}
 const capacity=await observeCapacity(root,publicPage,[...inReview.keys()])
 const md=[
   '# Aiur V1 build order and queue',
@@ -176,6 +182,7 @@ const md=[
   '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent tickets. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. They exclude open PR paths and assume one available worker per unheld scope.',
   '',
   describeBatch(capacity.selected,rows),
+  ...(publicPage.claims ? ['', '**Work Claims** · '+publicPage.claims.length+' unresolved reservations in this [snapshot](queue.json). Expired work stays held until the desk records a return or reconciliation. This view cannot grant an assignment.'] : []),
   '',
   '**Already working?** A file hold protects the writer. It can coexist with an independent check that needs no held step. Skip covered questions unless changed inputs affect the answer. Save the result privately and start the next eligible action in the same turn. A report cannot release files or change rank.',
   '',

@@ -123,3 +123,29 @@ test('publication catches missing holds without storing a second set of claims o
   assert.throws(() => publicationGaps(candidate,page.base,{snapshot(){ throw Error('read interrupted') }},readQueue))
   assert.throws(() => publicationGaps({...candidate,mode:'open'},page.base,{snapshot:()=>({outstanding:[]})},readQueue))
 })
+
+test('the planning projection binds the public fields to this observation and never opens pickup', async () => {
+  const { createHash } = await import('node:crypto')
+  const { pathToFileURL } = await import('node:url')
+  const { pickupQueue } = await import(new URL('donate/queue.ts',pathToFileURL(process.cwd() + '/components/')))
+  const { checkProjection } = await import('./start.mjs')
+  const digest = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex')
+  const issue = Number(page.holds.find(id => page.donations[id].files.length > 0))
+  const row = { issue, op:'a'.repeat(64), packetDigest:'b'.repeat(64), generation:'2',
+    files:[page.donations[issue].files[0]], expiresAtMs:5 }
+  const recorded = [row]
+  const before = structuredClone(page)
+  const check = (rows, hash=digest(rows)) => checkProjection(page,rows,hash,pickupQueue)
+  assert.deepEqual(check(recorded),recorded)
+  assert.deepEqual(check([]),[])
+  assert.throws(() => check([],digest(recorded)))
+  assert.throws(() => check([{...row,holder:'example'}]))
+  assert.throws(() => check([{...row,op:'not a public identifier'}]))
+  assert.throws(() => check([{...row,files:['unaccounted.ts']}]))
+  assert.throws(() => check([row,row]))
+  assert.throws(() => checkProjection({...page,holds:[]},recorded,digest(recorded),pickupQueue))
+  assert.throws(() => checkProjection({...page,mode:'pickup'},recorded,digest(recorded),pickupQueue))
+  assert.deepEqual(page,before)
+  assert.equal(page.availability.claimable,0)
+  if (input.claimsDigest) assert.deepEqual(checkProjection(page,page.claims,input.claimsDigest,pickupQueue),page.claims)
+})

@@ -57,6 +57,18 @@
     },
     "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
   },
+  "10408": {
+    "files": [
+      "components/group-intake/examples/OUTCOMES.md",
+      "components/group-intake/src/submit.ts",
+      "components/group-tracker/src/submission.ts",
+      "scripts/packages/cases/correction-notices.handoff.test.mjs"
+    ],
+    "needs": {
+      "9088": 9450
+    },
+    "ownerAction": "These four files are the unresolved reservation. The six files of PR #10439 are held independently. Reconcile both before any edit or reassignment."
+  },
   "10456": {
     "files": [
       "components/donate/host.mts",
@@ -175,19 +187,6 @@
       "9094": 9897,
       "9276": 9746,
       "9277": 9759
-    }
-  },
-  "10542": {
-    "files": [
-      "components/group-intake/examples/repair-pickup.mts",
-      "components/group-intake/examples/repair-pickup.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9088": 9450,
-      "9090": 9477,
-      "9091": 9925,
-      "9094": 9897
     }
   },
   "10544": {

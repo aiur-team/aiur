@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.58",
-  "base": "ff48201b03d56b0c607e791d259d0dae7cd3ee1c",
-  "taken": "2027-01-01 08:20:44 UTC",
+  "revision": "2027-01-01.59",
+  "base": "300de75c724bf769583aa41de8c235f3fa800ed0",
+  "taken": "2027-01-01 08:26:47 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 95,
+    "queued": 94,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -52,7 +52,6 @@
     "10415",
     "10153",
     "10541",
-    "10542",
     "10544",
     "10555",
     "10559",
@@ -148,7 +147,6 @@
     "10415",
     "10153",
     "10541",
-    "10542",
     "10544",
     "10555",
     "10559",
@@ -277,7 +275,6 @@
     "10512": 3,
     "10538": 1,
     "10541": 2,
-    "10542": 2,
     "10544": 2,
     "10553": 1,
     "10555": 2,
@@ -333,7 +330,6 @@
       "10498",
       "10512",
       "10541",
-      "10542",
       "10544",
       "10553",
       "10555",
@@ -1551,12 +1547,19 @@
       "scope": "Intake correction",
       "outcome": "Recover PR #10439 and stopped work at 09:00 UTC. Deliver the changed check to the actual worker before reporting it covered. Replay a change that remains blocked.",
       "holds": [
-        "Awaiting exact return files",
         "PR #10439",
         "reserved · cloud-v1-claude"
       ],
-      "files": [],
-      "needs": {}
+      "files": [
+        "components/group-intake/examples/OUTCOMES.md",
+        "components/group-intake/src/submit.ts",
+        "components/group-tracker/src/submission.ts",
+        "scripts/packages/cases/correction-notices.handoff.test.mjs"
+      ],
+      "needs": {
+        "9088": 9450
+      },
+      "ownerAction": "These four files are the unresolved reservation. The six files of PR #10439 are held independently. Reconcile both before any edit or reassignment."
     },
     "10412": {
       "reports": [
@@ -1972,10 +1975,10 @@
       "offered": true,
       "title": "Tickets · Measure the served build across a user check before crediting delivery",
       "scope": "Served evidence reader",
-      "outcome": "Correct two failures on #10577. A history boundary can lose a change within one millisecond. A saved future observation can hide newer checks.",
+      "outcome": "Check #10577 on return to the saved clock time after a newer observation. Retain the two-file PR hold.",
       "holds": [
         "PR #10577",
-        "active · Cloud F"
+        "review · Cloud F"
       ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
@@ -1985,31 +1988,6 @@
         "9094": 9897,
         "9276": 9746,
         "9277": 9759
-      }
-    },
-    "10542": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10542#issuecomment-8275086911"
-      ],
-      "question": "Does an open tracker row still justify a new repair claim after the promised behavior has returned?",
-      "offered": true,
-      "title": "Intake · Recheck that a shared repair is still needed when the worker claims it",
-      "scope": "Repair pickup",
-      "outcome": "Recheck the shared repair at claim time. Two reports still produce one lease and restored behavior no longer starts a repair.",
-      "holds": [
-        "PR #10581",
-        "review · Cloud D"
-      ],
-      "files": [
-        "components/group-intake/examples/repair-pickup.mts",
-        "components/group-intake/examples/repair-pickup.test.mts"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9088": 9450,
-        "9090": 9477,
-        "9091": 9925,
-        "9094": 9897
       }
     },
     "10544": {
@@ -2311,5 +2289,111 @@
         "10366": 10402
       }
     }
-  }
+  },
+  "claims": [
+    {
+      "issue": 10408,
+      "op": "41292826643a6f658ce237bbd3ab39a6600ee6b1b685a0383661047a6ed31344",
+      "generation": "3",
+      "expiresAtMs": 1798754463411,
+      "files": [
+        "components/group-intake/examples/OUTCOMES.md",
+        "components/group-intake/src/submit.ts",
+        "components/group-tracker/src/submission.ts",
+        "scripts/packages/cases/correction-notices.handoff.test.mjs"
+      ],
+      "packetDigest": "d704c61e104d13a041ada5fe0ce873614c011f119f091b1b3e4c078de7a4d399"
+    },
+    {
+      "issue": 10553,
+      "op": "709a1f345deec0169511ac8165592640bec253982edee8424cf93b269917cc7b",
+      "generation": "1",
+      "expiresAtMs": 1798794655688,
+      "files": [
+        "components/group-scheduler/examples/available.mts",
+        "components/group-scheduler/examples/available.test.mts"
+      ],
+      "packetDigest": "2d9dc2c008bb1f92d74ae5ef49b7ed6fa9d399760f88b0f2bdda4fc8ca919e80"
+    },
+    {
+      "issue": 10559,
+      "op": "a71fd31c1081e187e24decc8664c4ed7233a1e90a447fd4da6d93bd30d37e577",
+      "generation": "1",
+      "expiresAtMs": 1798797011359,
+      "files": [
+        "components/dashboard/build-ticket-map.test.ts",
+        "components/dashboard/src/build-ticket-views.ts"
+      ],
+      "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
+    },
+    {
+      "issue": 10561,
+      "op": "6f3768200c5b46b022fc4bbf8abf04f27f02a4582d1d8ace9e86e1de911051fb",
+      "generation": "1",
+      "expiresAtMs": 1798797443150,
+      "files": [
+        "components/dashboard/build-ticket-links.test.ts",
+        "components/dashboard/src/build-links.ts"
+      ],
+      "packetDigest": "5e43919dbbdd9ffb27968be3a1d1eb728dd71da7f30e293bbc0b3e4e88566420"
+    },
+    {
+      "issue": 10456,
+      "op": "dd05596f95d11402acc21413f75db631efbc7da1936c1e99b5ba65da2c64071f",
+      "generation": "6",
+      "expiresAtMs": 1798797568943,
+      "files": [
+        "components/donate/HOST.md",
+        "components/donate/host.mts",
+        "components/donate/host.test.mts"
+      ],
+      "packetDigest": "db4c03a275395e3ad520a8a25ed9df4064f4c8fc20f16c46f4e6426dc6b7237d"
+    },
+    {
+      "issue": 10573,
+      "op": "731816a2d20380c490d1a464ce70fc473d38dcbd2e0304a21dc2a40a8c102153",
+      "generation": "1",
+      "expiresAtMs": 1798798075017,
+      "files": [
+        "components/group-triggers/examples/repair-receipts.mts",
+        "components/group-triggers/examples/repair-receipts.test.mts"
+      ],
+      "packetDigest": "41a965f825c7467463b65138058f9f2029986dde2db720dfd42472ea74733d38"
+    },
+    {
+      "issue": 10574,
+      "op": "5c5765db958a2cf4bf96f3fee71a5927a932ecb809dfedf98ec9f8bde7fc4fb3",
+      "generation": "1",
+      "expiresAtMs": 1798798480760,
+      "files": [
+        "components/group-triggers/examples/ready-inbox.mts",
+        "components/group-triggers/package.json",
+        "components/group-triggers/ready-inbox.ts",
+        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+      ],
+      "packetDigest": "a72081579765c4ae0c4323f4874e21bdedaab8284fc895bae786e07470cf152b"
+    },
+    {
+      "issue": 10580,
+      "op": "edca5fc1a2ac48216345e07500dc1aed84b6f57e13fd3b8fe4e87fb2c971297c",
+      "generation": "1",
+      "expiresAtMs": 1798798480951,
+      "files": [
+        "components/group-scheduler/examples/contributor.test.mts"
+      ],
+      "packetDigest": "859b9c9d10fa6ac714d89f1df962f1454e549e51fb871fbafccb7291745deb74"
+    },
+    {
+      "issue": 10562,
+      "op": "877dd0f0b9fe1016dcdbbcc55cc03c2ea3446f47aa5e051ad365cf4b695cdd9e",
+      "generation": "2",
+      "expiresAtMs": 1798798609497,
+      "files": [
+        "components/spend-limits/test/correction.test.ts",
+        "docs/formal/BO-25.mts",
+        "docs/formal/BO-25/ledger.mts"
+      ],
+      "packetDigest": "dc8a8150a5715131d9a2f7f8aa76f54a6e62e4c6e6418adcb481071752e52633"
+    }
+  ]
 }

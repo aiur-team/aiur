@@ -57,3 +57,11 @@ The public replay cannot see an unpublished reservation. The coordinator checks 
 The check returns only public ticket numbers whose new-work scopes would collide. A claimed ticket, a paired task, an overlapping file or an assignment with no ticket can all stop an offer. An expired or returned writer stays held until the desk records release or reconciliation. A later report alone cannot clear it. The check cannot change rank, start work, publish claims or replace a live decision.
 
 Run `node --test /path/to/handoff/docs/product-review/queue/order.test.mjs` from the trusted V1 checkout alongside the replay. It uses a synthetic desk.
+
+### Compare the public claims
+
+The optional `claims` field in [queue.json](queue.json) is one observation of the existing Work Claims desk. The public fields are issue, exact files, generation, expiry, operation digest and packet digest. The lead uses the existing `openLead.claims()` operation under its shared decision lock. Private worker names, checkout directories, local permissions and journal contents stay off the page. A ticketless operation still holds its files during the lead check. The claim list has no rank.
+
+In planning mode the helper ignores these rows for pickup. Every outstanding ticket in the order also needs an explicit queue hold. The lead compares the public projection with the live desk immediately before pushing. [The inputs](sources.json) record its digest. To replay an existing snapshot, run the same command as above. The checker verifies the digest, public shape, exact paths and holds without opening the desk. It cannot prove that a worker has since stopped.
+
+To regenerate a planning snapshot, record the digest of the current projection as `claimsDigest` in the new inputs. Use the SHA-256 of the UTF-8 JSON array from `JSON.stringify` without a final newline. The optional second argument after the output directory is a local file containing just that exported public array. Never supply a private journal. Compare the generated page with the desk again under the lock. Keep any disagreement on hold. Live mode belongs to the separately agreed [trial](TRIAL.md).

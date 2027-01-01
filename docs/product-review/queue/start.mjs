@@ -1,5 +1,6 @@
 // Offline planning exercise only. The shipped Scheduler selects, the published queue supplies every rank.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 /** A closed issue has no new rank. Its existing coordination edge still protects the surviving partner. */
 export function projectPairs(pairs, open) {
@@ -117,4 +118,21 @@ export function publicationGaps(page,base,desk,readQueue) {
     assert(Array.isArray(files) && files.length && [...files].every(named),'check the file scope')
     return view.busy(n,files,'code') || files.some(file => other.has(file))
   })
+}
+
+/** Only the public projection from openLead.claims() is a valid addition to a planning snapshot. */
+export function checkProjection(page,rows,digest,pickupQueue) {
+  assert.equal(page.mode,'planning')
+  assert(Array.isArray(rows))
+  assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'),digest,'claim snapshot changed')
+  // Use the shipped reader to check the public form. Its planning read deliberately ignores the claims.
+  // This transient object has no transport and cannot be written or used to reserve work.
+  pickupQueue({...page,mode:'pickup',claims:rows})
+  for (const item of rows) {
+    assert.deepEqual(Object.keys(item).sort(),['expiresAtMs','files','generation','issue','op','packetDigest'])
+    if (!page.order.includes(String(item.issue))) continue // Returned work can outlive a closed ticket.
+    assert(page.holds.includes(String(item.issue)),'claim missing a queue hold')
+    assert(item.files.every(path => page.donations[item.issue].files.includes(path)),'claimed file missing from scope')
+  }
+  return rows
 }
