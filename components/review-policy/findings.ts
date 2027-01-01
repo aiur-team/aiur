@@ -59,7 +59,11 @@ export function reviewFindings(input: FindingsInput, simulate?: Risk) {
   return { ...review, ...decide(policy.threshold), ...(simulate !== undefined && { forecast: decide(simulate) }) }
 }
 
-/** Bind the review to the target the worker or reviewer saw. Supply authenticated facts again at submission. */
+/**
+ * Bind the review to the target the worker or reviewer saw. Supply authenticated facts again at submission.
+ * @returns `evaluated` names the ticket that the host gave as the assignment, or null. Linked tickets never count as one.
+ * It stays outside the receipt, whose decision a queue saves and compares. It does not prove that the assignment is still current.
+ */
 export function reviewForLanding(input: FindingsInput, scope: {
   branch: string, base: string, queued: boolean, dropsOldApprovals: boolean, objections: readonly string[]
 }) {
@@ -94,5 +98,7 @@ export function reviewForLanding(input: FindingsInput, scope: {
     : { ...identity, mode, attestedHead: input.attestedHead, handoffHead: input.handoffHead }
   const receipt = { repo, branch, base, pr, head, policyRev, approved: !reasons.length,
     independentHuman: approvedBy !== undefined, decision }
-  return { kind: 'resolved', reasons, receipt } as const
+  // The policy ignores a blank ticket, so it is no assignment here either.
+  const ticket = input.ticket?.trim() ? input.ticket : null
+  return { kind: 'resolved', reasons, receipt, evaluated: { repository: repo, ticket } } as const
 }
