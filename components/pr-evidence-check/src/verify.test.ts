@@ -96,6 +96,37 @@ test('incomplete identities, unordered retries and contradictory observations ca
   assert.deepEqual(report(input([tests], [{ ...green, order: undefined }])).satisfied, [testId])
 })
 
+test('three receipts for one attempt get the same verdict in every order', () => {
+  const again = { ...green, order: 2 }, queued = { ...green, result: 'queued' }, next = { ...green, attempt: 'b', order: 2 }
+  const unordered = { ...green, order: undefined }
+  const cases: [string, Receipt[], string][] = [
+    ['a contradiction, and the attempt at a second order', [green, again, queued], 'invalidEvidence'],
+    ['a contradiction, and the attempt without an order', [green, queued, unordered], 'invalidEvidence'],
+    ['a contradiction without any order', [unordered, { ...unordered, result: 'queued' }, next], 'invalidEvidence'],
+    ['a contradiction, and a newer attempt', [green, queued, next], 'invalidEvidence'],
+    ['a contradiction, and an older attempt', [{ ...next, order: 0 }, green, queued], 'invalidEvidence'],
+    ['a contradiction, and a negative order', [green, queued, { ...green, order: -1 }], 'attempt order'],
+    ['a contradiction, and an empty attempt', [green, queued, { ...green, attempt: '' }], 'attempt order'],
+    ['one attempt at two orders, one of them twice', [green, green, again], 'attempt order'],
+    ['one attempt at two orders with different results', [green, green, { ...queued, order: 2 }], 'attempt order'],
+    ['two orders, and an older attempt', [{ ...next, order: 0 }, green, again], 'attempt order'],
+    ['two attempts at one order', [green, { ...next, order: 1 }, green], 'attempt order'],
+    ['two attempts, one without an order', [green, { ...next, order: undefined }, green], 'attempt order'],
+    ['three exact copies', [green, { ...green }, { ...green }], 'satisfied'],
+    ['an exact copy without an order', [unordered, { ...unordered }, { ...unordered }], 'satisfied'],
+    ['a copy, and a newer queued attempt', [green, { ...green }, { ...next, result: 'queued' }], 'pending'],
+    ['a contradiction on another head', [green, { ...green, sha: 'A' }, { ...queued, sha: 'A' }], 'satisfied'],
+    ['a contradiction in another PR', [green, { ...green, pr: 8 }, { ...queued, pr: 8 }], 'satisfied'],
+  ]
+  for (const [name, rows, expected] of cases) for (const [i, j, k] of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+    const own = (row: Receipt) => ({ ...row, scopeHash: subject.scopeHash, policyRev: 'P', pr: row.pr ?? 7 })
+    const data = input([{ ...tests, scope: 'pr' }], [rows[i], rows[j], rows[k]].map(own)), result = verify(data)
+    const verdict = typeof result === 'string' ? result : result.satisfied.length ? 'satisfied' : result.reasons?.[0].reason
+    assert.equal(verdict, expected, name + ' ' + i + j + k)
+    assert.deepEqual(report({ ...data, checksComplete: false }).reasons, [{ requirement: testId, reason: 'incomplete listing' }], name)
+  }
+})
+
 test('invalid subjects and ambiguous or empty policies cannot claim coverage', () => {
   const valid = input([tests], [green])
   for (const change of [{ head: ' ' }, { repo: '' }, { pr: 0 }, { pr: NaN }, { pr: 1.5 },

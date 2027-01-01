@@ -69,25 +69,20 @@ function possiblyOurs(row: Receipt, rule: Requirement, input: Inspection) {
 const fields = ['repo', 'sha', 'kind', 'context', 'producer', 'result', 'pr', 'scopeHash', 'policyRev',
   'checkRef', 'digest', 'descriptionRev'] as const
 
+// Each question looks at the whole group, so the order of the receipts never decides.
 function newest(rows: Receipt[]) {
-  const attempts = new Map<string, Receipt>()
-  const orders = new Set<number>()
-  let latest: Receipt | undefined
+  if (rows.some(({ attempt, order }) => !text(attempt) || order !== undefined && (!Number.isSafeInteger(order) || order < 0)))
+    return 'attempt order'
+  const placed = new Map<string, Receipt>()
   for (const row of rows) {
-    if (!text(row.attempt) || (row.order !== undefined && (!Number.isSafeInteger(row.order) || row.order < 0)))
-      return 'attempt order'
-    const prior = attempts.get(row.attempt)
-    if (prior) {
-      if (prior.order !== row.order) return 'attempt order'
-      if (fields.some(field => prior[field] !== row[field])) return 'invalidEvidence'
-      continue
-    }
-    attempts.set(row.attempt, row)
-    if (row.order !== undefined) orders.add(row.order)
-    if (!latest || (row.order ?? 0) > (latest.order ?? 0)) latest = row
+    const place = JSON.stringify([row.attempt, row.order]), prior = placed.get(place)
+    if (prior && fields.some(field => prior[field] !== row[field])) return 'invalidEvidence'
+    placed.set(place, prior ?? row)
   }
-  if (!latest || attempts.size > 1 && orders.size !== attempts.size) return 'attempt order'
-  return latest
+  const [first, ...others] = placed.values()
+  const attempts = new Set(rows.map(row => row.attempt)), orders = new Set(rows.map(row => row.order))
+  if (others.length && (attempts.size < placed.size || orders.size < placed.size || orders.has(undefined))) return 'attempt order'
+  return others.reduce((latest, row) => row.order! > latest.order! ? row : latest, first)
 }
 
 /** Whether the provider reports an active check. An unrecognized result never establishes success or idleness. */
