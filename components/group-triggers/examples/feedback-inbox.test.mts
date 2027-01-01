@@ -82,9 +82,9 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       if (!saved) return
       const read = readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: reads })
       const known = typeof read === 'string' ? read : read.receipt
-      // A hold and a preview that was only saved were never issued, so nothing waits for their reader.
-      // A record that says it woke the writer, but lost its issuance, proves nothing.
-      return !saved.issued && 'wake' in saved.status && !saved.status.wake && ['held', 'unavailable'].includes(known) ? undefined : known
+      // A hold and a saved preview were never issued, so nothing waits for their reader. Any other record without its issuance is damaged.
+      const { issued, status } = saved, unsent = !issued && 'wake' in status && !status.wake && ['held', 'unknown'].includes(status.receipt)
+      return unsent && known !== 'consumed' ? undefined : known
     },
     ...more,
   }
@@ -212,7 +212,7 @@ test('a pause or partial evidence holds F3 until it ends', async t => {
 test('a second finding of the same repair waits until the first is read, and an unknown delivery is never sent again', async t => {
   const run = open(await start(t))
   assert.deepEqual(await run.sweep([...page, F4]), done)
-  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown', 'F4 locked'])
+  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown', 'F4 held'])
   run.reads('F3')
   for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F4 unknown'])
   const { sent, booked } = run.inbox.read()
@@ -226,7 +226,7 @@ test('a message that is only delivered, failed, superseded or contradicting reso
     assert.deepEqual(await run.sweep([...page, F4]), done)
     await run.reconcile()
     run.reads('F3', ...ends)
-    for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 ' + (ends[1] ? 'conflict' : ends[0]), 'F4 locked'])
+    for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 ' + (ends[1] ? 'conflict' : ends[0]), 'F4 held'])
     assert.deepEqual([run.inbox.read().sent, run.open()], [['F1', 'F3'], ['F2', 'F3', 'F4']])
     run.close()
   }
@@ -320,6 +320,18 @@ test('F3 goes out on the newest wait if the writer parks again while F1 is in do
   run.reads('F1')
   assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
   assert.deepEqual([...run.inbox.read().findings.values()].map(row => row.signal?.wait), ['park-1', undefined, 'park-3'])
+  run.close()
+})
+
+test('F4 goes out on the newest wait if the writer reads F3 and parks again on the same head', async t => {
+  const run = open(await start(t))
+  assert.deepEqual(await run.sweep([...page, F4]), done)
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown', 'F4 held'])
+  run.reads('F3')
+  publish(run, 'park-3')
+  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F4 unknown'])
+  const { sent, booked } = run.inbox.read()
+  assert.deepEqual([sent, booked.length], [['F1', 'F3', 'F4'], 3])
   run.close()
 })
 
