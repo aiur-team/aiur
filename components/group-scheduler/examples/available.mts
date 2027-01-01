@@ -1,0 +1,152 @@
+import type { openDesk } from '../../work-claims/examples/desk.mts'
+import type { Batch } from './maintainers.mts'
+import type { QueuePage } from './queue.mts'
+import { prepareTeam, type Host, type Step } from './team.mts'
+
+type Result = Awaited<ReturnType<typeof prepareTeam>>
+type Desk = Pick<ReturnType<typeof openDesk>, 'snapshot' | 'lookup'>
+type Held = ReturnType<Desk['snapshot']>['outstanding'][number] & { worker: string }
+
+/** The Scheduler's host, for workers with one slot each. `queue` gives the published page. This module joins the claims of the desk. */
+export type AvailableHost = Host & {
+  /**
+   * The worker behind an offer name or a holder at the desk, also behind a donor or a second name. It stays private in the host.
+   * Return nothing if it is not known. Keep the name of everybody who still holds something, also after they left. One unknown
+   * holder stops all new work until the host can name it, or the desk has released or reconciled that operation.
+   */
+  worker(name: string): string | undefined
+  /**
+   * Read tickets, PRs, capacity, offers and saved steps anew. A step keeps its operation until the desk has settled it.
+   * Keep every open PR with its files in the batch, also after its writer became free. Read the steps first and the PRs last.
+   * Work that is taken and released within one read is not seen here.
+   */
+  batch(): Promise<{ batch: Batch, steps: ReadonlyMap<number, Step> }>
+}
+
+/**
+ * Everything that the desk has not released, with the worker who holds it. Expired, returned and unconfirmed deliveries count, and so do reviews.
+ * It throws with the operation if its holder is unknown, because that could be anybody.
+ */
+export function occupied(desk: Desk, worker: AvailableHost['worker']): Held[] {
+  return desk.snapshot().outstanding.map(row => {
+    const holder = desk.lookup(row.op)?.assignment.holder, name = holder && worker(holder)
+    if (!name) throw Error('unknown holder of ' + row.op)
+    return { ...row, worker: name }
+  })
+}
+
+/** Add each ticket claim of the desk to the published page. Reviews and other operations hold no ticket. */
+function join(page: QueuePage, rows: readonly Held[]): QueuePage {
+  const tickets = rows.filter(row => /^[1-9]\d*$/.test(row.workKey))
+  return { ...page, claims: [...page.claims, ...tickets.map(row => ({ issue: Number(row.workKey), files: row.scopes }))] }
+}
+
+// Nothing was reserved, because something changed. A later choice can go on.
+const again = /^(refresh .*|lost|blocked)$/
+const unavailable = (error: unknown) => 'check availability: ' + (error instanceof Error ? error.message : 'no answer')
+
+/**
+ * Prepare work for the workers who hold nothing at the desk. The Scheduler alone selects, and the desk alone records.
+ * If somebody takes the worker of a job, this job and all later ones of the plan are not reserved. If somebody takes a ticket or its
+ * files, only that job is not. Then everything is read again and the Scheduler chooses again. A worker that `current` refuses twice
+ * in a row for a job is left out for that job. A lowered limit counts at once, but it cannot tell whose start it already contains. So a rival's
+ * start that it counts can hide one of ours, and the limit is then passed by one.
+ * @param rounds - How often to choose. After the last one the rest stays held with its reason. Each job that is always refused ahead of a
+ * worker takes two rounds.
+ * @returns The handoffs of all rounds that are still live now. A round that cannot read the availability prepares nobody.
+ */
+export async function prepareAvailable(catalog: Parameters<typeof prepareTeam>[1], host: AvailableHost, rounds = 3): Promise<Result> {
+  type Job = Parameters<Host['current']>[0]
+  const ready = new Map<number, { item: Result['ready'][number], job: Job, until: number }>()
+  /** Jobs of this call that the desk still has and that are not ready. Their worker and files stay taken. */
+  const kept = new Map<number, Result['held'][number]>(), started = new Set<number>(), refused = new Map<number, string[]>()
+  let held: Result['held'] = [], jobs = new Map<number, { job: Job, op?: string }>(), problem: string | undefined, allowance: number | undefined
+  const attempt = <T,>(get: () => T) => { try { return get() } catch { return } }
+  const read = () => occupied(host.desk, host.worker), named = (name: string) => attempt(() => host.worker(name))
+
+  for (let round = 0; round < rounds; round++) {
+    let fresh: Awaited<ReturnType<AvailableHost['batch']>> | undefined
+    try {
+      // Work that is released while the batch is read may have a PR that the batch does not show. It still counts in this round.
+      const first = attempt(read)
+      fresh = await host.batch()
+      const last = read()
+      if (!first) throw Error('no reading before the batch')
+      const gone = first.filter(row => !last.some(({ op }) => op === row.op)), before = [...last, ...gone]
+      let changed = gone.length > 0
+
+      // The desk tells which jobs of the last round it has, also when their reply was lost.
+      const has = (op?: string) => last.some(row => row.op === op)
+      for (const [number, { op }] of kept) if (!has(op)) kept.delete(number)
+      for (const [number, { job, op }] of jobs) {
+        if (!ready.has(number) && has(op)) kept.set(number, held.find(row => row.number === number && row.op === op)!)
+        if (job.operation === 'code' && (ready.has(number) || kept.has(number))) started.add(number)
+      }
+      // A handoff that the desk has settled is over. Its ticket can go out again under a new operation.
+      for (const [number, { item }] of ready) if (!has(item.assignment.op)) ready.delete(number)
+      const { steps } = fresh, busy = new Set(before.map(row => row.worker))
+      // A fresh limit may not count yet what earlier rounds of this call have started.
+      allowance ??= fresh.batch.newWork
+      const batch: Batch = { ...fresh.batch,
+        newWork: Math.min(fresh.batch.newWork, allowance - started.size),
+        claimed: [...new Set([...fresh.batch.claimed, ...before.flatMap(row => row.scopes)])],
+        queue: fresh.batch.queue && join(fresh.batch.queue, before),
+        offers: fresh.batch.offers.filter(({ optionId }) => {
+          const worker = named(optionId)
+          return worker && !busy.has(worker)
+        }),
+        jobs: fresh.batch.jobs.map(job => ({ ...job, workers: job.workers.filter(name =>
+          (refused.get(job.number) ?? []).filter(worker => worker === named(name)).length < 2) })),
+      }
+
+      const ops = new Map([...steps].map(([number, { op }]) => [number, op])), own = new Set(ops.values()), plan: typeof jobs = new Map()
+      jobs = plan
+      function current(job: Job) {
+        // The Scheduler asks for every job in the order of its plan before it reserves the first one.
+        const op = ops.get(job.number), now = attempt(read), worker = named(job.worker)
+        plan.set(job.number, { job, op })
+        const reserved = now?.some(row => row.op === op), order = [...plan.keys()]
+        // Without the worker of an earlier job, that job may need the worker of this one.
+        const earlier = new Set(order.slice(0, order.indexOf(job.number)).map(number => named(plan.get(number)!.job.worker)))
+        if (!now || !worker || now.some(row => row.op !== op && (row.worker === worker ||
+          !reserved && earlier.has(row.worker) && !own.has(row.op)))) {
+          changed = true
+          return false
+        }
+        if (host.current(job)) return refused.delete(job.number) || true
+        refused.set(job.number, [...refused.get(job.number) ?? [], worker])
+        return false
+      }
+      const result = await prepareTeam(batch, catalog, steps, { ...host, current, queue: async () => join(await host.queue(), read()) })
+
+      for (const item of result.ready) {
+        const number = item.input.followUp, { job } = plan.get(number)!, offer = batch.offers.find(row => row.optionId === job.worker)!
+        ready.set(number, { item, job, until: Math.min(batch.validUntilMs, offer.validUntilMs, item.assignment.expiresAtMs) })
+      }
+      held = result.held
+      problem = result.problem
+      if (!changed && !held.some(row => row.op && again.test(row.reason))) break
+    } catch (error) {
+      // The next round tries again. Keep what is known, first the operations that may have reached the desk.
+      problem = unavailable(error)
+      const open = [...jobs].filter(([number, { op }]) => !held.some(row => row.number === number && row.op === op))
+        .map(([number, { op }]) => ({ number, op, reason: 'check availability' }))
+      const rest = attempt(() => fresh?.batch.jobs.map(({ number }) => ({ number, reason: 'check availability' }))) ?? []
+      held = [...new Map([...rest, ...held, ...open].map(row => [row.number, row])).values()]
+    }
+  }
+
+  // A later round takes time. Ask the host about every handoff first, then use one reading of the desk and one time for all.
+  const allowed = new Set([...ready.values()].filter(({ job }) => attempt(() => host.current(job)) === true))
+  let rows: Held[] = []
+  try { rows = read() } catch (error) { problem = unavailable(error) }
+  const now = attempt(() => host.now()) ?? Infinity
+  for (const [number, handoff] of ready) {
+    const { item: { assignment: { op } }, job, until } = handoff, worker = named(job.worker), mine = rows.filter(row => row.worker === worker)
+    if (allowed.has(handoff) && now < until && mine.length && mine.every(row => row.op === op && row.status === 'reserved')) continue
+    ready.delete(number)
+    kept.set(number, { number, op, reason: 'recheck worker' })
+  }
+  return { ...(problem && { problem }), ready: [...ready.values()].map(row => row.item),
+    held: [...kept.values(), ...held.filter(row => !ready.has(row.number) && !kept.has(row.number))] }
+}
