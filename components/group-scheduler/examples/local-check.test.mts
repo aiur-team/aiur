@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, s
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { ciInputs, commandOf, loadChecks, notYet, recordCheck, registered, saveChecks, type Check, type Checks, type Work } from './local-check.mts'
+import { continueWork, workDigest as digestOf } from './continuation.mts'
+import { assignedCheck, ciInputs, commandOf, loadChecks, notYet, recordCheck, registered, saveChecks, type Check, type Checks, type Work } from './local-check.mts'
 
 const workDigest = (work: Work) => createHash('sha256').update(JSON.stringify(work)).digest('hex')
 const start = "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport fs from 'node:fs'\nimport { value } from './work.ts'\n"
@@ -203,4 +204,146 @@ test('no check yet is a statement of its own, and a missing or damaged record ne
     writeFileSync(file, text)
     assert.equal(loadChecks(file), undefined, text)
   }
+})
+
+const home = process.cwd()
+/** A project with CI's own graph, its real recorder and the Scheduler's real decision. The desk row, the page and the agreement are made up. */
+function assigned(t: TestContext, files: string[], change: Record<string, string | null> = {}) {
+  const code = "import test from 'node:test'\nimport assert from 'node:assert/strict'\nimport fs from 'node:fs'\nimport { value } from './work.ts'\n"
+  const p = project(t, { 'case.test.ts': null, 'work.ts': null, 'components/a/package.json': '{"type":"module"}', 'components/a/work.ts': 'export const value = 1\n', 'components/a/case.test.ts': code + passing,
+    'components/a/more.test.ts': code + passing, 'components/a/GUIDE.md': 'guide\n', 'components/a/SKILL.md': 'skill\n', 'components/a/data.json': '[1]', 'components/d/x.ts': 'export {}\n', 'components/d/other.txt': 'x', ...change })
+  t.after(() => process.chdir(home))
+  process.chdir(p.root)
+  const note = (operation = 'op-1', which = assignedCheck(operation, files)) => p.record({ files, workDigest: digestOf, declared: ciInputs }, which)
+  /** Ask after one unrelated landing, with this record. */
+  async function ask(checks: Checks | undefined, operation = 'op-1', base = p.base, tree = landed) {
+    const tip = p.git('commit-tree', tree + '^{tree}', '-p', base, '-m', 'landed'), packetDigest = 'a'.repeat(64)
+    const assignment = { repoId: '1', workKey: '1', holder: 'x', op: operation, scopes: files, base, packetDigest, journal: 'j', generation: '1', expiresAtMs: 9e15, digest: 'd' }
+    const page = { queue: 'aiur/v1', project: 'aiur', base: tip, revision: 'r', order: ['1'], holds: [], priorities: { 1: 1 }, dependencies: {}, conflicts: [], claims: [{ issue: 1, files }] }
+    const work = Object.fromEntries(files.map(path => [path, readFileSync(join(p.root, path), 'utf8')]))
+    const answer = await continueWork(operation, { assignment, queue: page, checkout: p.root, procedure: [], command: commandOf(assignedCheck(operation, files)) },
+      { lookup: () => ({ status: 'acknowledged', live: true, assignment }) as never }, async () => ({ tip, page, packetDigest, landings: 'unrelated', returned: false, local: { stage: 'verify', checkout: p.root, work, checks } }))
+    return 'reason' in answer ? answer.decision + ' ' + [answer.reason, ...answer.uncovered ?? []].join(', ') : answer.decision
+  }
+  /** One landing beside the checkout. Its own index leaves the work alone. */
+  function land(path: string, text: string) {
+    const index = { cwd: p.root, encoding: 'utf8', env: { ...process.env, GIT_INDEX_FILE: join(p.root, '.git/landing') } } as const, run = (args: string[], input?: string) => execFileSync('git', args, { ...index, input }).trim()
+    run(['read-tree', p.base])
+    run(['update-index', '--add', '--cacheinfo', '100644,' + run(['hash-object', '-w', '--stdin'], text) + ',' + path])
+    return run(['write-tree'])
+  }
+  const landed = land('components/d/x.ts', '// landed\n')
+  return { ...p, note, ask, land }
+}
+const work = 'components/a/work.ts', own = 'components/a/case.test.ts', page = 'components/a/GUIDE.md'
+const undeclared = 'hold inputs that nobody declared or recorded, '
+
+test('a confirmed assignment records its own tests, and only for its own operation, files and first commit', async t => {
+  const w = assigned(t, [work, own, page])
+  w.write(work, 'export const value = 1 // better\n')
+  w.write(page, 'better\n')
+  const note = await w.note()
+  assert.deepEqual([note.state, note.gaps, note.selection, note.reads], ['complete', [], [own], [own, 'components/a/package.json', work]])
+  assert.equal(await w.ask(note), 'continue')
+  assert.deepEqual(await w.note(), note)
+  // A landing on a file that the check read ends the work.
+  assert.equal(await w.ask(note, 'op-1', w.base, w.land('components/a/package.json', '{"type":"module","private":true}')), 'fresh V1 changed components/a/package.json')
+  // Nothing recorded, another operation, another first commit and another text.
+  assert.equal(await w.ask(undefined), 'hold no record of the checks')
+  assert.equal(await w.ask(note, 'op-2'), 'hold the checks ran on other work')
+  assert.equal(await w.ask(note, 'op-1', w.git('commit-tree', w.base + '^{tree}', '-p', w.base, '-m', 'later')), 'hold the checks ran on another base')
+  w.write(work, 'export const value = 1 // best\n')
+  assert.equal(await w.ask(note), 'hold the checks ran on other work')
+  // Nobody can name another test, leave one out or use a check without its operation.
+  const gap = 'not the check of this assignment'
+  for (const which of [{ ...assignedCheck('op-1', [work, own]), files: [own, 'components/a/more.test.ts'] }, { ...assignedCheck('op-1', []) }, assignedCheck(' ', [own]), { ...assignedCheck('op-1', [own]), name: 'other' }]) {
+    const other = await w.note('op-1', which)
+    assert.ok(other.state !== 'complete' && other.gaps.includes(gap), which.files.join())
+    assert.match(await w.ask({ ...other, command: commandOf(assignedCheck('op-1', [own])) }), /^hold .*not the check of this assignment/)
+  }
+})
+
+test('what an assigned test does beside its declared reads still holds the work', async t => {
+  const lines = { "fs.readFileSync('components/d/other.txt')": 'undeclared components/d/other.txt', "fs.existsSync('components/a/later.json')": 'absent components/a/later.json',
+    "const { spawnSync } = await import('node:child_process'); try { spawnSync(process.execPath, ['-e', '']) } catch {}": 'program node' }
+  for (const [line, gap] of Object.entries(lines)) {
+    const w = assigned(t, [work, own])
+    w.write(own, readFileSync(join(w.root, own), 'utf8') + line + '\n')
+    const note = await w.note()
+    assert.deepEqual([note.state, note.gaps], ['incomplete', [gap]])
+    assert.ok((await w.ask(note)).startsWith(undeclared) && (await w.ask(note)).includes(gap))
+  }
+  // Assigned data that its tests never open was not checked. A test beside it does not change that.
+  const data = 'components/a/data.json', w = assigned(t, [data, own]), idle = await w.note()
+  assert.deepEqual([idle.state, idle.gaps], ['incomplete', ['not read by its tests: ' + data]])
+  assert.equal(await w.ask(idle), undeclared + idle.gaps[0])
+})
+
+test('a guide that CI ties to no test gets a complete empty record, and nothing else does', async t => {
+  const w = assigned(t, [page])
+  w.write(page, 'better\n')
+  const note = await w.note(), file = join(w.root, '..', w.root.split('/').at(-1) + '.guide.json')
+  t.after(() => rmSync(file, { force: true }))
+  assert.deepEqual([note.state, note.gaps, note.selection, note.reads], ['complete', [], [], []])
+  saveChecks(file, note)
+  assert.deepEqual(loadChecks(file), note)
+  assert.equal(await w.ask(loadChecks(file)), 'continue')
+  assert.equal(await w.ask(note, 'op-2'), 'hold the checks ran on other work')
+  // A read without a test, or a test without a read, is damage.
+  for (const change of [{ reads: [page] }, { selection: [own] }, { selection: undefined }, { gaps: ['program git'] }]) {
+    writeFileSync(file, JSON.stringify({ ...note, ...change }))
+    assert.equal(loadChecks(file), undefined)
+  }
+  w.write(work, 'export const value = 2\n')
+  assert.deepEqual((await w.note()).gaps, ['another changed file ' + work])
+  rmSync(join(w.root, work))
+  assert.deepEqual((await w.note()).gaps, ['another changed file ' + work])
+
+  // CI declares that this test reads that guide.
+  const embed = 'components/documentation-site/examples/embed.md', site = 'components/documentation-site/test/public-site.spec.ts'
+  const read = assigned(t, [embed], { [embed]: 'guide\n', [site]: 'export {}\n' }), found = await read.note()
+  assert.deepEqual([found.state, found.gaps], ['incomplete', ['not run: ' + site + ' can read ' + embed]])
+  assert.equal(await read.ask(found), undeclared + found.gaps[0])
+
+  // Nothing declares these reads, and CI's graph does not see them.
+  const lines = ["fs.readFileSync('components/a/GUIDE.md')", "fs.readFileSync(new URL('GUIDE' + '.md', import.meta.url))", "fs.readFileSync(new URL('GUIDE.md', import.meta.url))", "fs.readdirSync(import.meta.dirname)", "fs.cpSync(import.meta.dirname, process.env.TMPDIR)", "fs.globSync('**/*.txt')", "'git ls-files'"]
+  for (const [reader, line] of [...lines.map(line => ['components/a/more.test.ts', line]), ['components/a/helper.ts', lines[0]], ['checks/a.test.mjs', lines[0]], ...["readdirSync('components/a')", "globSync('components/a/**')", "readFileSync(import.meta.dirname + '/../a/GUIDE.md')"].map(line => ['components/d/all.test.ts', 'fs.' + line])]) {
+    const hidden = assigned(t, [page], { [reader]: "import fs from 'node:fs'\n" + line + '\n' }), seen = await hidden.note()
+    assert.deepEqual([seen.state, seen.gaps], ['incomplete', ['not run: ' + reader + ' can read ' + page]], line)
+    assert.equal(await hidden.ask(seen), undeclared + seen.gaps[0])
+  }
+
+  const general = { 'checks/links.test.mjs': "'git ls-files *.md'\n", 'components/d/copy.test.ts': "'git ls-files components'\n", 'components/d/file.test.ts': "'git ls-files'; 'components/a/data.json'\n", 'components/a/merge.ts': "git('ls-files', '--unmerged')\n" }
+  assert.equal((await assigned(t, [page], general).note()).state, 'complete')
+
+  // Code, data, agent instructions or a guide that is not written yet.
+  for (const [files, gap] of [[[work], 'no test selected'], [['components/a/data.json'], 'no test selected'], [[page, work], 'no test selected'], [['components/a/SKILL.md'], 'no test selected'],
+    [['README.md'], 'no test selected'], [[], 'no test selected'], [['components/a/LATER.md'], 'no file components/a/LATER.md']] as [string[], string][]) {
+    const none = await assigned(t, files, { 'README.md': 'x\n' }).note()
+    assert.ok(none.state !== 'complete' && none.gaps.includes(gap), files.join())
+  }
+})
+
+test('an empty record, no check yet, a skipped and a failed check stay four different answers, also when saved', async t => {
+  const guided = assigned(t, [page]), file = join(guided.root, '..', guided.root.split('/').at(-1) + '.four.json')
+  t.after(() => rmSync(file, { force: true }))
+  const rows: [Awaited<ReturnType<typeof guided.note>> | Checks, typeof guided][] = [[await guided.note(), guided], [notYet(), guided]]
+  for (const line of ["test.skip('later', () => {})\n", "test('wrong', () => assert.equal(value, 2))\n"]) {
+    const w = assigned(t, [work, own])
+    // A complete record comes first. The later run replaces it.
+    saveChecks(file, await w.note())
+    assert.equal(await w.ask(loadChecks(file)), 'continue')
+    w.write(own, readFileSync(join(w.root, own), 'utf8') + line)
+    assert.equal(await w.ask(loadChecks(file)), 'hold the checks ran on other work')
+    rows.push([await w.note(), w])
+  }
+  const answers: string[] = []
+  for (const [row, w] of rows) {
+    process.chdir(w.root)
+    saveChecks(file, row)
+    assert.deepEqual(loadChecks(file), row)
+    answers.push(await w.ask(loadChecks(file)))
+  }
+  const full = 'no full count of passed tests in ' + own
+  assert.deepEqual(answers, ['continue', 'hold no check has run yet', undeclared + full, undeclared + full + ', no pass in this recording of ' + own])
 })

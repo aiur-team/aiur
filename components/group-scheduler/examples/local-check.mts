@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { affectedBy } from '../../../scripts/ci/consumers.mts'
 import { snapshot } from '../../../scripts/ci/revisions.mts'
@@ -20,8 +20,11 @@ export type Checks =
   | { ran: false, unaccounted: string[], state: 'none' }
   | { ran: true, checkout: string, command: string, work: string, reads: string[], gaps: string[],
     state: 'complete' | 'incomplete' | 'inconclusive', revision: { base: string, head: string, tree: string, clean: boolean }, selection: string[] }
-/** A trusted check of this project: a name and the exact test files. It takes no command and no option. */
-export type Check = { name: string, files: readonly string[] }
+/**
+ * A trusted check of this project: a name and the exact test files. It takes no command and no option.
+ * With an `operation` it belongs to one confirmed assignment and may run only that assignment's own tests.
+ */
+export type Check = { name: string, files: readonly string[], operation?: string }
 /** Says whether CI would run this test file after a change of that input. */
 export type Declared = (input: string, test: string) => boolean
 
@@ -30,13 +33,21 @@ export const registered: readonly Check[] = [
   { name: 'telemetry', files: ['components/group-telemetry/examples/invocations.test.mts'] },
 ]
 
+const script = /\.[cm]?[jt]sx?$/, caseFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/
+/** A guide of a component. Instructions for agents have checks of their own in CI, so they are none. */
+const guide = /^components\/(?!.*\/(?:AGENTS|CLAUDE|SKILL)\.md$).+\.md$/
+
+/** The check of one confirmed assignment: exactly the test files among its files. Guides alone need none. */
+export const assignedCheck = (operation: string, files: readonly string[]): Check =>
+  ({ name: 'assigned', operation, files: files.filter(path => caseFile.test(path)).sort() })
+
 const recorder = join(import.meta.dirname, 'check-reads.mts')
 const sources = [recorder, import.meta.filename]
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
-/** The exact command as one comparable text. Another file, Node version or recorder is another command. */
-export const commandOf = ({ name, files }: Check) =>
-  JSON.stringify({ name, files, node: process.version, recorder: sha(Buffer.concat(sources.map(path => readFileSync(path)))) })
+/** The exact command as one comparable text. Another operation, file, Node version or recorder is another command. */
+export const commandOf = ({ name, files, operation }: Check) =>
+  JSON.stringify({ name, operation, files, node: process.version, recorder: sha(Buffer.concat(sources.map(path => readFileSync(path)))) })
 
 /** Use CI's own graph and declared inputs, with the assigned texts as they are now. The graph reads the current folder, so call it there. */
 export function ciInputs(work: Work, root: string): Declared {
@@ -87,6 +98,31 @@ function readWork(root: string, files: readonly string[]): Work {
   }))
 }
 
+/** Ways to open files without naming one: a list of a folder or of Git, and a name that is put together. Git's unmerged files are none of them here. */
+const lists = /\b(?:readdir|opendir|glob|cp)(?:Sync)?\b|\bls-(?:files|tree)\b(?!', '--unmerged')/, unnamed = /(?<![\w-])\.md\b/
+/**
+ * Whether the text of a script can lead to this guide. CI's graph misses a read by a plain path, so the text decides too. It can say yes too often.
+ * What treats every guide of the project alike, such as CI's check of all links or a test that copies the whole tree, does not count.
+ */
+function mayOpen(path: string, code: string, file: string) {
+  const owner = file.split('/').slice(0, 2).join('/'), ends = ["'", '"', '`', '/*', '/$', "/'", '/"', '/`']
+  const folders = file.split('/').map((_, i, parts) => parts.slice(0, i).join('/')).slice(2)
+  // Another component can list a folder of this one only if it names that folder itself, not just a file in it.
+  if (code.includes(file.slice('components/'.length)) || (lists.test(code) && folders.some(folder => ends.some(end => code.includes(folder + end))))) return true
+  return path.startsWith(owner + '/') && (lists.test(code) || unnamed.test(code) || code.includes(basename(file)))
+}
+
+/** What keeps an assignment's own selection from being the whole check. */
+function unselected(root: string, check: Check, work: Work, isDeclared: Declared) {
+  const files = Object.keys(work), guides = files.filter(path => guide.test(path))
+  if (!check.operation?.trim() || !isDeepStrictEqual(check, assignedCheck(check.operation, files))) return ['not the check of this assignment']
+  const scripts = guides.length ? git(root, 'ls-files', '-z').split('\0').filter(path => script.test(path) && !files.includes(path) && lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile()).map(path => ({ path, code: readFileSync(join(root, path), 'utf8') })) : []
+  return [...check.files.length || (files.length && guides.length === files.length) ? [] : ['no test selected'],
+    ...guides.filter(path => work[path] === null).map(path => 'no file ' + path),
+    // Nobody ran it here, so nobody knows what else it needs.
+    ...guides.flatMap(file => scripts.filter(({ path, code }) => (caseFile.test(path) && isDeclared(file, path)) || mayOpen(path, code, file)).map(({ path }) => 'not run: ' + path + ' can read ' + file))]
+}
+
 const maxOutput = 8 * 1024 * 1024
 type Run = { reads: string[], gaps: string[] }
 /** Run one test file as its own Node process. `node --test` would start another process that nobody watches. */
@@ -120,7 +156,7 @@ async function runFile(root: string, file: string, limitMs: number): Promise<Run
 
 /**
  * Run the check and describe what it read. It never throws for a bad check. Everything that it cannot account for is a gap,
- * also when all tests passed.
+ * also when all tests passed. It says nothing about later. Its user has to check that the unassigned files still have their text from `base`.
  * @param base - The commit on which the work was confirmed. Only the assigned files may differ from it.
  * @param files - The exact assigned files.
  * @param workDigest - The Scheduler's own digest of the assigned texts.
@@ -131,7 +167,8 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
   const checkout = realpathSync(root), command = commandOf(check)
   const stamps = stampsOf(checkout, files), before = stateOf(checkout, base), { base: start } = before.revision, work = readWork(checkout, files), isDeclared = declared(work, checkout)
   const reads = new Set<string>(), gaps = new Set<string>()
-  if (!check.files.length) gaps.add('no test selected')
+  if (check.operation !== undefined) for (const gap of unselected(checkout, check, work, isDeclared)) gaps.add(gap)
+  else if (!check.files.length) gaps.add('no test selected')
   for (const path of before.changed) if (!files.includes(path)) gaps.add('another changed file ' + path)
   for (const path of before.hidden) gaps.add('hidden from Git ' + path)
   for (const file of check.files) {
@@ -145,6 +182,7 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
     }
     if (!run.reads.includes(file)) gaps.add('no read of ' + file)
   }
+  if (check.operation !== undefined) for (const path of files) if (!guide.test(path) && !reads.has(path)) gaps.add('not read by its tests: ' + path)
   const unclear = [...gaps].some(gap => /^(?:no pass|stopped|no full count|no test) /.test(gap))
   // An edit that somebody took back meanwhile still leaves another stamp.
   const after = stampsOf(checkout, files)
@@ -171,7 +209,8 @@ export function loadChecks(file: string): Checks | undefined {
     const row = JSON.parse(readFileSync(file, 'utf8')), texts = (value: unknown) => Array.isArray(value) && value.every(one => typeof one === 'string')
     if (row?.ran === false) return texts(row.unaccounted) && row.state === 'none' ? row : undefined
     return row?.ran === true && [row.checkout, row.command, row.work].every(one => typeof one === 'string' && one) &&
-      texts(row.reads) && texts(row.gaps) && (row.state === 'complete' ? row.reads.length && !row.gaps.length
+      // Only a check that had no test to run can be complete without a read.
+      texts(row.reads) && texts(row.gaps) && (row.state === 'complete' ? !row.gaps.length && !row.reads.length === !row.selection?.length
         : ['incomplete', 'inconclusive'].includes(row.state) && row.gaps.length) && texts(row.selection) &&
       [row.revision?.base, row.revision?.head, row.revision?.tree].every(one => typeof one === 'string' && one) && typeof row.revision.clean === 'boolean' ? row : undefined
   } catch { return undefined }
