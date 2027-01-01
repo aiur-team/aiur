@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { quota, type MeterReading, type MeterSnapshot, type QuotaGrant } from './windows.ts'
+import { quota, readingStatus, type MeterReading, type MeterSnapshot, type QuotaGrant } from './windows.ts'
 
 // Synthetic account and first-party meter. The clock and reset times are milliseconds.
 const account = { provider: 'codex', alias: 'review', accountRef: 'stable-id' }
@@ -93,6 +93,34 @@ test('unreliable readings retain their individual dates without making capacity 
       assert.equal(result.windows[0][field as keyof MeterReading], null)
     }
   }
+})
+
+test('a local reading turns stale at exactly the maximum age, and a granted account gets the same answer', () => {
+  const nowMs = 10_000_000, maxAgeMs = 300_000, reading = { observedMs: nowMs, resetMs: nowMs + 1, usedPercent: 20 }
+  const aged = (ms: number) => ({ observedMs: nowMs - ms })
+  const cases: readonly [Partial<MeterReading>, string, number | null][] = [
+    [{}, 'fresh', 0], [aged(299_999), 'fresh', 299_999], [aged(300_000), 'stale', 300_000], [aged(300_001), 'stale', 300_001],
+    [{ observedMs: null }, 'unknown', null], [aged(-1), 'partial', null], [{ resetMs: nowMs }, 'stale', 0], [{ resetMs: null }, 'partial', 0],
+    [{ usedPercent: null }, 'partial', 0], [{ freshness: 'fresh' }, 'fresh', 0], [{ freshness: 'partial' }, 'partial', 0],
+    [{ freshness: 'stale' }, 'stale', 0], [{ freshness: 'unknown' }, 'unknown', 0],
+    // A source that calls its old reading fresh does not renew it.
+    [{ ...aged(300_000), freshness: 'fresh' }, 'stale', 300_000],
+  ]
+  for (const [change, freshness, ageMs] of cases) {
+    const input = { ...reading, ...change }, status = readingStatus(input, nowMs, maxAgeMs), name = JSON.stringify(change)
+    assert.deepEqual(status, { ...input, ageMs, freshness }, name)
+    const windows = [{ kind: 'weekly', limitId: 'plan', ...input }]
+    const answer = quota.windows({ ...now, nowMs, maxAgeMs, required: ['weekly'], snapshot: { ...account, windows } }, [grant])
+    assert.ok(typeof answer === 'object', name)
+    assert.deepEqual([answer.windows, answer.remaining_percent], [[{ kind: 'weekly', limitId: 'plan', ...status }], freshness === 'fresh' ? 80 : null], name)
+  }
+  for (const bad of [NaN, Infinity, -1, 0.5]) {
+    const clock = readingStatus(reading, bad, maxAgeMs), limit = readingStatus(reading, nowMs, bad)
+    assert.deepEqual([clock.freshness, clock.ageMs, limit.freshness], ['unknown', null, 'unknown'], String(bad))
+  }
+  // Extra fields of a provider's reading never come back.
+  assert.deepEqual(Object.keys(readingStatus({ ...reading, kind: 'weekly', alias: 'personal' } as MeterReading, nowMs, maxAgeMs)).sort(),
+    ['ageMs', 'freshness', 'observedMs', 'resetMs', 'usedPercent'])
 })
 
 test('additional limits matter only when required, and an ambiguous bucket has no single value', () => {

@@ -6,7 +6,7 @@ license: MIT
 
 # Ponytail for Aiur
 
-Read the [contributor route](../../../CONTRIBUTORS.md) in the trusted checkout. Keep the current ticket's caller, allowed files and failure case in view.
+Read the [contributor route](../../../CONTRIBUTING.md#engineering-skills) in the trusted checkout. Keep the current ticket's caller, allowed files and failure case in view.
 
 1. What would already solve it? Follow the caller, search for the operation and inspect the closest V0 example. If the current owner passes the caller check, record evidence and skip the change.
 2. Prefer the existing owner, then a native or standard library operation, then an approved dependency. Check that the candidate also handles the failure. For a new library, name the missing behavior, check maintenance, license, install cost and platform support, and get the scope approved first.

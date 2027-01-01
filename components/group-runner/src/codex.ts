@@ -121,6 +121,8 @@ export function codexTurn(host: CodexHost): { provider: Provider, recovery: Reco
   }
 
   const provider: Provider = {
+    // turn/start confirms one direct prompt. Neither it nor thread/read attests separate instructions or a claim.
+    unsupported: ['guides', 'generation', 'funding'],
     funding(binding) { return !!current(binding) },
     async open(binding) {
       const grant = current(binding)

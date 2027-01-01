@@ -126,6 +126,21 @@ export function openDesk({ file, repoId, journal }: Location, clock: () => numbe
     })
   }
 
+  /** Private planning input from one desk observation. Expiry ends authority, not the checkout hold. */
+  function snapshot() {
+    return transact(locked => {
+      if (!locked.reliable) throw new Error('Unreliable desk clock')
+      const outstanding = [...locked.deliveries.values()].flatMap(({ assignment, status }) => {
+        if (status === 'released' || status === 'reconciled') return []
+        const { workKey, op, scopes, generation, expiresAtMs, packetDigest } = assignment
+        return [{ workKey, op, scopes: [...scopes], generation, expiresAtMs, packetDigest, status,
+          live: current(locked, assignment) }]
+      })
+      const { leases } = locked.claims
+      return { outstanding, generation: (workKey: string) => leases.get(workKey)?.generation ?? '0' }
+    })
+  }
+
   /** Read the live reservation for this exact saved request. Never acquire or acknowledge here. */
   function reservation(request: Task) {
     return transact(locked => {
@@ -171,7 +186,7 @@ export function openDesk({ file, repoId, journal }: Location, clock: () => numbe
   }
 
   return {
-    reserve, lookup, reservation,
+    reserve, lookup, snapshot, reservation,
     /** Confirm delivery only after checking the intended recipient on the established channel. */
     acknowledge: (assignment: Assignment) => record(assignment, 'acknowledged'),
     /** Record the acknowledged worker's SHA-256 evidence reference while the lease is current. */

@@ -388,3 +388,111 @@ test('an older short Timeline link keeps its view and settings where the DAG is 
   const only=await setup(t,'/build?span=7',{dag:'only'})
   assert.equal(only.selected(),'DAG')
 })
+
+async function trip(t:TestContext) {
+  // The reading must not expire while the test runs.
+  t.mock.method(performance,'now',()=>1_000)
+  const h=await setup(t,'/build',{initial:'Kanban'}), {read}=h.host, open:string[]=[]
+  Object.defineProperty(globalThis,'window',{configurable:true,value:Object.assign(new EventTarget(),{setTimeout:()=>0})})
+  const tickets=()=>open.join()
+  h.host.ticket=({key,signal})=>{ open.push(key.ticket); signal.addEventListener('abort',()=>open.pop(),{once:true}) }
+  let pick=()=>{}
+  h.host.panels={workers:view=>{
+    const row=Object.values(view.board.sections).flat().find(row=>row.id==='5')!
+    pick=()=>view.open('5',row.identity.generation,view.root)
+  }}
+  h.press('view:List')
+  const retain=()=>{ h.host.retain=stamp=>({stamp,untilMs:h.host.now()+9}) }
+  retain()
+  h.mounted.refresh()
+  pick()
+  return {...h,tickets,retain,offline(){h.host.read=()=>null;h.mounted.refresh()},
+    online(){h.host.read=read;return h.mounted.refresh()}}
+}
+const kanban='/build?view=kanban', list='/build?view=list'
+
+for(const [kind,lose] of [
+  ['with a snapshot',h=>h.offline()],
+  ['after the snapshot was denied',h=>{ h.offline(); h.host.retain=()=>null; h.mounted.refresh() }],
+  ['without a decision',h=>{ h.host.retain=undefined; h.offline() }],
+] as [string,(h:Awaited<ReturnType<typeof trip>>)=>void][]) test('Back and Forward while offline decide what the next reading shows, '+kind,async t=>{
+  for(const [steps,selected,here] of [[['back'],'Kanban',kanban],[['back','forward'],'List',list]] as const) {
+    const h=await trip(t), at=kind+' · '+steps
+    assert.equal(h.tickets(),'5',at)
+    lose(h)
+    for(const step of steps)h[step]()
+    assert.equal(h.tickets(),'',at)
+    assert(h.online(),at)
+    assert.deepEqual([h.selected(),h.here(),h.tickets(),h.entries.length],[selected,here,'',2],at)
+    // The chain still works in both directions.
+    h.back()
+    h.forward()
+    assert.deepEqual([h.selected(),h.here(),h.entries.length],['List',list,2],at)
+    h.back()
+    h.press('view:Gantt')
+    assert.deepEqual(h.entries.map(item=>item.url),[kanban,'/build?view=gantt'],at)
+  }
+})
+
+test('without Back the next reading restores the same view and ticket',async t=>{
+  const h=await trip(t)
+  h.offline()
+  assert(h.online())
+  assert.deepEqual([h.selected(),h.here(),h.tickets(),h.entries.length],['List',list,'5',2])
+})
+
+test('a connection that ends anywhere during Back keeps the page that Back asked for',async t=>{
+  // Fail each access check in turn, until one Back needs fewer checks.
+  for(let nth=1,failed=true;failed;nth++) {
+    const h=await trip(t), {current}=h.host
+    let left=nth
+    h.host.current=()=>--left ? current() : null
+    h.back()
+    failed=left<=0
+    h.host.current=current
+    h.mounted.refresh()
+    assert.deepEqual([h.selected(),h.here(),h.tickets(),h.entries.map(item=>item.url)],['Kanban',kanban,'',[kanban,list]],'check '+nth)
+    if(!failed)assert(nth>10,'Back checks access often')
+  }
+})
+
+test('Back in a page of another project changes nothing here',async t=>{
+  const h=await trip(t)
+  h.offline()
+  const other=buildLinks(h.browser), life=new AbortController(), opened:string[]=[]
+  h.browser.history.replaceState({aiurBuild:'1-2-3-4',cursor:0},'',list)
+  other({path:'/build',initial:'Kanban',signal:life.signal,open:view=>opened.push(view)})
+  h.back()
+  assert.deepEqual(opened,[])
+  h.online()
+  assert.deepEqual([h.selected(),h.here()],['Kanban',kanban])
+})
+
+test('after Back offline the focus lands on the tab that is selected, and a focus outside Build stays',async t=>{
+  for(const [steps,where,name] of [[['back'],'tab','view:Kanban'],[['back','forward'],'tab','view:List'],
+    [['back'],'card','view:Kanban'],[['back'],'outside',undefined]] as const) for(const seen of ['before','during Back']) {
+    const h=await trip(t), at=steps+' · '+where+' · '+seen
+    h.host.reconnect=async()=>{}
+    h.mounted.refresh()
+    const old=where==='card' ? h.root.all().find(item=>item.dataset.focus?.startsWith('['))! : h.button('view:List')
+    assert(old,at)
+    old.focus()
+    const outside=document.createElement('input')
+    const move=()=>{
+      const control=h.button('reconnect') as {focus():void}|undefined
+      // The browser moves a removed focus to the button by itself.
+      if(where==='outside')outside.focus()
+      else control?.focus()
+    }
+    if(seen==='before')h.offline()
+    else h.host.read=()=>null
+    if(seen==='before')move()
+    for(const step of steps)h[step]()
+    move()
+    assert(h.online(),at)
+    const focus=document.activeElement as HTMLElement
+    if(where==='outside')assert.equal(focus,outside,at)
+    else assert.equal(focus.dataset.focus,name,at)
+    if(where!=='outside')assert.equal(h.selected(),name!.slice(5),at)
+  }
+})

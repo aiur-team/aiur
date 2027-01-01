@@ -10,11 +10,11 @@ import { deserialize, serialize } from 'node:v8'
 import { reserveAttempt } from '../../group-runner/src/attempt.ts'
 import { recoverAttempt, type Receipt } from '../../group-runner/src/recovery.ts'
 import { openSession, type Provider, type Saved, type Store } from '../../group-runner/src/session.ts'
-import { applyMeasurement, usage } from '../../group-usage/events.ts'
+import { applyMeasurement, usage, type Measurement, type Scope } from '../../group-usage/events.ts'
 import { claim, type ConditionalStore, type RepositoryState } from '../../work-claims/src/claim.ts'
 import type { ReserveRequest } from '../quote.ts'
 import { reserve, spendSchema } from '../reserve.ts'
-import { settle } from '../settle.ts'
+import { settle, type SettlementSource } from '../settle.ts'
 
 type Launch = { key: string, intentDigest: string, place: string, hosted: boolean, deadlineMs: number, spend: ReserveRequest }
 type Answer = { kind: 'running' } | { kind: 'settled', charged: string, released: string } | { kind: 'held' | 'refused', why: string }
@@ -35,13 +35,13 @@ function world(t: TestContext, units: Record<string, string> = { short: '5' }) {
     /** What the provider did, and what its owner can prove about it. */
     starts: [] as string[], arrives: true, replies: true, upload: true, truth: new Map<string, Truth>(),
     /** The final meter of one attempt. Without it nobody knows the cost, and a missing answer is never a zero. */
-    meter: (attempt: string): number | undefined => w.used.get(attempt) ?? (w.metered && !w.starts.includes(attempt) ? 0 : undefined), metered: true, used: new Map<string, number>(), before: new Map<string, () => void>(),
+    meter: (attempt: string): number | undefined => w.used.get(attempt) ?? (w.metered && !w.starts.includes(attempt) ? 0 : undefined), metered: true, used: new Map<string, number>(), versions: new Map<string, number>(), before: new Map<string, () => void>(),
     /** The person approves one attempt and its limit. */
-    approve(name: string, { place = 'slot', ceiling = '5', key = name, provider = 'service', hosted = false } = {}): Launch {
+    approve(name: string, { place = 'slot', ceiling = '5', key = name, provider = 'service', hosted = false, project = 'P', alias = 'login' } = {}): Launch {
       const intent = { key, intentDigest: 'brief of ' + name }, made = reserveAttempt(intent, main)
       assert.ok(typeof made === 'object')
-      const spend = { key, project: 'P', provider, run: 'run-' + name, attempt: made.attempt, account: 'login', initiative: 'lab', policyRev: revision(), enforcementRef: 'bound', unit: 'turns', ceiling, windows: names() }
-      main.prepare("INSERT INTO spend_grants VALUES (?, ?, ?, ?, 'login', 'Q', 'lab', ?, 'bound', 'turns', ?, 'verified', 1, 'blocked')").run('P', provider, spend.run, made.attempt, spend.policyRev, ceiling)
+      const spend = { key, project, provider, run: 'run-' + name, attempt: made.attempt, account: alias, initiative: 'lab', policyRev: revision(), enforcementRef: 'bound', unit: 'turns', ceiling, windows: names() }
+      main.prepare("INSERT INTO spend_grants VALUES (?, ?, ?, ?, ?, 'Q', 'lab', ?, 'bound', 'turns', ?, 'verified', 1, 'blocked')").run(project, provider, spend.run, made.attempt, alias, spend.policyRev, ceiling)
       return { ...intent, place, hosted, deadlineMs: w.ms + 99_000, spend }
     },
     /** The provider starts a new period, and the publisher renames the windows. */
@@ -104,6 +104,23 @@ const keep = (db: DatabaseSync, name: string, clock: () => number): ConditionalS
 const sessions = (db: DatabaseSync): Store => ({ transact: <T>(attempt: string, decide: (state: Saved | undefined) => { result: T, save?: Saved }) => saved<Saved | undefined>(db, 'session ' + attempt, undefined, decide) as T })
 
 /**
+ * What the writer reads for one stop. It never sees the submitted usage reference. The host supplies three facts: the proven stop, the
+ * account behind the alias, and that this attempt has a stream of its own. The last saved row about the attempt gives the current snapshot,
+ * and Usage reads the total there. A total that is incomplete or unknown keeps the hold.
+ */
+const evidence = (db: DatabaseSync, ours: Omit<Scope, 'snapshot'>, limitRef: string, stopReceipt: string): SettlementSource => ({
+  stop: () => ({ ...ours, limitRef, stopReceipt, stopped: true }),
+  currentUsage() {
+    const { project, provider, run, attempt, unit } = ours
+    // Usage has no public read for the current position of one attempt. This query stands in for it and only finds the position.
+    // A row under another account or for another attempt counts too. It can be a correction, so an earlier reference is no longer current.
+    const last = db.prepare(`SELECT (SELECT id FROM usage_ledger) || '/' || max(position) AS snapshot FROM measurements
+      WHERE provider=? AND unit=? AND (stream=? OR (project=? AND run=? AND attempt=?))`).get(provider, unit, attempt, project, run, attempt)
+    return usage.attempt({ ...ours, snapshot: String(last?.snapshot) }, { db, permits: () => true })
+  },
+})
+
+/**
  * Start one approved launch, or find out what became of it. Any caller can run this again with the same launch.
  * Only a new admission starts a worker. Unused funds go back only after proof that no worker started or that it stopped.
  */
@@ -118,10 +135,10 @@ async function recoverAdmission({ key, intentDigest, place, hosted, deadlineMs, 
     const amount = w.meter(attempt)
     if (amount === undefined) return { kind: 'held', why: 'usage is pending' }
     if (!started && amount !== 0) return { kind: 'held', why: 'usage contradicts the proof' }
-    const receipt = effect('measure', () => applyMeasurement({ ...ours, kind: 'event', stream: attempt, epoch: 1, event: 1, version: 1, amount }, db))
+    const receipt = effect('measure', () => applyMeasurement({ ...ours, kind: 'event', stream: attempt, epoch: 1, event: 1, version: w.versions.get(attempt) ?? 1, amount }, db))
     assert.ok(typeof receipt === 'object' && receipt.usageRef)
     const { usageRef } = receipt
-    const paid = effect('settle', () => settle({ limitRef, usageRef, stopReceipt }, db, { stop: () => ({ ...ours, limitRef, stopReceipt, stopped: true }), currentUsage: () => usage.attempt({ usageRef }, { db, permits: () => true }) }))
+    const paid = effect('settle', () => settle({ limitRef, usageRef, stopReceipt }, db, evidence(db, ours, limitRef, stopReceipt)))
     return typeof paid === 'object' ? { kind: 'settled', ...paid } : { kind: 'held', why: paid }
   }
   /** Take the only admission of this attempt for "never", so nobody can start it later. That proves that nothing was used. */
@@ -335,6 +352,67 @@ test('a share, a permission, a deadline or a claim that changes after the reserv
   back.main.exec("UPDATE spend_windows SET available='6'")
   back.ms = 10
   assert.deepEqual([await go(back, waiting), back.starts.length, back.exposure().length], [{ kind: 'held', why: 'claim is unknown' }, 1, 2])
+})
+
+/** A worker of A that stopped after three of its five units, or never started. B is another project with another alias of the same account. */
+async function stopped(t: TestContext, started = true) {
+  const w = world(t), a = w.approve('A'), b = w.approve('B', { ceiling: '2', place: 'other slot', project: 'P2', alias: 'second login' })
+  const { project, provider, run, attempt, unit } = a.spend, ours = { project, provider, run, attempt, unit, account: 'Q' }, other = w.host().db
+  w.arrives = started
+  assert.deepEqual(await go(w, a), started ? { kind: 'running' } : held)
+  w.truth.set(attempt, started ? { disposition: 'Terminal', turn: 0, exit: 0, session: 'session-' + attempt } : { disposition: 'ProvenNonStart', turn: 0, nonStart: 'retryable' })
+  if (started) w.used.set(attempt, 3)
+  /** Another connection saves a measurement of this worker. */
+  const measure = (more: Partial<Measurement> = {}) => {
+    const receipt = applyMeasurement({ ...ours, kind: 'event', stream: attempt, epoch: 1, event: 1, version: 2, amount: 4, ...more }, other)
+    assert.ok(typeof receipt === 'object')
+    return receipt.usageRef
+  }
+  return { w, a, b, ours, measure }
+}
+const exhausted = { kind: 'refused', why: 'exhausted' }, three = { kind: 'settled', charged: '3', released: '2' }, four = { kind: 'settled', charged: '4', released: '1' }
+
+test('a correction just before the settlement keeps the hold, and the corrected usage is charged once', async t => {
+  const plain = await stopped(t)
+  assert.deepEqual([await go(plain.w, plain.b), await go(plain.w, plain.a), await go(plain.w, plain.b), plain.w.bills()], [exhausted, three, { kind: 'running' }, ['3']])
+  for (const lost of [undefined, false, true]) {
+    const { w, a, b, ours, measure } = await stopped(t), name = 'lost: ' + lost
+    w.before.set('settle', () => { measure() })
+    // The next caller has the old number too. Its reference can still be read, but it is not current.
+    for (let run = 0; run < 2; run++) assert.deepEqual([await go(w, a), w.bills(), w.exposure(), await go(w, b)], [{ kind: 'held', why: 'conflict' }, [], ['short-1 5 1'], exhausted], name)
+    w.used.set(ours.attempt, 4)
+    w.versions.set(ours.attempt, 2)
+    // The settlement is effect five of this path.
+    if (lost !== undefined) await assert.rejects(go(w, a, { stop: 5, lost }), { message: 'caller is gone' }, name)
+    assert.deepEqual([await go(w, a), w.bills(), w.left()], [lost ? { kind: 'refused', why: 'stale' } : four, ['4'], ['1']], name)
+    // The settlement itself can be repeated on a new connection, but only for the same stop.
+    const limitRef = String(w.main.prepare("SELECT limitRef FROM spend_holds WHERE key='A'").get()!.limitRef), usageRef = measure()!
+    const again = (stopReceipt: string) => { const { db } = w.host(); return settle({ limitRef, usageRef, stopReceipt }, db, evidence(db, ours, limitRef, stopReceipt)) }
+    const same = { charged: '4', released: '1' }
+    assert.deepEqual(['stopped ', 'stopped ', 'another stop of '].map(stop => again(stop + ours.attempt)), [same, same, 'conflict'], name)
+    assert.deepEqual([w.bills(), w.left(), await go(w, b)], [['4'], ['1'], exhausted], name)
+  }
+})
+
+test('the hold stays while the current usage of the stop is not certain, and other usage does not disturb it', async t => {
+  const rows: [string, Partial<Measurement>, string | undefined][] = [
+    ['no amount', { amount: null }, 'uncertain'], ['no account', { account: undefined }, 'uncertain'], ['no stream', { stream: undefined }, 'uncertain'],
+    ['two amounts for one version', { version: 1 }, 'uncertain'], ['the use of another attempt', { attempt: 'other' }, 'uncertain'],
+    ['the alias in place of the account', { account: 'login' }, 'conflict'], ['one more event', { event: 2, version: 1, amount: 1 }, 'conflict'],
+    ['the same amount again', { amount: 3 }, 'conflict'],
+    ['another worker', { attempt: 'other', stream: 'other' }, undefined], ['another unit', { unit: 'tokens.input' }, undefined],
+    ['the same names in another project', { project: 'P2', stream: 'other' }, undefined],
+    ['the same names at another provider', { provider: 'other' }, undefined],
+  ]
+  for (const [name, more, why] of rows) {
+    const { w, a, b, measure } = await stopped(t)
+    w.before.set('settle', () => { measure(more) })
+    assert.deepEqual([await go(w, a), w.bills(), await go(w, b)], why ? [{ kind: 'held', why }, [], exhausted] : [three, ['3'], { kind: 'running' }], name)
+  }
+  // A worker that never started has a final zero. Later usage contradicts the proof.
+  const { w, a, b, measure } = await stopped(t, false)
+  w.before.set('settle', () => { measure({ amount: 1 }) })
+  assert.deepEqual([await go(w, a), w.bills(), await go(w, b)], [{ kind: 'held', why: 'conflict' }, [], exhausted])
 })
 
 test('a caller that is lost at any effect is replaced: never two workers, no unit lost and none returned twice', async t => {

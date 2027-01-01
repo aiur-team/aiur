@@ -160,7 +160,7 @@ export function decide(snapshot: Snapshot) {
   const pending = e.prs.filter(pr => pr.state !== 'merged').sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   const finished = !gaps.length && !pending.length && !e.steps.length &&
     e.children.every(child => child === true) &&
-    (e.proof === 'noChange' || (e.proof === 'merged' && e.prs.length > 0))
+    (e.proof === 'noChange' ? !e.prs.length : e.proof === 'merged' && e.prs.length > 0)
   const delivered = !e.closed ? null : e.proof === 'cancelled' ? false : finished ? true : null
 
   function result(action: Action, reason: string, ...identity: string[]) {

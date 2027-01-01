@@ -6,7 +6,8 @@ type Source = { stamp: BuildStamp, authority: Authority, limit: number }
 
 /**
  * Prepare a Commands notice on the host, once per authorized project snapshot.
- * Bind the authority to the exact account, repository and project in the stamp.
+ * Bind the authority to the exact account, repository and project in the stamp. Give it that `project` to count whole reviews too.
+ * Without one, any whole review leaves the count unknown.
  * Keep every question, receipt and identity other than the viewer on the owner side.
  */
 export function commandNotice(source?: Source) {
@@ -17,9 +18,12 @@ export function commandNotice(source?: Source) {
     const result = authority.transact('request:read', (project,actor,nowMs,signer) => {
       if (signer?.kind !== 'user' || signer.id !== actor || actor !== stamp.actor ||
           nowMs >= stamp.expiresAtMs) return null
+      const { project: owner } = authority
+      if (owner !== undefined && owner !== stamp.project) return null
 
       // All reads see the same owner transaction. No per-request trips to the store.
       const held: Authority = {
+        ...(owner !== undefined && { project: owner }),
         transact: (permission,read) => permission === 'request:read'
           ? read(project,actor,nowMs,signer) : 'forbidden',
       }

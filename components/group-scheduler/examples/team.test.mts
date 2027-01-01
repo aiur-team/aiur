@@ -8,10 +8,15 @@ import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { packetDigest, prepareTeam, type Host, type Step } from './team.mts'
 import { type Batch } from './maintainers.mts'
+import type { QueuePage } from './queue.mts'
 import { createHash } from 'node:crypto'
 
 const base = 'c'.repeat(40)
-const catalog = [{ original: 9157, order: 25, needs: [9156] }]
+const catalog = [{ original: 9157, needs: [9156] }]
+const queued = (base: string, order: number[]): QueuePage => ({
+  queue: 'aiur/v1', project: 'aiur', base: base, revision: 'q1', order: order.map(String), holds: [], dependencies: {}, conflicts: [],
+  priorities: Object.fromEntries(order.map(n => [n, 1])), claims: [],
+})
 const packet = (text: string) => text + '\n\nPacket · sha256 ' + createHash('sha256').update(text).digest('hex')
 
 function fixture(t: TestContext) {
@@ -24,7 +29,7 @@ function fixture(t: TestContext) {
   const steps = new Map<number, Step>()
   const batch: Batch = {
     revision: base, observedMs: 1, validUntilMs: 1000, newWork: 2, checked: [9156, 9157],
-    offers: [], claimed: [], jobs: [], issues: [],
+    offers: [], claimed: [], jobs: [], issues: [], queue: queued(base, [11, 12]),
   }
   for (const n of [11, 12]) {
     const worker = 'worker-' + n
@@ -43,6 +48,7 @@ function fixture(t: TestContext) {
   }
   const host: Host = {
     desk: openDesk(location, clock), repoId: 'repo', now: clock, current: () => true,
+    queue: async () => batch.queue!, exclusive: decide => decide(),
     instructions(input) {
       trace.push('brief ' + input.followUp)
       return packet(JSON.stringify(input))
@@ -312,9 +318,9 @@ test('the default packet prepares an original and holds a donor ticket or a chan
     const { batch, steps, host, trace } = fixture(t)
     const [job] = batch.jobs, key = { number, id: 'ticket-' + number, updated: 'r1' }
     const { instructions: _, ...real } = host
-    Object.assign(batch, { revision, newWork: 1, checked: [], jobs: [{ ...job, ...key, original: number, scopes: [path] }],
+    Object.assign(batch, { revision, queue: queued(revision, [number]), newWork: 1, checked: [], jobs: [{ ...job, ...key, original: number, scopes: [path] }],
       issues: [{ ...key, open: true, clear: true, pull: null }] })
-    const result = await copy.prepareTeam(batch, [{ original: number, order: 1, needs: [] }],
+    const result = await copy.prepareTeam(batch, [{ original: number, needs: [] }],
       new Map([[number, { ...steps.get(11)!, branch: 'aiur/' + number }]]), real)
     return { ...result, trace, claim: host.desk.lookup('op-11') }
   }

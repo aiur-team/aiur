@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { reviewFindings, type Finding, type FindingsInput, type Risk } from './findings.ts'
+import { reviewFindings, reviewForLanding, type Finding, type FindingsInput, type Risk } from './findings.ts'
 
 // Simulated trusted policy, identities and review pages for a single revision.
 const policy = { repository: 'A', revision: 'r1', mode: 'required', humanOnly: false, owner: 'owner',
@@ -108,4 +108,47 @@ test('a dismissal needs a different account even if another spelling is trusted'
   for (const [author, by] of [['writer', 'Writer'], [' Writer ', 'writer'], ['Writer', 'writer'], ['other', 'Reviewer']])
     assert.deepEqual(dismiss(author, by), ['F'])
   assert.deepEqual(dismiss('other', 'reviewer'), [])
+})
+
+const scope = { branch: 'main', base: 'B', queued: true, dropsOldApprovals: true, objections: [] }
+function land(change: Partial<FindingsInput> = {}) {
+  // The blank name above is for findings. Landing refuses such a list.
+  const merged = { ...input, ...change }, view = reviewForLanding({ ...merged, policy: { ...merged.policy, humans: ['reviewer', 'owner'] } }, scope)
+  assert.equal(view.kind, 'resolved')
+  return view
+}
+
+test('two tickets with the same review differ only in the evaluated ticket, at every head', () => {
+  const [first, second] = [land({ ticket: '11' }), land({ ticket: '12' })]
+  assert.deepEqual([first.evaluated, second.evaluated], [{ repository: 'A', ticket: '11' }, { repository: 'A', ticket: '12' }])
+  assert.deepEqual({ ...first, evaluated: null }, { ...second, evaluated: null })
+  const next = land({ ticket: '11', head: 'h2', approvals: [{ by: 'reviewer', head: 'h2' }] })
+  assert.deepEqual([next.evaluated, next.receipt.head], [first.evaluated, 'h2'])
+  // The same number elsewhere is another ticket.
+  assert.deepEqual(land({ ticket: '11', repository: 'B', policy: { ...policy, repository: 'B' } }).evaluated, { repository: 'B', ticket: '11' })
+})
+
+test('without an assignment the evaluated ticket is unknown, whatever the pull request links', () => {
+  const linked = [{ repository: 'A', ticket: '11' }]
+  for (const change of [{}, { ticket: undefined }, { ticket: '' }, { ticket: ' ' }, { linked }, { linked, ticket: ' ' }])
+    assert.deepEqual(land(change).evaluated, { repository: 'A', ticket: null }, JSON.stringify(change))
+  // A linked ticket can add review, and it still is no assignment.
+  const required = land({ linked, policy: { ...policy, mode: 'off', tickets: [{ ticket: '11', mode: 'required' }] } })
+  assert.deepEqual([required.evaluated.ticket, required.receipt.decision.source], [null, 'A ticket #11'])
+  assert.equal(land({ linked, ticket: '12' }).evaluated.ticket, '12')
+})
+
+test('the evaluated ticket changes no reason, receipt or mode, and incomplete evidence names none', () => {
+  const decision = { source: 'A repository', author: 'writer', provenance: 'internal', queued: true, mode: 'required', reviewer: 'reviewer' }
+  const receipt = { repo: 'A', branch: 'main', base: 'B', pr: 17, head: 'h', policyRev: 'r1', approved: true, independentHuman: true, decision }
+  assert.deepEqual(land({ ticket: '11' }), { kind: 'resolved', reasons: [], receipt, evaluated: { repository: 'A', ticket: '11' } })
+  const blocked = land({ ticket: '11', findings: [finding()] })
+  assert.deepEqual([blocked.evaluated.ticket, blocked.receipt], ['11', { ...receipt, approved: false }])
+  // Ticket 42 has an exception on this pull request. The fact names the ticket that was really used.
+  const exception = land({ ticket: '42', approvals: [], attestedHead: 'h', handoffHead: 'h' })
+  assert.deepEqual([exception.evaluated.ticket, exception.receipt.decision.mode, exception.reasons], ['42', 'off', []])
+  // The policy compares the exact text, so the fact is not tidied up either.
+  const padded = land({ ticket: ' 42 ' })
+  assert.deepEqual([padded.evaluated.ticket, padded.receipt.decision.mode], [' 42 ', 'required'])
+  assert.deepEqual(reviewForLanding({ ...input, ticket: '11' }, scope), { kind: 'incompleteEvidence' })
 })

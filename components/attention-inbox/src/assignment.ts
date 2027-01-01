@@ -16,6 +16,8 @@ export type Assignment = Receipt & { link: CaseLink, actor: string, key: string,
 /** Serialize assignments with the owner's current revision, open state and routing grants. */
 export interface CaseStore {
   /** Check caller and target inside the lock. Supply the current Request reference and author for revisions.
+   * For changes, find the reference in a complete request.changes page without a cursor or next, read inside
+   * the same lock. Otherwise return unavailable. Permit project coordinators. A change names no author.
    * Commit the full row before returning. */
   transact<T>(link: CaseLink, decide: (routes: Map<string, Assignment>, access: Access) => T): T | 'denied' | 'unavailable'
   /** Optional post-commit hint. Recheck live eligibility and the current receipt before delivery. */
@@ -37,7 +39,7 @@ export function takeCase(input: Claim, store: CaseStore): Receipt | 'denied' | '
   const reassign = input.reassign === undefined ? undefined : {
     handler: input.reassign?.handler, receipt: input.reassign?.receipt,
   }
-  if (!text(project) || !text(object) || !text(key) || (source !== 'requests' && source !== 'incidents' && source !== 'revisions') ||
+  if (!text(project) || !text(object) || !text(key) || (source !== 'requests' && source !== 'incidents' && source !== 'revisions' && source !== 'changes') ||
       !Number.isSafeInteger(revision) || revision < 1 ||
       (reassign && (!text(reassign.handler) || !text(reassign.receipt)))) return 'denied'
   const link = { project, source, object, revision }

@@ -27,7 +27,7 @@ test('delegated roles link to the checked out guides from the repository root', 
     for (const [, link, section] of text.matchAll(/\]\(([^#)]+)(?:#([^)]+))?\)/g)) {
       const branch = 'https://github.com/aiur-team/aiur/blob/v1/'
       const file = link.startsWith(branch) ? link.slice(branch.length) : link
-      if (['CONTRIBUTING.md', 'CONTRIBUTORS.md', 'SECURITY.md'].includes(file))
+      if (['CONTRIBUTING.md', 'SECURITY.md'].includes(file))
         assert.equal(link, branch + file, 'keep the V1 policy on the website mirror')
       assert(!file.includes(':') && !file.startsWith('/') && !file.includes('..'), file)
       const page = read(file)
@@ -65,9 +65,12 @@ test('evidence kinds match the verification procedure', () => {
 })
 
 test('a fresh V1 checkout leads a writer and an independent reviewer to local, instruction-only skills', () => {
-  const route = read('CONTRIBUTORS.md')
+  assert.match(guide, /^## Engineering skills$/m)
   assert.match(read('CLAUDE.md'), /^@AGENTS\.md/m)
-  for (const text of [guide, read('AGENTS.md'), role('code'), role('review')]) assert(text.includes('CONTRIBUTORS.md'))
+  for (const text of [read('AGENTS.md'), role('code'), role('review')])
+    assert(text.includes('CONTRIBUTING.md#engineering-skills'))
+  for (const text of [read('CLAUDE.md'), read('AGENTS.md')])
+    assert(text.includes('CONTRIBUTING.md#start-a-coordinated-task'))
   assert.match(role('review'), /Record uncertainty before reading the rationale/)
   const skills = ['aiur-ponytail', 'aiur-tdd', 'aiur-code-review', 'aiur-verify', 'aiur-typescript', 'aiur-bash', 'aiur-rust']
   assert.match(read('.agents/skills/aiur-verify/SKILL.md'), /\.\.\/\.\.\/\.\.\/components\/verify\/SKILL\.md/)
@@ -79,7 +82,7 @@ test('a fresh V1 checkout leads a writer and an independent reviewer to local, i
   for (const name of entries) assert(!lstatSync(join(dir, name)).isSymbolicLink())
   for (const skill of skills) {
     const path = '.agents/skills/' + skill + '/SKILL.md'
-    assert(route.includes('](' + path + ')'), skill)
+    assert(guide.includes('](' + path + ')'), skill)
     const header = read(path).split('---\n')[1]
     assert.match(header, /^name: [a-z-]+\ndescription: [^\n]+\n(license: MIT\n)?$/)
     assert.equal(header.split('\n')[0], 'name: ' + skill)
@@ -91,7 +94,8 @@ test('a static brief distinguishes owner-directed work and live donor authorizat
   assert.match(brief, /Maintainer.*owner.*scope/)
   assert.match(brief, /Donor.*Donate only with a current offer/)
   assert.match(brief, /live donate:open label.*Draft fork PR only.*Human owner/)
-  assert.match(brief, /CONTRIBUTORS.md/)
+  assert(brief.includes('CONTRIBUTING.md#engineering-skills'))
+  assert(brief.includes('CONTRIBUTING.md#donate-work'))
 })
 
 test('a delegated verification routes from the original ticket to trusted skills and real evidence', () => {
@@ -110,4 +114,18 @@ test('a delegated verification routes from the original ticket to trusted skills
   assert(verify.includes('TESTING.md'))
   assert.match(cli('9252'), /V1-50-B #9252 .*Message Delivery/)
   assert.equal(cli('9252'), cli('V1-50-B'))
+})
+
+test('the donor route distinguishes a queued ticket from permission to edit', () => {
+  const pickup = section('Donate work')
+  for (const entry of ['AGENTS.md', 'README.md'])
+    assert(read(entry).includes('CONTRIBUTING.md#donate-work'), entry)
+  for (const phrase of ['node components/donate/donate.mjs next', 'No available Donate task',
+    'planning', 'check NUMBER', 'shared pickup confirms', 'docs/spec/public-build-queue.md'])
+    assert(pickup.includes(phrase), phrase)
+  const empty = pickup.split('\n').find(line => line.startsWith('| No available Donate task |'))
+  assert.match(empty, /pickup status.*planning.*pickup.*unknown/)
+  assert.match(pickup, /Confirm the review with the contributor first.*verified project owner or collaborator/)
+  for (const id of ['BO-29', 'BO-40'])
+    assert(read(plan + 'components/' + id + '.md').includes('/v1/docs/spec/public-build-queue.md'), id)
 })

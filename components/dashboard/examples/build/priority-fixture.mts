@@ -8,6 +8,7 @@ import type { BuildStamp } from '../../src/build.ts'
 /** @internal Local authenticated caller, storage and evidence. Queue edits and planning projections use the real owners. */
 export async function priorityFixture(connect = priorityQueue, project = projectPlanning, grouped = false) {
   const input = await fixture(false,1,grouped ? 5 : 0)
+  input.maxAgeMs = 30_000
   const { current, queue, activity, tracker, order } = input
   const { repository, grant, executor, epoch, orderRevision, members } = current
   const binding = { actor:'operator', account:'workspace', grantRevision:'a', project:repository,

@@ -25,6 +25,59 @@ The first client runs a deliberately failing test under a 30-second deadline and
 
 Git, SQLite, npm and the processes are real. The provider, session store, permissions and observation channel are fixtures. The fixture assumes an independent reader can attest to exclusivity and complete history from the start. That remains a [live provider question](../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDER.md#can-a-codex-message-identify-one-start). This does not qualify a live provider, a sandbox or a paid session.
 
+## Share a session between processes
+
+Use the optional SQLite store when several processes can read or resume the same attempt.
+The host owns the private file, chooses a lock timeout below its deadline and closes each connection.
+
+```ts
+import { DatabaseSync } from 'node:sqlite'
+import { sessionStore } from '@aiur/group-runner/store'
+
+const db = new DatabaseSync(file, { timeout: 1000 })
+try {
+  const sessions = sessionStore(db) // Reopen an existing store.
+  const saved = sessions.transact(attempt, state => ({ result: state }))
+} finally {
+  db.close()
+}
+```
+
+On initial setup, call `sessionStore(db, 'create')` once for a new file. Never recreate
+a missing table on reconnect. For inspection, use `'observe'` with a separate read-only
+connection. Each file-backed observation uses a fresh reader so an earlier cursor cannot
+hold it on an old snapshot. The fresh reader takes the connection's current lock timeout at each
+observation. Zero means no wait. A lock that outlasts the timeout makes the result unknown.
+Keep the timeout short enough for the whole recovery, which can read more than once.
+Runner rechecks access after a wait before contacting either owner or disclosing a result.
+For a refusal, it confirms the empty session and original admission without waiting before
+and after the owner read. A new lock at either check leaves the answer unknown.
+Use the same Runner installation and forward the original callback in a wrapper. A custom store must
+keep the final check immediate and the host must keep authorization valid through disclosure.
+
+A result belongs to one admission and one saved turn. Just before asking the owner, and again after
+the last access check, Runner reads both committed records without waiting. If a lock blocks that, it
+waits once and asks for access again. The session and the admission can each wait for the caller's timeout. A changed or missing admission, binding, session or turn
+gives `uncertain`, as does a lock that still blocks, an open host transaction or a swapped store.
+If the first check fails, the owner is never asked. New progress and the end of the same turn are allowed.
+Prefer WAL when a worker saves often. Under a rollback journal, constant saves can still leave the answer unknown.
+Recovery opens the file by its path, so it may not confirm a result under `locking_mode=EXCLUSIVE`,
+and cannot from an attached database or from a file that was unlinked while open.
+These are separate reads. They cannot see a change that is made and undone between them, or one made after
+the last read. The host must serialize launches, session changes and access through disclosure.
+Reading again later is safe. Never start the work again because a result is uncertain.
+
+Coordinated work also requires the host's live `owns` check inside the transaction.
+
+A writer takes the lock **before reading**, decides synchronously and commits before returning.
+Keep provider calls outside the callback. A busy lock, unreadable session or failed save stops the decision.
+The store checks the saved fields and attempt key. It cannot authenticate a valid-looking
+replacement or decide whether spending or progress reports are accurate. Reconcile the original attempt before retrying. A committed decision cannot prove a remote launch
+or recover a lost provider reply. The host remains responsible for detecting incomplete restores.
+
+Run `node --test components/group-runner/src/store.test.ts` for a competing process, interruption
+during save, failed commit and recovery without a provider.
+
 ## Recover a Codex first turn
 
 Choose `@aiur/group-runner/codex` when an operator already owns a trusted [Codex App Server](https://developers.openai.com/codex/app-server/) connection and an empty, durable thread reserved for one standalone job. The adapter has no SDK dependency. It starts no process, signs in to no account and issues no setup or resume requests. It cannot authorize a pilot.
@@ -104,7 +157,7 @@ if (preview.kind === 'unsupported') return preview.unmet
 
 The preview starts, delivers and saves nothing. It grants no authority and does not show that a worker received or followed the text. `runProfiledTurn` checks everything again, and also the claim, the funding and the settings that the provider enforces.
 
-For a complete packet with the order, reuse and Verify limits of a V1 ticket, use [`node docs/v1.mts assign FILE`](../../../CONTRIBUTORS.md#hand-over-a-follow-up). It takes a follow-up, or an original that the catalog leaves open to maintainers. [assignment.mts](assignment.mts) prepares the text only. It activates nothing.
+For a complete packet with the order, reuse and Verify limits of a V1 ticket, use [`node docs/v1.mts assign FILE`](../../../CONTRIBUTING.md#hand-over-a-follow-up). It takes a follow-up, or an original that the catalog leaves open to maintainers. [assignment.mts](assignment.mts) prepares the text only. It activates nothing.
 
 ## Two writers
 

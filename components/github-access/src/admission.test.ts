@@ -64,6 +64,29 @@ test('a refusal with allowance left waits for the retry delay, not the hourly re
   assert.equal(f.admit().kind, 'admitted')
 })
 
+test('a refusal whose reset has already passed pauses as if it had no hint', () => {
+  const now = 100 * s
+  const cases: [Partial<Hints>, number | undefined][] = [
+    [{}, 60 * s], [{ resetAtMs: now - 1 }, 60 * s], [{ resetAtMs: now }, 60 * s], [{ resetAtMs: now + 1 }, 1],
+    [{ resetAtMs: now, retryAfterMs: 5 * s }, 5 * s], [{ remaining: 7, resetAtMs: now - 1 }, 60 * s],
+    // An exhausted pool waits only for its own reset, and there is nothing to wait for once that has passed.
+    [{ remaining: 0, resetAtMs: now - 1 }, undefined], [{ remaining: 0, resetAtMs: now }, undefined],
+  ]
+  for (const [hints, waitMs] of cases) {
+    const f = fixture(), name = JSON.stringify(hints)
+    f.at(now)
+    f.admit({ op: 'x' })
+    const settled = f.settle('x', { limited: true, ...hints })
+    if (waitMs !== undefined) {
+      const untilMs = now + waitMs
+      assert.deepEqual(settled, { kind: 'settled', cooldownUntilMs: untilMs }, name)
+      for (const pool of ['core', 'graphql'] as const) assert.deepEqual(f.admit({ pool }), deferred('cooldown', untilMs), name)
+      f.at(untilMs)
+    } else assert.deepEqual(settled, { kind: 'settled' }, name)
+    assert.equal(f.admit().kind, 'admitted', name)
+  }
+})
+
 test('two instances and two actors racing for the last request admit exactly one across a restart', async () => {
   const f = fixture()
   f.observe(1, hour)

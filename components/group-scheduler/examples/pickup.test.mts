@@ -77,9 +77,29 @@ function pauseConfirmation() {
 }
 const confirmationGate = 'data:text/javascript,' + encodeURIComponent('(' + pauseConfirmation + ')()')
 
+// Hold the child's first reservation after the availability check, before it is visible on disk.
+function pauseReservation() {
+  const { readSync, writeSync } = process.getBuiltinModule('node:fs')
+  const { StatementSync } = process.getBuiltinModule('node:sqlite')
+  const run = StatementSync.prototype.run
+  StatementSync.prototype.run = function (...args) {
+    if (this.sourceSQL.startsWith('INSERT INTO records ')) {
+      StatementSync.prototype.run = run
+      writeSync(3, 'saving')
+      if (readSync(3, Buffer.alloc(1)) !== 1) throw Error('Lost test connection')
+    }
+    return Reflect.apply(run, this, args)
+  }
+}
+const reservationGate = 'data:text/javascript,' + encodeURIComponent('(' + pauseReservation + ')()')
+
 function receiver(t: TestContext, branch: string) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'aiur-pickup-')))
-  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const stop: (() => Promise<unknown>)[] = []
+  t.after(async () => {
+    await Promise.all(stop.map(close => close()))
+    rmSync(home, { recursive: true, force: true })
+  }, { timeout: 10_000 })
   const repo = join(home, 'repo'), state = join(home, 'private')
   const writer = join(home, 'writer'), envelope = join(home, 'delivery.json')
   mkdirSync(state, { mode: 0o700 })
@@ -95,10 +115,10 @@ function receiver(t: TestContext, branch: string) {
   assert.ok(compiler, 'Supply AIUR_TYPESCRIPT from the isolated CI installation')
   const host = { repo, tools: resolve(compiler, '../../../..'), holder, journal: location.journal }
   save(join(state, 'host.json'), host)
-  function start(destination = writer, pause = false) {
+  function start(destination = writer, gate?: string) {
     const processArgs = ['--no-warnings', entry, state, envelope, branch, destination]
-    const child = pause
-      ? spawn(process.execPath, ['--import', confirmationGate, ...processArgs],
+    const child = gate
+      ? spawn(process.execPath, ['--import', gate, ...processArgs],
           { cwd: trusted, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] })
       : spawn(process.execPath, processArgs, { cwd: trusted, env })
     const done = once(child, 'close').then(([code]) => code)
@@ -106,7 +126,10 @@ function receiver(t: TestContext, branch: string) {
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
     const next = async () => (await lines.next()).value as string | undefined
     child.stdin.on('error', () => {})
-    t.after(() => { if (child.exitCode === null) child.kill() })
+    stop.push(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill()
+      return done
+    })
     return { child, done, error, next }
   }
 
@@ -139,6 +162,9 @@ function standaloneCase(t: TestContext) {
   const times = { observedMs: Date.now(), validUntilMs: Date.now() + 600_000 }
   const batch: Batch = {
     ...times, revision: base, checked: [9400], claimed: [], newWork: 1,
+    queue: {
+      queue: 'aiur/v1', project: 'aiur', base, revision: 'q1', order: [], holds: [], priorities: {}, dependencies: {}, conflicts: [], claims: [],
+    },
     issues: [{ ...key, open: true, clear: true, pull: null }],
     jobs: [{ ...key, operation: 'code', scopes, original: 9400, needs: [9400], workers: [holder] }],
     offers: [{ ...times, gateway: 'local', optionId: holder, budget: holder, sampleId: 'one', slots: 1,
@@ -148,6 +174,7 @@ function standaloneCase(t: TestContext) {
   const effects: string[] = []
   const host: StandaloneHost = {
     repoId, trustedRoot: trusted, desk: f.desk(), now: Date.now, current: () => true, approval: () => grant,
+    queue: async () => batch.queue!, exclusive: decide => decide(),
     async workspace() {
       effects.push('workspace')
       return { base, path: f.repo, branch, ready: true }
@@ -162,6 +189,7 @@ test('a standalone follow-up survives a lost preparation reply without entering 
   const f = standaloneCase(t)
   const { batch, step, source, host } = f
   assert.equal(planTeam(batch, [], Date.now()).held[0].reason, 'unknown original')
+  assert.equal(planTeam({ ...batch, jobs: [{ ...batch.jobs[0], original: null }] }, [], Date.now()).held[0].reason, 'not in the queue')
   const retained = (kind: string) => join(dirname(f.envelope), step.op + '-' + kind + '.json')
   const { reserve } = host.desk, verify = host.verify
   host.desk.reserve = task => {
@@ -222,6 +250,16 @@ test('each standalone operation needs the exact current approval, scope, depende
     { issues: [{ ...batch.issues[0], clear: false }] }, { jobs: [job, { ...job, number: 10264 }] },
   ]) assert.equal((await prepareStandalone({ ...batch, ...patch }, step, source, host)).ready.length, 0)
   assert.equal((await prepareStandalone(batch, step, source, { ...host, approval: () => undefined })).ready.length, 0)
+  // A queued ticket cannot pass the others through this route, and a claimed file still counts.
+  const empty = batch.queue!
+  for (const [page, reason] of [
+    [{ ...empty, order: ['10262'], priorities: { 10262: 1 } }, 'select from the queue'],
+    [{ ...empty, claims: [{ issue: 99, files: batch.jobs[0].scopes }] }, 'overlapping work'],
+    [{ ...empty, base: 'f'.repeat(40) }, 'refresh queue'],
+  ] as const) {
+    const { ready, held } = await prepareStandalone(batch, step, source, { ...host, queue: async () => page })
+    assert.deepEqual([ready, held[0].reason], [[], reason])
+  }
   assert.equal((await prepareStandalone(batch, { ...step, check: 'skip' }, source, host)).ready.length, 0)
   assert.equal((await prepareStandalone(batch, step, 'docs/spec/aiur.md', host)).ready.length, 0)
   assert.deepEqual(effects, [])
@@ -291,17 +329,19 @@ async function held(worker: Worker, message?: string) {
   assert.equal(await worker.error, 'Hold. No receipt. Preserve any checkout and reconcile with the lead.\n')
 }
 
+async function delivery(f: ReturnType<typeof fixture>, path: string, gate?: string) {
+  const worker = f.start(path, gate)
+  const request = await worker.next()
+  assert.ok(request)
+  const reply = answer(request, holder, f.desk())
+  assert.equal(reply?.kind, 'peer-reply-v1')
+  return { path, worker, reply }
+}
+
 test('three concurrent deliveries leave one writer and one receipt for the lead', async t => {
   const f = fixture(t)
-  const contenders = await Promise.all(['first', 'second', 'third'].map(async name => {
-    const path = join(dirname(f.writer), name)
-    const worker = f.start(path)
-    const request = await worker.next()
-    assert.ok(request)
-    const reply = answer(request, holder, f.desk())
-    assert.equal(reply?.kind, 'peer-reply-v1')
-    return { path, worker, reply }
-  }))
+  const contenders = await Promise.all(['first', 'second', 'third'].map(name =>
+    delivery(f, join(dirname(f.writer), name))))
   for (const { worker, reply } of contenders) worker.child.stdin.end(JSON.stringify(reply) + '\n')
   const results = await Promise.all(contenders.map(async ({ path, worker }) => {
     if (await worker.done === 2) {
@@ -321,14 +361,45 @@ test('three concurrent deliveries leave one writer and one receipt for the lead'
   assert.equal(f.desk().lookup('try-1')?.status, 'reserved')
 })
 
+test('a reservation excludes competing deliveries before the first save', { timeout: 120_000 }, async t => {
+  const f = fixture(t)
+  const [first, ...others] = await Promise.all([
+    delivery(f, f.writer, reservationGate), delivery(f, f.writer + '-2'), delivery(f, f.writer + '-3'),
+  ])
+  const { worker, reply } = first
+  const gate = worker.child.stdio[3]
+  assert.ok(gate instanceof Duplex)
+  worker.child.stdin.end(JSON.stringify(reply) + '\n')
+  const signal = await Promise.race([once(gate, 'data'), worker.done.then(() => [])])
+  assert.equal(String(signal[0]), 'saving')
+  for (const { worker, reply } of others) worker.child.stdin.end(JSON.stringify(reply) + '\n')
+  await Promise.all(others.map(({ worker }) => worker.done))
+  for (const { worker, path } of others) {
+    await held(worker, 'a competing delivery passed the pending reservation')
+    assert.equal(existsSync(path), false)
+  }
+  assert.equal(existsSync(f.writer), false)
+  assert.equal(existsSync(join(f.state, f.receipt)), false)
+  gate.end('1')
+  assert.equal(await worker.done, 0, await worker.error)
+  const receipt = await worker.next()
+  assert.ok(receipt)
+  assert.deepEqual(JSON.parse(receipt), {
+    kind: 'peer-receipt-v1', challenge: reply.challenge, op: 'try-1', digest: f.receipt,
+  })
+  assert.equal(await worker.next(), undefined)
+  assert.equal(git(f.writer, 'branch', '--show-current'), branch)
+  assert.equal(git(f.writer, 'rev-parse', 'HEAD'), f.base)
+  assert.equal(git(f.repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)?.length, 2)
+  assert.equal(f.desk().lookup('try-1')?.status, 'reserved')
+  assert.deepEqual(answer(receipt, holder, f.desk()), { kind: 'acknowledged', done: true })
+  assert.equal(f.desk().lookup('try-1')?.status, 'acknowledged')
+})
+
 for (const condition of ['brief lock', 'sustained lock', 'changed delivery']) {
   test('checkout confirmation with a ' + condition, { timeout: 120_000 }, async t => {
     const f = fixture(t)
-    const worker = f.start(f.writer, true)
-    const request = await worker.next()
-    assert.ok(request)
-    const reply = answer(request, holder, f.desk())
-    assert.equal(reply?.kind, 'peer-reply-v1')
+    const { worker, reply } = await delivery(f, f.writer, confirmationGate)
     worker.child.stdin.end(JSON.stringify(reply) + '\n')
 
     const gate = worker.child.stdio[3]

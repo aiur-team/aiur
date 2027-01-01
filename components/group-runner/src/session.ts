@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { bindingFields, copyBinding, sameBinding } from './identity.ts'
 import { progressPort, type Progress, type Milestone, type ProgressEvent } from './progress.ts'
-import { preflight, checkSession, type SetupHold } from './checks.ts'
+import { preflight, checkReceiver, checkSession, nextLimits, readLimits, type SetupHold } from './checks.ts'
 
 /** @internal Surface the original declarations on the public session entry. */
 export type { Progress, Milestone, ProgressEvent, SetupHold }
@@ -43,8 +43,17 @@ export type Effective = {
 export type TurnInput = {
   prompt: string, deadlineMs: number, remainingMs: number, spendCap: string, spent: string | 'unknown', progressRequest?: string
 }
+/** Parts of a coordinated assignment that some receivers cannot confirm. */
+export type ReceiverNeed = 'guides' | 'generation' | 'funding'
 /** Adapter that enforces current permissions when opening, restricting and using a worker session. */
 export interface Provider {
+  /**
+   * Needs that this receiver can never confirm. Runner refuses a run with one of them before any provider call or saved session.
+   * Omission means unknown and an empty list is only a claim. Neither is evidence. Each receipt, owner and funding check still applies.
+   * A new funded attempt with guides is refused while this is omitted. An unreadable or invalid answer stops every new attempt, resume and turn.
+   * Runner reads it again right before each open, lookup, guide and turn. A session handle keeps a limit until a usable answer lifts it.
+   */
+  readonly unsupported?: readonly ReceiverNeed[] | undefined
   /** Optional funded route check. Required whenever the binding carries a reservation fingerprint. */
   funding?(binding: Binding): boolean
   // The adapter must enforce current authority at each effect, including opening an empty session.
@@ -72,6 +81,11 @@ export type Saved = {
   deadlineMs?: number
   /** Opaque, immutable ticket attribution saved by the optional usage entry before sending. */
   usageIntent?: { key: string, ticket: string, model: string }
+  /**
+   * Sorted digests of the required guides checked for the last counted turn. A new opening changes `delivered` and keeps these.
+   * An empty list means that the turn needed none. An absent field or another turn means unknown.
+   */
+  turnGuides?: { turn: number, digests: readonly string[] }
 }
 /** Serialize changes per attempt and commit the saved state only after the decision returns. */
 export interface Store {
@@ -105,10 +119,12 @@ export function retireSession(binding: Binding, store: Store): void {
  * Open or resume a worker and verify its permissions and required instructions before accepting prompts.
  * A matching refresh retires the previous handle even if local validation fails. A pending turn can still settle its cost.
  * A refresh may shorten this handle's time but cannot extend the attempt's original deadline.
+ * Retiring a handle does not cancel its attempt. To block further turns, keep refusing access or, for coordinated work, end its ownership.
  * @param input - Settings for this handle, captured at entry. The provider still checks live authority at each effect.
  * @param clock - Current time in milliseconds on the same clock as the deadline.
  * @param canUse - A synchronous veto from the caller. Check all required grants and the optional ID, if given.
  * @returns A ready handle or refusal. Route each distinct setup key to one decision for its affected step.
+ * No refusal, including `unsupported` with `permissions`, shows that no session was opened. Never close a spending hold as zero because of one.
  * The local handle accepts voluntary milestones and requested replies. Retain its journal for recovery.
  */
 export async function openSession(input: Run, provider: Provider, store: Store, clock: () => number,
@@ -132,10 +148,31 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   const { run, invalid, guides } = settings
   const { step, limits } = run, { attempt, generation } = binding
 
+  // Reading can run adapter code. Do it outside the store, except before a new row, and last before an effect.
+  let answer: ReturnType<typeof readLimits>, silent = false
+  function ask() {
+    // Adapter code can use this handle meanwhile. Combine with what it learned.
+    const now = readLimits(provider)
+    silent = now === undefined
+    answer = now ?? answer
+  }
+  function unmet(fresh = false, needed = guides.size) {
+    // Silence after an answer stops only a job that the limits could touch.
+    const limited = needed > 0 || generation !== undefined || binding.funding !== undefined
+    return checkReceiver(silent && limited ? nextLimits(answer, undefined) : answer, binding, needed, fresh)
+  }
+  function denied(needed?: number) {
+    ask()
+    return unmet(false, needed).length > 0
+  }
+
   if (invalid.length) {
     retireSession(binding, store)
+    // The access check can run host code. Never ask for a hold that this receiver could not use.
+    if (settings.setup) ask()
     const allowed = settings.setup && store.transact(attempt, saved => ({
       result: (!saved || sameBinding(saved.binding, binding)) &&
+        !unmet(!saved).length &&
         typeof admittedAt(undefined, boundDeadline(saved, limits.deadlineMs)) === 'number',
     }))
     return unsupported(invalid, allowed ? settings.setup : undefined)
@@ -165,6 +202,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
 
   // A resume retires the previous handle before any asynchronous permission check.
   const handle = randomUUID()
+  ask()
   type Opening = { kind: 'opening', isNew: boolean, session?: string, deadlineMs: number }
     | { kind: 'conflict', original: Binding } | typeof uncertain | ReturnType<typeof unsupported>
   const start = store.transact<Opening>(attempt, saved => {
@@ -172,23 +210,47 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       return { result: { kind: 'conflict', original: copyBinding(saved.binding) } }
     // The outstanding turn may finish accounting. No further prompts may follow on that handle.
     if (saved?.turnOpen) return { result: uncertain, save: { ...saved, retired: true } }
+    // A host may reserve its thread on the first funding or open call. Refuse before both.
+    const refuse = () => unmet(!saved).length
+      ? { result: unsupported(unmet(!saved)), save: saved && { ...saved, retired: true } } : undefined
+    const refused = refuse()
+    if (refused) return refused
     const deadlineMs = boundDeadline(saved, limits.deadlineMs)
     const start = admittedAt(undefined, deadlineMs)
     if (typeof start === 'string') return { result: unsupported([start]), save: saved && { ...saved, retired: true } }
+    // The host checks can change the answer. Refuse a new attempt while nothing is saved.
+    if (!saved) ask()
+    const changed = refuse()
+    if (changed) return changed
     const prior = saved ?? { binding, deadlineMs, turns: 0, turnOpen: false }
     return { result: { kind: 'opening', isNew: !saved, session: saved?.session, deadlineMs },
       save: { ...prior, handle, retired: false, delivered: [] } }
   })
   if (start.kind !== 'opening') return start
+  const { isNew } = start
   limits.deadlineMs = start.deadlineMs
   if (currentTime() === 'deadline') return unsupported(['deadline'])
+  // Refuse on this handle only, without another host check.
+  function refuseHandle() {
+    store.transact(attempt, saved => ({
+      result: undefined, ...(saved?.handle === handle && { save: { ...saved, retired: true } }),
+    }))
+    return unsupported(unmet())
+  }
+  // A new row is already saved. Only its owner can say that nothing opened, so a later start may look it up but never opens again.
+  if (denied()) return start.isNew ? uncertain : refuseHandle()
   const session = start.session ??
-    await (start.isNew ? provider.open(copyBinding(binding)) : provider.find(attempt)).catch(() => null)
+    await (isNew ? provider.open(copyBinding(binding)) : provider.find(attempt)).catch(() => null)
   // Session identity survives a late reply. Only the current owner can use it.
   type SetupCheck = number | ReturnType<typeof unsupported> | typeof uncertain
   function checkpoint(change?: Partial<Saved>) {
     const checked = store.transact<SetupCheck>(attempt, saved => {
-      if (saved?.handle !== handle || saved.retired) return { result: uncertain }
+      if (saved?.handle !== handle || saved.retired || (saved.session ?? session) !== session) {
+        // The original opener can still name its session. It regains no handle and replaces no other identity.
+        const late = change && present(change.session) && isNew && saved && saved.session === undefined &&
+          sameBinding(saved.binding, binding)
+        return { result: uncertain, ...(late && { save: { ...saved, session: change.session } }) }
+      }
       const now = admittedAt()
       if (typeof now === 'string') return {
         result: unsupported([now]), save: { ...saved, ...(session && { session }), retired: true },
@@ -219,6 +281,7 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
   for (const guide of guides.values()) if (!before.has(guide.digest)) {
     const delivery = checkpoint()
     if (typeof delivery !== 'number') return delivery
+    if (denied()) return refuseHandle()
     await provider.deliver(session, step, { ...guide }, scope).catch(() => {})
   }
   const sent = checkpoint()
@@ -235,14 +298,18 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
 
   // A receipt read can cross a refresh. Count a turn only after the final check.
   function claimTurn(reserve: boolean) {
-    type Admission = Saved | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline'
+    type Admission = Saved | 'busy' | 'turns' | 'stale' | 'permissions' | 'deadline' | 'receiver'
+    const refused = denied()
     const claim = store.transact<Admission>(attempt, saved => {
       if (saved?.handle !== handle || saved.retired) return { result: 'stale' }
       if (saved.turnOpen) return { result: 'busy' as const }
+      if (refused) return { result: 'receiver' }
       const now = admittedAt()
       if (typeof now === 'string') return { result: now }
       if (saved.turns >= limits.turns) return { result: 'turns' }
-      return reserve ? { result: saved, save: { ...saved, turns: saved.turns + 1, turnOpen: true } } : { result: saved }
+      if (!reserve) return { result: saved }
+      const turn = saved.turns + 1
+      return { result: saved, save: { ...saved, turns: turn, turnOpen: true, turnGuides: { turn, digests: [...guides.keys()].sort() } } }
     })
     if (!reserve && typeof claim !== 'string' && currentTime() === 'deadline') return 'deadline'
     return claim
@@ -256,12 +323,15 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
     optional: optional.map(({ id, about }) => ({ id, about })),
     /** False also means a check, delivery or turn is in progress. Optional reads may be retried. */
     async loadOptional(id: string) {
-      if (!canLoad(id)) return false
+      // The optional guide is itself a need, even in a run without required ones.
+      if (!canLoad(id) || denied(guides.size + 1)) return false
       const guide = optional.find(row => row.id === id), body = await guide?.load().catch(() => undefined)
       if (!guide || body === undefined || sha(body) !== guide.digest) return false
       if (!canLoad(id)) return false
+      // Block turns first. The last reading can run adapter code.
       delivering = true
       try {
+        if (denied(guides.size + 1)) return false
         await provider.deliver(session, step, { digest: guide.digest, body }, scope)
         return true
       } catch {
@@ -293,14 +363,23 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       }
       const claim = claimTurn(true)
       if (typeof claim === 'string') return { kind: 'stopped', reason: claim } as const
+      // An undone turn leaves the count and the guides of the turn before it.
+      const undone = ({ turnGuides, ...saved }: Saved): Saved =>
+        ({ ...saved, turns: claim.turns, turnOpen: false, ...(claim.turnGuides && { turnGuides: claim.turnGuides }) })
       const now = currentTime()
       if (now === 'deadline') {
         // The reservation committed but the prompt has not left this process.
         return store.transact(attempt, saved => {
           const result = { kind: 'stopped', reason: 'deadline' } as const
           if (saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1) return { result }
-          return { result, save: { ...saved, turns: claim.turns, turnOpen: false, retired: true } }
+          return { result, save: { ...undone(saved), retired: true } }
         })
+      }
+      if (denied()) {
+        // Nothing left this process either. Undo exactly this turn and keep a retirement that arrived meanwhile.
+        return store.transact<typeof uncertain | { kind: 'stopped', reason: 'receiver' }>(attempt, saved =>
+          saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1 ? { result: uncertain }
+            : { result: { kind: 'stopped', reason: 'receiver' }, save: undone(saved) })
       }
       // Missed intervals leave one request, carried by a turn that was happening anyway.
       request = undefined

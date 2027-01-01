@@ -96,13 +96,46 @@ test('access that ends while the reports are read removes that gateway before th
   host.saved = async (source, signal) => { const got = await saved(source, signal); at.grants = [two]; return got }
   const got = await view(read())
   assert.deepEqual([got.rows.map(row => row.work), at.calls[0][0], at.calls[0][1].length], [['42', '43'], [two], 1])
-  // A gateway that is new since the first check was not read, so it is not shown yet.
-  at.grants = [one]
-  host.saved = async (source, signal) => { const got = await saved(source, signal); at.grants = [one, two]; return got }
-  assert.deepEqual((await view(read())).sources.map(source => source.gateway), ['one'])
   host.saved = async () => { at.grants = []; return live }
   assert.equal(await read(), 'denied')
-  assert.equal(at.calls.length, 2)
+  assert.equal(at.calls.length, 1)
+})
+
+// The stand-in calls a project empty when every source in scope answered with no work, as the crate does.
+const counting = { fleet(...input: Parameters<typeof simple>): FleetTable {
+  const table = simple(...input), busy = new Set([...table.rows, ...table.missing].map(row => row.project))
+  return { ...table, empty: [...new Set(input[0].map(source => source.project))].filter(project => !busy.has(project)) }
+} }
+
+test('a gateway that joins during the read is missing in both readers until the next read, never an empty project', async () => {
+  const idle = report(), busy = report({ items: [item('42')] }), contact = (gateway: string, state: string) => ({ gateway, state })
+  const west = contact('one', 'connected'), east = contact('two', 'connected'), unread = contact('two', 'missing')
+  for (const [name, before, after, expected, next] of [
+    ['stable', [one], [one], { empty: ['A'], missing: [], partial: false, contacts: [west] }, []],
+    ['joined', [one], [one, two], { empty: [], missing: [two], partial: true, contacts: [west, unread] }, ['42']],
+    ['replaced', [one], [two], { empty: [], missing: [two], partial: true, contacts: [unread] }, ['42']],
+    ['left', [one, two], [one], { empty: ['A'], missing: [], partial: false, contacts: [west] }, []],
+    ['revoked', [one], [], 'denied', 'denied'],
+  ] as const) {
+    const { at, host, read } = world({ 'A one': idle, 'A two': busy }, { binding: counting }), { saved } = host
+    host.saved = async (source, signal) => { const got = await saved(source, signal); at.grants = after; return got }
+    at.grants = before
+    const table = await read(), asked = [...at.asked]
+    at.grants = before
+    const contacts = await readFleetContacts(request, 'ann', host, never)
+    assert.deepEqual(asked, before.map(key), name)
+    if (expected === 'denied') {
+      assert.deepEqual([table, contacts], ['denied', 'denied'], name)
+      continue
+    }
+    assert.ok(typeof table === 'object' && typeof contacts === 'object', name)
+    const seen = (rows: readonly { gateway: string, state: string }[] = []) => rows.map(({ gateway, state }) => ({ gateway, state }))
+    assert.deepEqual({ empty: table.empty, missing: table.missing, partial: table.partial, contacts: seen(table.contacts) }, expected, name)
+    assert.deepEqual([seen(contacts.contacts), table.rows, table.refused, contacts.refused], [expected.contacts, [], [], []], name)
+    // Nothing of the unread gateway shows before it was read. The next read has its work.
+    assert.deepEqual((await view(read())).rows.map(row => row.work), next, name)
+    assert.deepEqual(seen((await view(read())).contacts), after.map(source => source === one ? west : east), name)
+  }
 })
 
 test('STAB-21: a gateway without an answer is missing after the signal, and twenty repaints ask no gateway', async () => {

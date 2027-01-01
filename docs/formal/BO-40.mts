@@ -6,13 +6,15 @@ import test from 'node:test'
 // methods.json, and integration/IMPACT.md for the unapproved impact count.
 // Domains: 600 one-link plans over two tickets with one number and a gate; 729
 // plans of three tickets; 4,096 projections; 512 impact counts; 7,776 viewer
-// histories of five steps.
+// histories of five steps; 2,800 histories of one to four arrivals over two
+// revisions.
 export const contract = {
   owner: 'BO-40',
   scope: 'Which plans are valid, the order their hard links force, what a scoped reader may see, and which saved plan a viewer shows.',
   assumptions: [
     'The planner supplies every ticket and link of one revision. A missing link is not detected.',
-    'The authority lists what a reader may see, and lists verified results for the same revision.',
+    'The authority lists what a reader may see. Each verified result names the revision it is for.',
+    'The planner trusts that name. It cannot see whether a host copied an old result into an object for a new revision.',
     'Impact counts need complete groups of steps. Extending #9212 to them needs a separate scope amendment.',
   ],
   invariants: [
@@ -20,6 +22,7 @@ export const contract = {
     'No waves exist when hard links form a cycle. The reported cycle uses only links that exist.',
     'Suggested order never changes a wave or creates a cycle.',
     'A reader who cannot see an unmet prerequisite learns that something holds the ticket, and nothing about what.',
+    'A verified result of another revision, early or late, is refused before any hold is computed. A current one releases only what waits for it.',
     'The impact of one milestone equals the number of tickets that become ready, each counted once.',
     'A viewer never replaces a newer revision with an older one, and never shows a format it does not support.',
   ],
@@ -31,7 +34,7 @@ export const contract = {
   ],
   tickets: {
     'V1-40-A': 'decide and endpoint: a link names exactly one known item of the right kind, or the plan is refused at that link.',
-    'V1-40-B': 'order and impact: earliest waves, a real cycle, no effect from suggestions, one credit per ticket.',
+    'V1-40-B': 'order, receive and impact: earliest waves, a real cycle, no effect from suggestions, no result of another revision, one credit per ticket.',
     'V1-40-C': 'project: an unmet hidden prerequisite stays visible as an unnamed hold.',
     'V1-40-D': 'view: the newest supported revision stays, a removed selection clears, and nothing is written.',
   },
@@ -98,6 +101,16 @@ export function project(links: readonly Link[], readable: ReadonlySet<string>, v
     if (!holds.some(hold => hold.ticket === from && hold.on === on)) holds.push({ ticket: from, on })
   }
   return holds
+}
+
+export type Progress = { revision: number, verified: ReadonlySet<string> }
+export type Arrival = { plan: number } | { on: string, revision: number }
+// A new plan starts with nothing verified. A refused result is not kept, so an
+// early one has to arrive again.
+export function receive(now: Progress, arrival: Arrival): Progress | 'other revision' {
+  if ('plan' in arrival) return arrival.plan > now.revision ? { revision: arrival.plan, verified: new Set() } : now
+  if (arrival.revision !== now.revision) return 'other revision'
+  return { ...now, verified: new Set([...now.verified, arrival.on]) }
 }
 
 // A ticket can offer several steps. Each step lists the milestones it waits for.
@@ -240,6 +253,47 @@ test('exhaustive: all 4,096 combinations of hard links, readable tickets and ver
   assert.equal(checkProjection(project), 2 ** 6 * 2 ** 3 * 2 ** 3)
 })
 
+// A waits for B and for G, which a person opens. C waits for nothing. Revision 1
+// is current until P2 arrives. B1 is the verified result of B for revision 1.
+const arrivals: Record<string, Arrival> = { P2: { plan: 2 }, B1: { on: 'B', revision: 1 }, B2: { on: 'B', revision: 2 },
+  C1: { on: 'C', revision: 1 }, C2: { on: 'C', revision: 2 }, G1: { on: 'G', revision: 1 }, G2: { on: 'G', revision: 2 } }
+function arrive(history: readonly string[], rule: typeof receive) {
+  let now: Progress = { revision: 1, verified: new Set() }, refused = false
+  for (const name of history) {
+    const next = rule(now, arrivals[name])
+    refused = next === 'other revision'
+    if (next !== 'other revision') now = next
+  }
+  return { refused, holds: project([link('A', 'B'), link('A', 'G')], new Set(ids.concat('G')), now.verified).map(({ ticket, on }) => ticket + ' on ' + on) }
+}
+
+test('one result of B: early, fresh, delayed and replayed over two revisions', () => {
+  const both = ['A on B', 'A on G'], gate = ['A on G']
+  const table: [history: string, refused: boolean, holds: string[]][] = [
+    ['B1', false, gate], ['B2', true, both], ['P2 B2', false, gate], ['P2 B1', true, both],
+    ['B1 B1', false, gate], ['B1 P2', false, both], ['B1 P2 B1', true, both], ['B2 P2', false, both], ['B2 P2 B2', false, gate],
+    ['P2 B2 B1', true, gate], ['P2 B2 P2', false, gate], ['C1', false, both], ['G1', false, ['A on B']], ['B1 G1', false, []], ['B1 G1 P2', false, both],
+  ]
+  for (const [history, refused, holds] of table) assert.deepEqual(arrive(history.split(' '), receive), { refused, holds }, history)
+})
+
+// Shortest histories first, so a failure names a smallest one.
+function checkRevisions(rule: typeof receive) {
+  let histories = 0
+  for (let length = 1; length <= 4; length++) for (const history of choices(Object.keys(arrivals), length)) {
+    // Only what arrived since the current plan counts, and only under its number.
+    const start = history.indexOf('P2') + 1, revision = start ? '2' : '1', last = history.at(-1)!
+    const holds = ['B', 'G'].filter(name => !history.slice(start).includes(name + revision)).map(name => 'A on ' + name)
+    assert.deepEqual(arrive(history, rule), { refused: last !== 'P2' && !last.endsWith(revision), holds }, history.join(' '))
+    histories++
+  }
+  return histories
+}
+
+test('exhaustive: all 2,800 histories of up to four arrivals over two revisions', () => {
+  assert.equal(checkRevisions(receive), 7 + 7 ** 2 + 7 ** 3 + 7 ** 4)
+})
+
 function checkImpact(decide: typeof impact) {
   // Two tickets, each with any set of the steps "H", "T" and "H and T".
   const groups = subsets([['H'], ['T'], ['H', 'T']])
@@ -290,6 +344,17 @@ test('negative control: each check catches a real weaker rule', () => {
   caught(() => checkOrder((tickets, links) => order(tickets, links.map(item => ({ ...item, hard: true })))))
   // Filtering out hidden links before looking for holds.
   caught(() => checkProjection((links, readable, verified) => project(links.filter(({ to }) => readable.has(to)), readable, verified)))
+  // Ignoring the revision of a result, in both directions or in one. Keeping results for the next plan. Releasing everything at once.
+  const smallest = (history: string, rule: typeof receive) =>
+    assert.throws(() => checkRevisions(rule), (error: Error) => error instanceof assert.AssertionError && error.message.split('\n')[0] === history)
+  const blind = (now: Progress, arrival: Arrival) => receive(now, 'plan' in arrival ? arrival : { ...arrival, revision: now.revision })
+  smallest('B2', blind)
+  // The visible harm: a result of the next plan releases A in this one.
+  assert.deepEqual([arrive(['B2'], blind).holds, arrive(['B2'], receive).holds], [['A on G'], ['A on B', 'A on G']])
+  smallest('B2', (now, arrival) => 'on' in arrival && arrival.revision > now.revision ? blind(now, arrival) : receive(now, arrival))
+  smallest('P2 B1', (now, arrival) => 'on' in arrival && arrival.revision < now.revision ? blind(now, arrival) : receive(now, arrival))
+  smallest('B1 P2', (now, arrival) => 'plan' in arrival ? { ...now, revision: arrival.plan } : receive(now, arrival))
+  smallest('B1', (now, arrival) => { const next = receive(now, arrival); return 'on' in arrival && next !== 'other revision' ? { ...next, verified: new Set(['B', 'G']) } : next })
   // One credit per step, and credit for a ticket that could already run.
   caught(() => checkImpact((tickets, done, milestone) =>
     tickets.filter(steps => !ready(steps, done)).flatMap(steps => steps.filter(step => step.every(item => item === milestone || done.has(item)))).length))

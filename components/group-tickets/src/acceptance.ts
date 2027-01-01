@@ -223,6 +223,7 @@ export type EarnedState = { state: 'holds' | 'unknown' | 'ended' } | { state: 'r
  * Compare a saved proof with the facts of now. It reads the evidence for this one step only. The ticket, its closure and the proof stay as they are.
  * Only a change after the proof can break it. Missing, older or contradictory facts give `unknown`. An event is only a reason to read:
  * pass what the owners say now, never the content of the event, because the switch can be on again.
+ * Give each run its own receipt. A later run with the receipt of the proof gives `unknown` for as long as it is supplied, also if it really failed.
  * @returns `ended` if the outcome was corrected or withdrawn, so this promise is no longer owed.
  */
 export function checkEarned(earned: Earned, set: PromiseSet, evidence: readonly Evidence[]): EarnedState {
@@ -233,9 +234,12 @@ export function checkEarned(earned: Earned, set: PromiseSet, evidence: readonly 
   // The proof must be whole, and the agreement that it met must still be the current one.
   if (!agreed || !same(agreed.end, earned.end) || !count(earned.at) || !text(earned.receipt)) return { state: 'unknown' }
   if (!count(earned.observedMs) || earned.observedMs < agreed.agreedMs) return { state: 'unknown' }
-  const { verdict, observedMs } = assess(earned, agreed, evidence)
+  const { verdict, observedMs, facts } = assess(earned, agreed, evidence)
   if (observedMs === undefined || observedMs < earned.observedMs) return { state: 'unknown' }
   if (verdict.met === null || verdict.at === undefined || verdict.at < earned.at) return { state: 'unknown' }
+  // At this place one receipt names one run. The run that earned the proof cannot fail later or belong to another revision.
+  const use = facts?.kind === 'live' ? facts.use : null
+  if (use?.receipt === earned.receipt && (use.at !== earned.at || !use.passed)) return { state: 'unknown' }
   if (verdict.met) return { state: 'holds' }
   // The same target revision cannot be on in the proof and off now. Only a check can fail later at that revision.
   const later = verdict.at > earned.at || (verdict.reason === 'check failed' && observedMs > earned.observedMs)

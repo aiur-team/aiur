@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Responder } from './respond.ts'
 import { exact, intact, normalize, reviewHash, type Deck, type Review, type ReviewCommand } from './review.ts'
-import { missingAnswer, snapshot, submissionKey } from './submission.ts'
+import { missingAnswer, missingAnswers, snapshot, submissionKey } from './submission.ts'
 
 /** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
@@ -70,6 +70,12 @@ function hashOptions(options: Question['options']) {
   return createHash('sha256').update(JSON.stringify(options)).digest('hex')
 }
 
+/** Whether the saved options still match their saved hash, and the choice is one of them. */
+function offered({ input: { options }, optionsHash }: Entry, choice: string) {
+  // Opening takes text only. Anything else could also fail while it is hashed.
+  return Array.isArray(options) && [...options].every(text) && options.includes(choice) && hashOptions(options) === optionsHash
+}
+
 function open(authority: Authority, raw: Question) {
   const input = snapshot(bound(raw))
   if (!input || ['mode', 'cards', 'labels'].some(field => Object.hasOwn(raw ?? {}, field))) return 'invalid'
@@ -128,8 +134,7 @@ function matches(project: Project, entry: Entry, signer: Responder, query: Submi
   const { input, command } = entry
   if (!command || !text(command.receipt) || !text(command.command_id)) return false
   if (command.responder !== signer.id || command.choice !== choice || !text(choice) || !text(key)) return false
-  if (!text(input.evidenceHash) || !Array.isArray(input.options) || !input.options.includes(choice)) return false
-  if (entry.optionsHash !== hashOptions(input.options)) return false
+  if (!text(input.evidenceHash) || !offered(entry, choice)) return false
   const index = submissionKey(input.responder, signer, key)
   if (!index) return false
   const saved = project.receipts.get(index)
@@ -170,7 +175,7 @@ export type RevisionWork = {
 }
 
 function page<T extends { request_id: string }>(authority: Authority, { limit, cursor }: Paging,
-  select: (entry: Entry) => T | undefined): Page<T> | PageError {
+  select: (entry: Entry) => T | undefined, partial?: (project: Project) => boolean): Page<T> | PageError {
   return authority.transact('request:read', project => {
     if (!Number.isSafeInteger(limit) || limit < 1) return 'invalid'
     const items: T[] = []
@@ -187,7 +192,8 @@ function page<T extends { request_id: string }>(authority: Authority, { limit, c
       }
       items.push(item)
     }
-    return { items, ...(next !== undefined && { next }), coverage: { complete: !project.gaps.length, gaps: [...project.gaps] } }
+    const complete = !project.gaps.length && !partial?.(project)
+    return { items, ...(next !== undefined && { next }), coverage: { complete, gaps: [...project.gaps] } }
   })
 }
 
@@ -201,33 +207,116 @@ function list(authority: Authority, query: Paging & { unresolved?: true }) {
   })
 }
 
-// A provisional choice follows delivery correction. Only the exact blocking choice returns work to its author.
+// A provisional choice follows delivery correction. An exact blocking choice, a revise verdict or an explicit
+// request to review again returns work to its author. Notes and ratings alone do not.
+// A damaged answer could owe work too, so check the whole project on every page.
 function revisions(authority: Authority & { readonly project: string }, query: Paging):
   PageError | (Page<RevisionWork> & { project: string, after?: string }) {
   const project = authority.project
   if (!text(project) || (query.cursor !== undefined && !text(query.cursor))) return 'invalid'
   const result = page<RevisionWork>(authority, query, entry => {
     const { input, actor, reviewCommand } = entry
+    const saved = intact(project, entry) ? reviewCommand : undefined
     const command = input.review !== undefined || reviewCommand !== undefined
-      ? intact(project, entry) && reviewCommand?.review.verdict === 'revise' && reviewCommand
-      : entry.command?.choice === 'revise' && entry.command
+      ? (saved?.review.verdict === 'revise' || saved?.review.reviewAgain) && saved
+      : entry.command?.choice === 'revise' && offered(entry, 'revise') && entry.command
     if (!input.blocking || !command || !input.requiredEffect) return
     const { request_id, revision, evidenceHash, requiredEffect: { step } } = input
     const work = { request_id, revision, author: actor, command_id: command.command_id, evidenceHash, step }
     const reference = createHash('sha256').update(JSON.stringify([project, work, command.responder, command.receipt])).digest('hex')
     return { reference, ...work }
+  }, state => {
+    const missing = missingAnswers(state)
+    return [...state.history.values()].some(rows => {
+      const entry = rows.at(-1)
+      if (!entry) return false
+      const { input, command, reviewCommand } = entry
+      // A saved choice that its question never offered may hide work, or ask for work that nobody decided.
+      if (input.blocking && command && !offered(entry, command.choice)) return true
+      return ((input.review !== undefined || reviewCommand !== undefined) && !intact(project, entry)) ||
+        (input.blocking && missingAnswer(state, entry, missing))
+    })
   })
   if (typeof result === 'string') return result
-  if (!result.coverage.complete) return 'unavailable'
+  if (result.coverage.gaps.length) return 'unavailable'
   return { project, ...result, ...(query.cursor !== undefined && { after: query.cursor }) }
+}
+
+/** A current answer that differs from the provisional option. It names no person and approves nothing. */
+export type ProvisionalChange = {
+  reference: string, request_id: string, revision: number, command_id: string, evidenceHash: string, choice: string
+}
+/**
+ * One read of the project. Only a complete page without after or next is the whole list, and only for that moment:
+ * the list can change between two pages while total stays the same. total is a count, never the next limit.
+ */
+export type ChangePage = {
+  project: string, items: ProvisionalChange[], total: number, after?: string, next?: string
+  coverage: { complete: boolean }
+}
+
+// Every receipt after the opening must belong to the one saved answer. Anything else is unclear, never "no change".
+function changed(project: string, id: string, rows: Entry[], receipts: Receipt[], notices: Receipt[]) {
+  const entry = rows.at(-1), input = entry?.input
+  if (!entry || !input || input.request_id !== id || input.revision !== rows.length) return 'unclear'
+  const { command, optionsHash } = entry
+  const { options, provisionalOption, requiredEffect, responder, evidenceHash, revision } = input
+  if (input.blocking === true) {
+    return provisionalOption === undefined && text(requiredEffect?.step) && text(requiredEffect.reason) ? undefined : 'unclear'
+  }
+  if (input.blocking !== false || input.review !== undefined || requiredEffect !== undefined || entry.reviewCommand !== undefined ||
+      !text(evidenceHash) || !Array.isArray(options) || hashOptions(options) !== optionsHash ||
+      !text(provisionalOption) || !options.includes(provisionalOption)) return 'unclear'
+  const later = (row: Receipt) => row.receipt !== entry.receipt?.receipt
+  const answers = receipts.filter(later), told = notices.filter(later)
+  if (command === undefined) return answers.length || told.length ? 'unclear' : undefined
+  if (!text(command?.command_id) || !text(command.receipt) || !options.includes(command.choice) ||
+      !text(command.responder) || ![responder?.user, responder?.executor].includes(command.responder) ||
+      !answers.length || [...answers, ...told].some(row => row.receipt !== command.receipt)) return 'unclear'
+  if (command.choice === provisionalOption) return
+  const work = { request_id: id, revision, command_id: command.command_id, evidenceHash, choice: command.choice }
+  const evidence = [project, work, command.responder, command.receipt]
+  return { reference: createHash('sha256').update(JSON.stringify(evidence)).digest('hex'), ...work }
+}
+
+// Check the whole project on every page, so a doubtful row beyond the cut still makes this page partial.
+function changes(authority: Authority & { readonly project: string }, { limit, cursor }: Paging): ChangePage | PageError {
+  const name = authority.project
+  if (!text(name) || (cursor !== undefined && !text(cursor)) || !Number.isSafeInteger(limit) || limit < 1) return 'invalid'
+  return authority.transact('request:read', project => {
+    const revision = (row?: Receipt) => JSON.stringify([row?.request_id, row?.revision])
+    const receipts = Map.groupBy(project.receipts.values(), revision)
+    const notices = Map.groupBy(project.notifications.values(), revision)
+    const found: ProvisionalChange[] = []
+    // A receipt that fits no revision in this history means one is lost or the receipt is damaged.
+    const fits = (row?: Receipt) => !!row && Number.isSafeInteger(row.revision) && row.revision > 0 &&
+      row.revision <= (project.history.get(row.request_id)?.length ?? 0)
+    const lost = new Set([...project.receipts.values(), ...project.notifications.values()]
+      .filter(row => !fits(row)).map(row => row?.request_id))
+    let complete = !project.gaps.length && !lost.size
+    for (const id of [...project.history.keys()].sort()) {
+      if (lost.has(id)) continue
+      const rows = project.history.get(id)!, key = JSON.stringify([id, rows.length])
+      const item = changed(name, id, rows, receipts.get(key) ?? [], notices.get(key) ?? [])
+      if (item === 'unclear') complete = false
+      else if (item) found.push(item)
+    }
+    const rest = cursor === undefined ? found : found.filter(item => item.request_id > cursor)
+    const items = rest.slice(0, limit)
+    return { project: name, items, total: found.length, ...(cursor !== undefined && { after: cursor }),
+      ...(rest.length > limit && { next: items.at(-1)!.request_id }), coverage: { complete } }
+  })
 }
 
 /**
  * Open a request revision, read a decision or list unresolved requests.
  * revisions lists pending author work using the authenticated authority's project. A replacement returns to list.
+ * Its coverage is incomplete while the newest answer to any blocking question is lost, is a damaged review, or is a
+ * choice that does not match the saved options and their hash. Intact work stays listed.
+ * changes lists current answers that differ from their provisional option, so a missed notice cannot hide one.
  * To check a lost reply, pass the revision and original { choice, key } or { review, optionsHash, key } to read. Only a matched submission
  * confirms this caller's answer. Reading a past answer never approves the current revision.
  * Incomplete project history makes latest and pinned reads unavailable. Lists report coverage gaps
  * and matching retries still recover the original opening receipt.
  */
-export const request = { open, read, list, revisions }
+export const request = { open, read, list, revisions, changes }

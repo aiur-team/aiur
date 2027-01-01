@@ -22,7 +22,7 @@ function pin(choice: FundedChoice) {
  * Add the role and any work claim generation to binding. Pass both results together.
  * @param admitted - The original reservation and exact selection, even on resume. Use opaque references only.
  * @param observe - Synchronous, read-only evidence for this grant and hold. A stale or missing observation pauses work.
- * @param adapter - Check the same grant and login atomically at each effect. Report independently after restriction.
+ * @param adapter - Declare its unsupported needs, or an empty list, before a new attempt with guides. Check the same grant and login atomically at each effect. Report independently after restriction.
  * @returns A binding and provider for one attempt. A refusal says nothing about launch or billing outcomes.
  */
 export function fundedWorker(admitted: FundedChoice, observe: () => RouteReport | undefined, adapter: FundedProvider) {
@@ -34,6 +34,7 @@ export function fundedWorker(admitted: FundedChoice, observe: () => RouteReport 
       binding.model === expected.model && binding.effort === expected.effort && confirmRoute(choice, observe())
   }
   const provider: Provider = {
+    get unsupported() { return adapter.unsupported },
     funding,
     open: binding => adapter.open(binding),
     find: attempt => adapter.find(attempt),

@@ -298,6 +298,35 @@ test('unreadable or unnamed assignments refuse for the same reason as a real tur
   }
 })
 
+test('a preview names what the intended receiver cannot confirm, as the turn does', async () => {
+  const f = worker()
+  const local = previewProfile(f.input, () => 0)
+  assert.ok(local.kind === 'preview' && !('receiver' in local))
+  assert.deepEqual(previewProfile(f.input, () => 0, f.provider), { ...local, receiver: 'unknown' })
+  assert.deepEqual(previewProfile(f.input, () => 0, { unsupported: [] }), { ...local, receiver: 'declared' })
+  const funded = worker()
+  funded.input.run.binding.funding = 'hold'
+  const silent: Provider = { ...funded.provider, funding: () => true }
+  assert.equal(previewProfile(funded.input, () => 0).kind, 'preview')
+  const unknown = { kind: 'unsupported', unmet: ['receiver unknown'] }
+  assert.deepEqual(previewProfile(funded.input, () => 0, silent), unknown)
+  assert.deepEqual(await runProfiledTurn(funded.input, silent, funded.store, () => 0), unknown)
+  assert.equal(funded.state.starts, 0)
+  for (const get of [() => { throw Error('Private adapter state') }, () => null, () => 'guides', () => ['guide'], () => ['toString']]) {
+    const broken = Object.defineProperty({}, 'unsupported', { get })
+    assert.deepEqual(previewProfile(f.input, () => 0, broken), unknown)
+  }
+  const mixed = Object.defineProperty({ ...f.provider }, 'unsupported', { value: ['guides', 'new-name'] }) as Provider
+  const both = { kind: 'unsupported', unmet: ['receiver guides', 'receiver unknown'] }
+  assert.deepEqual(previewProfile(f.input, () => 0, mixed), both)
+  assert.deepEqual(await runProfiledTurn(f.input, mixed, f.store, () => 0), both)
+  const provider: Provider = { ...f.provider, unsupported: ['guides', 'generation'] }
+  const refused = { kind: 'unsupported', unmet: ['receiver guides'] }
+  assert.deepEqual(previewProfile(f.input, () => 0, provider), refused)
+  assert.deepEqual(await runProfiledTurn(f.input, provider, f.store, () => 0), refused)
+  assert.deepEqual([f.state.starts, f.state.checks, f.deliveries.length, f.prompts.length], [0, 0, 0, 0])
+})
+
 test('a preview gives no authority to the later turn', async () => {
   const f = worker()
   assert.equal(previewProfile(f.input, () => 0).kind, 'preview')
@@ -558,6 +587,16 @@ test('optional advice stays lazy and requires a separate grant even if the ticke
   assert.deepEqual(next.loaded, ['notes'])
   assert.deepEqual(reads, ['notes'])
   assert.deepEqual(f.deliveries.map(row => row.body), [...expected, 'Look for the saved receipt.'])
+
+  // The receiver stops accepting guides once the required ones arrived. The caller neither reads nor sends more.
+  const g = worker()
+  Object.assign(g.input, { include: ['notes'] })
+  g.input.run.optional = [advice('notes', 'Look for the saved receipt.')]
+  g.input.skills.grants.add('notes')
+  Object.defineProperty(g.provider, 'unsupported', { get: () => g.deliveries.length < expected.length ? [] : ['guides'] })
+  const held = await g.invoke()
+  assert.ok(held.kind === 'stopped' && held.reason === 'receiver')
+  assert.deepEqual([held.loaded, reads, g.deliveries.length, g.prompts], [[], ['notes'], expected.length, []])
 })
 
 test('failed, changed and unknown optional context never substitutes for required content', async () => {

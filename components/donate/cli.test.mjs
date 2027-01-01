@@ -1,49 +1,53 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import test from 'node:test'
+import { createDesk } from '../work-claims/examples/desk.mts'
 import { root, offers } from './plan.mjs'
+import { project } from './test-services.mjs'
 
 test('one donor, one branch and one reviewable commit, with no service writes', t => {
-  const home = mkdtempSync(join(realpathSync(tmpdir()), 'aiur-donor-'))
-  t.after(() => rmSync(home, {recursive:true, force:true}))
-  const cwd = join(home, 'copy')
-  const write = (name, text) => {
-    mkdirSync(dirname(name), {recursive:true})
-    writeFileSync(name, text)
-  }
-  const plan = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
   const [task] = offers()
   const issue = String(task.issue)
-  const reading = {observedAt:new Date().toISOString(), paidFallback:false,
-    reset:new Date(Date.now()+36*3600000).toISOString(), remainingPercent:75,donatedPercent:0,otherWindows:[]}
+  const ago = ms => new Date(Date.now()-ms).toISOString()
+  const short = {observedAt:ago(1000),reset:ago(-5*3600000),remainingPercent:90,donatedPercent:0}
+  const reading = {observedAt:ago(0), paidFallback:false,
+    reset:ago(-36*3600000), remainingPercent:75,donatedPercent:0,otherWindows:[short]}
   let input = JSON.stringify(reading)
-  for (const f of [...['project.json','donate.mjs','models.mjs','plan.mjs','session.mjs','preview.mjs','notice.mjs','allowance.mjs','feedback.mjs'].map(s=>'components/donate/'+s),
-    ...['graph.json','tracker.json','tools/allowed-paths.mjs','launch/order.json','launch/donate-scopes.json'].map(s=>plan+s)]) {
-    mkdirSync(dirname(join(cwd,f)), {recursive:true})
-    copyFileSync(join(root,f),join(cwd,f))
+  const guide=offers().find(t=>!t.needs.length && t.files[0].endsWith('/SKILL.md'))
+  const world = project(t,root,[task,guide])
+  const {home,lead,write,desk,publish} = world
+  write(join(lead,'location.json'),JSON.stringify(createDesk(join(home,'desk.sqlite'),'1241902373')))
+  const {cwd,env,git} = world.checkout('copy',issue)
+  const id = env.CLAUDE_CODE_SESSION_ID, notes = join(env.REMOTE,'comments.json')
+  /** Ask, let the real desk decide and publish its answer. */
+  const pickup = () => {
+    assert.match(run(true,'request',env.ISSUE,'--post'),/Posted on the ticket/)
+    const request = world.comments().filter(row=>row.body.startsWith('Donate pickup')).at(-1)
+    const given = desk(env,'take',request.id)
+    assert.equal(given.value?.result,'confirmed',given.text)
+    publish({claims:desk(env,'claims').value})
   }
-  const id = 'aaaa0000-0000-0000-0000-000000000000'
-  const env = { PATH:process.env.PATH, HOME:home, GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:'/dev/null',
-    CLAUDE_CODE_SESSION_ID:id, TITLE:task.title, ISSUE:issue }
-  const git = (...args) => execFileSync('git',args,{cwd,env,encoding:'utf8',stdio:'pipe'}).trim()
-  git('init','-b','v1')
-  git('config','user.name','Fixture')
-  git('config','user.email','fixture@example.org')
-  git('add','.')
-  git('commit','-m','base')
-  env.BASE = git('rev-parse','HEAD')
+  /** Only the short window is old. Every step that leads to work or to a public line refuses it and leaves no trace. */
+  const refuse = (...args) => {
+    const files = [notes,...['aiur-donate.json','aiur-donate-pickup.json'].map(name=>join(cwd,'.git',name))]
+    const trace = () => JSON.stringify([world.comments(),git('status','--porcelain'),files.map(name=>existsSync(name) && readFileSync(name,'utf8'))])
+    const fresh = input, before = trace()
+    input = JSON.stringify({...reading,otherWindows:[{...short,observedAt:ago(300_000)}]})
+    assert.match(run(false,...args),/Refresh every provider reading/)
+    input = fresh
+    assert.equal(trace(),before)
+  }
   const mock = join(import.meta.dirname,'test-services.mjs')
   const run = (ok, ...args) => {
     const result = spawnSync(process.execPath,['--import',mock,'components/donate/donate.mjs',...args],
-      {cwd,env,input,encoding:'utf8',timeout:10000})
+      {cwd,env,input,encoding:'utf8',timeout:15000})
     assert.equal(result.status,ok ? 0 : 1,result.stdout+result.stderr)
     assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE|aaaa0000/)
     return result.stdout+result.stderr
   }
-  const session = model => write(join(home,'.claude/projects/test',id+'.jsonl'),JSON.stringify({
+  const session = model => write(join(env.HOME,'.claude/projects/test',id+'.jsonl'),JSON.stringify({
     type:'assistant',sessionId:id,message:{model,content:'PRIVATE'},timestamp:new Date().toISOString()
   })+'\n')
   env.SIGNED_OUT='yes'
@@ -66,10 +70,15 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   git('switch','-c','donate/'+issue)
   const start = ['start',issue,'--spare-only','--announce']
   run(false,'start',issue,'--announce')
+  assert.match(run(false,...start), /No confirmed pickup/)
+  refuse('preview')
+  refuse('request',issue,'--post')
+  pickup()
+  refuse(...start)
   input = JSON.stringify({...reading,remainingPercent:40})
   assert.match(run(false,...start), /No spare/)
   input = JSON.stringify(reading)
-  const comments = () => JSON.parse(readFileSync(join(home,'comments.json'),'utf8'))
+  const comments = () => JSON.parse(readFileSync(notes,'utf8'))
   const started = run(true,...start)
   assert.match(started, /Posted a public start/)
   assert.doesNotMatch(started, /supervised|no automatic repeat/i)
@@ -91,9 +100,11 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   rmSync(join(cwd,'unrelated'))
   for (const f of task.files) write(join(cwd,f),'// temporary test fixture\n')
   run(true,'verify',issue)
+  refuse('verify',issue)
   run(false,'ready',issue)
   git('add','--',...task.files)
   git('commit','-m','fixture')
+  refuse('ready',issue)
   const draft = run(true,'ready',issue)
   assert.match(draft, /Check the setup authorization/)
   assert.doesNotMatch(draft, /donor review|ask before/i)
@@ -107,6 +118,7 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   env.COMPETING = 'yes'
   assert.match(run(false,'revise',issue,'701','--spare-only'),/overlapping/)
   delete env.COMPETING
+  refuse('revise',issue,'701','--spare-only')
   run(true,'revise',issue,'701','--spare-only')
   run(true,'verify',issue)
   env.REVIEW_STATE = 'APPROVED'
@@ -128,7 +140,7 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   assert.match(run(true,...start), /Recent start/)
   assert.equal(comments().length,1)
   run(true,'stop')
-  write(join(home,'comments.json'),'[]')
+  write(notes,'[]')
   env.LOST='yes'
   assert.match(run(true,...start), /unconfirmed/)
   delete env.LOST
@@ -136,16 +148,20 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   assert.match(run(false,...start), /existing permission/)
   assert.equal(comments().length,1)
   run(true,'stop')
-  write(join(home,'comments.json'),'[]')
+  write(notes,'[]')
   assert.match(run(true,'start',issue,'--spare-only'),/No public note/)
   assert.deepEqual(comments(),[])
   run(true,'stop')
 
   // A single guide is the whole assignment. Prove the CLI won't allow an extra file.
-  const guide=offers().find(t=>!t.needs.length && t.files[0].endsWith('/SKILL.md'))
+  assert.match(run(false,'request',String(guide.issue),'--post'),/already has a pickup/)
+  assert.match(run(true,'return',issue,'--post'),/Posted on the ticket/)
+  assert(desk(env,'handback',world.comments().find(row=>row.body.startsWith('Donate return')).id).ok)
+  assert.match(run(false,...start),/No confirmed pickup|Another pickup/)
   env.ISSUE=String(guide.issue)
   env.TITLE=guide.title
   git('switch','-c','donate/'+env.ISSUE,env.BASE)
+  pickup()
   run(true,'start',env.ISSUE,'--spare-only')
   const [file]=guide.files
   write(join(cwd,file),'Fixture only')

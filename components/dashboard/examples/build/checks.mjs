@@ -237,10 +237,6 @@ export async function assignments({page,$,hit,mobile}) {
   assert.deepEqual(await now(),[])
   assert.deepEqual(await badge.allTextContents(),['1'],'Filtering the board does not narrow the Build badge')
   await hit('.bd-fclear')
-  await page.evaluate(()=>window.view.expire())
-  await $('.kb-unavailable').waitFor()
-  assert.equal(await badge.count(),0,'Expired snapshot')
-  assert(await page.evaluate(()=>window.view.update(4)))
   assert(await page.evaluate(()=>window.view.alter('incomplete-roster')))
   assert.equal(await $(trigger('agent')).isEnabled(),true)
   assert.equal(await badge.count(),0,'A mismatched assignment makes the whole count unknown')
@@ -271,6 +267,13 @@ export async function assignments({page,$,hit,mobile}) {
   assert.equal(await count($,'.bd-card,.bd-pop,.bd-filters'),0)
   assert.equal(await badge.count(),0)
   assert.equal(await build.getAttribute('aria-description'),null)
+  // The host clock stands still here. The browser's own timer still ends the reading.
+  await page.clock.install()
+  assert(await page.evaluate(()=>window.view.update()))
+  await page.clock.fastForward(30_001)
+  await $('.kb-unavailable').waitFor()
+  assert.equal(await badge.count(),0,'Expired snapshot')
+  assert.equal(await page.evaluate(()=>window.view.update()),false,'An expired reading stays expired')
 }
 
 export async function ticket({page,$,hit,mobile}){
@@ -350,10 +353,17 @@ export async function invalid({page,$}){
   }
   assert.equal(await page.evaluate(()=>window.view.missing()),false)
   assert.equal(await count($,'.bd-card'),0)
+  await page.clock.install()
   assert.equal(await page.evaluate(()=>window.view.update(0)),true)
   await page.evaluate(()=>window.view.expire())
+  await page.clock.fastForward(30_001)
   await $('.kb-unavailable').waitFor()
   assert.equal(await count($,'.bd-card'),0)
+  // The clock moves back with this update. Only a newer reading returns.
+  assert.equal(await page.evaluate(()=>window.view.update(0)),false,'An expired reading stays expired')
+  assert.equal(await count($,'.bd-card'),0)
+  assert.equal(await page.evaluate(()=>window.view.update(1)),true,'A newer reading returns')
+  assert(await count($,'.bd-card')>0)
 }
 
 export async function permissions({page,$}) {

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { acceptance, checkEarned, type AgreedEnd, type Earned, type Evidence, type Facts, type PromiseSet } from './acceptance.ts'
 import { closeIfCurrent, type CloseIntent, type CloseRecord, type CloseStore } from './close.ts'
 import { decide } from './decide.ts'
+import { repair } from './repair.ts'
 
 // Simulated: one serial tracker, the list of Intake, the grant, and the owners of landing, release, exposure and the ordinary-user check.
 const ticket = { scope: 'game', ref: 'T', generation: '1' }
@@ -13,10 +14,10 @@ const asFile = { kind: 'file', name: 'guide.pdf', check: 'guide opens' } as cons
 type Live = Facts & { kind: 'live' }
 const landed = { branch: 'main', landed: true, changes: ['c1'] }
 const seen = { passed: true, independent: true, receipt: 'player-1' }
-/** The facts of a target at one revision, written out by hand. */
+/** The facts of a target at one revision, written out by hand. Each revision has its own run of the check. */
 const live = (at = 5, change: Partial<Live> = {}): Live => ({ kind: 'live', landing: landed,
   serving: { target: 'prod', build: 'b1', changes: ['c1'], at }, exposure: { target: 'prod', cohort: 'players', enabled: true, at },
-  use: { ...seen, check: 'door is red', target: 'prod', build: 'b1', cohort: 'players', at }, ...change })
+  use: { ...seen, receipt: 'player-' + at, check: 'door is red', target: 'prod', build: 'b1', cohort: 'players', at }, ...change })
 const off = (at: number) => live(at, { exposure: { target: 'prod', cohort: 'players', enabled: false, at }, use: null })
 const pdf: Facts = { kind: 'file', file: { name: 'guide.pdf', digest: 'd1' }, use: { ...seen, check: 'guide opens', digest: 'd1' } }
 const doorNow = (facts: Facts, observedMs = 20): Evidence => ({ ...door, observedMs, facts })
@@ -107,7 +108,7 @@ test('a field that a host adds to its rows cannot stand for the checks', () => {
     const [step] = acceptance(ticket, w.set, w.evidence).steps
     assert.deepEqual(step, { ...door, met: reason === 'not switched on' ? false : null, reason })
   }
-  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-1' }, joined = { ...doorNow(off(8), 50), met: true }
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }, joined = { ...doorNow(off(8), 50), met: true }
   assert.equal(checkEarned(earned, both(), [joined]).state, 'regressed')
 })
 
@@ -126,7 +127,7 @@ test('a repeated delivery counts once whatever the host adds to it, and other fa
   const { w, close } = host()
   w.evidence = [...twice(doorNow(live()), structuredClone(doorNow(live()))), guideNow()]
   assert.deepEqual([close().status, w.writes], ['Done', 1])
-  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-1' }
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }
   assert.equal(checkEarned(earned, both(), twice(doorNow(off(8), 50))).state, 'regressed')
   assert.equal(checkEarned(earned, both(), twice(doorNow(live(8), 50))).state, 'holds')
   // Each pair passes or fails alone. The third delivery is compared too.
@@ -196,7 +197,7 @@ test('two days later the switch goes off: one regression for this promise, and t
   const { w, close } = host()
   w.evidence = [doorNow(live()), guideNow()]
   const done = close(), saved = structuredClone(w.closed.get('close-T')!), record = structuredClone(w.record())
-  assert.deepEqual(saved.earned, [{ ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-1' }])
+  assert.deepEqual(saved.earned, [{ ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }])
   const [earned] = saved.earned, days = 2 * 86_400_000
   w.evidence = [doorNow(off(8), days), guideNow()]
   const lost = checkEarned(earned, w.set, w.evidence)
@@ -221,7 +222,7 @@ test('two days later the switch goes off: one regression for this promise, and t
 })
 
 test('only a newer known loss breaks a proof', () => {
-  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-1' }
+  const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }
   const state = (facts: Facts, observedMs = 50, set: PromiseSet = both()) => {
     const found = checkEarned(earned, set, [doorNow(facts, observedMs)])
     return found.state === 'regressed' ? found.reason : found.state
@@ -233,10 +234,10 @@ test('only a newer known loss breaks a proof', () => {
   assert.equal(state(live(8, { serving: { ...serving!, build: 'b0', changes: [] }, use: null })), 'not served')
   assert.equal(state(live(8, { serving: { ...serving!, build: 'b2', changes: ['c1', 'c2'] }, use: { ...use!, build: 'b2' } })), 'holds')
   // The behavior broke without a rollout. A copy from the moment of the proof contradicts it and proves nothing.
-  const broken = live(5, { use: { ...live().use!, passed: false } })
+  const broken = live(5, { use: { ...live().use!, passed: false, receipt: 'player-5b' } })
   assert.deepEqual([state(broken), state(broken, 20)], ['check failed', 'unknown'])
   // A failed check at a newer revision is newer, even in the same millisecond. An older read or revision is not.
-  const failed = (at: number) => live(at, { use: { ...live(at).use!, passed: false } })
+  const failed = (at: number) => live(at, { use: { ...live(at).use!, passed: false, receipt: 'failed-' + at } })
   assert.deepEqual([[6, 20], [6, 21], [6, 19], [5, 21], [5, 20], [5, 19], [4, 20], [4, 21]].map(([at, ms]) => state(failed(at), ms)),
     ['check failed', 'check failed', 'unknown', 'check failed', 'unknown', 'unknown', 'unknown', 'unknown'])
   // A switch that is off needs a newer revision, not only a later read.
@@ -272,6 +273,39 @@ test('only a newer known loss breaks a proof', () => {
     for (const facts of [off(8), live(8)]) assert.equal(state(facts, 50, { ...set, agreements }), 'unknown', JSON.stringify(agreements))
   for (const wrong of [{ at: -1 }, { at: NaN }, { observedMs: NaN }, { receipt: ' ' }, { end: { ...forPlayers, target: '' } }])
     for (const facts of [off(8), live(8)]) assert.equal(checkEarned({ ...earned, ...wrong }, { ...set, agreements: [{ ...agreed, end: wrong.end ?? agreed.end }] }, [doorNow(facts, 50)]).state, 'unknown', JSON.stringify(wrong))
+})
+
+test('the run that earned a proof cannot fail later or move to another revision, and a caller starts no repair from it', () => {
+  const beta = { ...forPlayers, target: 'beta' }, betaDoor = { ...door, workKey: 'beta-door' }
+  const set: PromiseSet = { ...one(), steps: [door, betaDoor].map(step => ({ ...step, status: 'active' as const })),
+    agreements: [{ ...door, end: forPlayers, agreedMs: 10 }, { ...betaDoor, end: beta, agreedMs: 10 }] }
+  const on = (facts: Live): Live => ({ ...facts, serving: { ...facts.serving!, target: 'beta' }, exposure: { ...facts.exposure!, target: 'beta' }, use: { ...facts.use!, target: 'beta' } })
+  const run = (at: number, passed: boolean, receipt = 'player-5', change: Partial<Live> = {}) => live(at, { use: { ...live(at).use!, passed, receipt }, ...change })
+  const first = [doorNow(live()), { ...doorNow(on(run(5, true, 'beta-5'))), ...betaDoor }]
+  const [earned, other] = acceptance(ticket, set, first).steps.map(step => step.met && step.earned ? step.earned : assert.fail()), before = structuredClone(earned)
+  /** A caller that saves a failure only for a regression, and then asks for its one repair. */
+  function look(facts: Live, proof = earned, rest: Evidence[] = []) {
+    const evidence = [{ ...doorNow(facts, 50), workKey: proof.workKey }, ...rest], found = checkEarned(proof, set, evidence)
+    if (found.state !== 'regressed') return found.state
+    const { target, cohort } = proof.end, failure = { ...door, workKey: proof.workKey, target, cohort, source: 'probe', receipt: facts.use?.receipt ?? 'switch', at: found.at, failedMs: 50 }
+    const answer = repair({ original: proof, failures: [failure], restored: [], reserved: [] }, set, { evidence, elsewhere: [], runs: [] })
+    assert.ok(answer.state === 'open' && answer.confirmed && answer.key === found.key)
+    return answer.start && found.reason
+  }
+  const dark = { exposure: { ...live(8).exposure!, enabled: false } }, gone = { serving: { ...live(8).serving!, changes: [] } }
+  // The same run read again changes nothing. With another result or revision it is a contradiction, also beside a loss that would count alone.
+  assert.equal(look(live()), 'holds')
+  for (const facts of [run(5, false), run(8, true), run(8, false), run(8, false, 'player-5', dark), run(8, false, 'player-5', gone)]) assert.equal(look(facts), 'unknown', JSON.stringify(facts))
+  // A later run has its own receipt. It can fail on the same version, and a switch that is off needs no run.
+  assert.equal(look(run(8, true, 'player-8')), 'holds')
+  assert.equal(look(run(5, false, 'player-6')), 'check failed')
+  assert.equal(look(run(8, false, 'player-8', dark)), 'not switched on')
+  assert.equal(look(off(8)), 'not switched on')
+  // In another place the same receipt names another run.
+  const far = on(run(5, false))
+  assert.equal(look(far, other), 'check failed')
+  assert.equal(look(live(), earned, [{ ...doorNow(far, 50), ...betaDoor }]), 'holds')
+  assert.deepEqual(earned, before)
 })
 
 test('a live promise needs every fact for the exact change, target, audience, build and moment', () => {

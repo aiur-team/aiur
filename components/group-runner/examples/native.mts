@@ -10,7 +10,9 @@ import { responder } from './local-responses.mts'
 import { boundedClock, readPlan, type Subscription } from './supervised.mts'
 
 type Scenario = 'finished' | 'cancelled' | 'deadline' | 'delivered'
-type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/codex.ts')
+type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/codex.ts') & {
+  sessionStore: typeof import('../src/store.ts').sessionStore
+}
 type Record = {
   job: Job, witness: CodexObservation, report?: ReturnType<ReturnType<typeof observer>['publication']>
 }
@@ -47,7 +49,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
   if (live) assert.equal(scenario, 'finished')
   const now = boundedClock()
   const job = fixture(root)
-  const state = stores(root, false), work = join(root, 'work')
+  const state = stores(root, false, runner.sessionStore), work = join(root, 'work')
   const waiting = Promise.withResolvers<void>(), done = Promise.withResolvers<string>()
   const delivered = scenario === 'delivered'
   const finished = delivered || scenario === 'finished'
@@ -160,7 +162,7 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
 async function recover(root: string, runner: Runner, scenario: Scenario, codex: Client, live?: Subscription) {
   const { job, witness, report }: Record = JSON.parse(readFileSync(join(root, 'proof'), 'utf8'))
   const attempt = witness.binding.attempt
-  const state = stores(root, true), local = live ? undefined : await responder()
+  const state = stores(root, true, runner.sessionStore), local = live ? undefined : await responder()
   const server = await connection(root, live ?? local!.url, codex).catch(async error => { await local?.stop(); throw error })
   let reads = 0, missing = 0
   try {

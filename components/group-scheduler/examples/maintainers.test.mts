@@ -5,17 +5,23 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createDesk, openDesk } from '../../work-claims/examples/desk.mts'
 import { originals, planTeam, type Batch, type Job } from './maintainers.mts'
+import type { QueuePage } from './queue.mts'
 
-test('keep canonical ranks and dependencies, including unavailable prerequisites', () => {
+const queued = (base: string, order: number[]): QueuePage => ({
+  queue: 'aiur/v1', project: 'aiur', base: base, revision: 'q1', order: order.map(String), holds: [], dependencies: {}, conflicts: [],
+  priorities: Object.fromEntries(order.map(n => [n, 1])), claims: [],
+})
+
+test('keep canonical dependencies and exclusions, including unavailable prerequisites', () => {
   const rows = [
     { rank: 7, t: { id: 'A', tracker: 9061, component: 'runner', depends_on: [] } },
     { rank: 8, t: { id: 'B', tracker: 9062, component: 'runner', depends_on: ['A'] } },
     { rank: 9, t: { id: 'C', tracker: 9063, component: 'paused', depends_on: ['B'] } },
   ]
   assert.deepEqual(originals(rows, c => c === 'paused'), [
-    { original: 9061, order: 7, needs: [] },
-    { original: 9062, order: 8, needs: [9061] },
-    { original: 9063, order: 9, needs: [9062], excluded: true },
+    { original: 9061, needs: [] },
+    { original: 9062, needs: [9061] },
+    { original: 9063, needs: [9062], excluded: true },
   ])
   assert.throws(() => originals(rows.slice(1), () => false), /Unknown prerequisite/)
   assert.throws(() => originals([...rows, rows[1]], () => false), /Duplicate/)
@@ -36,13 +42,13 @@ function snapshot() {
   const batch: Batch = {
     revision: base, observedMs: 1, validUntilMs: 12, newWork: 3, offers, jobs,
     issues: ready.map(number => ({ number, id: String(number), updated: 'v1', open: true, clear: true, pull: null })),
-    claimed: [], checked: [9087,9131,9061,9062,9172,9085,9086,9068,9130],
+    queue: queued(base, [10101, 10102, 9920, 9349, 10103]), claimed: [], checked: [9087,9131,9061,9062,9172,9085,9086,9068,9130],
   }
   const catalog = [
-    { original: 9062, order: 2, needs: [9061] },
-    { original: 9087, order: 67, needs: [9085,9086,9068] },
-    { original: 9131, order: 111, needs: [9130] },
-    { original: 9172, order: 209, needs: [] },
+    { original: 9062, needs: [9061] },
+    { original: 9087, needs: [9085,9086,9068] },
+    { original: 9131, needs: [9130] },
+    { original: 9172, needs: [] },
   ]
   return { batch, catalog }
 }

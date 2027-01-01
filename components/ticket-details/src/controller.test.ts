@@ -330,18 +330,72 @@ test('a corrected entry uses only the new words and cursor, then a withdrawal re
 
 test('a missing entry, changed attempt, missing source or renewed grant ends that window', async () => {
   const different = { ...entry('c2'), attempt: 'two', text: 'Different attempt' }
-  for (const fresh of [
-    chat(4), chat(4, { ...past([]), entries: [different] }), snapshot(A, 4, { historyGrant: grant, history: {} }),
-    chat(3, past(['c3']), 'renewed'), snapshot(A, 3),
-  ]) {
+  type Hint = [historyGrant: string, attempt: string, id: string]
+  const cases: [Snapshot, Hint?][] = [
+    [chat(4), [grant, 'one', 'c3']],
+    [chat(4, { ...past([]), entries: [different] }), [grant, 'two', 'c2']],
+    [chat(3, past(['c3']), 'renewed'), ['renewed', 'one', 'c3']],
+    // The new window alone decides. Without a complete scoped first row it has no hint, and the old one never returns.
+    [chat(4, past(['c2', 'c3'], null, true))], [chat(3, past(['c2', 'c3'], null, true), 'renewed')],
+    [chat(4, past([]))], [snapshot(A, 4, { historyGrant: grant, history: {} })], [snapshot(A, 3)],
+  ]
+  for (const [fresh, hint] of cases) {
     const { controller, reads, streams } = await readingEarlier()
     controller.reconnect()
     await reads[1].end(fresh)
-    assert.doesNotMatch(JSON.stringify(controller.state), /said c2/)
     streams[1].notice({ status: 'changed', key: A, revision: 5 })
-    assert.equal(reads[2].anchor, undefined)
+    const { anchor } = reads[2]
+    assert.equal(!!anchor, !!hint)
+    for (const historyGrant of [grant, 'renewed']) for (const attempt of ['one', 'two']) {
+      assert.equal(anchor?.('chat', historyGrant, attempt), hint?.[0] === historyGrant && hint[1] === attempt ? hint[2] : undefined)
+    }
     await reads[2].end(chat(5))
   }
+})
+
+test('a line added before paging keeps the first visible row, unless it was withdrawn or is out of reach', async () => {
+  for (const attempt of ['one', null]) {
+    const row = (id: string, text = id) => ({ ...entry(id), attempt, text })
+    const old = ['c1', 'c2', 'c3'].map(id => row(id))
+    for (const [rows, expected, gap] of [
+      [[...old, row('c4')], ['c2', 'c3', 'c4'], false],
+      [[...old, row('c4'), row('c5'), row('c6')], ['c2', 'c3', 'c4', 'c5', 'c6'], false],
+      [[old[0], row('c2', 'Corrected'), old[2], row('c4')], ['c2', 'c3', 'c4'], false],
+      [[old[0], old[2], row('c4')], ['c3', 'c4'], true],
+      [[...old, ...['c4', 'c5', 'c6', 'c7', 'c8'].map(id => row(id))], ['c7', 'c8'], true],
+    ] as const) {
+      const { controller, reads, pages, streams } = open()
+      // The simulated host shows the newest two rows, or up to six from the hint on.
+      const answer = (revision: number, held: readonly ReturnType<typeof row>[]) => {
+        const id = reads.at(-1)!.anchor?.('chat', grant, attempt), start = held.findIndex(row => row.id === id)
+        const reached = start >= 0 && held.length - start <= 6
+        return reads.at(-1)!.end(chat(revision, { entries: held.slice(reached ? start : -2), cursor: 'back', gap: !!id && !reached }))
+      }
+      await answer(3, old)
+      for (let revision = 4; revision <= 13; revision++) streams[0].notice({ status: 'changed', key: A, revision })
+      await answer(4, old)
+      await answer(13, rows)
+      assert.deepEqual(controller.state.history.chat, { entries: rows.filter(({ id }) => (expected as readonly string[]).includes(id)), cursor: 'back', gap })
+      assert.deepEqual([controller.state.revision, reads.length, pages.length], [13, 3, 0])
+    }
+  }
+})
+
+test('a first read with a gap, an unclear row, an oversized ID or no grant gives no hint', async () => {
+  const id = 'x'.repeat(256), hinted = async (first: Snapshot) => {
+    const { controller, reads } = open()
+    await reads[0].end(first)
+    controller.reconnect()
+    const { anchor } = reads[1]
+    return anchor && [anchor('chat', grant, 'one'), anchor('review', grant, 'one')]
+  }
+  assert.deepEqual(await hinted(chat(3, past([id, 'c3']))), [id, undefined])
+  for (const rows of [past(['c2', 'c3'], 'before', true), { ...past(['c2']), gap: undefined as never }, past(['c2', 'c2']),
+    { ...past([]), entries: [{ ...entry('c2'), attempt: undefined as never }] }, past([id + 'x', 'c3']), past([])]) {
+    assert.equal(await hinted(chat(3, rows)), undefined)
+  }
+  assert.equal(await hinted(chat(3, past(['c2', 'c3']), '')), undefined)
+  assert.equal(await hinted(snapshot(A, 3)), undefined)
 })
 
 test('an expired cursor, foreign grant or old scoped page leaves a gap and no hint', async () => {
