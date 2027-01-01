@@ -14,7 +14,7 @@ import { request, type Project } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import type { Review } from '../../request/request-service/review.ts'
 import { readGateReview, type GateReader } from '../review.ts'
-import { evidenceOf, handOver, keyOf, type Design, type Host, type Order, type Receipt, type Writer } from './chosen-input.mts'
+import { evidenceOf, handOver, keyOf, type Design, type Host, type Order, type Receipt, type Refusal, type Writer } from './chosen-input.mts'
 
 const gate = { project: 'game', run: 'run-1', definition: 'def-1', step: 'build' }
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -31,25 +31,26 @@ const rounds = [
 function child(dir: string, call: object, lost = false) {
   const code = `import { DatabaseSync } from 'node:sqlite'
     import { appendFileSync } from 'node:fs'
-    import { consume, findReceipt } from ${JSON.stringify(new URL('./chosen-input.mts', import.meta.url).href)}
-    const { dir, lost, key, order, path } = JSON.parse(process.argv[1])
+    import { consume, findReceipt, refuse } from ${JSON.stringify(new URL('./chosen-input.mts', import.meta.url).href)}
+    const { dir, lost, key, stop, order, path } = JSON.parse(process.argv[1])
     const db = new DatabaseSync(dir + '/writer.db', { timeout: 5000 })
-    const receipt = key ? findReceipt(db, key) : consume(db, order, path, file => {
+    const answer = stop ? refuse(db, stop) : key ? findReceipt(db, key) : consume(db, order, path, file => {
       appendFileSync(dir + '/built', order.design.option + order.revision + '\\n')
       return 'Built from ' + file
     })
     if (lost) process.kill(process.pid, 'SIGKILL')
-    console.log(JSON.stringify(receipt ?? null))`
+    console.log(JSON.stringify(answer))`
   const { status, stdout, stderr } = spawnSync(process.execPath,
     ['--no-warnings', '--input-type=module', '-e', code, JSON.stringify({ dir, lost, ...call })], { encoding: 'utf8' })
   if (status !== 0) throw Error('no answer ' + stderr)
-  return JSON.parse(stdout) ?? undefined
+  return JSON.parse(stdout)
 }
 
-function setup(t: TestContext) {
+/** One step with its own Request and designs. `shared` is the folder of another step with the same host and writer. */
+function setup(t: TestContext, target = gate, shared?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'chosen-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const path = (name: string) => join(dir, name)
+  const path = (name: string) => join(dir, name), place = shared ?? dir
   const empty: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   {
     using db = new DatabaseSync(path('requests.db'))
@@ -63,7 +64,7 @@ function setup(t: TestContext) {
     db.prepare('UPDATE project SET state=?').run(serialize(state))
     return result
   }
-  const requests: GateReader['requests'] = { project: gate.project, transact: (_, decide) => transact(state => decide(state, 'creator', 1)) }
+  const requests: GateReader['requests'] = { project: target.project, transact: (_, decide) => transact(state => decide(state, 'creator', 1)) }
   const records = new Map<number, Design[]>(), calls: string[] = []
   const now = { grant: 'grant-1' as string | undefined, served: {} as Partial<Design>, link: undefined as object | undefined }
   const file = ({ version, option }: Design) => path(version + '-' + option)
@@ -80,14 +81,14 @@ function setup(t: TestContext) {
     const evidenceHash = evidenceOf(designs)
     assert.equal(typeof request.open(requests, { request_id: 'mock', key: 'ask-' + revision, revision, evidenceHash, question: 'Which one?',
       options: [], review: { mode: 'multiple', cards: rounds[revision - 1] }, responder: { user: 'creator' }, blocking: true,
-      requiredEffect: { step: gate.step, reason: 'The next writer needs one design' } }), 'object')
+      requiredEffect: { step: target.step, reason: 'The next writer needs one design' } }), 'object')
     const card = request.read(requests, 'mock')
     assert.ok(typeof card === 'object')
     return { request_id: 'mock', revision, evidenceHash, reviewer: 'creator', optionsHash: card.optionsHash }
   }
   function answer(link: ReturnType<typeof ask>, review: Review) {
     const { request_id, revision, optionsHash } = link
-    const saved = answers.review({ project: gate.project, transact: (_, decide) => transact(state => decide(state, { kind: 'user', id: 'creator' })) },
+    const saved = answers.review({ project: target.project, transact: (_, decide) => transact(state => decide(state, { kind: 'user', id: 'creator' })) },
       { request_id, revision, optionsHash, key: 'answer-' + revision, review })
     assert.ok(typeof saved === 'object')
     return saved.command_id
@@ -99,22 +100,23 @@ function setup(t: TestContext) {
     return answer(link, review)
   }
   const host: Host = {
-    reader: { requests, current: () => ({ ...gate, version: 1, grant: 'viewer-1', ref: 'gate-7', review: now.link as ReturnType<typeof ask> }) },
+    reader: { requests, current: () => ({ ...target, version: 1, grant: 'viewer-1', ref: 'gate-7', review: now.link as ReturnType<typeof ask> }) },
     designs: (_, revision) => records.get(revision) ?? [],
     grant: () => now.grant,
     locate: design => ({ served: { ...design, ...now.served }, path: file(design) }),
   }
   const writer: Writer = {
-    async take(order, path) { calls.push('take'); return child(dir, { order, path }) },
-    async find(key) { calls.push('find'); return child(dir, { key }) },
+    async take(order, path) { calls.push('take'); return child(place, { order, path }) },
+    async find(key) { calls.push('find'); return child(place, { key }) },
+    async refuse(stop) { calls.push('refuse'); return child(place, { stop }) },
   }
   /** Every call opens the host's file again, as after a restart. */
   async function run(change: Partial<Writer> = {}, on: Host = host) {
-    using db = new DatabaseSync(path('host.db'))
-    return await handOver(gate, on, { ...writer, ...change }, db)
+    using db = new DatabaseSync(join(place, 'host.db'))
+    return await handOver(target, on, { ...writer, ...change }, db)
   }
-  const built = () => existsSync(path('built')) ? readFileSync(path('built'), 'utf8').trim().split('\n') : []
-  const lose: Writer['take'] = async (order, path) => { calls.push('take'); return child(dir, { order, path }, true) }
+  const built = () => existsSync(join(place, 'built')) ? readFileSync(join(place, 'built'), 'utf8').trim().split('\n') : []
+  const lose: Writer['take'] = async (order, path) => { calls.push('take'); return child(place, { order, path }, true) }
   return { dir, ask, answer, decide, run, built, calls, now, records, file, host, writer, lose }
 }
 
@@ -126,14 +128,16 @@ async function holds(env: Env, reason: string, on?: Host) {
   assert.deepEqual(await env.run({}, on), held(reason))
   assert.equal(env.calls.length, before, reason)
 }
-/** Another process changes something while one check, the first or the second, already holds the decision and the grant. */
-function during(env: Env, check: 1 | 2, change: () => void): Host {
-  let seen = 0
-  return { ...env.host, locate(design) {
-    if (++seen === check) change()
-    return env.host.locate(design)
-  } }
+/** Another process changes something while the file is read, between both checks, or while one check reads the grant after the decision. */
+function during(env: Env, read: 'first grant' | 'file' | 'last grant', change: () => void): Host {
+  let grants = 0
+  return { ...env.host, locate(design) { if (read === 'file') change(); return env.host.locate(design) },
+    grant(design) { const grant = env.host.grant(design); if (++grants === (read === 'first grant' ? 1 : read === 'last grant' ? 2 : 0)) change(); return grant } }
 }
+/** The order that this step would send now. */
+const orderOf = (env: Env, revision: number, command_id: string, target = gate): Order =>
+  ({ ...target, request_id: 'mock', revision, command_id, design: env.records.get(revision)![1] })
+const unreachable = async () => { throw Error('writer down') }
 
 test('the writer opens B although A is liked first, then A of a later round with the same labels', async t => {
   const env = setup(t)
@@ -240,7 +244,7 @@ test('a grant or decision that changes before the handoff holds it', async t => 
   for (const [reason, change] of changes) {
     const env = setup(t)
     env.decide(1, both('two'))
-    await holds(env, reason, during(env, 1, () => change(env)))
+    await holds(env, reason, during(env, 'file', () => change(env)))
     assert.deepEqual(env.built(), [])
     // The hold saved no handoff, so the current choice can still go out.
     env.now.grant = 'grant-2'
@@ -249,44 +253,106 @@ test('a grant or decision that changes before the handoff holds it', async t => 
 })
 
 test('a lost reply stays unresolved until the first receipt is found', async t => {
-  const env = setup(t)
-  const command_id = env.decide(1, both('two'))
-  const lookup: Writer['find'] = async () => { throw Error('lookup lost') }
+  const env = setup(t), order = orderOf(env, 1, env.decide(1, both('two')))
   assert.deepEqual(await env.run({ take: env.lose }), held('unresolved'))
   assert.deepEqual(env.built(), ['two1'])
-  const order: Order = { ...gate, request_id: 'mock', revision: 1, command_id, design: env.records.get(1)![1] }
   const receipt: Receipt = child(env.dir, { key: keyOf(order) })
   const { output, ...silent } = receipt
-  // No answer, no receipt, one for another order and damaged ones all leave it open.
-  for (const find of [lookup, ...[undefined, { ...receipt, key: 'other' }, { ...receipt, digest: sha('other') },
-    { ...receipt, bytes: 1 }, silent].map(reply => async () => reply)]) {
-    assert.deepEqual(await env.run({ find }), held('unresolved'))
+  // No reply, no answer, one for another order and damaged ones all leave it open.
+  for (const reply of [undefined, { ...receipt, key: 'other' }, { ...receipt, digest: sha('other') }, { ...receipt, bytes: 1 }, silent,
+    { key: receipt.key, refused: false }] as Receipt[]) {
+    assert.deepEqual(await env.run({ find: async () => reply }), held('unresolved'))
   }
-  // A lookup takes time. Lost access and a new round during it still hold.
+  assert.deepEqual(await env.run({ find: unreachable }), held('unresolved'))
+  // A lookup takes time. Lost access during it still holds, and without access nobody asks at all.
   const { grant } = env.now
   assert.deepEqual(await env.run({ async find(key) { env.now.grant = undefined; return child(env.dir, { key }) } }), held('grant'))
+  await holds(env, 'grant')
   env.now.grant = grant
+  // The file of the design is gone. The receipt does not need it.
+  rmSync(env.file(order.design))
   assert.deepEqual(await env.run(), { kind: 'consumed', order, receipt })
   assert.deepEqual(env.calls, ['take'])
-  // The writer itself also answers a repeated order with its first receipt.
-  assert.deepEqual(child(env.dir, { order, path: env.file(order.design) }), receipt)
+  // The writer itself also answers a repeated order, or its late refusal, with its first receipt.
+  for (const call of [{ order, path: env.file(order.design) }, { stop: receipt.key }]) assert.deepEqual(child(env.dir, call), receipt)
   assert.deepEqual(env.built(), ['two1'])
 })
 
-test('a new round waits for the open handoff of the step', async t => {
-  const env = setup(t)
-  env.decide(1, both('two'))
-  assert.deepEqual(await env.run({ take: env.lose }), held('unresolved'))
-  env.decide(2, both('two'))
-  assert.deepEqual(await env.run({ find: async () => undefined }), held('unresolved'))
-  assert.deepEqual(env.built(), ['two1'])
-  const result = await env.run()
-  assert.ok('receipt' in result)
-  assert.equal(result.receipt.output, 'Built from <title>round 2 two</title>')
-  assert.deepEqual([env.built(), env.calls], [['two1', 'two2'], ['take', 'find', 'take']])
+test('a receipt that only the writer has is found without the design file', async t => {
+  const env = setup(t), order = orderOf(env, 1, env.decide(1, both('two')))
+  await env.run({ take: env.lose })
+  rmSync(env.file(order.design))
+  const found = await env.run()
+  assert.deepEqual([found.kind, env.calls], ['consumed', ['take', 'find']])
 })
 
-test('two hosts at once send one order', async t => {
+test('an order that never reached the writer goes out again after a clear none', async t => {
+  const env = setup(t), order = orderOf(env, 1, env.decide(1, both('two')))
+  assert.deepEqual(await env.run({ take: unreachable }), held('unresolved'))
+  assert.deepEqual(await env.run({ find: unreachable }), held('unresolved'))
+  // None is no permission. A change during the lookup still holds, and so does a missing file.
+  assert.deepEqual(await env.run({ async find() { env.now.grant = 'grant-2'; return 'none' } }), held('changed'))
+  const text = readFileSync(env.file(order.design), 'utf8')
+  rmSync(env.file(order.design))
+  assert.deepEqual(await env.run(), held('unavailable'))
+  writeFileSync(env.file(order.design), text)
+  assert.deepEqual(env.calls, ['find'])
+  assert.equal((await env.run()).kind, 'consumed')
+  assert.deepEqual([env.calls, env.built()], [['find', 'find', 'take'], ['two1']])
+
+  // A wrong none sends a finished order again. The writer still builds once.
+  const wrong = setup(t)
+  wrong.decide(1, both('two'))
+  await wrong.run({ take: wrong.lose })
+  assert.equal((await wrong.run({ find: async () => 'none' })).kind, 'consumed')
+  assert.deepEqual([wrong.calls, wrong.built()], [['take', 'take'], ['two1']])
+})
+
+test('a new round waits until the writer has settled or refused the older order', async t => {
+  for (const arrived of [true, false]) {
+    const env = setup(t), old = orderOf(env, 1, env.decide(1, both('two')))
+    assert.deepEqual(await env.run({ take: arrived ? env.lose : unreachable }), held('unresolved'))
+    env.decide(2, both('two'))
+    for (const refuse of [unreachable, async () => 'none', async () => ({ key: 'other', refused: true })]) {
+      assert.deepEqual(await env.run({ refuse: refuse as Writer['refuse'] }), held('unresolved'))
+    }
+    const result = await env.run()
+    assert.ok('receipt' in result)
+    assert.equal(result.receipt.output, 'Built from <title>round 2 two</title>')
+    assert.deepEqual(env.calls.slice(-2), ['refuse', 'take'])
+    // The older order arrives late. It finds its receipt or the refusal, and builds nothing.
+    const late: Receipt | Refusal = child(env.dir, { order: old, path: env.file(old.design) })
+    assert.deepEqual('refused' in late, !arrived)
+    assert.deepEqual(env.built(), arrived ? ['two1', 'two2'] : ['two2'])
+  }
+})
+
+test('a refused order stays refused', async t => {
+  const env = setup(t), order = orderOf(env, 1, env.decide(1, both('two')))
+  child(env.dir, { stop: keyOf(order) })
+  for (let i = 0; i < 2; i++) assert.deepEqual(await env.run(), held('refused'))
+  assert.deepEqual([env.calls, env.built()], [['take'], []])
+})
+
+test('an open handoff holds only its own project, run and step', async t => {
+  const first = setup(t)
+  first.decide(1, both('two'))
+  await first.run({ take: unreachable })
+  for (const change of [{ step: 'ship' }, { run: 'run-2' }, { project: 'other' }]) {
+    const other = setup(t, { ...gate, ...change }, first.dir)
+    other.decide(1, both('two'))
+    assert.equal((await other.run()).kind, 'consumed', JSON.stringify(change))
+    assert.deepEqual(other.calls, ['take'])
+  }
+  // A new definition of the same step is no way around it.
+  const same = setup(t, { ...gate, definition: 'def-2' }, first.dir)
+  same.decide(1, both('two'))
+  assert.deepEqual(await same.run({ refuse: unreachable }), held('unresolved'))
+  assert.equal((await same.run()).kind, 'consumed')
+  assert.deepEqual(same.calls, ['refuse', 'take'])
+})
+
+test('two hosts at once build one order', async t => {
   const env = setup(t)
   env.decide(1, both('two'))
   let second: unknown
@@ -294,15 +360,67 @@ test('two hosts at once send one order', async t => {
     second = await env.run()
     return env.writer.take(order, path)
   } })
-  assert.deepEqual([first.kind, second], ['consumed', held('unresolved')])
-  assert.deepEqual([env.calls, env.built()], [['find', 'take'], ['two1']])
+  assert.equal(first.kind, 'consumed')
+  assert.deepEqual(second, first)
+  assert.deepEqual([env.calls, env.built()], [['find', 'take', 'take'], ['two1']])
+})
+
+test('an open transaction on the host file stops the handoff and stays as it is', async t => {
+  const env = setup(t), blocked = held('transaction'), path = join(env.dir, 'host.db')
+  env.decide(1, both('two'))
+  {
+    using db = new DatabaseSync(path)
+    db.exec('CREATE TABLE own (note TEXT); BEGIN; INSERT INTO own VALUES (1)')
+    assert.deepEqual(await handOver(gate, env.host, env.writer, db), blocked)
+    assert.deepEqual([db.isTransaction, env.calls], [true, []])
+    assert.deepEqual(db.prepare('SELECT name FROM sqlite_schema').all().map(({ name }) => name), ['own'])
+    db.exec('ROLLBACK')
+    // One that somebody opens during the call stops it just before the handoff is saved.
+    assert.deepEqual(await handOver(gate, during(env, 'file', () => db.exec('BEGIN')), env.writer, db), blocked)
+    assert.deepEqual([db.isTransaction, env.calls], [true, []])
+    db.exec('ROLLBACK')
+    // While the writer works it is too late to stop. The answer is not saved, and the handoff stays open.
+    const answer = await handOver(gate, env.host, { ...env.writer, take(...call) { db.exec('BEGIN'); return env.writer.take(...call) } }, db)
+    assert.deepEqual([answer, db.isTransaction], [held('unresolved'), true])
+    db.exec('ROLLBACK')
+  }
+  assert.equal((await env.run()).kind, 'consumed')
+  assert.deepEqual([env.calls, env.built()], [['take', 'find'], ['two1']])
+  env.decide(2, both('one'))
+  assert.equal((await env.run()).kind, 'consumed')
+  assert.deepEqual(env.built(), ['two1', 'one2'])
+})
+
+test('a host that still holds round 1 never refuses round 2 of another host', async t => {
+  const env = setup(t)
+  env.decide(1, both('two'))
+  let other: unknown
+  await holds(env, 'changed', during(env, 'first grant', () => {
+    env.decide(2, both('one'))
+    other = env.run({ take: unreachable })
+  }))
+  assert.deepEqual(await other, held('unresolved'))
+  assert.equal((await env.run()).kind, 'consumed')
+  assert.deepEqual([env.calls, env.built()], [['find', 'take'], ['one2']])
+
+  // A review that is open again refuses nothing. Only its next answer does.
+  const again = setup(t)
+  again.decide(1, both('two'))
+  await again.run({ take: unreachable })
+  const link = again.ask(2)
+  await holds(again, 'decision')
+  again.now.link = link
+  await holds(again, 'decision')
+  again.answer(link, both('two'))
+  assert.equal((await again.run()).kind, 'consumed')
+  assert.deepEqual([again.calls, again.built()], [['refuse', 'take'], ['two2']])
 })
 
 test('a handoff that another host saves during the second check stops this one', async t => {
   const env = setup(t)
   env.decide(1, both('two'))
   let other: unknown
-  await holds(env, 'unresolved', during(env, 2, () => {
+  await holds(env, 'unresolved', during(env, 'last grant', () => {
     env.decide(2, both('one'))
     other = env.run({ take: async () => { throw Error('reply lost') } })
   }))
@@ -313,7 +431,7 @@ test('the writer reports the bytes that it opened, not the ones it was promised'
   const env = setup(t)
   env.decide(1, both('two'))
   const swapped = '<title>round 1 six</title>'
-  let receipt: Receipt | undefined
+  let receipt: Partial<Receipt> | undefined
   assert.deepEqual(await env.run({ async take(order, path) {
     writeFileSync(path, swapped)
     return receipt = await env.writer.take(order, path)

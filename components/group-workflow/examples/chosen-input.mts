@@ -14,6 +14,8 @@ export type Design = {
 export type Order = Gate & { request_id: string, revision: number, command_id: string, design: Design }
 /** The writer measures digest and bytes itself. No output means that it refused the file. */
 export type Receipt = { key: string, digest: string, bytes: number, output?: string }
+/** The writer promises never to work on this key. */
+export type Refusal = { key: string, refused: true }
 /** All reads are for one viewer and give the current answer. */
 export type Host = {
   reader: GateReader
@@ -24,12 +26,17 @@ export type Host = {
   /** The source's own record of the file that it serves for this design, and where the file is. */
   locate(design: Design): { served: Design, path: string }
 }
-/** The next writer. Both calls may fail or lose the reply. find never starts work. */
+/**
+ * The next writer. Each call may fail or lose its reply. Any other answer than these is unclear and settles nothing.
+ * none means that nothing is saved for the key. The order can still be on its way, so none proves no loss.
+ * refuse saves that this key is never worked on, or returns the receipt if it is too late for that.
+ */
 export type Writer = {
-  take(order: Order, path: string): Promise<Receipt>
-  find(key: string): Promise<Receipt | undefined>
+  take(order: Order, path: string): Promise<Receipt | Refusal>
+  find(key: string): Promise<Receipt | Refusal | 'none'>
+  refuse(key: string): Promise<Receipt | Refusal>
 }
-type Reason = 'decision' | 'no primary' | 'version' | 'grant' | 'bytes' | 'changed' | 'unresolved' | 'unavailable'
+type Reason = 'decision' | 'no primary' | 'version' | 'grant' | 'bytes' | 'changed' | 'refused' | 'unresolved' | 'unavailable' | 'transaction'
 type Held = { kind: 'held', reason: Reason }
 
 const held = (reason: Reason): Held => ({ kind: 'held', reason })
@@ -61,84 +68,115 @@ function choose({ project, run, definition, step }: Gate, host: Host) {
     if (!design || evidenceOf(designs) !== card.evidenceHash) return held('version')
     const grant = host.grant(design)
     if (!grant) return held('grant')
+    return { kind: 'chosen' as const, order: { ...gate, request_id, revision, command_id, design: { ...design } }, grant }
+  } catch { return held('unavailable') }
+}
+
+function inspect(design: Design, host: Host) {
+  try {
     const { served, path } = host.locate(design)
     // Equal bytes from another account or version are still another file.
     if (!isDeepStrictEqual(fields(served), fields(design))) return held('version')
     const file = readFileSync(path)
-    if (file.length !== design.bytes || hash(file) !== design.digest) return held('bytes')
-    return { kind: 'chosen' as const, order: { ...gate, request_id, revision, command_id, design: { ...design } }, grant, path }
+    return file.length === design.bytes && hash(file) === design.digest ? { kind: 'file' as const, path } : held('bytes')
   } catch { return held('unavailable') }
 }
 
 /**
- * Hand the chosen design to the next writer once, or find the receipt of an earlier handoff.
- * @param db - The host's own file. Each handoff is saved here before the writer is called.
- * @returns consumed only with the writer's own receipt. A lost reply stays unresolved and is never sent again.
+ * Hand the chosen design to the next writer, or find the receipt of an earlier handoff.
+ * The host saves each handoff before it calls the writer. After none it sends the same order with the same key again.
+ * That is safe because the writer works once for a key. A newer order waits until the writer has settled or refused the older one.
+ * @param db - The host's own file. Nothing else may use this handle until the call ends, and no transaction may be open on it.
+ * @returns consumed only with the writer's own receipt. The work was done once, perhaps in an earlier call. A saved receipt
+ * needs the current decision and grant, but not the design file.
  */
 export async function handOver(gate: Gate, host: Host, writer: Writer, db: DatabaseSync) {
-  const first = choose(gate, host)
-  if (first.kind === 'held') return first
-  const { order, path } = first, key = keyOf(order)
-  const scope = JSON.stringify([order.project, order.run, order.step])
+  // Inside an outer transaction a rollback would forget a handoff that the writer already has.
+  if (db.isTransaction) return held('transaction')
+  const scope = JSON.stringify([gate.project, gate.run, gate.step])
   // The index permits one open handoff for a step, across rounds and hosts.
-  db.exec(`CREATE TABLE IF NOT EXISTS handoffs (key TEXT PRIMARY KEY, scope TEXT NOT NULL, intent TEXT NOT NULL, receipt TEXT) STRICT;
-    CREATE UNIQUE INDEX IF NOT EXISTS one_open ON handoffs (scope) WHERE receipt IS NULL`)
-  const open = db.prepare('SELECT key FROM handoffs WHERE scope=? AND receipt IS NULL').get(scope)
-  if (open) {
-    const earlier = String(open.key)
-    if (!await settle(db, earlier, () => writer.find(earlier))) return held('unresolved')
+  db.exec(`CREATE TABLE IF NOT EXISTS handoffs (key TEXT PRIMARY KEY, scope TEXT NOT NULL, intent TEXT NOT NULL, answer TEXT) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS one_open ON handoffs (scope) WHERE answer IS NULL`)
+  const open = () => db.prepare('SELECT key FROM handoffs WHERE scope=? AND answer IS NULL').get(scope)?.key as string | undefined
+  // Read the open handoff first. Rounds only go forward, so a different choice read after it proves that it is out of date.
+  const earlier = open(), first = choose(gate, host)
+  if (first.kind === 'held') return first
+  const { order } = first, key = keyOf(order)
+  if (earlier !== undefined) {
+    const answer = await settle(db, earlier, () => earlier === key ? writer.find(key) : writer.refuse(earlier))
+    if (!answer) return held('unresolved')
   }
 
-  // Nothing waits between this second check and the call.
+  const saved = db.prepare('SELECT answer FROM handoffs WHERE key=? AND answer IS NOT NULL').get(key)
+  const file = saved ? undefined : inspect(order.design, host)
+  // Read the decision and then the grant again, after the file. Two gaps stay: a decision that changes while this
+  // grant is read, and any change after that. The writer measures the bytes again, but not the decision or the grant.
   const now = choose(gate, host)
   if (now.kind === 'held') return now
   if (!isDeepStrictEqual(now, first)) return held('changed')
-  const saved = db.prepare('SELECT receipt FROM handoffs WHERE key=? AND receipt IS NOT NULL').get(key)
-  if (saved) return outcome(order, JSON.parse(String(saved.receipt)))
-  const { changes } = db.prepare('INSERT OR IGNORE INTO handoffs VALUES (?, ?, ?, NULL)').run(key, scope, JSON.stringify(order))
-  if (changes !== 1) return held('unresolved')
-  const receipt = await settle(db, key, () => writer.take(order, path))
-  return receipt ? outcome(order, receipt) : held('unresolved')
+  if (saved) return outcome(order, JSON.parse(String(saved.answer)))
+  if (file?.kind !== 'file') return file!
+  if (db.isTransaction) return held('transaction')
+  db.prepare('INSERT OR IGNORE INTO handoffs VALUES (?, ?, ?, NULL)').run(key, scope, JSON.stringify(order))
+  if (open() !== key) return held('unresolved')
+  const answer = await settle(db, key, () => writer.take(order, file.path))
+  return answer && answer !== 'none' ? outcome(order, answer) : held('unresolved')
 }
 
-const outcome = (order: Order, receipt: Receipt) =>
-  receipt.output === undefined ? held('bytes') : { kind: 'consumed' as const, order, receipt }
+const outcome = (order: Order, answer: Receipt | Refusal) => 'refused' in answer ? held('refused') :
+  answer.output === undefined ? held('bytes') : { kind: 'consumed' as const, order, receipt: answer }
 
 // Save only an answer that fits the saved order. Anything else leaves the handoff open.
-async function settle(db: DatabaseSync, key: string, ask: () => Promise<Receipt | undefined>) {
+async function settle(db: DatabaseSync, key: string, ask: () => Promise<Receipt | Refusal | 'none'>) {
   try {
-    const receipt = await ask()
-    const { design } = JSON.parse(String(db.prepare('SELECT intent FROM handoffs WHERE key=?').get(key)!.intent)) as Order
-    if (receipt?.key !== key) return
-    const same = receipt.digest === design.digest && receipt.bytes === design.bytes
-    if (same !== (typeof receipt.output === 'string')) return
-    db.prepare('UPDATE handoffs SET receipt=? WHERE key=?').run(JSON.stringify(receipt), key)
-    return receipt
+    const answer = await ask()
+    if (answer === 'none') return answer
+    if (db.isTransaction || answer?.key !== key) return
+    if (!('refused' in answer)) {
+      const { design } = JSON.parse(String(db.prepare('SELECT intent FROM handoffs WHERE key=?').get(key)!.intent)) as Order
+      const same = answer.digest === design.digest && answer.bytes === design.bytes
+      if (same !== (typeof answer.output === 'string')) return
+    } else if (answer.refused !== true) return
+    db.prepare('UPDATE handoffs SET answer=? WHERE key=?').run(JSON.stringify(answer), key)
+    return answer
   } catch { return }
 }
 
-/**
- * The writer's side. Open the file, measure it and work on those bytes. The same order returns its first receipt.
- * @param db - The writer's own file. The output is saved together with the receipt.
- * @param build - Must have no outside effect. A crash before the commit would repeat it.
- */
-export function consume(db: DatabaseSync, order: Order, path: string, build: (file: Buffer) => string): Receipt {
-  const key = keyOf(order)
-  db.exec('CREATE TABLE IF NOT EXISTS receipts (key TEXT PRIMARY KEY, receipt TEXT NOT NULL) STRICT; BEGIN IMMEDIATE')
+const table = 'CREATE TABLE IF NOT EXISTS receipts (key TEXT PRIMARY KEY, receipt TEXT NOT NULL) STRICT'
+
+// The first answer for a key stays, whether it is a receipt or a refusal.
+function once<T extends Receipt | Refusal>(db: DatabaseSync, key: string, make: () => T) {
+  db.exec(table + '; BEGIN IMMEDIATE')
   try {
     const earlier = findReceipt(db, key)
-    if (earlier) return earlier
-    const file = readFileSync(path), digest = hash(file)
-    const same = digest === order.design.digest && file.length === order.design.bytes
-    const receipt = { key, digest, bytes: file.length, ...(same && { output: build(file) }) }
-    db.prepare('INSERT INTO receipts VALUES (?, ?)').run(key, JSON.stringify(receipt))
+    if (earlier !== 'none') return earlier
+    const answer = make()
+    db.prepare('INSERT INTO receipts VALUES (?, ?)').run(key, JSON.stringify(answer))
     db.exec('COMMIT')
-    return receipt
+    return answer
   } finally { if (db.isTransaction) db.exec('ROLLBACK') }
 }
 
-/** Look up a receipt without opening a design. */
-export function findReceipt(db: DatabaseSync, key: string): Receipt | undefined {
+/**
+ * The writer's side. Open the file, measure it and work on those bytes. The same order returns its first answer.
+ * @param db - The writer's own file. The output is saved together with the receipt.
+ * @param build - Must have no outside effect. A crash before the commit would repeat it.
+ */
+export function consume(db: DatabaseSync, order: Order, path: string, build: (file: Buffer) => string) {
+  const key = keyOf(order)
+  return once(db, key, (): Receipt => {
+    const file = readFileSync(path), digest = hash(file)
+    const same = digest === order.design.digest && file.length === order.design.bytes
+    return { key, digest, bytes: file.length, ...(same && { output: build(file) }) }
+  })
+}
+
+/** Refuse an order that is no longer current. It can then arrive late without any effect. */
+export const refuse = (db: DatabaseSync, key: string) => once(db, key, (): Refusal => ({ key, refused: true }))
+
+/** Look up an answer without opening a design. A new file has none. */
+export function findReceipt(db: DatabaseSync, key: string): Receipt | Refusal | 'none' {
+  db.exec(table)
   const row = db.prepare('SELECT receipt FROM receipts WHERE key=?').get(key)
-  return row && JSON.parse(String(row.receipt))
+  return row ? JSON.parse(String(row.receipt)) : 'none'
 }
