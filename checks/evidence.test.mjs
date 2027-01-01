@@ -142,6 +142,11 @@ test('a returning worker continues from the shared queue after a report or inter
   assert.match(pickup, /read-only comparison can run now.*return file must wait for a confirmed claim/)
   assert.match(resume, /draft awaiting review holds its files/)
   assert.match(resume, /checkpoint.*pending request/i)
+  assert.match(resume, /queue\/README\.md#every-remaining-ticket/)
+  assert.match(resume, /file hold.*independent/i)
+  assert.match(resume, /question.*inputs.*result/i)
+  assert.match(resume, /no local record.*pending/i)
+  assert.match(resume, /already authorized wake/i)
   assert.match(resume, /stop request.*limit/i)
   assert.doesNotMatch(pickup, /Confirm the review with the contributor first/)
   for (const prefix of ['| Shared pickup', '| No available', '| A failed check']) {
