@@ -371,8 +371,8 @@ test('a joined landing pins every admission and settles the group together, even
       return read
     } }, [])
     const expected = other === 'changed proof' ? ['one queued', 'two queued']
-      : other === 'left' ? ['one queued', 'two left']
-      : other === 'landed elsewhere' ? ['one queued', 'two landed'] : ['one landed', 'two landed']
+      // The group reports a landing for work that already left, or that landed as another commit.
+      : other === 'left' || other === 'landed elsewhere' ? ['one contested', 'two contested'] : ['one landed', 'two landed']
     assert.deepEqual(states(lines), expected, other)
     sim.offline = true
     assert.deepEqual(await resumeQueue(store(), host, []), lines, other)
@@ -380,7 +380,7 @@ test('a joined landing pins every admission and settles the group together, even
   }
 })
 
-test('two observers finish one operation, and the later reply never replaces the first final answer', async t => {
+test('two observers disagree on one operation, and the later reply contests the first receipt without replacing it', async t => {
   for (const late of ['landed', 'left']) {
     const store = shared(t), { sim, host, land } = provider()
     await resumeQueue(store(), host, [ask('one', 'M', [1])])
@@ -396,8 +396,10 @@ test('two observers finish one operation, and the later reply never replaces the
     happen(first)
     assert.deepEqual(states(await resumeQueue(store(), host, [])), ['one ' + first])
     release()
-    assert.deepEqual(states(await slow), ['one ' + first])
-    assert.deepEqual(states(await resumeQueue(store(), host, [])), ['one ' + first])
+    const [line] = await slow
+    assert.deepEqual([line.state, line.contest?.receipt, line.contest?.exit?.reason], ['contested', first, 'checks failed'])
+    assert.deepEqual(await resumeQueue(store(), host, []), [line])
+    assert.equal(store().transact(({ operations }) => operations.get('one')?.settlement?.kind), first)
   }
 })
 
