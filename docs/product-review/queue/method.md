@@ -27,3 +27,5 @@ The command checks the checkout revision, reconstructs the queue and compares bo
 ## Completed inputs
 
 In each [scope](scopes.json), `needs` maps completed issue numbers to their merged V1 pull requests. The replay checks the original landing records and the follow-up landings in [sources.json](sources.json). For example, #10376 needs #9244 and #9245, both delivered by PR #9671. A closed issue alone cannot establish that delivery. Current eligibility still requires a live check.
+
+For original work, the generator joins the saved prerequisites with the [landing records](../rank/README.md) on each refresh. It publishes every verified delivery even while another input remains open. The separate [replay test](deliveries.test.mjs) models the final prerequisite of #9095 becoming available and reopening. It never clears the live pilot. Run `node --test deliveries.test.mjs` here.

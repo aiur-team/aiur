@@ -1,3 +1,4 @@
+import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
 import assert from 'node:assert/strict'
@@ -120,20 +121,15 @@ const donations=Object.fromEntries(rows.map(r=>{
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
     for(const path of spec.files) assert(/^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts)$/.test(path),path)
-    assert(spec.needs && typeof spec.needs==='object' && !Array.isArray(spec.needs),'expected issue to PR map')
-    for (const [key,pr] of Object.entries(spec.needs)) {
-      assert(/^[1-9][0-9]*$/.test(key) && !records.has(+key) && Number.isSafeInteger(pr) && pr>0)
-      const receipt = all.get(+key) ?? src.followUpLandings?.[key]
-      assert(receipt?.pr===pr && /^[0-9a-f]{40}$/.test(receipt.sha),'missing or wrong delivery for #'+key)
-    }
   }
+  const proof=deliveryMap(r.originalNeeds,records,all,src.followUpLandings,spec?.needs)
   if (!r.offered) reasons.push('Offer paused')
   if (r.requires.length) reasons.push('Waiting for '+r.requires.map(n=>'#'+n).join(', '))
   if (r.prs.length) reasons.push('PR '+r.prs.map(n=>'#'+n).join(', '))
   reasons.push(...r.gates)
   if (r.state!=='check') reasons.push(r.state+' · '+r.who)
   assert.equal(reasons.length===0,r.available)
-  return [String(r.n),{offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:spec?.needs??{},...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
+  return [String(r.n),{offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:proof,...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
 }))
 assert.deepEqual(Object.keys(donations).sort(),[...order].sort())
 const offers=order.filter(id=>donations[id].offered)
