@@ -55,6 +55,29 @@
     },
     "ownerAction": "Check turn evidence after its storage change and release of the stopped #10414 study. An installed handoff needs a project maintainer."
   },
+  "10415": {
+    "files": [
+      "components/group-testing/src/assess.test.ts",
+      "components/group-runner/src/attempt.test.ts",
+      "docs/research/2026-12-31-worker-verification/README.md",
+      "docs/research/2026-12-31-worker-verification/TESTS.md",
+      "docs/research/2026-12-31-worker-verification/TestsDeliveries.lean",
+      "docs/research/2026-12-31-worker-verification/tests-deliveries.mts",
+      "docs/research/2026-12-31-worker-verification/tests-deliveries.sh",
+      "docs/research/2026-12-31-worker-verification/CLAIMS.md",
+      "docs/research/2026-12-31-worker-verification/claims-fence.lean",
+      "docs/research/2026-12-31-worker-verification/claims-explore.lean",
+      "docs/research/2026-12-31-worker-verification/claims-replay.mjs",
+      "docs/research/2026-12-31-worker-verification/claims-mutate.mjs",
+      "docs/research/2026-12-31-worker-verification/claims-run.sh"
+    ],
+    "needs": {
+      "9063": 9497,
+      "9071": 9874,
+      "9340": 9446
+    },
+    "ownerAction": "Use the retained study only. Publish the proof and two regression tests after independent review of all thirteen files. No changes to the components or required checks."
+  },
   "10456": {
     "files": [
       "components/donate/host.mts",
@@ -114,16 +137,6 @@
       "9272": 9669
     },
     "ownerAction": "A maintainer regenerates the public index at the chosen revision before a site pin."
-  },
-  "10553": {
-    "files": [
-      "components/group-scheduler/examples/available.mts",
-      "components/group-scheduler/examples/available.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9172": 9701
-    }
   },
   "10559": {
     "files": [
@@ -201,6 +214,8 @@
     "files": [
       "components/conversation-widget/src/bind.ts",
       "components/conversation-widget/src/bind.test.ts",
+      "components/conversation-widget/examples/game-editor.ts",
+      "components/conversation-widget/examples/game-editor.test.ts",
       "components/documentation-site/test/public-site.spec.ts"
     ],
     "needs": {
@@ -220,17 +235,6 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
-    }
-  },
-  "10633": {
-    "files": [
-      "components/group-runner/src/session.ts",
-      "components/group-runner/src/store.ts",
-      "components/group-runner/src/store.test.ts"
-    ],
-    "needs": {
-      "9063": 9497,
-      "10434": 10442
     }
   },
   "10634": {
@@ -262,16 +266,6 @@
       "10560": 10579
     }
   },
-  "10652": {
-    "files": [
-      "scripts/packages/cases/session-recovery.handoff.test.mjs"
-    ],
-    "needs": {
-      "9063": 9497,
-      "10617": 10638
-    },
-    "ownerAction": "A project worker changes this installed check. The two local traces are suitable for independent comparison."
-  },
   "10653": {
     "files": [
       "components/group-queue/src/replica.ts",
@@ -287,19 +281,6 @@
       "10343": 10351,
       "10588": 10637
     }
-  },
-  "10654": {
-    "files": [
-      "docs/formal/BO-10/verify.mts",
-      "components/pr-evidence-check/test/attempt-comparison.test.ts"
-    ],
-    "needs": {
-      "9096": 9876,
-      "9098": 9890,
-      "10598": 10623,
-      "10635": 10647
-    },
-    "ownerAction": "A project worker edits the reference. Reuse H’s earlier local comparison with credit."
   },
   "10659": {
     "files": [
