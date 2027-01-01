@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.70",
+  "revision": "2027-01-01.71",
   "base": "2dcb0bf3992227c01002ec486bb5d8c5317b53f8",
-  "taken": "2027-01-01 09:11:02 UTC",
+  "taken": "2027-01-01 09:12:14 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -120,7 +120,6 @@
     "10456",
     "10494",
     "10487",
-    "10417",
     "10433",
     "10408",
     "10412",
@@ -1571,7 +1570,6 @@
       "outcome": "Keep session.ts with #10417 until its late reply change is verified. Then save the guide list with the counted turn and recover earlier jobs.",
       "holds": [
         "Waiting for #10417",
-        "Check #10434 handback",
         "waiting · Runner team"
       ],
       "files": [
@@ -1678,9 +1676,7 @@
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
       "outcome": "Reapply the saved ID change at 85bdbdc0 in the two scoped files. Recover one original session on a late reply without giving back a turn. No live provider.",
-      "holds": [
-        "Check #10434 handback"
-      ],
+      "holds": [],
       "files": [
         "components/group-runner/src/session.ts",
         "components/group-runner/src/session-open.test.ts"
@@ -2252,6 +2248,7 @@
       "scope": "Repair readback",
       "outcome": "Read the same writer once per display after collecting repair replies. Keep independent delivery and missed deadlines on each finding.",
       "holds": [
+        "PR #10604",
         "active · Cloud F"
       ],
       "files": [

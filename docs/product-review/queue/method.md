@@ -71,3 +71,9 @@ To regenerate a planning snapshot, record the digest of the current projection a
 A normal planning refresh must stop while pickup is active. The trial host alone publishes its current claims during the agreed interval. The replay refuses to write any output if the source or existing destination has switched to pickup or its mode is unknown. Use a separate empty output directory to reproduce a planning snapshot.
 
 Before pushing, check the current branch and page again. Compare the complete generated public projection with `openLead.claims()` under the same lock using `publicationGaps(page, base, desk, readQueue, projection)`. Stop on a changed base, moved branch, different claim or missing hold. Push only a fast-forward from the observed branch. A local directory check cannot protect against a concurrent remote write. After the trial ends the operator reconciles outstanding claims and explicitly restores planning mode. Never use replay to end pickup.
+
+### Retire a file conflict only after handback
+
+A closed issue leaves its former partner waiting while its checkout remains unresolved. Compare the original Work Claims entry, stopped checkout and exact landing before removing a pair. A later reopening or scope change needs another comparison.
+
+On January 1 the #10434 generation 1 checkout was clean and its assignment was reconciled. The five files were [verified in #10442](https://github.com/aiur-team/aiur/issues/10434#issuecomment-8275502797). Its two old pairs with #10406 and #10417 can retire. Those two Runner tickets still share `session.ts` with each other.
