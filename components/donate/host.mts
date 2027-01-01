@@ -12,7 +12,11 @@ import { checkpointSweep } from '../repository-mirror/sweep.ts'
 import { openDesk } from '../work-claims/examples/desk.mts'
 import { openLead } from './desk.mts'
 import { operationFor, readRequest, readReturn } from './pickup.ts'
-import { readOrderPage, type Pick } from './queue.ts'
+// @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
+import * as plan from './plan.mjs'
+import { readOrderPage, type OrderPage, type Pick, type Standing } from './queue.ts'
+
+const { units }: { units(page: OrderPage): { issues: number[], find(issue: number): Standing | undefined } } = plan
 
 const repo = 'repos/aiur-team/aiur/'
 const file = 'contents/docs/product-review/queue/queue.json', branch = 'handoff/v1-lead'
@@ -320,17 +324,34 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     await write(checked, claims)
     position.published = claims.map(name)
     save()
-    return checked.base
+    return { base: checked.base, page: { ...checked.page, claims } }
   }
 
-  /** A donor can take back a request that nobody answered. Confirming it later would hold files for nobody. */
+  /**
+   * Work without a ticket, such as a review, has no place on the page. So the page would offer its files to donors,
+   * and the desk would refuse every request for them. Only the lead can put a hold on such a ticket.
+   */
+  function announced(page: OrderPage) {
+    const hidden = new Set(lead.unlisted()), all = units(page)
+    const open = all.issues.filter(issue => {
+      const unit = all.find(issue)
+      return !unit?.waits.length && unit?.task?.files.some(name => hidden.has(name))
+    })
+    if (open.length) halt('Work without a ticket holds files of ' + open.map(issue => '#' + issue).join(', ') + '. Put a queue hold there.')
+  }
+
+  /**
+   * A donor can take back a request that nobody answered. Confirming it later would hold files for nobody.
+   * The desk refuses the request by itself, but it has no answer for a return without a pickup, so that line would wait forever.
+   * A request is always read before its return. Without one, nothing is left to return.
+   */
   function withdraw() {
     for (const back of position.waiting.filter(row => row.kind === 'return')) {
       const ask = position.waiting.find(row => row.kind === 'request' && row.op === back.op && row.account === back.account)
-      // With any saved decision the desk handles both lines itself.
-      if (!ask || existsSync(join(dir, back.op + '.pickup.json'))) continue
+      // The desk handles the return of any pickup that it decided.
+      if (desk.lookup(back.op)) continue
       position.waiting = position.waiting.filter(row => row !== ask && row !== back)
-      log('Request on #' + ask.issue + ': withdrawn before an answer.')
+      log(ask ? 'Request on #' + ask.issue + ': withdrawn before an answer.' : 'Return on #' + back.issue + ': no such pickup.')
     }
   }
 
@@ -406,7 +427,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     position.pass++
     reconcile()
     // Publish first. An earlier run may have decided something that nobody has seen yet.
-    const base = await publish()
+    const { base, page } = await publish()
+    announced(page)
     try {
       await comments.read()
       // A request names its V1 commit, so it can never be accepted after V1 moved.

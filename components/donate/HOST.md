@@ -13,7 +13,7 @@ The host answers pickup requests while you do something else. It reads new comme
 | A clean checkout of the current V1 commit | `git status --porcelain` prints nothing |
 | A signed-in GitHub command line | It can update `handoff/v1-lead` |
 | The published queue | `mode` is `pickup`, and `base` is that V1 commit. If `claims` is missing, the host adds it, and donors can read the queue after that |
-| Internal work on the same desk | Run `desk.mts watch` for each live assignment. The page shows none that nobody watches, until [#10494](https://github.com/aiur-team/aiur/issues/10494) lands. The desk still refuses its files |
+| Internal work on the same desk | Nothing to announce. The host shows all of it that has a ticket. For work without one, such as a review, put a queue hold on each free ticket that needs its files |
 | A quiet V1 | A merge into V1 ends the run and every pickup |
 
 **Know what the login can do.** The code can write only the `claims` of `queue.json` on `handoff/v1-lead`. GitHub does not enforce that. A login with more rights keeps them, and `v1` needs its own branch rule.
@@ -57,7 +57,7 @@ node components/donate/host.mts resume "$private"
 Each pass takes these steps, at most once a minute:
 
 1. Compare the queue, V1 and the desk. Stop if they disagree.
-2. Publish what the desk already holds.
+2. Publish what the desk already holds. Stop if work without a ticket holds files of a free ticket, because the page cannot show that.
 3. Read new comments with [Repo Events](../repository-mirror/sweep.ts), which keeps the position. Only an exact, unedited request or return line counts. Its text is never kept, run or logged.
 4. Ask the desk about a few of them, returns first. Each ticket gets a turn before any gets a second, and one account gets at most two.
 5. Publish again if something changed.
@@ -83,6 +83,7 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | `host.trial.json` is lost | `resume` refuses. Do not use `start` to go on, because that is a new trial. The desk and the page show what was confirmed |
 | The time ended after a decision, before the page was updated | The desk holds the files and the page does not show it. Publish `desk.mts claims` yourself |
 | A return was `not recorded` | Its pickup had expired or ended. It counts as a pickup without a draft, and the files stay held. Check the draft and the donor yourself, then release |
+| `Work without a ticket holds files of` a ticket | Put a queue hold on that ticket, or wait until the work has ended. Then `resume`. `desk.mts claims` names the files |
 | V1 moved | The trial needs a quiet V1. To go on, update the checkout and the queue, then `resume`. Donors return and ask again, and that is a new pickup |
 | A claim is missing, or the desk does not know one | **Do not create a new desk.** The published claims keep the files held. Find out who changed the queue, or whether an older or second desk is in use |
 | Another host uses the folder | Stop that one first |
@@ -91,5 +92,6 @@ A checked return frees the donor for the next independent ticket. It does not fr
 
 - It refuses to read more than about 3000 times an hour. Many open PRs make each request slower.
 - Many accounts together can slow down everyone. They cannot get two writers for one file.
-- A refused request is tried again after a growing wait, up to half an hour.
+- A refused request is tried again after a growing wait, up to half an hour. `blocked` means that other work holds its files. `refresh queue` means that the queue now names another ticket for this donor, who can return the request and run `next` again.
+- A request waits while its ticket has 100 or more comments since then, because the desk cannot rule out that its donor took it back.
 - Two copies of the desk on two machines cannot see each other. The host stops when the queue names a pickup that its desk does not know.

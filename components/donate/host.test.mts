@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
+import { reserveSelected } from '../group-scheduler/examples/team.mts'
+import { openLead } from './desk.mts'
 import { begin, connect, Refused, run, turns, type Bounds, type GitHub, type Setting } from './host.mts'
 import { formatRequest, formatReturn, operationFor, prepare, readRequest } from './pickup.ts'
 // @ts-expect-error The existing helpers are plain JavaScript.
@@ -32,6 +34,8 @@ function github(remote: string, hooks: Hooks = {}): GitHub {
     [/^issues\/comments\?sort=updated&direction=asc&per_page=100&since=(.+)$/, since => comments()
       .filter(row => row.updated_at >= decodeURIComponent(since))
       .sort((a, b) => a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.id - b.id).slice(0, 100)],
+    [/^issues\/(\d+)\/comments\?per_page=100&since=(.+)$/, (issue, since) => comments()
+      .filter(row => row.issue_url.endsWith('/' + issue) && row.updated_at >= decodeURIComponent(since)).slice(0, 100)],
     [/^issues\/comments\/(\d+)$/, id => comments().find(row => row.id === Number(id))],
     [/^git\/ref\/heads\/v1$/, () => ({ object: { sha: readFileSync(join(remote, 'base'), 'utf8') } })],
     [/^contents\/docs\/product-review\/queue\/queue\.json\?ref=handoff%2Fv1-lead$/, () => ({ type: 'file', encoding: 'base64',
@@ -133,6 +137,17 @@ function setup(t: TestContext) {
   return { ...world, remote, location, command: (...args: unknown[]) => world.desk({}, ...args), desk: () => openDesk(location), queue, host, resume, ask, writes, pull, claims, child, log, waits }
 }
 type World = ReturnType<typeof setup>
+
+/** Internal work takes its last step to the same desk: the Scheduler's reservation under the lock that donors use. */
+async function internal(w: World, workKey: string, scopes: string[]) {
+  const lead = openLead(w.lead, { get: path => github(w.remote).get(path), head: () => w.common.BASE }), desk = w.desk(), op = 'internal-' + workKey
+  const assignment = await reserveSelected({ action: 'acquire', repoId: w.location.repoId, workKey, holder: 'maintainer', op, scopes, base: w.common.BASE,
+    packetDigest: 'd'.repeat(64), expectedGeneration: desk.snapshot().generation(workKey), ttlMs: 3_600_000 },
+  { desk, exclusive: lead.exclusive, async queue() { return w.queue() } }, () => undefined)
+  assert(typeof assignment === 'object', String(assignment))
+  assert(desk.acknowledge(assignment))
+  return assignment
+}
 
 /** One donor in one checkout, as the Donate guide describes it. */
 function donate(w: World, name: string, account: number) {
@@ -271,15 +286,15 @@ test('a refused request takes no place, and requests beyond the agreed number ar
   w.ask(1, 57, first, { body: w.ask(1, 57).body.replace(/scope \w{64}/, 'scope ' + 'e'.repeat(64)) })
   await w.host([], { bounds: one })
   assert.deepEqual(load(join(w.lead, 'host.trial.json')).pickups, [])
-  w.ask(2, 57, second)
+  w.ask(2, 57)
   w.ask(3, 57, third)
   await w.resume()
-  assert.deepEqual(w.claims().map(row => row.issue), [second.issue])
+  assert.deepEqual(w.claims().map(row => row.issue), [first.issue])
   for (let id = 4; id < 12; id++) w.ask(id, 57, tasks[id % 3])
   const { op } = w.claims()[0]
-  w.ask(99_000, 57, second, { body: formatReturn({ issue: second.issue, op }) })
+  w.ask(99_000, 57, first, { body: formatReturn({ issue: first.issue, op }) })
   assert.match((await w.resume([() => assert.fail('one pass is enough')])).reason, /^Every agreed pickup has ended\. 0 of 1/)
-  assert.deepEqual(w.log.filter(line => /^Request/.test(line)), ['Request on #10238: not accepted. The scope differs from the published one.', 'Request on #10153: confirmed.'])
+  assert.deepEqual(w.log.filter(line => /^Request/.test(line)), ['Request on #10238: not accepted. The scope differs from the published one.', 'Request on #10238: confirmed.'])
 })
 
 test('a restart gets no new time, pass or pickup, and only start makes a trial', async t => {
@@ -393,11 +408,11 @@ test('a donor who returned and asked again before the host looked is confirmed i
 test('one account cannot hold a second ticket before its return, and others are not delayed', async t => {
   const w = setup(t)
   w.ask(1, 57)
-  w.ask(2, 57, second)
-  w.ask(3, 58, third)
+  w.ask(2, 57, third)
+  w.ask(3, 58, second)
   await w.host([() => {}])
-  assert.deepEqual(w.claims().map(({ issue }) => issue), [first.issue, third.issue])
-  assert.equal(w.log.filter(line => line === 'Request on #10153: not accepted. This account has not returned #10238.').length, 1)
+  assert.deepEqual(w.claims().map(({ issue }) => issue), [second.issue, first.issue])
+  assert.equal(w.log.filter(line => line === 'Request on #10376: not accepted. This account has not returned #10238.').length, 1)
 })
 
 test('a request made while the host is stopped waits, and the same request is confirmed after the host returns', async t => {
@@ -420,17 +435,88 @@ test('a request made while the host is stopped waits, and the same request is co
 
 test('two donors and internal work compete for files, and unrelated work continues', async t => {
   const w = setup(t)
-  const internal = { action: 'acquire' as const, repoId: w.location.repoId, workKey: '10999', holder: 'maintainer', op: 'internal-1',
-    scopes: third.files, base: w.common.BASE, packetDigest: 'd'.repeat(64), expectedGeneration: '0', ttlMs: 3_600_000 }
-  assert.equal(typeof w.desk().reserve(internal), 'object')
-  assert(w.command('watch', 'internal-1').ok)
-  for (const [id, account, task] of [[1, 57, first], [2, 58, first], [3, 59, second], [4, 60, third]] as const) w.ask(id, account, task)
+  // The internal caller uses the same lock and tells nobody. The page shows its work all the same.
+  const assignment = await internal(w, '10999', third.files)
+  for (const [id, account, task] of [[1, 57, first], [2, 58, first], [3, 59, second]] as const) w.ask(id, account, task)
+  const line = w.ask(4, 60, third)
   await w.host()
   assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, 10999])
   assert.deepEqual(w.log.filter(line => line.startsWith('Request')).sort(), ['Request on #10153: confirmed.',
-    'Request on #10238: confirmed.', 'Request on #10238: lost.', 'Request on #10376: lost.'])
-  // Lost is a final answer.
+    'Request on #10238: blocked.', 'Request on #10238: confirmed.', 'Request on #10376: blocked.'])
+  // Blocked decides nothing. The same request is confirmed once the internal work has ended, and nobody has to ask again.
+  assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), [2, 4])
+  w.desk().returnEvidence(assignment, 'e'.repeat(64))
+  assert(w.desk().release(assignment, 'e'.repeat(64)))
+  await w.host([() => {}, () => {}, () => {}])
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, third.issue])
+  assert.equal(w.claims().find(row => row.issue === third.issue)!.op, operationFor(60, readRequest(line.body)!))
+  assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), [2])
+})
+
+test('a second pickup follows internal work that started between two tickets, without an action by the lead', async t => {
+  const w = setup(t), d = donate(w, 'a', 57), seen: number[] = []
+  const end = await w.host([
+    () => d.request(),
+    async () => { seen.push(d.issue); d.deliver(701); await internal(w, String(second.issue), second.files) },
+    // The next pass shows the internal work, so the donor already chooses another ticket.
+    () => d.request(),
+    () => { seen.push(d.issue); d.deliver(702) },
+  ], { bounds: agreed })
+  assert.deepEqual(seen, [first.issue, third.issue])
+  assert.equal(end.reason, 'Every agreed pickup has ended. 2 of 2 agreed drafts are verified.')
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, third.issue])
+})
+
+test('a request for another ticket than the next one waits, holds no file and is named at the end', async t => {
+  const w = setup(t)
+  w.ask(1, 57, third)
+  await w.host([() => {}], { bounds: agreed })
+  assert(w.log.includes('Request on #10376: refresh queue.'))
+  assert.deepEqual(w.desk().snapshot().outstanding, [])
+  assert.deepEqual(load(join(w.lead, 'host.trial.json')).pickups, [])
+  assert.match((await w.resume([], { clock: () => Date.now() + 241 * 60_000 })).reason, /Still without a final answer: #10376\.$/)
+})
+
+test('work without a ticket stops the run only while a free ticket needs one of its files', async t => {
+  const w = setup(t)
+  w.ask(1, 57)
+  await w.host([() => {}])
+  w.ask(2, 58, second)
+  await internal(w, 'review-9', ['components/elsewhere/a.ts', ...first.files.map(name => name + '.other')])
+  // The held first ticket and unrelated files are no reason to stop.
+  await w.host([() => {}])
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue])
+
+  w.ask(3, 59, third)
+  const before = text(w.remote), count = w.writes(), held = w.desk().snapshot().outstanding.length + 1
+  await internal(w, 'review-10', third.files)
+  const end = await w.host([() => assert.fail('the run is over')])
+  assert.deepEqual(end, { person: true, reason: 'Work without a ticket holds files of #10376. Put a queue hold there.' })
+  // Nothing was decided, and the page is unchanged. The reason names no file and no review.
+  assert.equal(w.desk().snapshot().outstanding.length, held)
+  assert.deepEqual([text(w.remote), w.writes()], [before, count])
+
+  // What the desk decided before is still published first.
+  const v = setup(t)
+  v.ask(1, 57)
+  assert.equal(v.child('after the decision').signal, 'SIGKILL')
+  await internal(v, 'review-10', third.files)
+  assert.equal((await v.host()).person, true)
+  assert.deepEqual(v.claims().map(row => row.issue), [first.issue])
+})
+
+test('a return that reaches the host after its request was withdrawn or refused ends too', async t => {
+  const w = setup(t), ask = w.ask(1, 57), op = operationFor(57, readRequest(ask.body)!)
+  let posted = false
+  // The donor returns it after this pass has read the comments, but before the desk decides.
+  await w.host([() => {}], { hooks: { read(path) {
+    if (posted || path !== 'issues/comments/1') return
+    posted = true
+    w.ask(2, 57, first, { body: formatReturn({ issue: first.issue, op }) })
+  } } })
+  assert.deepEqual(w.log.filter(line => /^Re(quest|turn)/.test(line)), ['Request on #10238: withdrawn.', 'Return on #10238: no such pickup.'])
   assert.deepEqual(load(join(w.lead, 'host.json')).waiting, [])
+  assert.deepEqual(w.desk().snapshot().outstanding, [])
 })
 
 test('an unchanged pass publishes nothing and leaves the revision alone', async t => {
@@ -559,21 +645,22 @@ const clock = () => Date.parse('2027-01-01T00:00:00Z')
 
 test('several pages with an edit in between skip no request, and a lost reply repeats none', async t => {
   const w = setup(t)
-  for (let n = 1; n <= 230; n++) w.ask(n, 57, first, { body: 'Ordinary ' + n, ...at(n) })
+  // They are on another ticket, because a request waits while its own ticket has too many later comments to check.
+  for (let n = 1; n <= 230; n++) w.ask(n, 57, third, { body: 'Ordinary ' + n, ...at(n) })
   // The one right after the first page, and one on the last page.
-  w.ask(101, 58, second, at(101))
-  w.ask(229, 59, third, at(229))
+  w.ask(101, 58, first, at(101))
+  w.ask(229, 59, second, at(229))
   const lists: string[] = []
   let lost = 1
   await w.host([() => {}], { clock, hooks: { read(path) {
     if (!path.startsWith('issues/comments?')) return
     lists.push(path.split('since=')[1])
     // The edit moves an early comment to the end, so every later one moves up by one place.
-    if (lists.length === 2) w.ask(50, 57, first, { body: 'Edited', created_at: second60(50), updated_at: second60(240) })
+    if (lists.length === 2) w.ask(50, 57, third, { body: 'Edited', created_at: second60(50), updated_at: second60(240) })
     if (lists.length === 2 && lost-- > 0) throw new Refused(502, path)
   } } })
-  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, third.issue])
-  assert.deepEqual(w.log.filter(line => line.startsWith('Request')).sort(), ['Request on #10153: confirmed.', 'Request on #10376: confirmed.'])
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue])
+  assert.deepEqual(w.log.filter(line => line.startsWith('Request')).sort(), ['Request on #10153: confirmed.', 'Request on #10238: confirmed.'])
   // After the lost reply the host goes on from the end of the first page.
   assert.equal(decodeURIComponent(lists[2]), second60(100))
 })
@@ -762,7 +849,7 @@ test('a return after the pickup expired is logged, not counted, and its files st
   e.deliver(701)
   const ready = Date.now() + 1000
   await v.host([() => {}, () => {}, () => {}], { clock: () => ready - back,
-    hooks: { read(path) { back = path.startsWith('pulls/701/files') && !v.log.some(line => line.startsWith('Return')) ? 3_600_000 : 0 } } })
+    hooks: { read(path) { back = (back || path.startsWith('pulls/701/files')) && !v.log.some(line => line.startsWith('Return')) ? 3_600_000 : 0 } } })
   assert.deepEqual(v.log.filter(line => line.startsWith('Return')), ['Return on #10238: not accepted. Unreliable desk clock', 'Return on #10238: checked, with an open draft. Its files stay held.'])
 })
 
@@ -778,11 +865,11 @@ test('a flood from one account or on one ticket leaves others their turn and eve
   assert.deepEqual(ids(turns([row(1, 7, 1, 5, 1), row(2, 7, 2)], limits)), [2, 1])
 
   const w = setup(t), reads: number[] = []
-  for (let id = 1; id <= 250; id++) w.ask(id, 57, first, { body: w.ask(id, 57).body.replace(/scope \w{64}/, 'scope ' + 'e'.repeat(64)) })
-  w.ask(900, 58, second)
+  for (let id = 1; id <= 250; id++) w.ask(id, 57, second, { body: w.ask(id, 57, second).body.replace(/scope \w{64}/, 'scope ' + 'e'.repeat(64)) })
+  w.ask(900, 58)
   let count = 0
   await w.host([() => { reads.push(count); count = 0 }], { hooks: { read() { count++ } } })
-  assert.deepEqual(w.claims().map(r => r.issue), [second.issue])
+  assert.deepEqual(w.claims().map(r => r.issue), [first.issue])
   assert.equal(w.log.filter(line => line.startsWith('Request')).length, 5)
   assert(reads[0] < 80, String(reads))
   // At least a minute between passes, and fewer than 3000 reads in an hour.
