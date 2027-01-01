@@ -21,10 +21,14 @@ function setup(t: TestContext, { order = [11, 12, 13], offers = all }: { order?:
   const location = createDesk(join(home, 'desk.sqlite'), 'repo')
   let now = 10, turn: Promise<unknown> = Promise.resolve()
   const open = () => openDesk(location, () => now)
-  const facts = { order, offers, newWork: 3, validUntilMs: 1000, until: 1000, repairs: [] as number[], stale: [] as number[], claims: [] as number[], claimed: [] as string[], again: [] as number[], pulls: new Set<number>(), scopes: {} as Record<number, string[]> }
+  const facts = { order, offers, places: 3, validUntilMs: 1000, until: 1000, repairs: [] as number[], stale: [] as number[], claims: [] as number[], claimed: [] as string[], again: [] as number[], pulls: new Set<number>(), scopes: {} as Record<number, string[]> }
   const desk = open(), effects: string[] = []
+  /** By default the host counts the whole desk in the same reading. Each code ticket there uses one place. */
+  const counted = () => desk.snapshot().outstanding.map(row => row.op)
+  const places = (ops: string[]) => Math.max(0, facts.places - desk.snapshot().outstanding.filter(row => ops.includes(row.op) &&
+    /^\d+$/.test(row.workKey) && !facts.repairs.includes(Number(row.workKey))).length)
   const batch = (): Batch => ({
-    revision: base, observedMs: 1, validUntilMs: facts.until, newWork: facts.newWork, checked: [], claimed: facts.claimed,
+    revision: base, observedMs: 1, validUntilMs: facts.until, newWork: places(counted()), checked: [], claimed: facts.claimed,
     issues: facts.order.map(number => ({ number, id: 'id-' + number, updated: facts.stale.includes(number) ? 'r2' : 'r1', open: true, clear: true,
       pull: facts.pulls.has(number) ? { number: number + 100, head, action: facts.repairs.includes(number) ? 'repair' : null, writer: 'A' } : null })),
     jobs: facts.order.map(number => ({ number, id: 'id-' + number, updated: 'r1', original: null,
@@ -38,7 +42,7 @@ function setup(t: TestContext, { order = [11, 12, 13], offers = all }: { order?:
     branch: 'aiur/' + n, scope: 'One change', stop: 'Stop on drift', check: 'Run it', languages: ['typescript'] }]))
   const host: AvailableHost = {
     desk, repoId: 'repo', now: () => now, current: () => true, worker: name => identity[name],
-    batch: async () => ({ batch: batch(), steps: steps() }), queue: async () => batch().queue!,
+    batch: async () => ({ batch: batch(), steps: steps(), counted: counted() }), queue: async () => batch().queue!,
     exclusive(decide) { const mine = turn.then(decide); turn = mine.catch(() => {}); return mine },
     instructions(input) { const text = JSON.stringify(input); return text + '\n\nPacket · sha256 ' + createHash('sha256').update(text).digest('hex') },
     workspace: async (job, _, branch) => { effects.push('folder ' + job.number); return { base: job.head ?? base, path: '/fixture/' + job.number, branch, ready: true } },
@@ -58,13 +62,13 @@ function setup(t: TestContext, { order = [11, 12, 13], offers = all }: { order?:
   }
   /** The same host without this module. Its page already has every claim, and it keeps all offers. */
   async function control() {
-    const claims = occupied(desk, host.worker).filter(row => /^\d+$/.test(row.workKey)).map(row => ({ issue: Number(row.workKey), files: row.scopes }))
+    const claims = occupied(host).filter(row => /^\d+$/.test(row.workKey)).map(row => ({ issue: Number(row.workKey), files: row.scopes }))
     const page = { ...batch().queue!, claims }
     const { ready } = await prepareTeam({ ...batch(), queue: page }, [], steps(), { ...host, queue: async () => page })
     return Object.fromEntries(ready.map(row => [row.input.followUp, row.assignment.holder]))
   }
   /** The open operations of each worker. */
-  const load = () => Object.fromEntries([...Map.groupBy(occupied(desk, host.worker), row => row.worker)].map(([name, rows]) => [name, rows.map(row => row.op)]))
+  const load = () => Object.fromEntries([...Map.groupBy(occupied(host), row => row.worker)].map(([name, rows]) => [name, rows.map(row => row.op)]))
   return { facts, host, desk, effects, take, run, control, load, reopen: open, at: (ms: number) => { now = ms } }
 }
 const ticket = (n: number): Extra => ({ workKey: String(n), scopes: ['src/' + n] })
@@ -174,6 +178,7 @@ test('a rival that takes only files or a ticket costs one job, and its worker ge
 
 test('a rival that takes workers without a job in this plan, or of a later job, disturbs nobody', async t => {
   const w = setup(t, { order: [12], offers: [...all, 'D'] })
+  w.facts.places = 4
   let rounds = 0
   const { picked } = await w.run({ batch: async () => { rounds++; return w.host.batch() },
     instructions(input) { for (const name of ['B', 'C', 'D']) w.take(name, 'rival-' + name); return w.host.instructions!(input) } })
@@ -220,7 +225,7 @@ test('a round without a first reading prepares nobody, and the next one goes on'
 
 test('a job that the host refuses twice frees its worker, also under a second name', async t => {
   const w = setup(t, { order: [12, 13, 14, 15] })
-  w.facts.newWork = 4
+  w.facts.places = 4
   const { picked, why } = await w.run({ current: job => job.number !== 12 })
   assert.deepEqual([picked, why], [{ 13: 'B', 14: 'C', 15: 'A' }, { 12: 'no offers' }])
   // A single refusal changes nothing.
@@ -356,8 +361,8 @@ test('the facts of the host stay as they were', async t => {
 test('two leads at one desk, each with its own operations, never give one worker two jobs', async t => {
   const w = setup(t, { order: [11, 12, 13, 14] })
   const second = async () => {
-    const { batch, steps } = await w.host.batch()
-    return { batch, steps: new Map([...steps].map(([n, step]) => [n, { ...step, op: 'second-' + n }])) }
+    const next = await w.host.batch()
+    return { ...next, steps: new Map([...next.steps].map(([n, step]) => [n, { ...step, op: 'second-' + n }])) }
   }
   const runs = await Promise.all([w.run(), w.run({ batch: second })])
   assert.ok(single(w.load()))
@@ -378,7 +383,7 @@ test('a rival that ignores the lock and comes after the last check stops the job
 
 test('a rival that arrives after one reservation takes nothing back, and the intake limit counts all rounds', async t => {
   const w = setup(t, { order: [12, 13, 14], offers: all })
-  w.facts.newWork = 2
+  w.facts.places = 2
   const { picked, why } = await w.run({ queue: async () => {
     if (w.desk.lookup('op-12') && !w.desk.lookup('rival')) w.take('B', 'rival')
     return w.host.queue()
@@ -387,19 +392,108 @@ test('a rival that arrives after one reservation takes nothing back, and the int
   assert.ok(single(w.load()))
 })
 
-test('the intake limit uses the smaller reading and counts only new work', async t => {
-  const meet = (w: ReturnType<typeof setup>) => async () => { if (w.desk.lookup('op-12') && !w.desk.lookup('rival')) w.take('B', 'rival'); return w.host.queue() }
-  // The first reading allows three. One has started when the second reading allows one more.
-  const w = setup(t, { order: [12, 13, 14], offers: [...all, 'D'] })
-  let rounds = 0
-  const less = await w.run({ queue: meet(w), batch: async () => { if (++rounds === 2) w.facts.newWork = 1; return w.host.batch() } })
-  assert.deepEqual([less.picked, less.why, rounds], [{ 12: 'A', 13: 'C' }, { 14: 'intake limit' }, 2])
-  // A repair is no new work.
-  const fix = setup(t, { order: [12, 13] })
-  fix.facts.newWork = 1
+test('no round starts more tickets than there are places, whatever the next number already includes', async t => {
+  // Three places. This call starts 12, and a rival takes one. Then the host reads the number again.
+  for (const how of ['ready', 'lost reply', 'ended', 'ended, no answer', 'repair']) for (const [newWork, counted, more] of [
+    [1, ['op-12', 'rival'], 1], [2, ['rival'], 1], [2, ['op-12'], 1], [3, [], 1],
+    // The number includes both, but the host has no evidence of it. The last place then stays free.
+    [1, [], 0], [1, ['rival'], 0],
+  ] as [number, string[], number][]) {
+    const w = setup(t, { order: [12, 13, 14, 15], offers: [...all, 'D'] }), repair = how === 'repair'
+    if (repair) { w.facts.pulls.add(12); w.facts.repairs.push(12) }
+    let round = 0
+    const lookup: typeof w.desk.lookup = op => { if (how === 'ended, no answer' && round === 2 && op === 'op-12') throw Error('no answer'); return w.desk.lookup(op) }
+    const { ready, problem } = await prepareAvailable([], { ...w.host, desk: { ...w.desk, lookup },
+      async batch() {
+        const next = await w.host.batch()
+        round++
+        return round === 1 ? next : { ...next, batch: { ...next.batch, newWork }, counted }
+      },
+      async publish(job) {
+        if (job.number !== 12 || how === 'ready') return true
+        const { assignment } = w.desk.lookup('op-12')!
+        // Its PR is open then, and the desk does not show the operation in the next round.
+        if (how.startsWith('ended')) {
+          w.facts.pulls.add(12)
+          assert.ok(w.desk.acknowledge(assignment) && w.desk.returnEvidence(assignment, digest) && w.desk.release(assignment, digest))
+        }
+        throw Error('reply lost')
+      },
+      queue: async () => { if (w.desk.lookup('op-12') && !w.desk.lookup('rival')) w.take('B', 'rival', { workKey: '90' }); return w.host.queue() },
+    })
+    const started = [13, 14, 15].filter(number => w.desk.lookup('op-' + number)).length
+    // The repair of 12 takes no place, so one more ticket can start.
+    const room = repair ? Math.max(0, newWork - (counted.includes('rival') ? 0 : 1)) : more
+    assert.deepEqual([started, round, problem], [room, 2, undefined], [how, newWork, counted].join(' '))
+    assert.ok(started + 1 + (repair ? 0 : 1) <= 3)
+    assert.equal(ready.length, room + (how === 'ready' || repair ? 1 : 0))
+    assert.ok(single(w.load()))
+  }
+})
+
+test('a place that somebody takes after the batch is gone, but a review takes none', async t => {
+  for (const [workKey, picked] of [['90', {}], ['chore', {}], ['review-90', { 12: 'A' }]] as const) for (const rounds of [1, 2]) {
+    const w = setup(t, { order: [12], offers: ['A'] })
+    w.facts.places = 1
+    const result = await w.run({ async batch() {
+      const next = await w.host.batch()
+      return { ...next, batch: { ...next.batch, newWork: w.desk.lookup('rival') && workKey !== 'review-90' ? 0 : 1 } }
+    }, queue: async () => { if (!w.desk.lookup('rival')) w.take('D', 'rival', { workKey }); return w.host.queue() } }, rounds)
+    assert.deepEqual(result.picked, picked, workKey)
+    assert.deepEqual(Object.keys(w.load()).sort(), 12 in picked ? ['ann', 'dan'] : ['dan'])
+  }
+  // So does a review that the number leaves out.
+  const review = setup(t, { order: [12], offers: ['A'] })
+  review.facts.places = 1
+  review.take('D', 'review', { workKey: 'review-90' })
+  assert.deepEqual((await review.run({ batch: async () => ({ ...await review.host.batch(), counted: [] }) }, 1)).picked, { 12: 'A' })
+  // A repair and one ticket fit in one place.
+  const fix = setup(t, { order: [12, 13, 14] })
+  fix.facts.places = 1
   fix.facts.pulls.add(12)
   fix.facts.repairs.push(12)
-  assert.deepEqual((await fix.run({ queue: meet(fix) })).picked, { 12: 'A', 13: 'C' })
+  assert.deepEqual(await fix.run({}, 1), { picked: { 12: 'A', 13: 'B' }, problem: undefined, why: { 14: 'intake limit' } })
+  // Without any place the repair still goes on, also when a rival comes in between.
+  const none = setup(t, { order: [12, 13] })
+  none.facts.places = 0
+  none.facts.pulls.add(12)
+  none.facts.repairs.push(12)
+  const { picked, why } = await none.run({ queue: async () => { if (!none.desk.lookup('rival')) none.take('D', 'rival', { workKey: '90' }); return none.host.queue() } }, 1)
+  assert.deepEqual([picked, why], [{ 12: 'A' }, { 13: 'intake limit' }])
+})
+
+test('a host without own instructions stays without them', async t => {
+  const w = setup(t, { order: [12] }), { instructions: _, ...host } = w.host
+  const { ready, held } = await prepareAvailable([], host)
+  assert.deepEqual([ready, held.map(row => row.reason), w.load()], [[], ['supply instructions'], {}])
+})
+
+test('a host can be a class with its own state and methods', async t => {
+  const w = setup(t, { order: [12, 13, 14], offers: ['A', 'B', 'C'] }), { host } = w
+  w.take('A', 'first', ticket(11))
+  class Desks implements AvailableHost {
+    #host = host
+    #names = new Map(Object.entries(identity))
+    calls = new Set<string>()
+    get desk() { return this.#host.desk }
+    get repoId() { return this.#host.repoId }
+    get preflight() { return { pass: 1, history: new Map(), inspect: ({ number }: { number: number }) => number === 12 ? 'declined' as const : 'eligible' as const } }
+    now() { this.calls.add('now'); return this.#host.now() }
+    worker(name: string) { this.calls.add('worker'); return this.#names.get(name) }
+    batch() { this.calls.add('batch'); return this.#host.batch() }
+    queue() { this.calls.add('queue'); return this.#host.queue() }
+    exclusive<T>(decide: () => Promise<T>) { this.calls.add('exclusive'); return this.#host.exclusive(decide) }
+    current(job: Parameters<AvailableHost['current']>[0]) { this.calls.add('current'); return this.#host.current(job) }
+    instructions(input: Parameters<NonNullable<AvailableHost['instructions']>>[0]) { this.calls.add('instructions'); return this.#host.instructions!(input) }
+    workspace(...job: Parameters<AvailableHost['workspace']>) { this.calls.add('workspace'); return this.#host.workspace(...job) }
+    publish(...job: Parameters<AvailableHost['publish']>) { this.calls.add('publish'); return this.#host.publish(...job) }
+    verify(...job: Parameters<AvailableHost['verify']>) { this.calls.add('verify'); return this.#host.verify(...job) }
+  }
+  const desks = new Desks(), { ready, held, problem } = await prepareAvailable([], desks)
+  assert.deepEqual([ready.map(row => [row.input.followUp, row.assignment.holder]), problem], [[[13, 'B'], [14, 'C']], undefined])
+  assert.deepEqual(held.map(row => row.number), [12])
+  assert.deepEqual(w.load(), { ann: ['first'], ben: ['op-13'], cem: ['op-14'] })
+  assert.equal(desks.calls.size, 10)
 })
 
 test('a broken later reading keeps the report of earlier reservations', async t => {
@@ -434,7 +528,7 @@ test('an old ticket reading alone starts no second round, and the claims that th
 test('a lost reply of an earlier round keeps its reason, its worker and its place in the intake limit', async t => {
   for (const lost of ['publication', 'reservation']) {
     const w = setup(t, { order: [12, 13, 14] })
-    w.facts.newWork = 2
+    w.facts.places = 2
     // After a lost reservation the desk cannot be read either, until the next round.
     let dark = false, rounds = 0
     const lookup: typeof w.desk.lookup = op => { if (dark) throw Error('unreadable'); return w.desk.lookup(op) }
