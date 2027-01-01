@@ -518,8 +518,16 @@ test('two sets of parts of one person are two checks, and lost access or a lost 
 test('the name of a check covers every part of the reading and nothing else, and a reading that is not clear gets none', () => {
   const both: Audience = { ...coordinator, parts: ['changes', 'revisions'] }, base = bind(both)
   for (const parts of [['revisions', 'changes'], ['changes', 'revisions', 'changes']] as RequestPart[][]) assert.deepEqual([bind({ ...both, parts }).check, bind({ ...both, parts }).parts], [base.check, base.parts])
+  // A saved check is found only by this exact name, so it must stay the same in later versions.
+  assert.equal(bind(coordinator).check, 'requests-e889ee5e8edd62b469a0eded329355db95f84bc1f6215a74f058c5bd4c21e8e5')
   const others = [bind(both, 'daily-v2'), bind({ ...both, project: 'other' }), bind({ ...both, actor: 'second' }), bind(coordinator), bind({ ...both, parts: ['changes', 'revisions', 'requests'] })]
   assert.equal(new Set([base, ...others].map(({ check }) => check)).size, 6)
+  // The same letters with another border between two fields are another reading.
+  for (const [a, b] of [[{ project: 'a', actor: 'bc' }, { project: 'ab', actor: 'c' }], [{ project: 'a","b', actor: 'c' }, { project: 'a', actor: 'b","c' }]])
+    assert.notEqual(bind({ ...both, ...a }).check, bind({ ...both, ...b }).check)
+  assert.notEqual(bind({ ...both, project: 'bc' }, 'a').check, bind({ ...both, project: 'c' }, 'ab').check)
+  // Nobody can put another name or another part on a binding.
+  assert.deepEqual([Object.isFrozen(base), Object.isFrozen(base.parts)], [true, true])
   // The caller changes its own object later. The check still reads what its name says.
   const parts: RequestPart[] = ['changes'], changing = { ...coordinator, parts }, bound = bind(changing), asked: string[] = []
   parts.push('revisions')
@@ -531,7 +539,10 @@ test('the name of a check covers every part of the reading and nothing else, and
     assert.equal(requestCheck(coordinator, blank), undefined)
     for (const field of ['project', 'actor']) assert.equal(requestCheck({ ...coordinator, [field]: blank }, 'daily-v1'), undefined)
   }
-  for (const wrong of [[], ['incidents'], ['changes', 'other']]) assert.equal(requestCheck({ ...coordinator, parts: wrong as never }, 'daily-v1'), undefined)
+  // A place that was never filled is no part, also beside a real one.
+  const unfilled = new Array(1), mixed = new Array(2)
+  mixed[1] = 'changes'
+  for (const wrong of [[], ['incidents'], ['changes', 'other'], unfilled, mixed, ['changes', undefined], null, 'changes']) assert.equal(requestCheck({ ...coordinator, parts: wrong as never }, 'daily-v1'), undefined)
 })
 
 test('a shared check ends at a later window and keeps its history, and the bound checks begin there', async t => {

@@ -96,8 +96,10 @@ const text = (value: unknown) => typeof value === 'string' && value.trim() !== '
  * @returns The `check` to save with the source `requests`, and its reader. Nothing for a blank name, no part or an unknown one. The name grants no access.
  */
 export function requestCheck({ project, actor, parts }: Audience, registration: string) {
-  if (![registration, project, actor].every(text) || !parts.length || !parts.every(part => known.includes(part))) return
-  const audience = Object.freeze({ project, actor, parts: Object.freeze(known.filter(part => parts.includes(part))) })
+  // `every` skips a place that was never filled. The copy has undefined there, which is no part.
+  const given = Array.isArray(parts) ? Array.from<RequestPart>(parts) : []
+  if (![registration, project, actor].every(text) || !given.length || !given.every(part => known.includes(part))) return
+  const audience = Object.freeze({ project, actor, parts: Object.freeze(known.filter(part => given.includes(part))) })
   const check = 'requests-' + createHash('sha256').update(JSON.stringify(['open requests', 1, registration, project, actor, audience.parts])).digest('hex')
   return Object.freeze({ ...audience, check, read: (host: RequestHost) => readRequestSource(audience, host) })
 }

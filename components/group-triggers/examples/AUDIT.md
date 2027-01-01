@@ -52,6 +52,12 @@ The right of the login is checked before `read` and again with the save. Each so
 A check keeps the first complete receipt of a window for every caller. So two people must not share one check: the second one would get the answer of the first, without a read and under any `run` name. For Requests, [`requestCheck`](request-source.mts) binds one name to one reading:
 
 ```ts
+import { runCheck, type AuditStore } from '@aiur/group-triggers/audit'
+import { requestCheck, type RequestHost } from './request-source.mts'
+
+declare const store: AuditStore
+declare const host: RequestHost
+declare const windowUtcMs: number
 const coordinator = requestCheck({ project: 'game', actor: 'coordinator', parts: ['changes'] }, 'daily-v1')
 if (!coordinator) throw Error('Invalid reading')
 // Once, in the journal of the project: save a check under `coordinator.check`, with sources: ['requests'].
@@ -61,7 +67,7 @@ await runCheck({ project: 'game', check: coordinator.check, windowUtcMs, run: 'w
 - Register one check for each person and for each set of parts that somebody reads. All of them stay in the one journal of the project, and each has its own windows, looks and events.
 - The name covers the registration, the project, the person and the parts. The order of the parts does not matter. Call it again after a restart to get the same name.
 - The registration is a stable name of your schedule. Take a new one when the promise changes, and never use one again.
-- The name is a hash. It hides nothing and grants nothing. The host still checks the person on every read.
+- The name is a hash. It hides nothing and grants nothing. The host still checks the person on every read. A replay gives the saved receipt without a read, so there only the right that `transact` checks protects it.
 
 To leave a shared check, keep it under its old name and never rename it. Set its `untilMs` to a window that did not start yet, and let the new checks begin with that window. Its receipts stay, and [`auditChecks`](../audit.ts) still shows them. A new check has nothing to compare with, so open work shows once more as `changed` on its first run. Nobody can tell from an old receipt whose reading it was.
 
