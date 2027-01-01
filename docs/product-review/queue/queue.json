@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.34",
-  "base": "13d61e92b6e08670accc99ff2c757ff433cbcbca",
-  "taken": "2027-01-01 06:22:05 UTC",
+  "revision": "2027-01-01.35",
+  "base": "32adc15bb19c9798a1210f015520cd6ade187416",
+  "taken": "2027-01-01 06:28:22 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 96,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,9 +28,9 @@
     "10404",
     "10291",
     "10521",
-    "10527",
     "10447",
     "10488",
+    "10538",
     "10493",
     "10414",
     "9064",
@@ -83,7 +83,6 @@
     "10497",
     "10498",
     "10512",
-    "10514",
     "10525",
     "10460",
     "9179",
@@ -127,9 +126,9 @@
     "10404",
     "10291",
     "10521",
-    "10527",
     "10447",
     "10488",
+    "10538",
     "10493",
     "10414",
     "9064",
@@ -148,6 +147,7 @@
     "10405",
     "10415",
     "10153",
+    "10500",
     "10376",
     "10374",
     "10235",
@@ -166,7 +166,6 @@
     "10262",
     "10332",
     "10452",
-    "10514",
     "9179",
     "9202",
     "9419",
@@ -282,15 +281,14 @@
     "10510": 2,
     "10511": 2,
     "10512": 3,
-    "10514": 3,
     "10521": 1,
     "10523": 2,
     "10524": 1,
     "10525": 3,
     "10526": 1,
-    "10527": 1,
     "10528": 2,
-    "10531": 2
+    "10531": 2,
+    "10538": 1
   },
   "waves": [
     [
@@ -336,11 +334,9 @@
       "10510",
       "10511",
       "10512",
-      "10514",
       "10521",
       "10523",
       "10525",
-      "10527",
       "10528",
       "10531",
       "9318",
@@ -366,6 +362,7 @@
       "10493",
       "10524",
       "10526",
+      "10538",
       "9064",
       "9319",
       "9322"
@@ -684,6 +681,10 @@
     ],
     "10526": [
       10153
+    ],
+    "10538": [
+      10494,
+      10456
     ]
   },
   "donations": {
@@ -1734,7 +1735,7 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "#10515 covers a lost booking. Verify readback with #10527 and the lost wake under #10461. Keep delivery distinct from a saved message.",
+      "outcome": "#10515 and #10536 cover lost booking and readback. Demonstrate late consumption with missed still visible and the actual lost wake under #10461.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -1778,7 +1779,7 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Review the stopped draft. Verify hard stop at two returns, interruption and publication. Use both callers after #10494.",
+      "outcome": "Keep the two-return cap and the original time limit across restart. Count only verified drafts. Require a joint check with #10494 before any rollout.",
       "holds": [
         "PR #10534",
         "active · Cloud A"
@@ -2028,7 +2029,10 @@
       "title": "Ticket Details · Preserve the first visible line before loading older history",
       "scope": "First page stability",
       "outcome": "A fresh complete window may anchor its own eligible row, never one carried from the prior grant or attempt. Retest after an append.",
-      "holds": [],
+      "holds": [
+        "PR #10539",
+        "review · Cloud E"
+      ],
       "files": [
         "components/ticket-details/src/controller.ts",
         "components/ticket-details/src/controller.test.ts"
@@ -2196,25 +2200,6 @@
         "9067": 9473
       }
     },
-    "10514": {
-      "question": "Can an old verification ever release a dependency after a newer plan is saved?",
-      "offered": true,
-      "title": "Build Order verification · Reject delayed completions from the preceding plan revision",
-      "scope": "Build Order model",
-      "outcome": "Model two plan revisions and delayed completions. Reject stale verification before projecting a view. Keep the model independent of the planner.",
-      "holds": [
-        "PR #10535",
-        "review · Cloud D"
-      ],
-      "files": [
-        "docs/formal/BO-40.mts"
-      ],
-      "needs": {
-        "9211": 9454,
-        "9212": 9478
-      },
-      "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
-    },
     "10521": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10521#issuecomment-8274561704"
@@ -2326,28 +2311,6 @@
       },
       "ownerAction": "One expected test name in the CI selector fixture, once #10153 returns its checkout."
     },
-    "10527": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10527#issuecomment-8274635541"
-      ],
-      "question": "Can a terminal writer or an earlier receipt hide an unconfirmed later wake on the same attempt?",
-      "offered": true,
-      "title": "Message Delivery · Keep a missed repair visible beside a recovered writer",
-      "scope": "Repair readback",
-      "outcome": "Use the host’s complete lookup to separate absence from a failed read. Preserve a late receipt and show missed beside consumed.",
-      "holds": [
-        "PR #10536",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/message-delivery/examples/repair-readback.mts",
-        "components/message-delivery/examples/repair-readback.test.mts"
-      ],
-      "needs": {
-        "9063": 9497,
-        "9253": 9902
-      }
-    },
     "10528": {
       "question": "Does a whole project joining after the first read look empty, unavailable, or like another project’s workers?",
       "offered": true,
@@ -2370,6 +2333,9 @@
       }
     },
     "10531": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10531#issuecomment-8274748512"
+      ],
       "question": "When a saved answer no longer belongs to its own options, can an intact list still report complete or create revision work?",
       "offered": true,
       "title": "Request · Withhold a revision when a saved answer no longer matches the offered choices",
@@ -2385,6 +2351,20 @@
         "9117": 9484,
         "10492": 10503
       }
+    },
+    "10538": {
+      "question": "Can an unchanged set of target paths hide a changed input required for the current run?",
+      "offered": true,
+      "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
+      "scope": "Continuation after landing",
+      "outcome": "C is tracing the behavior now. Protect a confirmed checkout across unrelated landings when the agreement permits. Require a fresh page to start. Keep the trial on one base.",
+      "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10494, #10456",
+        "waiting · Cloud lead"
+      ],
+      "files": [],
+      "needs": {}
     }
   }
 }

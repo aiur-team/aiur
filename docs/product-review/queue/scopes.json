@@ -294,16 +294,6 @@
       "9067": 9473
     }
   },
-  "10514": {
-    "files": [
-      "docs/formal/BO-40.mts"
-    ],
-    "needs": {
-      "9211": 9454,
-      "9212": 9478
-    },
-    "ownerAction": "A maintainer edits the formal model. Independent evidence can go on the issue."
-  },
   "10521": {
     "files": [
       "components/group-triggers/examples/feedback-inbox.mts",
@@ -364,16 +354,6 @@
       "10504": 10516
     },
     "ownerAction": "One expected test name in the CI selector fixture, once #10153 returns its checkout."
-  },
-  "10527": {
-    "files": [
-      "components/message-delivery/examples/repair-readback.mts",
-      "components/message-delivery/examples/repair-readback.test.mts"
-    ],
-    "needs": {
-      "9063": 9497,
-      "9253": 9902
-    }
   },
   "10528": {
     "files": [
