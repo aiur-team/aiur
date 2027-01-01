@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.67",
+  "revision": "2027-01-01.68",
   "base": "2dcb0bf3992227c01002ec486bb5d8c5317b53f8",
-  "taken": "2027-01-01 08:59:08 UTC",
+  "taken": "2027-01-01 09:00:48 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -135,6 +135,7 @@
     "10574",
     "10580",
     "10585",
+    "10596",
     "10447",
     "9064",
     "10600",
@@ -1414,7 +1415,7 @@
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "The 61-step comparison agreed on 13 free and 27 waiting. At 09:00 UTC or later check the four waiting steps with a naming merged PR before repeating the comparison. Preserve rollback and hold the creator trial for a qualifying plan.",
+      "outcome": "NUC - GM has the updated #5086 comparison. Check four waiting steps with a merged PR reference and the first changed decision. Keep the old dispatcher and hold the creator trial for a qualifying plan.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1583,7 +1584,7 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Recover PR #10439 and stopped work at 09:00 UTC. Deliver the changed check to the actual worker before reporting it covered. Replay a change that remains blocked.",
+      "outcome": "09:00 handback requested on #10447. Preserve #10439 and the three saved commits. Prove the actual worker received the changed check. Replay a change that remains blocked.",
       "holds": [
         "PR #10439",
         "reserved · cloud-v1-claude"
@@ -1662,7 +1663,7 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "Reconcile the saved checkout at 09:00 UTC. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.",
+      "outcome": "09:00 handback requested on #10447. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.",
       "holds": [
         "Awaiting exact return files",
         "Check #10434 handback",
@@ -2325,7 +2326,9 @@
       "title": "Repository Events · Recover a ready review when a later sweep first supplies the PR head",
       "scope": "Incomplete review event",
       "outcome": "Recheck an active PR when a later observation first names its head. Use the existing bounded correction path. Admit once only after confirmation.",
-      "holds": [],
+      "holds": [
+        "active · Cloud J"
+      ],
       "files": [
         "components/repository-mirror/observe.ts",
         "components/repository-mirror/observe.test.ts",
@@ -2580,6 +2583,18 @@
         "components/group-scheduler/examples/available.test.mts"
       ],
       "packetDigest": "b0b30440309d28cdcbb90021224a33e3e72bcba643be3a094cf1cf3fa4dd5dea"
+    },
+    {
+      "issue": 10596,
+      "op": "0a6dc95c722e9da96b48ba6d88e2ab4e997980965f3ae5de698236eed0863eff",
+      "generation": "1",
+      "expiresAtMs": 1798801173167,
+      "files": [
+        "components/repository-mirror/observe.test.ts",
+        "components/repository-mirror/observe.ts",
+        "components/repository-mirror/sweep.test.ts"
+      ],
+      "packetDigest": "ef4d55e2a04ee11d38866e1b16f7e81c7e3ff810b711d79c0fa88aa8c380b6d7"
     }
   ]
 }
