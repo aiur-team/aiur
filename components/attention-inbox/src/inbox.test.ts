@@ -152,6 +152,19 @@ test('A revoked game loses its priority, row and count, including a forwarded co
   assert.equal(inbox({ ...one, sources: ['requests'] }, { requests: () => 'forbidden' }), 'denied')
 })
 
+test('A changed answer comes only from its own reader and cannot be forwarded in either direction', () => {
+  const C = { ...R, source: 'changes', object: 'answer' } as const
+  const changed = { ...C, open: true, createdMs: null }
+  const both = { ...query, sources: ['changes', 'requests'] } as const
+  const gap = (source: 'changes' | 'requests') => ({ kind: 'source', project: 'P', source })
+  assert.deepEqual(inbox(both, { changes: () => page(changed, { ...changed }), requests: () => page(open) }),
+    { rows: [{ link: R, ageMs: 90 }, { link: C, ageMs: null }], gaps: [] })
+  assert.deepEqual(inbox(both, { changes: () => page({ ...open, proven: true }), requests: () => page({ ...changed, proven: true }) }),
+    { rows: [], gaps: [gap('changes'), gap('requests')] })
+  assert.deepEqual(inbox(both, { requests: () => page() }), { rows: [], gaps: [gap('changes')] })
+  assert.deepEqual(inbox(both, { changes: () => 'forbidden', requests: () => page() }), { rows: [], gaps: [] })
+})
+
 test('A malformed open origin, an incomplete page or a failed read leaves one scoped gap', () => {
   const bad = ['project', 'source', 'object', 'revision'].map(field => ({ ...incident, [field]: null }))
   const invalid = [...bad, { ...incident, revision: 0 }, { ...incident, object: ' ' }, { ...incident, revision: 1.5 }]

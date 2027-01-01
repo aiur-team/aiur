@@ -135,7 +135,7 @@ test('INT-12 confines routing to the source scope and keeps identical keys on di
   const person = login('person')
   const prior = takeCase(take, person)
   assert.ok(typeof prior === 'object')
-  for (const patch of [{ project: 'Q' }, { source: 'incidents' as const }, { object: 'other' }]) {
+  for (const patch of [{ project: 'Q' }, { source: 'incidents' as const }, { source: 'changes' as const }, { object: 'other' }]) {
     const other = { ...take, link: { ...link, ...patch } }
     assert.equal(takeCase(other, person), 'denied')
     const authorized: CaseStore = {
@@ -148,8 +148,29 @@ test('INT-12 confines routing to the source scope and keeps identical keys on di
     assert.notEqual(assigned.receipt, prior.receipt)
     assert.deepEqual(takeCase(other, authorized), assigned)
   }
-  assert.equal(state.saved.size, 4)
+  assert.equal(state.saved.size, 5)
   assert.deepEqual(state.notices, [{ link, ...prior }])
+})
+
+test('a changed answer goes to one permitted coordinator and never names an author', () => {
+  const change: CaseLink = { project: 'P', source: 'changes', object: 'answer', revision: 1 }
+  const routes = new Map<string, Assignment>(), granted = new Set(['one', 'two'])
+  const login = (actor: string, current = {}): CaseStore => ({
+    transact: (_, decide) => decide(routes, { actor, allowed: id => granted.has(id), current: { ...change, open: true, ...current } }),
+  })
+  const claim = { link: change, key: 'K' }
+  assert.equal(takeCase(claim, login('designer')), 'denied')
+  const receipt = takeCase(claim, login('one'))
+  assert.ok(typeof receipt === 'object' && receipt.handler === 'one')
+  assert.equal(takeCase(claim, login('two')), 'taken')
+  assert.deepEqual(takeCase(claim, login('one')), receipt)
+  for (const replaced of [{ open: false }, { revision: 2 }]) assert.equal(takeCase(claim, login('one', replaced)), 'stale')
+  granted.delete('one')
+  assert.equal(takeCase(claim, login('one')), 'denied')
+  assert.equal(routes.size, 1)
+  // The same row as review work still needs its author.
+  const review = { ...change, source: 'revisions' as const }
+  assert.equal(takeCase({ link: review, key: 'K' }, login('two', review)), 'denied')
 })
 
 test('an incomplete reference or reassignment is denied before opening a transaction', () => {
