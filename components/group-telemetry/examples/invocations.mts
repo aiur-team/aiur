@@ -101,14 +101,24 @@ function project(start: Event, end?: Event): Step | undefined {
   return { key, trigger, via, atMs, outcome: end.outcome, elapsedMs: end.atMs - atMs }
 }
 
+type Recorded = { epoch: string, seq: number }
+type Row = { at: Recorded, start?: Event, end?: Event }
+/** Compare the recorder first. Calling two recorders equal would let the arrival order decide again. */
+function recordedOrder(a: Recorded, b: Recorded) {
+  if (a.epoch === b.epoch) return a.seq - b.seq
+  return a.epoch < b.epoch ? -1 : 1
+}
+
 /**
  * Reduce private snapshots from a trusted host into a redacted timeline.
  * A start and result describe one invocation, including when snapshots arrive in reverse.
+ * Steps are in time order. At equal times one recorder's steps keep their sequence. The order
+ * between two recorders is then only stable and says nothing about which came first.
  */
 export function replay(context: Context, batches: readonly Batch[], permits: Permit) {
   if (!allowed(context, permits) || !Array.isArray(batches) || batches.some(b => !same(b?.context, context))) return
   const store: Store = new Map()
-  const rows = new Map<string, { start?: Event, end?: Event }>()
+  const rows = new Map<string, Row>()
   const invalid = new Set<string>()
   const counts = new Map<string, number>()
   let incomplete = batches.length === 0
@@ -123,7 +133,7 @@ export function replay(context: Context, batches: readonly Batch[], permits: Per
       if (!valid(event)) { invalid.add(id); continue }
       const { key, trigger, via, outcome, atMs } = event
       const revision = outcome === 'running' || via === null ? 0 : 1
-      const row = rows.get(id) ?? {}
+      const row: Row = rows.get(id) ?? { at: { epoch, seq } }
       // Collect first so a terminal snapshot can arrive before its separate start record.
       const side = revision ? 'end' : 'start'
       const data = { seq, key, trigger, via, outcome, atMs }
@@ -135,14 +145,15 @@ export function replay(context: Context, batches: readonly Batch[], permits: Per
       else if (recorded !== 'duplicate') invalid.add(id)
     }
   }
-  const steps: Step[] = []
-  for (const [id, { start, end }] of rows) {
+  const steps: { at: Recorded, step: Step }[] = []
+  for (const [id, { at, start, end }] of rows) {
     const step = start && !invalid.has(id) ? project(start, end) : undefined
-    if (step) steps.push(step)
+    if (step) steps.push({ at, step })
     if (!step || step.outcome === 'running') incomplete = true
   }
   const expected = Array.from(counts.values()).reduce((n, count) => n + count, 0)
   incomplete ||= invalid.size > 0 || expected !== steps.length
   if (!allowed(context, permits)) return
-  return { mode: context.mode, steps: steps.sort((a, b) => a.atMs - b.atMs), incomplete }
+  steps.sort((a, b) => a.step.atMs - b.step.atMs || recordedOrder(a.at, b.at))
+  return { mode: context.mode, steps: steps.map(({ step }) => step), incomplete }
 }
