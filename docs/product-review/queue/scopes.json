@@ -493,18 +493,6 @@
     },
     "ownerAction": "Project writer for the installed case. Owner decides on the tested revision."
   },
-  "10791": {
-    "files": [
-      "components/group-tickets/examples/interrupted-work.mts",
-      "components/group-tickets/examples/interrupted-work.test.mts"
-    ],
-    "needs": {
-      "9063": 9497,
-      "9071": 9874,
-      "9093": 9897,
-      "10364": 10389
-    }
-  },
   "10794": {
     "files": [
       "components/attention-inbox/test/inbox-panel.test.ts"

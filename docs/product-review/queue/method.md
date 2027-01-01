@@ -96,4 +96,10 @@ Before pushing, check the current branch and page again. Compare the complete ge
 
 A closed issue leaves its former partner waiting while its checkout remains unresolved. Compare the original Work Claims entry, stopped checkout and exact landing before removing a pair. A later reopening or scope change needs another comparison.
 
-On January 1 the #10434 generation 1 checkout was clean and its assignment was reconciled. The five files were [verified in #10442](https://github.com/aiur-team/aiur/issues/10434#issuecomment-8275502797). Its two old pairs with #10406 and #10417 can retire. Those two Runner tickets still share `session.ts` with each other.
+On January 1 the #10434 generation 1 checkout was clean and its assignment was reconciled. The five files were [verified in #10442](https://github.com/aiur-team/aiur/issues/10434#issuecomment-8275502797). Its two old pairs with #10406 and #10417 can retire. The [#10417 landing](https://github.com/aiur-team/aiur/pull/10622) later retired the remaining pair with #10406.
+
+### Standalone Runner qualification
+
+[The operator decision](https://github.com/aiur-team/aiur/issues/9064#issuecomment-8186985601) leaves #9064 on hold for ordinary pickup. Its original prerequisites are complete. The [standalone acceptance check](https://github.com/aiur-team/aiur/issues/9064#issuecomment-8243630564) does not depend on #10406 or #10433. The January 1 planning correction removes those two lead-added links. Keep the coordinated receiver and repair admission checks on their own tickets.
+
+Only the designated operator can assess the supervised run within the original limits. Being in the first wave grants no permission to start. Keep submission, confirmed start, independent output inspection and exit distinct. A lost reply cannot justify repeating a submission.

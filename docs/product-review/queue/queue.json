@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.131",
-  "base": "89d88dc684487c7cc74910cd4555512072ca0378",
-  "taken": "2027-01-01 15:43:13 UTC",
+  "revision": "2027-01-01.132",
+  "base": "2ab3fedde2ec4ef79414d9341b9615631ab0691b",
+  "taken": "2027-01-01 16:05:29 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 105,
+    "queued": 104,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -19,6 +19,7 @@
     "10433",
     "10413",
     "10291",
+    "9064",
     "10600",
     "10613",
     "10659",
@@ -44,7 +45,7 @@
     "10408",
     "10437",
     "10414",
-    "9064",
+    "9254",
     "10602",
     "10643",
     "10717",
@@ -54,7 +55,6 @@
     "10494",
     "10412",
     "10380",
-    "9254",
     "10538",
     "10457",
     "9906",
@@ -64,6 +64,7 @@
     "10233",
     "10431",
     "10295",
+    "10238",
     "10296",
     "10544",
     "10559",
@@ -72,23 +73,21 @@
     "10756",
     "10768",
     "10779",
-    "10791",
     "10794",
     "10796",
     "10800",
     "10376",
     "10235",
     "10237",
-    "10238",
     "10405",
     "10153",
-    "10720",
-    "10234",
     "9095",
     "9133",
+    "10720",
+    "10234",
+    "9346",
     "10236",
     "10239",
-    "9346",
     "9351",
     "9349",
     "10262",
@@ -126,6 +125,7 @@
     "10433",
     "10413",
     "10291",
+    "9064",
     "10600",
     "10613",
     "10659",
@@ -151,7 +151,7 @@
     "10408",
     "10437",
     "10414",
-    "9064",
+    "9254",
     "10602",
     "10643",
     "10717",
@@ -161,7 +161,6 @@
     "10494",
     "10412",
     "10380",
-    "9254",
     "10538",
     "10457",
     "9906",
@@ -171,6 +170,7 @@
     "10233",
     "10431",
     "10295",
+    "10238",
     "10296",
     "10544",
     "10559",
@@ -179,22 +179,20 @@
     "10756",
     "10768",
     "10779",
-    "10791",
     "10794",
     "10796",
     "10376",
     "10235",
     "10237",
-    "10238",
     "10405",
     "10153",
-    "10720",
-    "10234",
     "9095",
     "9133",
+    "10720",
+    "10234",
+    "9346",
     "10236",
     "10239",
-    "9346",
     "9351",
     "9349",
     "10262",
@@ -326,7 +324,6 @@
     "10779": 2,
     "10782": 1,
     "10790": 1,
-    "10791": 2,
     "10794": 2,
     "10795": 1,
     "10796": 2,
@@ -338,6 +335,7 @@
       "10107",
       "10133",
       "10233",
+      "10238",
       "10262",
       "10291",
       "10295",
@@ -379,11 +377,11 @@
       "10775",
       "10779",
       "10782",
-      "10791",
       "10794",
       "10795",
       "10796",
       "10800",
+      "9064",
       "9318",
       "9321",
       "9349",
@@ -396,7 +394,6 @@
       "10153",
       "10235",
       "10237",
-      "10238",
       "10376",
       "10405",
       "10408",
@@ -411,27 +408,21 @@
       "10770",
       "10790",
       "10797",
-      "9064",
+      "9095",
+      "9133",
+      "9179",
+      "9202",
+      "9254",
       "9319",
-      "9322"
+      "9322",
+      "9419",
+      "9422"
     ],
     [
       "10234",
       "10380",
       "10412",
       "10494",
-      "9095",
-      "9133",
-      "9179",
-      "9202",
-      "9254",
-      "9419",
-      "9422"
-    ],
-    [
-      "10236",
-      "10239",
-      "10538",
       "9183",
       "9187",
       "9206",
@@ -439,6 +430,9 @@
       "9346"
     ],
     [
+      "10236",
+      "10239",
+      "10538",
       "9210",
       "9278",
       "9282",
@@ -563,10 +557,6 @@
     ]
   ],
   "dependencies": {
-    "9064": [
-      10406,
-      10433
-    ],
     "9095": [
       9064
     ],
@@ -671,9 +661,6 @@
       10800,
       10431
     ],
-    "10238": [
-      10791
-    ],
     "10239": [
       10234,
       10235,
@@ -764,10 +751,9 @@
       "offered": true,
       "title": "Agent Runner — Delegate from an isolated Node caller",
       "scope": "Runner pilot",
-      "outcome": "Keep live dispatch stopped. After explicit qualification, demonstrate one supervised attempt, caller loss, original receipt, actual output, stop and independent readback.",
+      "outcome": "Assigned operator only. Keep live dispatch and ordinary pickup stopped. The supervised standalone check is independent of #10406 and #10433. Separate submission, confirmed start, saved result, independent readback and exit.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10406, #10433",
         "human:todo",
         "agent:blocked",
         "owner · operator"
@@ -1365,7 +1351,7 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "#10798 verified all six named cases. The first run on #10792 hit the eight-minute limit. Verify timings and retain the full selection.",
+      "outcome": "Two full runs on #10792 exceeded the job limit. C compared full-run schedules on recorded times. Keep focused runs unchanged. No additional hosted work until an owner decision.",
       "holds": [
         "Waiting for #10779",
         "assessment · Cloud C"
@@ -1440,6 +1426,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10796, #10234, #10235",
+        "PR #10802",
         "waiting · integration"
       ],
       "files": [],
@@ -1467,10 +1454,8 @@
       "offered": true,
       "title": "Tickets · recover an unfulfilled promise after a worker stops",
       "scope": "Abandoned work",
-      "outcome": "#10791 recovers an interrupted promise with a corrected checkpoint. Keep the actual host and overlapping work on #10433 and #10233 separate.",
+      "outcome": "#10799 recovered the corrected checkpoint without treating a missing cursor as no progress. Retain the real interruption and the separate #10433 and #10233 work.",
       "holds": [
-        "Waiting for #10791",
-        "PR #10799",
         "waiting · integration"
       ],
       "files": [
@@ -1970,7 +1955,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10717, #10773, #10797, #10494, #10456, #10600, #10602",
-        "PR #10702, #10746",
+        "PR #10702, #10746, #10805",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2407,7 +2392,7 @@
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "Returned on #10761 at c4166c58. Check the combined lost reply and changed saved record. G read.",
+      "outcome": "A reproduced the lost save acknowledgment after a competing write. G reads the next limited recovery fix on #10761. Return unavailable if the record cannot be established.",
       "holds": [
         "PR #10761",
         "review · cloud-a"
@@ -2451,9 +2436,10 @@
       "offered": true,
       "title": "Scheduler · Recheck linked pull requests that appear during the same assignment pass",
       "scope": "New PR between selections",
-      "outcome": "G with C on the next reservation until 17:23 UTC. #10797 holds for the separate continuation cases.",
+      "outcome": "G returned draft #10804 on 300d2a11. Compare the two reservations and preserve uncertainty when the open PR list has no ticket links. C read.",
       "holds": [
-        "active · cloud-g"
+        "PR #10804",
+        "review · cloud-g"
       ],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
@@ -2496,7 +2482,7 @@
       "offered": true,
       "title": "Merge Queue · Confirm a failing half before its sibling and retain the shared test limit",
       "scope": "Failed group comparison",
-      "outcome": "Returned on #10772 at 2abda293. Compare the confirmed halves, contradictory findings and limited slots.",
+      "outcome": "Returned #10772 at cd340a85. The same batch with an old host head or reversed order now gets a separate check. Owner decision pending.",
       "holds": [
         "PR #10772",
         "review · proof-p3"
@@ -2543,6 +2529,7 @@
       "scope": "Local check evidence",
       "outcome": "F and E check the assigned tests and the proven empty case, retaining the current Telemetry case. Return through 16:48 UTC.",
       "holds": [
+        "PR #10805",
         "active · cloud-f"
       ],
       "files": [
@@ -2606,7 +2593,7 @@
       "offered": true,
       "title": "Intake · Deliver every corrected check to the same installed worker on a shared ticket",
       "scope": "Multi-outcome handoff",
-      "outcome": "D confirmed generation 4 remained clean and was reconciled. On the next base distinguish a pending change from no remaining work, with E and B reading.",
+      "outcome": "D returned #10793 at 0f948e07. E and B checked both orders. An unconfirmed move stays unsettled. Owner decision pending.",
       "holds": [
         "PR #10793",
         "review · cloud-d"
@@ -2649,35 +2636,15 @@
       },
       "ownerAction": "Project writer for the installed case. Owner decides on the tested revision."
     },
-    "10791": {
-      "question": "If the Runner cursor expires after the first checkpoint, how can a worker distinguish unknown progress from work that never began?",
-      "offered": true,
-      "title": "Tickets · Recover the right checkpoint for an interrupted promise across a Runner restart",
-      "scope": "Interrupted work evidence",
-      "outcome": "PR #10799 stopped at 05931e03. Verify the repaired checkpoint and the separate notice status. Actual interruption stays on #10238.",
-      "holds": [
-        "PR #10799",
-        "review · cloud-i"
-      ],
-      "files": [
-        "components/group-tickets/examples/interrupted-work.mts",
-        "components/group-tickets/examples/interrupted-work.test.mts"
-      ],
-      "needs": {
-        "9063": 9497,
-        "9071": 9874,
-        "9093": 9897,
-        "10364": 10389
-      }
-    },
     "10794": {
       "question": "Can the resumed panel remove a replaced card without losing an answer or treating a missing history as a decision?",
       "offered": true,
       "title": "Attention Inbox · Retire a replaced request only when Request can prove the replacement in one snapshot",
       "scope": "Superseded requests",
-      "outcome": "cloud-request with cloud-runner through 17:24 UTC. Keep the earlier route if the newer open revision falls off the current page.",
+      "outcome": "PR #10801 at c2366acc keeps a missing row distinct from a replacement. Await the owner decision. Keep #10800 independent.",
       "holds": [
-        "active · cloud-request"
+        "PR #10801",
+        "review · cloud-request"
       ],
       "files": [
         "components/attention-inbox/test/inbox-panel.test.ts"
@@ -2698,9 +2665,10 @@
       "offered": true,
       "title": "Attention Inbox · Show unresolved targets from known publication plans without implying the project is clear",
       "scope": "Unresolved publications",
-      "outcome": "cloud-proof and test-t5 compare direct links, a complete plan and incomplete project inventory. Return by 17:32 UTC.",
+      "outcome": "Returned #10803 at 9b9732bb. A complete known plan cannot establish project-wide zero. The real inventory and Dashboard remain on #10414.",
       "holds": [
-        "active · cloud-proof"
+        "PR #10803",
+        "review · cloud-proof"
       ],
       "files": [
         "components/attention-inbox/src/inbox.ts",
@@ -2723,9 +2691,10 @@
       "offered": true,
       "title": "Build Queue · Apply a repair’s one priority increase to the filed ticket and its current generation",
       "scope": "Filed repair priority",
-      "outcome": "H and A bind the increase to the filed repair, keeping the closed original and later operator decision. Return by 17:35 UTC.",
+      "outcome": "H has stopped on #10802 at e6ae5468. Recheck the final decision if a second transaction saves and loses its reply. I reads independently and B follows up.",
       "holds": [
-        "active · cloud-h"
+        "PR #10802",
+        "review · cloud-h"
       ],
       "files": [
         "components/group-queue/examples/filed-repair.mts",
@@ -2750,6 +2719,7 @@
       "outcome": "After #10757, keep a confirmed worker from continuing across another PR on its file or an open prerequisite with an old receipt.",
       "holds": [
         "Waiting for #10757",
+        "PR #10804",
         "waiting · available worker"
       ],
       "files": [
@@ -2826,51 +2796,6 @@
         "components/documentation-site/test/public-site.spec.ts"
       ],
       "packetDigest": "0d9bbbad1f01c7aab176009de23d52a42f9e1baa59ce64f68f69ba4209999d99"
-    },
-    {
-      "issue": 10757,
-      "op": "5b150679eea77be2539d2c60bb551a7b10652deef7f14bec36e52aded74a1bea",
-      "generation": "1",
-      "expiresAtMs": 1798824243192,
-      "files": [
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "packetDigest": "d15455e20718ea25e0f81673fe683ef20a2b3e769e8393fa32a27bcebb8398c3"
-    },
-    {
-      "issue": 10794,
-      "op": "8a1d1e8ed57af360e790ab513166f554dcf7d73f68b04f7fe432fe4e827d37fa",
-      "generation": "1",
-      "expiresAtMs": 1798824244590,
-      "files": [
-        "components/attention-inbox/test/inbox-panel.test.ts"
-      ],
-      "packetDigest": "ca4ecd50d3ace9d54767c3891c2c024170eab741ad494db128da94ecba7fc557"
-    },
-    {
-      "issue": 10795,
-      "op": "277d9540a4b9ebc42261e440a0c5130c26148f646bbf995e65af326ab48348c2",
-      "generation": "1",
-      "expiresAtMs": 1798824752334,
-      "files": [
-        "components/attention-inbox/examples/publications.mts",
-        "components/attention-inbox/examples/publications.test.mts",
-        "components/attention-inbox/src/inbox.ts",
-        "components/group-triggers/examples/request-source.mts"
-      ],
-      "packetDigest": "2033836743ede94979dc227a2db90044d8a222be42a6c43ed5aece6fed9f58db"
-    },
-    {
-      "issue": 10796,
-      "op": "5df5bd5a6417fa70e46257111e1ca47250076717104d86de5f35996732caf04a",
-      "generation": "1",
-      "expiresAtMs": 1798824937656,
-      "files": [
-        "components/group-queue/examples/filed-repair.mts",
-        "components/group-queue/examples/filed-repair.test.mts"
-      ],
-      "packetDigest": "7e9959535a046bb7827abd94c0899c17007f0ec19dc346ba7f1aad070bdcde6b"
     }
   ]
 }
