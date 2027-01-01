@@ -200,7 +200,9 @@ test('only a start may go on before the first check, and a record counts for one
     for (const change of [{ checkout: 'second' }, { command: 'node --test other' }, { work: workDigest({ [target]: 'older text' }) }])
       assert.deepEqual(await w.ask(docs, { local: w.own({ stage, checks: { ...run, ...change } }) }), held('the checks ran on other work'))
   }
-  // Without a landing nothing can have reached the work, so no record is needed.
+  // Without a landing nothing can have reached the work, so no record is needed. Everything else still counts.
+  for (const [change, reason] of [[{ returned: true }, 'a return waits for the desk'], [{ local: w.own({ checkout: 'second' }) }, 'another checkout'], [{ page: w.page(docs) }, 'refresh queue']] as const)
+    assert.deepEqual(await w.ask(w.base, change), held(reason))
   assert.equal((await w.ask(w.base, { local: w.own({ checks: undefined }) })).decision, 'continue')
 })
 
@@ -228,6 +230,7 @@ test('only the project and the worker together let the work go on', async t => {
   for (const tip of [docs, w.base]) assert.deepEqual(await w.ask(tip, { landings: 'elsewhere' }), held('the worker has to show its own agreement'))
   assert.deepEqual(await w.ask(docs, { local: 'elsewhere', landings: 'none' }), over)
   assert.deepEqual(await w.ask(docs, { local: 'elsewhere', landings: undefined }), held('cannot read landings'))
+  for (const tip of [docs, w.base]) for (const local of ['elsewhere' as const, w.own()]) assert.deepEqual(await w.ask(tip, { local, landings: 'all' as 'none' }), held('unknown landings all'))
   // The lead knows neither the checkout nor the command. The worker needs both.
   const { checkout, command, ...shared } = w.confirmed
   assert.equal((await w.ask(docs, { local: 'elsewhere' }, undefined, shared)).decision, 'allowed')

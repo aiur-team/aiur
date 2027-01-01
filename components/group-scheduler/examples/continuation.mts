@@ -193,6 +193,7 @@ async function judge({ assignment, queue: source, checkout, procedure, command }
   if (own && (!checkout || !command)) return hold('no saved checkout or command')
   if (own && own.checkout !== checkout) return hold('another checkout')
   if (own && landings === 'elsewhere') return hold('the worker has to show its own agreement')
+  if (!['unrelated', 'none', 'elsewhere'].includes(landings!)) return hold('unknown landings ' + String(landings))
   if (own && !same(Object.keys(own.work).sort(), [...scopes].sort())) return hold('the work does not name exactly the assigned files')
   const queue = readQueue(page, tip)
   if (!queue) return hold('refresh queue')
