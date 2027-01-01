@@ -4,8 +4,7 @@
       "checks/donate.test.mjs",
       "checks/donate-pickup.test.mjs",
       "scripts/test-components.mts",
-      "scripts/ci/plan.mts",
-      "scripts/ci/plan.test.mts"
+      "scripts/ci/plan.mts"
     ],
     "needs": {
       "9340": 9446,
@@ -516,5 +515,18 @@
       "10732": 10747,
       "10754": 10759
     }
+  },
+  "10779": {
+    "files": [
+      "scripts/ci/inputs.mts",
+      "scripts/ci/plan.test.mts"
+    ],
+    "needs": {
+      "9340": 9446,
+      "10144": 10150,
+      "10148": 10152,
+      "10616": 10664
+    },
+    "ownerAction": "Project CI writer. The owner decides on this revision."
   }
 }

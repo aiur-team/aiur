@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.123",
+  "revision": "2027-01-01.124",
   "base": "6337b7f9867185fae6632715c960bf10905bfbed",
-  "taken": "2027-01-01 14:47:24 UTC",
+  "taken": "2027-01-01 14:50:39 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 101,
+    "queued": 102,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -64,7 +64,6 @@
     "10295",
     "10238",
     "10296",
-    "10153",
     "10544",
     "10559",
     "10634",
@@ -73,10 +72,12 @@
     "10763",
     "10768",
     "10774",
+    "10779",
     "10376",
     "10235",
     "10237",
     "10405",
+    "10153",
     "10720",
     "10234",
     "9095",
@@ -137,6 +138,7 @@
     "10753",
     "10762",
     "10764",
+    "10773",
     "10447",
     "10461",
     "10487",
@@ -165,7 +167,6 @@
     "10295",
     "10238",
     "10296",
-    "10153",
     "10544",
     "10559",
     "10634",
@@ -177,6 +178,7 @@
     "10235",
     "10237",
     "10405",
+    "10153",
     "10720",
     "10234",
     "9095",
@@ -316,13 +318,13 @@
     "10773": 1,
     "10774": 2,
     "10775": 1,
-    "10776": 3
+    "10776": 3,
+    "10779": 2
   },
   "waves": [
     [
       "10107",
       "10133",
-      "10153",
       "10233",
       "10238",
       "10262",
@@ -368,6 +370,7 @@
       "10774",
       "10775",
       "10776",
+      "10779",
       "9318",
       "9321",
       "9349",
@@ -377,6 +380,7 @@
       "9906"
     ],
     [
+      "10153",
       "10235",
       "10237",
       "10376",
@@ -630,6 +634,9 @@
     ],
     "9422": [
       9064
+    ],
+    "10153": [
+      10779
     ],
     "10234": [
       10776,
@@ -1335,16 +1342,16 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "The single-job lower bound is still 165 seconds over target. Use existing records only. The new #10677 installed case and plan checks passed.",
+      "outcome": "C’s timing study keeps its separate evidence. #10779 restores a missing subprocess input without changing timeout, workflow or test coverage expectations.",
       "holds": [
+        "Waiting for #10779",
         "assessment · Cloud C"
       ],
       "files": [
         "checks/donate.test.mjs",
         "checks/donate-pickup.test.mjs",
         "scripts/test-components.mts",
-        "scripts/ci/plan.mts",
-        "scripts/ci/plan.test.mts"
+        "scripts/ci/plan.mts"
       ],
       "needs": {
         "9340": 9446,
@@ -2396,7 +2403,7 @@
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "Generation 2 returned on #10761 at 90a154b4. Verify both directions of an overlapping status after restart and retain the PR hold.",
+      "outcome": "My earlier finding is resolved on #10761 at 90a154b4. G reads before the owner decides. Hold both paths while the PR is open.",
       "holds": [
         "PR #10761",
         "review · Cloud A"
@@ -2467,6 +2474,7 @@
       "scope": "Whole group evidence",
       "outcome": "Compare pairwise and full group evidence on reopened journals. test-t2 reads through 16:22 UTC.",
       "holds": [
+        "PR #10777",
         "active · cloud-intake"
       ],
       "files": [
@@ -2489,6 +2497,7 @@
       "scope": "Disputed repair check",
       "outcome": "Check a repeated dispute about a shared run or switch before granting another repair. cloud-request reads through 16:22 UTC.",
       "holds": [
+        "PR #10778",
         "active · cloud-runner"
       ],
       "files": [
@@ -2528,7 +2537,7 @@
       "offered": true,
       "title": "Merge Queue · Confirm a failing half before its sibling and retain the shared test limit",
       "scope": "Failed group comparison",
-      "outcome": "#10772 at 91c2a7a1 returned. Check the lost reply and fresh confirmation independently. Both files stay with the open PR.",
+      "outcome": "Reuse an already confirmed half without testing it a third time on #10772. Wait for the repair packet on the same two paths.",
       "holds": [
         "PR #10772",
         "review · proof-p3"
@@ -2573,8 +2582,10 @@
       "offered": true,
       "title": "Scheduler · Record the assigned checks needed to continue after an unrelated landing",
       "scope": "Local check evidence",
-      "outcome": "Record only checks covered by the assigned work. Preserve the evidence that separates a guide with no selected test from a skipped or unknown run.",
-      "holds": [],
+      "outcome": "F and E check the assigned tests and the proven empty case, retaining the current Telemetry case. Return through 16:48 UTC.",
+      "holds": [
+        "active · cloud-f"
+      ],
       "files": [
         "components/group-scheduler/examples/local-check.mts",
         "components/group-scheduler/examples/local-check.test.mts"
@@ -2642,6 +2653,25 @@
         "10732": 10747,
         "10754": 10759
       }
+    },
+    "10779": {
+      "question": "Does changing a file read by the Telemetry child also run the Scheduler test that asserts exactly which files the child opened?",
+      "offered": true,
+      "title": "CI · Select the Scheduler recorder test when its Telemetry subprocess changes",
+      "scope": "CI subprocess evidence",
+      "outcome": "Declare the Scheduler recorder’s actual Telemetry and read-tracking inputs. Select the parent test when a child changes and retain unrelated exclusions.",
+      "holds": [],
+      "files": [
+        "scripts/ci/inputs.mts",
+        "scripts/ci/plan.test.mts"
+      ],
+      "needs": {
+        "9340": 9446,
+        "10144": 10150,
+        "10148": 10152,
+        "10616": 10664
+      },
+      "ownerAction": "Project CI writer. The owner decides on this revision."
     }
   },
   "claims": [
@@ -2713,6 +2743,17 @@
         "components/group-scheduler/examples/project-queue.test.mts"
       ],
       "packetDigest": "bd64010e5a5da0e6a90029a859207535faa83c354b610cba682d35a6aafa8ed8"
+    },
+    {
+      "issue": 10773,
+      "op": "a2f3d84d90ecdcc70f4bc9d7d9f0c2c23fd9777aca7569ab1444418d5dce3312",
+      "generation": "1",
+      "expiresAtMs": 1798822109849,
+      "files": [
+        "components/group-scheduler/examples/local-check.mts",
+        "components/group-scheduler/examples/local-check.test.mts"
+      ],
+      "packetDigest": "00cdf723f148c1c081283b53fc6ac6dbe38b0b4bbb9311f6e5fad7cb022492fd"
     }
   ]
 }
