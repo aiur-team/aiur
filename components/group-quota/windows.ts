@@ -25,24 +25,37 @@ type Request = Alias & {
   required?: readonly string[]
 }
 
-type Window = MeterReading & { ageMs: number | null, freshness: Freshness }
+type Status = Required<Omit<MeterReading, 'kind' | 'limitId'>> & { ageMs: number | null }
+type Window = Pick<MeterReading, 'kind' | 'limitId'> & Status
 
 const named = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
 const time = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
-function projectWindow(reading: MeterReading, now: number, maxAge: number): Window {
-  const { kind, limitId, usedPercent: used, observedMs: at, resetMs: reset, freshness: source } = reading
+/**
+ * Date one reading that the caller already holds. It names no account and grants nothing. Use `quota.windows` for an account's snapshot.
+ * @param reading - Times and percentage points used. A `freshness` from the source can lower the result, never raise it.
+ * @param nowMs - The caller's clock.
+ * @param maxAgeMs - Exclusive: a reading of exactly this age is stale.
+ * @returns The same values, null where unusable, with their age. Only `fresh` supports a decision. An invalid clock or limit gives `unknown`.
+ */
+export function readingStatus(reading: Omit<MeterReading, 'kind' | 'limitId'>, nowMs: number, maxAgeMs: number): Status {
+  const { usedPercent: used, observedMs: at, resetMs: reset, freshness: source } = reading
   const observedMs = time(at) ? at : null, resetMs = time(reset) ? reset : null
   const usedPercent = typeof used === 'number' && Number.isFinite(used) && used >= 0 ? used : null
-  const ageMs = observedMs !== null && observedMs <= now ? now - observedMs : null
+  const ageMs = time(nowMs) && observedMs !== null && observedMs <= nowMs ? nowMs - observedMs : null
   let freshness: Freshness
-  if (observedMs === null) freshness = 'unknown'
+  if (observedMs === null || !time(nowMs) || !time(maxAgeMs)) freshness = 'unknown'
   else if (ageMs === null) freshness = 'partial'
-  else if (ageMs >= maxAge || (resetMs !== null && now >= resetMs) || source === 'stale') freshness = 'stale'
+  else if (ageMs >= maxAgeMs || (resetMs !== null && nowMs >= resetMs) || source === 'stale') freshness = 'stale'
   else if (source !== undefined && source !== 'fresh' && source !== 'partial') freshness = 'unknown'
   else if (source === 'partial' || resetMs === null || usedPercent === null) freshness = 'partial'
   else freshness = 'fresh'
-  return { kind, ...(limitId === undefined ? {} : { limitId }), observedMs, ageMs, resetMs, usedPercent, freshness }
+  return { observedMs, ageMs, resetMs, usedPercent, freshness }
+}
+
+function projectWindow(reading: MeterReading, now: number, maxAge: number): Window {
+  const { kind, limitId } = reading
+  return { kind, ...(limitId === undefined ? {} : { limitId }), ...readingStatus(reading, now, maxAge) }
 }
 
 function summarize(provider: string, windows: Window[], required: readonly string[]) {
