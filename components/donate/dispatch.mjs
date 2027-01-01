@@ -77,7 +77,13 @@ export function pickups({ git, get, send, user }) {
   /** Tell about this checkout's own open request before another ticket is offered. */
   async function open(page) {
     const saved = load()
-    if (!saved || saved.returned || saved.account !== user.id) return
+    if (!saved || saved.account !== user.id) return
+    const asked = saved.sent || await posted(saved,formatRequest(saved))
+    if (saved.returned) return !asked || await posted(saved,saved.returned) ? undefined
+      : 'Your return of #' + saved.issue + ' is not on its ticket yet, so its files stay held.\nNext: ' + helper + 'return ' + saved.issue + ' --post'
+    if (page.mode === 'planning' && !asked) return 'The queue is paused. Your request for #' + saved.issue + ' was never posted. Close it here without a public comment.\nNext: ' + helper + 'return ' + saved.issue
+    if (page.mode === 'planning') return 'The queue is paused, and this checkout still has its request or pickup of #' + saved.issue + '. Do not edit it or start. Keep work without a PR on another branch.' +
+      (worked(saved) ? ' If the draft is open, add its PR number before --post.' : '') + '\nNext: ' + end(saved)
     const { issue } = saved, queue = units(page), { task } = queue.find(issue) ?? {}
     const back = ' If you opened a draft, add its PR number before --post.\nNext: ' + end(saved)
     if (saved.base !== page.base) return 'V1 has a new commit, so your request for #' + issue + ' has ended. Keep commits without a PR on another branch first.' + back
@@ -98,6 +104,7 @@ export function pickups({ git, get, send, user }) {
     const queue = units(page)
     const own = saved?.account === user.id ? ownPickup(page, task, saved, Date.now()) : undefined
     if (!own) {
+      requireThat(page.mode === 'pickup', await open(page) ?? 'The queue is paused. Nobody can claim a file yet.')
       requireThat(!names(page,saved), 'Your pickup is for another scope or an earlier V1 commit, or has expired. Stop. Return it, then request again.\nNext: ' + (saved && end(saved)))
       const asked = saved && !saved.returned && saved.issue === task.issue && saved.base === base && saved.account === user.id
       throw Error(holds(queue, task.issue, task.files) ? 'Another pickup holds this ticket or file. Do not start.\nNext: ' + (saved && !saved.returned ? end(saved) : helper + 'next')
@@ -165,9 +172,11 @@ export function pickups({ git, get, send, user }) {
       if (line !== saved.returned) replace(saved = {...saved, returned:line, returnSent:false})
     }
     console.log(saved.returned)
-    console.log(flag ? (await publish(saved, saved.returned, saved.returnSent, () => replace({...saved,returnSent:true}))).text
-      : 'Nothing posted. The files stay occupied until the lead checks this return.')
-    console.log('This checkout is finished. Keep it.\nNext: in a fresh V1 clone beside this one, and only with spare allowance, run: ' + helper + 'next')
+    const result = flag ? await publish(saved, saved.returned, saved.returnSent, () => replace({...saved,returnSent:true}))
+      : { text:'Nothing posted. The files stay occupied until the lead checks this return.' }
+    console.log(result.text)
+    // Until the line is on the ticket, this return is still the next thing to finish.
+    if (result.there) console.log('This checkout is finished. Keep it.\nNext: in a fresh V1 clone beside this one, and only with spare allowance, run: ' + helper + 'next')
   }
 
   return { open, available, confirmed, request: alone(request), giveBack: alone(giveBack) }

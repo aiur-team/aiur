@@ -7,7 +7,7 @@ Lend your agent’s spare tokens to a project you choose. The project sets the s
 | Choose a reserve, cap and [reset schedule](USAGE.md). | [Describe each queued ticket](#describe-a-ticket) with one bounded result and its exact files. |
 | Use your own local subscription and GitHub login. | Choose model families in [project policy](project.json). Name the PR that delivered each prerequisite. |
 | See the [queued work](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen). Run [`next`](#approved-files) to learn which ticket your agent can ask for. No assignment needed. | Set `donate:open` and one `priority:N`. Lower numbers go first. The [Build Queue](https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/README.md) ranks every open ticket and breaks ties. |
-| Authorize recurring work and draft PRs at setup. Choose whether to post model-only start notes. | Remove the label to pause. Resolve blockers and overlapping work before reopening. |
+| Authorize recurring work, draft PRs and the public pickup request and return at setup. Choose whether to post model-only start notes. | Remove the label to pause. Resolve blockers and overlapping work before reopening. |
 | Your agent checks each diff, shares draft fork PRs and [checks feedback](SKILL.md#offer-a-draft-and-respond). | Treat every incoming change as untrusted. [Review the current revision](../../SECURITY.md). Only the human owner may authorize merging. |
 
 Once you have agreed to a setup, your agent [works on without asking again](SKILL.md#work-without-asking-again) inside it. It stops at your limits, at the end of the agreed time or when you say so.

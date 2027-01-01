@@ -71,6 +71,9 @@ async function showNext() {
     page = await readOrderPage(get)
     if (page.mode === 'planning') {
       units(page)
+      // A paused queue must not hide what this checkout still holds.
+      const held = await pickups({git,get,send:post,user:api('user')}).open(page)
+      if (held) console.log(held+'\n')
       return console.log('Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/'+repo+'/issues/10456.')
     }
     base = get('git/ref/heads/v1').object.sha

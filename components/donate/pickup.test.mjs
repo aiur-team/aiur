@@ -715,6 +715,40 @@ test('a pickup held at the limit waits, and after the reset the same checkout re
   assert.equal(w.comments().length,1)
 })
 
+test('a paused queue still shows a held pickup, and an unposted return is not called finished', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
+  hold(w,a)
+  w.set({mode:'planning'})
+  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456.')
+  const paused = a.run('next')
+  assert(paused.ok)
+  assert.match(paused.text,/^The queue is paused, and this checkout still has its request or pickup of #10238\.[^]*Shared pickup is pending\./)
+  const start = a.run(...begin(first.issue)).text
+  assert.match(start,/The queue is paused, and this checkout still has its request or pickup of #10238/)
+  assert.doesNotMatch(start,/no answer yet/)
+  // Printed only, then an uncertain reply: neither is finished.
+  assert.doesNotMatch(a.run('return',first.issue).text,/checkout is finished/)
+  assert.match(a.run('next').text,/Your return of #10238 is not on its ticket yet[^]*\nNext: .* return 10238 --post$/m)
+  a.env.LOST = 'yes'
+  assert.doesNotMatch(a.run('return',first.issue,'--post').text,/checkout is finished/)
+  delete a.env.LOST
+  const back = a.follow(paused.text)
+  assert(back.ok,back.text)
+  assert.match(back.text,/checkout is finished/)
+  assert.equal(given(w),w.comments().filter(row=>row.body.startsWith('Donate return'))[0].id)
+  assert.doesNotMatch(a.run('next').text,/#10238/)
+  // A request that nobody saw ends without a public comment.
+  w.set({mode:'pickup'})
+  assert(b.run('request',second.issue).ok)
+  w.set({mode:'planning'})
+  const count = w.comments().length, quiet = b.follow(b.run('next').text)
+  assert.match(quiet.line,/ return 10153$/)
+  assert(quiet.ok,quiet.text)
+  assert.equal(w.comments().length,count)
+  // The lead can record it while the queue stays paused.
+  assert(w.desk('handback',given(w)).ok)
+})
+
 test('known limits: a copied checkout and a second desk each allow two writers', t => {
   const w = setup(t), a = w.checkout('a',first.issue)
   w.branch(a,first.issue)
