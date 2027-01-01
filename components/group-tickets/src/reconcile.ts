@@ -45,13 +45,31 @@ type Grant = Target & {
   actions: readonly (Control['kind'] | Notice['kind'] | 'start')[], claimGeneration?: string, repoId?: string, expiresAtMs: number
 }
 
-function project(current: TicketJournal) {
+/**
+ * The findings saved for this exact repair wait, oldest first. It says nothing about an earlier wait, or that one was sent, read or fixed.
+ * An empty list means that no notice is saved for this wait. `current` is what the evidence names now for the pull request of the notice, saved or not.
+ */
+type Recorded = { findings: string[], notification?: string, current?: string }
+
+// Undefined means not available, and never that there is no finding: another writer or claim, a moved pull request or a damaged record.
+function recorded({ attempt, wait, publishedHead, notifications, evidence, ...ticket }: TicketJournal, { actor, claimGeneration }: Grant): Recorded | undefined {
+  if (!wait || !text(attempt) || wait.attempt !== attempt || wait.claimGeneration !== claimGeneration || !(notifications instanceof Map)) return
+  const notification = repairKey(ticket, attempt, wait.id), notice = notifications.get(notification)
+  if (!notifications.has(notification)) return { findings: [] }
+  if (notice?.kind !== 'repair' || notice.writer !== actor || notice.claimGeneration !== claimGeneration ||
+      !notice.pull || !Array.isArray(notice.findings)) return
+  const pulls = evidence.prs.filter(pr => pr.id === notice.pull.id), [pr] = pulls
+  if (pulls.length !== 1 || publishedHead !== notice.pull.head || pr.head !== notice.pull.head || pr.base !== notice.pull.base) return
+  return { notification, findings: [...new Set(notice.findings)], ...(pr.finding && { current: pr.finding.revision }) }
+}
+
+function project(current: TicketJournal, grant: Grant) {
   const { phase, delivered, coverage, pauses, blockers, runnable, orphaned } = decide(current)
-  const held = [...pauses, ...blockers].some(cause => cause.step === undefined)
+  const held = [...pauses, ...blockers].some(cause => cause.step === undefined), repair = recorded(current, grant)
   return { phase, delivered, coverage, pauses, blockers, held, runnable,
     attempt: current.attempt, disposition: current.evidence.attempt, publishedHead: current.publishedHead,
     wait: current.wait, holds: current.holds,
-    orphaned }
+    orphaned, ...(repair && { repair }) }
 }
 
 type Result = {
@@ -175,7 +193,7 @@ function proposal(current: TicketJournal, input: Wake, grant: Grant): Result {
   return { status: 'applied', notification }
 }
 
-function repairKey(ticket: TicketJournal, attempt: string, wait: string) {
+function repairKey(ticket: Pick<Snapshot, 'scope' | 'ref' | 'generation'>, attempt: string, wait: string) {
   return JSON.stringify([ticket.scope, ticket.ref, ticket.generation, 'repair', attempt, wait])
 }
 
@@ -286,7 +304,7 @@ export function mayStartStep(current: TicketJournal, grant: Grant | null, input:
 
 function reconcile(input: TicketIntent, current: TicketJournal, grant: Grant | null, next: string | null): Result {
   if (!authorized(input, current, grant)) return { status: 'withheld' }
-  const view = project(current)
+  const view = project(current, grant)
   const e = current.evidence
   if (!text(next) || !text(current.revision) || next === current.revision || e.closed !== false ||
       e.granted !== true || e.complete !== true || !['free', 'self', 'other'].includes(e.owner) ||
@@ -294,10 +312,12 @@ function reconcile(input: TicketIntent, current: TicketJournal, grant: Grant | n
       e.children.some(child => typeof child !== 'boolean')) return { status: 'withheld', view }
   if (input.kind === 'wake') {
     if (view.held) return { status: 'withheld', view }
-    return { ...proposal(current, input, grant), view }
+    const answer = proposal(current, input, grant)
+    // The answer that saves a finding shows it, too.
+    return { ...answer, view: project(current, grant) }
   }
   const answer = control(current, input, grant, next)
-  return { ...answer, view: project(current) }
+  return { ...answer, view: project(current, grant) }
 }
 
 /**

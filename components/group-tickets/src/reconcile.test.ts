@@ -562,6 +562,91 @@ test('webhook and sweep reserve one repair for the saved wait and retain later f
   assert.equal(b.state.evidence.attempt, 'waiting')
 })
 
+test('the view lists every finding saved for this wait, at once and after a restart, and keeps the current one apart', () => {
+  let site = parked()
+  const post = (revision: string) => { site.state.evidence.prs = [{ ...rejected, finding: { ...rejection, revision } }] }
+  const raise = (revision: string) => { post(revision); return reconcileTicket({ ...event, finding: revision }, site) }
+  // A wake without a pull request only reads.
+  const look = () => {
+    site = host(structuredClone(site.state))
+    const before = structuredClone(site.state), { status, notification, view } = reconcileTicket({ ...wake, pull: undefined }, site)
+    assert.deepEqual([status, notification, site.state], ['withheld', undefined, before])
+    return view?.repair && [view.repair.findings, view.repair.current]
+  }
+  post('F1')
+  // Posted, and nothing is saved for this wait.
+  assert.deepEqual(look(), [[], undefined])
+  const first = raise('F1')
+  assert.deepEqual([first.status, first.view?.repair], ['applied', { notification: first.notification, findings: ['F1'], current: 'F1' }])
+  assert.deepEqual(raise('F2').view?.repair?.findings, ['F1', 'F2'])
+  post('F3')
+  // F3 is posted and not saved yet.
+  assert.deepEqual(look(), [['F1', 'F2'], 'F3'])
+  assert.deepEqual(raise('F3').view?.repair?.findings, ['F1', 'F2', 'F3'])
+  const again = raise('F2')
+  assert.deepEqual([again.status, again.view?.repair], ['recovered', { notification: first.notification, findings: ['F1', 'F2', 'F3'], current: 'F2' }])
+  // Work on F3 alone removes nothing.
+  site.state.evidence.prs = [{ ...rejected, finding: { ...rejection, revision: 'F3', handled: true } }]
+  assert.deepEqual(look(), [['F1', 'F2', 'F3'], 'F3'])
+  site.state.evidence.prs = [{ ...rejected, finding: undefined }]
+  assert.deepEqual(look(), [['F1', 'F2', 'F3'], undefined])
+  // A pause holds the next wake. What is saved stays visible.
+  const paused = reconcileTicket(pause, site)
+  assert.deepEqual([paused.status, paused.view?.repair?.findings], ['applied', ['F1', 'F2', 'F3']])
+  again.view!.repair!.findings.push('mine')
+  assert.deepEqual(look()?.[0], ['F1', 'F2', 'F3'])
+  assert.equal(site.state.notifications.size, 1)
+})
+
+test('saved findings that are not available are left out, and never look like an empty list', () => {
+  const site = parked()
+  assert.equal(reconcileTicket(event, site).status, 'applied')
+  const saved = structuredClone(site.state), pr = (change: object) => (s: Host) => { s.state.evidence.prs = [{ ...rejected, ...change }] }
+  const read = (change: (s: Host) => void, as: object = {}) => {
+    const own = host(structuredClone(saved))
+    change(own)
+    return reconcileTicket({ ...wake, pull: undefined, ...as }, own)
+  }
+  const writer = (actor: string) => (s: Host) => { s.grant!.actor = actor }
+  const others: [string, (s: Host) => void, object?][] = [
+    ['no wait', s => { delete s.state.wait }], ['no journal', s => { s.state.notifications = undefined as never }],
+    ['attempt of the wait', s => { s.state.wait!.attempt = 'job-2' }],
+    ['claim', s => { s.grant!.claimGeneration = s.state.wait!.claimGeneration = '9' }],
+    ['claim of the caller', s => { s.grant!.claimGeneration = '9' }],
+    ['claim of the wait', s => { s.state.wait!.claimGeneration = '9' }],
+    ['writer', writer('other'), { actor: 'other' }],
+    ['published head', s => { s.state.publishedHead = 'h2' }], ['pull head', pr({ head: 'h2' })], ['pull base', pr({ base: 'b2' })],
+    ['pull', pr({ id: '9' })], ['two of them', s => { s.state.evidence.prs = [rejected, rejected] }], ['no pull', s => { s.state.evidence.prs = [] }],
+    ['review notice', s => { for (const notice of s.state.notifications.values()) notice.kind = 'requestReview' }],
+    ['empty notice', s => { for (const key of s.state.notifications.keys()) s.state.notifications.set(key, undefined as never) }],
+    ...[{ pull: undefined }, { findings: undefined }].map((damage): [string, (s: Host) => void] => ['damaged notice', s => {
+      for (const notice of s.state.notifications.values()) Object.assign(notice, damage)
+    }]),
+  ]
+  for (const [name, change, as] of others) {
+    const { status, view } = read(change, as)
+    assert.ok(view, name)
+    assert.deepEqual([status, 'repair' in view], ['withheld', false], name)
+  }
+  // Without a present right there is no view at all.
+  for (const refuse of [(s: Host) => { s.grant = null }, writer('other'), (s: Host) => { s.grant!.expiresAtMs = 10 }])
+    assert.deepEqual(read(refuse), { status: 'withheld' })
+  // A new wait or attempt of this writer has nothing saved yet. The finding of the old one is not shown for it.
+  for (const change of [(s: Host) => { s.state.wait!.id = 'later' }, (s: Host) => { s.state.attempt = s.state.wait!.attempt = 'job-2' },
+    (s: Host) => { s.state.notifications.clear() }]) assert.deepEqual(read(change).view?.repair, { findings: [] })
+  assert.deepEqual(read(s => { for (const { findings } of s.state.notifications.values()) findings.push('finding') }).view?.repair?.findings, ['finding'])
+  // The notice of another wait is saved beside it, and last.
+  const beside = read(s => { for (const notice of [...s.state.notifications.values()]) s.state.notifications.set('another wait', { ...notice, wait: 'another', findings: ['old'] }) })
+  assert.deepEqual(beside.view?.repair?.findings, ['finding'])
+  // A second ticket has its own notice.
+  const second = parked()
+  second.state.ref = second.grant!.ref = 'T2'
+  second.state.evidence.prs = [{ ...rejected, finding: { ...rejection, revision: 'its own' } }]
+  const own = reconcileTicket({ ...event, ref: 'T2', finding: 'its own' }, second)
+  assert.deepEqual([own.status, own.view?.repair?.findings], ['applied', ['its own']])
+  assert.notEqual(own.view?.repair?.notification, [...saved.notifications.keys()][0])
+})
+
 test('repair checks the affected step even when the preview identifies a finding', () => {
   for (const hold of [
     { prerequisites: [{ id: 'dependency', delivered: null }] },
