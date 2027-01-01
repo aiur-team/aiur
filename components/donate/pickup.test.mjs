@@ -382,6 +382,8 @@ test('the lead holds what it cannot read, and a changed task needs a fresh decis
   renameSync(queue,queue+'.away')
   assert.equal(claim({}),say('hold'))
   renameSync(queue+'.away',queue)
+  // A missing compiler gives no answer either, and its private path stays out of the text.
+  assert.match(w.deskAt({AIUR_TYPESCRIPT:'/private/none.js'},'claims').text,/^#10153 hold: cannot read the evidence\.\n/)
   // The ticket left the order, which says nothing about its work.
   const order = [third,work].map(row=>String(row.issue)), {priorities} = w.page
   w.refresh({order:[order[0]],priorities:{[third.issue]:1}})
@@ -393,16 +395,24 @@ test('the lead holds what it cannot read, and a changed task needs a fresh decis
   assert.equal(w.named(),'fresh')
   assert.equal(w.row().assignment.base,base)
   assert.equal(w.row().status,'acknowledged')
-  // The guide that the donor works by changed.
   w.refresh({donations:{...w.page.donations,...Object.fromEntries([entry(work)])}})
   assert.equal(w.named(),'allowed')
-  w.land('components/donate/SKILL.md')
-  w.refresh()
-  assert.equal(w.named(),'fresh')
-  assert.match(w.deskText('claims'),/#10153 fresh: .*SKILL\.md/)
-  assert.equal(w.ask('continue'),'fresh')
   // The lease ends.
   assert.equal(claim({SHIFT:String(80*hour)}),say('hold'))
+})
+
+test('a landing on a file that the donor works by ends the work', t => {
+  for (const name of ['SKILL.md','README.md','PR.md','review.sh']) {
+    const w = landing(t)
+    w.land(note)
+    w.refresh()
+    assert.equal(w.named(),'allowed')
+    w.land('components/donate/'+name)
+    w.refresh()
+    assert.equal(w.named(),'fresh',name)
+    assert(w.deskText('claims').includes('#10153 fresh: V1 changed components/donate/'+name+'.'),name)
+    assert.equal(w.ask('continue'),'fresh')
+  }
 })
 
 test('only the lead, this checkout and the agreement with this pickup together let work go on', t => {

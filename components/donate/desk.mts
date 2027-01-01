@@ -25,8 +25,8 @@ const { eligible, free, nextOffer, policy, repo, units }: {
 
 const repoId = '1241902373'
 const hour = 3_600_000
-// What a donor works by. A landing that changes it ends the work.
-const procedure = ['donate.mjs', 'SKILL.md', 'USAGE.md', 'project.json'].map(name => 'components/donate/' + name)
+// What a donor works by: the guide and each file here that it says to open or run. A landing that changes one ends the work.
+const procedure = ['donate.mjs', 'review.sh', 'SKILL.md', 'README.md', 'USAGE.md', 'PR.md', 'project.json'].map(name => 'components/donate/' + name)
 // One account works on one ticket. Returned ones may wait for a check, but nobody can occupy the whole queue.
 const maxHeld = 3
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -152,7 +152,8 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       })
       const decision = answer.decision === 'allowed' || answer.decision === 'fresh' ? answer.decision : 'hold'
       answers.set(op, answerName(op, tip, decision))
-      if ('reason' in answer) waiting.push({ issue, decision, reason: answer.reason })
+      // The detail of a failed read can name private paths.
+      if ('reason' in answer) waiting.push({ issue, decision, reason: answer.reason.replace(/^(cannot read the evidence): .*/, '$1') })
     }
     return { claims: held(answers).claims, waiting }
   }
