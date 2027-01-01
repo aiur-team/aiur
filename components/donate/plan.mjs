@@ -102,7 +102,19 @@ export function priority(item) {
   return Number(tags[0].name.slice(9))
 }
 
-const links = String.raw`\b(?:refs?|references?|advances?|work for|part(?: \d+)? of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:*[]+(?:https://github\.com/aiur-team/aiur/issues/|(?:aiur-team/aiur)?#)`
+const number = String.raw`(?:https://github\.com/aiur-team/aiur/issues/|(?:aiur-team/aiur)?#)[1-9]\d*`
+const linked = new RegExp(String.raw`\b(?:refs?|references?|advances?|addresses|completes?|delivers?|work for|parts?(?: [\w,]+){0,4} of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:-]+` +
+  number + String.raw`(?:(?:\s*(?:,|&|\band\b)\s*)+${number}|\s*\n\s*-\s+${number})*`, 'gi')
+
+/**
+ * The tickets that a pull request works on. Its branch, its title or a linking word says so, also for a list.
+ * A mention as background is no work on a ticket.
+ */
+function worksOn({ head, title, body }) {
+  const plain = (body ?? '').replace(/\[([^\]]*)\]\(([^)]*)\)/g, (_, text, url) => /\/issues\/\d+$/.test(url) ? url : text).replace(/[*_<>`]/g,'-')
+  const text = [...(title ?? '').matchAll(/#[1-9]\d*/g), ...plain.matchAll(linked)].flatMap(([part]) => part.match(/(?:#|\/issues\/)\d+/g))
+  return new Set([/^(?:donate|aiur)\/(\d+)(?:-|$)/.exec(head.ref)?.[1], ...text.map(part => /\d+$/.exec(part)[0])].map(Number))
+}
 
 async function pending(get, currentPR) {
   const prs = await get('pulls?state=open&base=v1&per_page=100')
@@ -110,9 +122,9 @@ async function pending(get, currentPR) {
   const others = prs.filter(p=>!currentPR || p.number!==currentPR)
   const files = new Set()
   let checked = false
-  /** The open pull request that works on this ticket. Its branch, title or a linking word says so. A mere mention does not. */
-  const named = issue => others.find(p=>p.head.ref==='donate/'+issue || p.head.ref.startsWith('aiur/'+issue+'-') ||
-    new RegExp('#'+issue+'(?![0-9])').test(p.title) || new RegExp(links+issue+'(?![0-9])','i').test(p.body))
+  const work = others.map(pr=>({pr,tickets:worksOn(pr)}))
+  /** The open pull request that works on this ticket. */
+  const named = issue => work.find(({tickets})=>tickets.has(issue))?.pr
   /** The files of this task that any other open pull request changes. */
   async function shared(task) {
     if (!checked) for (const pr of others) {

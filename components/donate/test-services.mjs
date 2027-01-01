@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import assert from 'node:assert/strict'
-import { createDesk } from '../work-claims/examples/desk.mts'
+import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 const {env} = process
 const self = import.meta.filename
 let reads = 0, looks = 0
@@ -71,6 +71,12 @@ function github(api,write) {
   if (issue && api==='issues/'+issue.number) return issue
   // A return can reach the ticket while the lead decides: just before or just after the last look at its comments.
   if (env.LATE && posted.some(row=>api.endsWith('since='+encodeURIComponent(row.created_at))) && ++looks===2) {
+    if (env.LATE==='rival') {
+      // Internal work that ignores the shared lock.
+      const {location,task,release} = JSON.parse(env.RIVAL), desk = openDesk(location), row = desk.reserve(task)
+      if (release) desk.acknowledge(row) && desk.returnEvidence(row,release) && desk.release(row,release)
+      return posted
+    }
     const arrive = () => renameSync(join(env.REMOTE,'late.json'),join(lines,'90001.json'))
     if (env.LATE==='before') return arrive(), readdirSync(lines).map(name=>json(join(lines,name)))
     return arrive(), posted
@@ -192,6 +198,11 @@ export function project(t,root,tasks) {
     const {status,stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch},encoding:'utf8',timeout:15000})
     return answer(status,stdout+stderr)
   }
+  /** The printed text of a command that also warns. */
+  function deskText(...args) {
+    const {stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:common,encoding:'utf8',timeout:15000})
+    return stderr+stdout
+  }
   const deskRace = (patch,...args) => new Promise(done=>{
     const child = spawn(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch}})
     let text = ''
@@ -199,7 +210,7 @@ export function project(t,root,tasks) {
     child.on('close',code=>done(answer(code,text)))
   })
   const comments = () => readdirSync(join(remote,'lines')).map(name=>json(join(remote,'lines',name)))
-  return {home,lead,seed,page,publish,checkout,desk,deskRace,comments,common,write}
+  return {home,lead,seed,page,publish,checkout,desk,deskText,deskRace,comments,common,write}
 }
 
 // Real queued tickets with simulated file names. None of them is an example or has an original packet.

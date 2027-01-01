@@ -193,7 +193,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       },
     }, () => {
       if (reason) return reason
-      // Internal work may have changed the desk meanwhile. Look again in the same step as the reservation.
+      // Internal work that skipped the lock may have changed the desk meanwhile. Look again directly before the reservation.
       const now = held()
       if (now.holds(issue, unit.files)) return 'blocked'
       if (String(now.ops) !== String(seen)) return 'refresh queue'
@@ -217,7 +217,10 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       !rows.some(row => row.user?.id === account && row.head?.ref === 'donate/' + issue), 'The donor still has an open PR.')
   }
 
-  /** Record the donor's return. A newer one replaces the PR head. The files stay occupied until release. */
+  /**
+   * Record the donor's return. A newer one replaces the PR head. The files stay occupied until release.
+   * @returns With `pr` only if that draft was checked. Without it the donor kept no work.
+   */
   async function handback(id: number) {
     const { account, body, issue } = await comment(id)
     const back = readReturn(body)
@@ -243,7 +246,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       need(row.status !== 'released' && row.status !== 'reconciled', 'This pickup has already ended.')
       save(saved, { ...back, comment: id, digest: proof, evidence: first?.evidence ?? proof } satisfies Return, true)
     }
-    return { op: back.op, recorded: desk.returnEvidence(row.assignment, first?.evidence ?? proof) }
+    return { op: back.op, ...(back.work && { pr: back.work.pr }), recorded: desk.returnEvidence(row.assignment, first?.evidence ?? proof) }
   }
 
   /**
@@ -270,7 +273,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
 
   /** The same lock for internal work, so that it and a donor's request are decided one after the other. */
   const exclusive = <T,>(decide: () => Promise<T>): Promise<T> => alone(decide)()
-  return { take: alone(take), claims: () => held().claims, handback: alone(handback), release: alone(release), exclusive }
+  return { take: alone(take), claims: () => held().claims, unlisted: () => held().other, handback: alone(handback), release: alone(release), exclusive }
 }
 
 async function main([action, dir, value, ...rest]: string[]) {
@@ -283,7 +286,11 @@ async function main([action, dir, value, ...rest]: string[]) {
     get: path => JSON.parse(run('gh', ['api', '--hostname', 'github.com', 'repos/' + repo + '/' + path])),
     head: () => run('git', ['rev-parse', 'HEAD']),
   })
-  if (action === 'claims' && !value) return lead.claims()
+  if (action === 'claims' && !value) {
+    const files = lead.unlisted().filter(name => name.includes('/'))
+    if (files.length) console.error('Work without a ticket holds these files. Put a queue hold on each ticket that needs one: ' + files.join(', '))
+    return lead.claims()
+  }
   need(value, 'Missing comment or operation.')
   if (action === 'take' && rest.length <= 1) return lead.take(Number(value), rest[0] ? Number(rest[0]) : undefined)
   if (action === 'handback' && !rest.length) return lead.handback(Number(value))

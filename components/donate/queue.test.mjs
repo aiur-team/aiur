@@ -69,11 +69,13 @@ test('only a pull request that works on a ticket holds it, not one that mentions
   const first = b.issue, url = 'https://github.com/aiur-team/aiur/issues/'+first
   const pick = async patch => (await choose({},host([{number:20,title:'Other work',body:null,...patch,head:{ref:'aiur/900-other',sha:base,...patch.head}}],
     [{filename:'an/independent/file'}]))).task.issue
-  for (const patch of [{body:'Advances #900. Related: #'+first+', see '+url},{body:'#'+first+' stays open'},{body:'Advances #'+first+'0'},
+  for (const patch of [{body:'Advances #900. Related: #'+first+', see '+url},{body:'#'+first+' stays open'},{body:'Advances #'+first+'0'},{body:'Advances #900, a follow-up to #'+first+' under #'+first},
     {head:{ref:'aiur/'+first+'0-more'}},{}])
     assert.equal(await pick(patch),first,JSON.stringify(patch))
   for (const patch of [{title:'Part one (#'+first+')'},{head:{ref:'aiur/'+first+'-part'}},{head:{ref:'donate/'+first}},{body:'Text.\n\nRefs #'+first},
-    {body:'Advances [#'+first+']('+url+')'},{body:'Closes: '+url},{body:'Part 1 of #'+first},{body:'Work for **#'+first+'**'}])
+    {body:'Advances [#'+first+']('+url+')'},{body:'Closes: '+url},{body:'Part 1 of #'+first},{body:'Work for **#'+first+'**'},
+    {body:'Refs #900 and #'+first},{body:'Refs #900, #901, and #'+first+'.'},{body:'Parts A and B of #'+first},{body:'Closes:\n\n- #900\n- #'+first},
+    {body:'Refs [the ticket]('+url+')'},{body:'Refs <'+url+'>'},{body:'Addresses #'+first},{head:{ref:'aiur/'+first}}])
     assert.equal(await pick(patch),a.issue,JSON.stringify(patch))
 })
 
@@ -340,56 +342,104 @@ test('a return during the decision: the lead’s last look at the ticket says wh
   }
 })
 
-test('internal work that nobody announced steers donors and the internal planner alike', async t => {
-  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58), desk = openDesk(w.location)
-  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.page.base})
-  const task = (workKey,op,scopes,expectedGeneration='0') => ({action:'acquire',repoId:w.location.repoId,workKey,holder:'maintainer',op,scopes,
-    base:w.page.base,packetDigest:'d'.repeat(64),expectedGeneration,ttlMs:hour})
-  /** One free internal worker plans and reserves from the same desk and page, with the same lock. */
-  const internal = op => {
-    const choose = page => {
-      const now = Date.now(), offer = {gateway:'x',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:now,validUntilMs:now+9999,capabilities:['code'],
-        binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:page.base}}
-      const held = desk.snapshot().outstanding.filter(row=>!/^\d+$/.test(row.workKey)).flatMap(row=>row.scopes)
-      return planTeam({revision:page.base,observedMs:now,validUntilMs:now+9999,newWork:1,checked:[],claimed:held,queue:page,offers:[offer],
-        jobs:tasks.map(({issue,files})=>({number:issue,original:null,id:String(issue),updated:'1',operation:'code',workers:['A'],scopes:files,needs:[]})),
-        issues:tasks.map(({issue})=>({number:issue,id:String(issue),updated:'1',open:true,clear:true,pull:null}))},[],now).choices[0]
-    }
-    const queue = async () => ({...w.page,claims:lead.claims()})
-    return {plan:async () => choose(await queue()),
-      reserve:async job => reserveSelected(task(String(job.number),op,job.scopes),{desk,queue,exclusive:lead.exclusive},
-        page => choose(page)?.number===job.number ? undefined : 'refresh queue')}
+const assignment = (w,workKey,op,scopes,expectedGeneration='0') => ({action:'acquire',repoId:w.location.repoId,workKey,holder:'maintainer',op,scopes,
+  base:w.common.BASE,packetDigest:'d'.repeat(64),expectedGeneration,ttlMs:hour})
+const end = (desk,row) => {
+  desk.acknowledge(row)
+  assert(desk.returnEvidence(row,'e'.repeat(64)) && desk.release(row,'e'.repeat(64)))
+}
+/** One free internal worker plans and reserves with the Scheduler, from the same desk, page and lock as the donor. */
+function internal(w, { clock = Date.now, pull } = {}) {
+  const desk = openDesk(w.location,clock)
+  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.common.BASE,clock})
+  const choose = page => {
+    const now = clock(), revision = w.common.BASE
+    const offer = {gateway:'x',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:now,validUntilMs:now+9999,capabilities:['code'],
+      binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:revision}}
+    return planTeam({revision,observedMs:now,validUntilMs:now+9999,newWork:1,checked:[],claimed:lead.unlisted(),queue:page,offers:[offer],
+      jobs:tasks.map(({issue,files})=>({number:issue,original:null,id:String(issue),updated:'1',operation:'code',workers:['A'],scopes:files,needs:[]})),
+      issues:tasks.map(({issue})=>({number:issue,id:String(issue),updated:'1',open:true,clear:true,
+        pull:issue===pull ? {number:701,head:revision,action:null,writer:'B'} : null}))},[],now).choices[0]?.number
   }
+  const queue = async () => ({...w.page,claims:lead.claims()})
+  return {desk,lead,plan:async () => choose(await queue()),
+    reserve:(op,{issue,files}) => reserveSelected(assignment(w,String(issue),op,files,desk.snapshot().generation(String(issue))),
+      {desk,queue,exclusive:lead.exclusive},page => choose(page)===issue ? undefined : 'refresh queue')}
+}
+
+test('internal work that nobody announced steers donors and the internal planner alike', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58), {desk,lead,plan,reserve} = internal(w)
   assert(a.run('request',first.issue,'--post').ok)
   const [id] = w.requests(first.issue)
-  // A review holds no file. Repair work without a ticket does, and the page cannot show it.
-  desk.reserve(task('review-42','r1',['review-42']))
-  const repair = desk.reserve(task('repair-7','r2',first.files))
+  // A review holds no file. Other work without a ticket can, and the page cannot show it. The lead is told.
+  desk.reserve(assignment(w,'review-42','r1',['review-42']))
+  const loose = desk.reserve(assignment(w,'cleanup','r2',first.files))
   assert.equal(w.desk('take',id).value.result,'blocked')
-  assert.deepEqual(claimed(w),[])
-  assert.equal((await internal('x').plan()).number,second.issue)
-  desk.acknowledge(repair)
-  assert(desk.returnEvidence(repair,'e'.repeat(64)) && desk.release(repair,'e'.repeat(64)))
-  // The internal worker and the donor both name the first ticket. The internal one is faster.
-  const one = internal('i1'), job = await one.plan()
-  assert.equal(job.number,first.issue)
-  const won = await one.reserve(job)
+  assert.deepEqual(lead.claims(),[])
+  assert.match(w.deskText('claims'),/^Work without a ticket holds these files\. .*: components\/group-tickets\/examples\/abandoned\.test\.mts$/m)
+  assert.equal(await plan(),second.issue)
+  end(desk,loose)
+  // Neither an old page nor a later order lets the internal worker take a ticket out of turn.
+  w.set({base:'e'.repeat(40)})
+  assert.equal(await reserve('i0',first),'refresh queue')
+  w.set({base:w.common.BASE})
+  w.front(third)
+  assert.equal(await reserve('i0',first),'refresh queue')
+  w.front(second)
+  w.front(first)
+  // Both name the first ticket. The internal one is faster.
+  assert.equal(await plan(),first.issue)
+  const won = await reserve('i1',first)
   assert.equal(won.generation,'1')
   assert.equal(w.desk('take',id).value.result,'blocked')
   w.publish()
   assert.match(b.run('next').text,/Candidate #10153/)
-  assert.equal((await internal('x').plan()).number,second.issue)
-  // The donor wins the next one, and the same internal plan reserves nothing.
-  const two = internal('i2'), plan = await two.plan()
+  assert.equal(await plan(),second.issue)
+  // The donor wins the next one, and the same internal choice reserves nothing.
   b.env.ISSUE = String(second.issue)
   assert(b.run('request',second.issue,'--post').ok)
   assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
-  assert.equal(await two.reserve(plan),'refresh queue')
+  assert.equal(await reserve('i2',second),'refresh queue')
   // After the internal release, the waiting request continues from the desk's own last generation.
-  desk.acknowledge(won)
-  assert(desk.returnEvidence(won,'e'.repeat(64)) && desk.release(won,'e'.repeat(64)))
+  end(desk,won)
   const after = w.desk('take',id).value
   assert.deepEqual([after.result,after.generation],['confirmed','2'])
+})
+
+test('an expired internal writer and a partner’s open PR stop both kinds of worker on one desk', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue), late = Date.now()+2*hour
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), gone = openDesk(w.location).reserve(assignment(w,String(first.issue),'gone',first.files))
+  const shift = {SHIFT:String(2*hour)}, {desk,plan,reserve} = internal(w,{clock:() => late})
+  assert.equal(await plan(),second.issue)
+  assert.equal(await reserve('i1',first),'refresh queue')
+  assert.equal(w.deskAt(shift,'take',id).value.result,'blocked')
+  assert(openDesk(w.location,() => late+60_000).reconcile(gone,{workerStopped:true,checkoutChecked:true,digest:'e'.repeat(64)}))
+  // The first and second may not run side by side, and the second has an open PR.
+  w.set({conflicts:[[String(first.issue),String(second.issue)]]})
+  const paired = internal(w,{clock:() => late+90_000,pull:second.issue})
+  assert.equal(await paired.plan(),third.issue)
+  assert.equal(await paired.reserve('i2',first),'refresh queue')
+  const pulls = JSON.stringify([{number:701,issue:second.issue,head:w.common.BASE,files:second.files}]), soon = {SHIFT:String(2*hour+120_000)}
+  assert.equal(w.deskAt({...soon,PULLS:pulls},'take',id).value.result,'refresh queue')
+  const {result,generation} = w.deskAt({SHIFT:String(2*hour+180_000)},'take',id).value
+  assert.deepEqual([result,generation],['confirmed','2'])
+})
+
+test('internal work that skips the lock changes the answer, but never uses up the donor’s request', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), {location} = w
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), desk = openDesk(location)
+  const during = (op,task,release) => w.deskAt({LATE:'rival',RIVAL:JSON.stringify({location,release,
+    task:assignment(w,String(task.issue),op,task.files)})},'take',id).value
+  assert.equal(during('r1',second).result,'refresh queue')
+  end(desk,desk.lookup('r1').assignment)
+  assert.equal(during('r2',first).result,'blocked')
+  end(desk,desk.lookup('r2').assignment)
+  // The rival came and went. Only the desk's newest generation can win now.
+  const won = w.deskAt({LATE:'rival',RIVAL:JSON.stringify({location,release:'e'.repeat(64),
+    task:assignment(w,String(first.issue),'r3',first.files,'1')})},'take',id).value
+  assert.deepEqual([won.result,won.generation],['confirmed','3'])
 })
 
 test('internal work and a donor take turns on one lock', async t => {
@@ -423,4 +473,29 @@ test('a request that never reached its ticket closes here, without a public line
     assert.match(a.follow(closed.text).text,/Candidate #10238/)
   }
   assert.equal(w.comments().length,0)
+})
+
+test('a retry finds its own confirmed pickup, and a new V1 commit that the page lacks stops before any start', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  a.env.LOST = 'yes'
+  assert.match(a.run('request',first.issue,'--post').text,/unconfirmed/)
+  delete a.env.LOST
+  const {op} = w.desk('take',w.requests(first.issue)[0]).value
+  w.publish()
+  const again = a.run('request',first.issue,'--post')
+  assert(again.ok)
+  assert.match(again.text,/Your pickup of #10238 is confirmed for this checkout/)
+  assert.doesNotMatch(again.text,/Return your request/)
+  assert.equal(w.comments().length,1)
+  assert(a.follow(again.text).ok && a.run('stop').ok)
+  // Only V1 moves. Checkout and page still agree with each other.
+  a.env.BASE = 'f'.repeat(40)
+  const old = a.run('next').text
+  assert.match(old,/V1 has a new commit[^]*Do not start or edit\.[^]*\nNext: .* return 10238 --post$/m)
+  assert.doesNotMatch(old,/is confirmed|Candidate/)
+  assert.equal(w.comments().length,1)
+  const back = a.follow(old)
+  assert(back.ok,back.text)
+  assert.deepEqual(w.desk('handback',given(w)).value,{op,recorded:true})
 })

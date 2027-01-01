@@ -74,11 +74,12 @@ async function showNext() {
       // A paused queue must not hide what this checkout still holds.
       const held = await pickups({git,get,send:post,user:api('user')}).open(page)
       if (held) console.log(held+'\n')
-      return console.log('Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/'+repo+'/issues/10456.')
+      return console.log('Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/'+repo+'/issues/10456. '+
+        'Open questions and past reports for agreed read-only work: https://github.com/'+repo+'/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
     }
     base = get('git/ref/heads/v1').object.sha
     const user = api('user')
-    mine = await pickups({git,get,send:post,user}).open(page)
+    mine = await pickups({git,get,send:post,user}).open(page, base)
     if (!mine && git('rev-parse','HEAD') === base && page.base === base) offer = await nextOffer(user, get, policy, page, skipped)
   } catch (error) {
     const reason = error.code || error instanceof SyntaxError || error instanceof TypeError ? 'Cannot read trusted local or provider state.' : error.message

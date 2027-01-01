@@ -226,7 +226,7 @@ test('a returned draft keeps its files until the PR closes, and the file list is
   const back = w.comments().find(row=>row.body.startsWith('Donate return')).id
   assert.match(w.deskAt({...published,FILES:'["V1.md"]'},'handback',back).text,/exactly the assigned files/)
   assert.match(w.deskAt({...published,PUBLISHED:'f'.repeat(40)},'handback',back).text,/another head/)
-  assert.deepEqual(w.deskAt(published,'handback',back).value,{op,recorded:true})
+  assert.deepEqual(w.deskAt(published,'handback',back).value,{op,pr:701,recorded:true})
   w.publish()
   assert.equal(w.page.claims.length,1)
   assert.notEqual(w.page.claims[0].op,op)
@@ -423,7 +423,7 @@ test('next tells a new contributor one reason and one next step in every case', 
     'https://github.com/aiur-team/aiur/issues/10238 ',first.title+' ','Result: '+first.caller+' ','Files: '+first.files[0],
     'Next: node components/donate/donate.mjs check 10238'].join('\n'))
   w.set({mode:'planning'})
-  says(a,true,'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456.')
+  says(a,true,'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
   w.set({mode:'pickup'})
   hold(w,a)
   for (const task of [second,third]) w.page.donations[task.issue].holds = ['waiting · review']
@@ -714,7 +714,7 @@ test('a paused queue still shows a held pickup, and an unposted return is not ca
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
   hold(w,a)
   w.set({mode:'planning'})
-  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456.')
+  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
   const paused = a.run('next')
   assert(paused.ok)
   assert.match(paused.text,/^The queue is paused, and this checkout still has its request or pickup of #10238\.[^]*Shared pickup is pending\./)

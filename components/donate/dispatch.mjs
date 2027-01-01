@@ -93,8 +93,11 @@ export function pickups({ git, get, send, user }) {
   }
   const holds = (queue, issue, files = []) => queue.claims.some(pick => pick.issue === issue || pick.files.some(name => files.includes(name)))
 
-  /** Tell about this checkout's own open request before another ticket is offered. */
-  async function open(page) {
+  /**
+   * Tell about this checkout's own open request before another ticket is offered.
+   * @param base - The current V1 commit, which the published page may not cover yet.
+   */
+  async function open(page, base = page.base) {
     const saved = load()
     if (!saved || saved.account !== user.id) return
     const sent = await asked(saved)
@@ -105,7 +108,7 @@ export function pickups({ git, get, send, user }) {
       (worked(saved) ? ' If the draft is open, add its PR number before --post.' : '') + '\nNext: ' + end(saved)
     const { issue } = saved, queue = units(page), { task } = queue.find(issue) ?? {}
     const back = ' If you opened a draft, add its PR number before --post.\nNext: ' + end(saved)
-    if (saved.base !== page.base) return 'V1 has a new commit, so your request for #' + issue + ' has ended. Keep commits without a PR on another branch first.' + back
+    if (saved.base !== page.base || saved.base !== base) return 'V1 has a new commit, so your request or pickup of #' + issue + ' has ended. Do not start or edit. Keep commits without a PR on another branch first.' + back
     if (task && ownPickup(page, task, saved, Date.now())) return 'Your pickup of #' + issue + ' is confirmed for this checkout. If ' +
       (saved.pr ? 'your revision is already on the PR' : 'your draft is already open') + ', run ' + helper +
       'stop, then ' + helper + 'return ' + issue + ' ' + (saved.pr ?? 'PR_NUMBER') + ' --post.\nNext: ' + begin(saved)
@@ -152,8 +155,8 @@ export function pickups({ git, get, send, user }) {
     const page = await readOrderPage(get, base)
     const { task } = await free(units(page), issue, get, saved && operationFor(user.id, saved))
     await eligible(task, user, get, project, pr)
-    const open = saved && await asked(saved)
-    if (!open && !pr) await comesFirst(page, issue, project, saved ? end(saved) : helper + 'next')
+    const sent = saved && await asked(saved)
+    if (!sent && !pr) await comesFirst(page, issue, project, saved ? end(saved) : helper + 'next')
     requireThat(!saved || saved.packet === packetFor(task,base), 'The queue changed the task of #' + issue + ' after this request. Run return, then request again.')
     if (!saved) replace(saved = prepare(task, base, user.id, Date.now(), pr))
     const line = formatRequest(saved)
@@ -161,7 +164,7 @@ export function pickups({ git, get, send, user }) {
     const result = flag ? await publish(saved, line, saved.sent, () => replace({...saved,sent:true}))
       : { text:'Nothing posted. This line reserves nothing. Add --post only if the setup allows it.' }
     console.log(result.text)
-    console.log(result.there ? open ? await outlook(saved,page) : waiting(saved) : 'Do not edit until start accepts the published pickup.')
+    console.log(result.there ? sent ? await open(page) : waiting(saved) : 'Do not edit until start accepts the published pickup.')
   }
 
   /** Work that no PR shows must not disappear behind a return. */
