@@ -11,29 +11,40 @@ import { buildLinks, type BuildHistory } from './src/build-links.ts'
 function address(path:string) {
   let at=0
   const entries:{state:unknown,url:string}[]=[{state:null,url:path}]
-  let denied=false
+  let refusals=0, writes=0, quiet=false
+  const write=()=>{
+    writes++
+    if(refusals<1)return true
+    refusals--
+    if(!quiet)throw Error('Unavailable')
+  }
   const browser=Object.assign(new EventTarget(),{
     history:{
       get state(){return entries[at].state},
       get length(){return entries.length},
       pushState(state:unknown,_title:string,url:string){
-        if(denied)throw Error('Unavailable')
-        entries.splice(++at,entries.length,{state,url})
+        if(write())entries.splice(++at,entries.length,{state,url})
       },
-      replaceState(state:unknown,_title:string,url:string){entries[at]={state,url}},
+      replaceState(state:unknown,_title:string,url:string){ if(write())entries[at]={state,url} },
     },
   })
   Object.defineProperty(browser,'location',{get:()=>new URL(entries[at].url,'https://host.example')})
   const pop=()=>browser.dispatchEvent(Object.assign(new Event('popstate'),{state:entries[at].state}))
   return {entries,browser:browser as unknown as Window,here:()=>entries[at].url,
-    back(){if(at>0){at--;pop()}},forward(){if(at+1<entries.length){at++;pop()}},block(){denied=true}}
+    back(){if(at>0){at--;pop()}},forward(){if(at+1<entries.length){at++;pop()}},
+    go(by:number){if(entries[at+by]){at+=by;pop()}},
+    /** The browser refuses this many of the next writes, with an error or quietly. */
+    block(times=Infinity,silent=false){refusals=times;quiet=silent},refusals:()=>refusals,writes:()=>writes}
 }
 
 function reload(t:TestContext,h:Awaited<ReturnType<typeof shared>>) {
   h.build.dispose()
   const nav={type:'reload',name:h.browser.location.href}
   Object.assign(h.browser,{document:{},performance:{getEntriesByType:()=>[nav]}})
-  const mounted=mountBuild(h.root as unknown as HTMLElement,h.host)
+  return again(t,h)
+}
+function again(t:TestContext,h:{root:unknown,host:BuildHost}) {
+  const mounted=mountBuild(h.root as HTMLElement,h.host)
   if(mounted==='invalidRoute') assert.fail('Unexpected mount failure')
   t.after(mounted.dispose)
   return mounted
@@ -78,9 +89,7 @@ async function shared(t:TestContext,url:string|((ref:(id:string,change?:Partial<
     panels:{workers:view=>{ if(view.current())api.open=id=>view.open(id,key(id).generation,view.root); if(view.current())api.filter=()=>view.filter('lane',rows.find(row=>row.lane!==rows.find(item=>item.id==='5')!.lane)!.lane!) }},
   }
   change(host)
-  const build=mountBuild(root as unknown as HTMLElement,host)
-  if(build==='invalidRoute')assert.fail('Unexpected mount failure')
-  t.after(build.dispose)
+  const build=again(t,{root,host})
   const api={...page,late,ids:rows.map(row=>row.id),root,frame,host,build,links,table,ref,key,opened,open:(_:string)=>{},filter:()=>{},
     now:()=>opened.filter(item=>!item.signal.aborted).map(item=>item.key.ticket),
     note:()=>root.all().filter(item=>item.textContent===unknown).length,
@@ -164,9 +173,7 @@ test('every reference that does not lead to this exact ticket shows one same tex
     const page=address('/build?view=kanban&ticket='+make(h.ref))
     h.host.history=buildLinks(page.browser,{tickets:h.links})
     h.build.dispose()
-    const build=mountBuild(h.root as unknown as HTMLElement,h.host)
-    if(build==='invalidRoute')assert.fail('Unexpected mount failure')
-    t.after(build.dispose)
+    const build=again(t,h)
     assert.deepEqual(h.now(),[],name)
     assert.equal(h.note(),1,name)
     assert(h.cards()>0,name)
@@ -237,9 +244,7 @@ test('a lost grant writes and opens nothing, and a link waits for the first auth
   h.build.dispose()
   h.grant(null)
   calls=0
-  const late=mountBuild(h.root as unknown as HTMLElement,h.host)
-  if(late==='invalidRoute')assert.fail('Unexpected mount failure')
-  t.after(late.dispose)
+  const late=again(t,h)
   assert.deepEqual([h.now(),calls,h.note()],[[],0,0])
   h.grant(h.frame.stamp)
   late.refresh()
@@ -688,4 +693,307 @@ test('without an offline snapshot a replaced grant still forgets the link that B
     if(forgotten)assert.equal(lookups,0,name)
     assert.equal(h.entries.length,2,name)
   }
+})
+
+type Shared=Awaited<ReturnType<typeof shared>>
+const closes=(h:Shared)=>h.opened.at(-1)!.close()
+const other=(h:Shared)=>{ const {dependsOn,unblocks}=h.opened.at(-1)!.neighbors; return [...dependsOn,...unblocks][0] }
+/** Open ticket 4 and refuse the next write. */
+async function refused(t:TestContext,act:(h:Shared)=>void,times=1) {
+  const h=await shared(t,'/build')
+  h.open('4')
+  h.block(times)
+  act(h)
+  if(times===1)assert.equal(h.refusals(),0,'the browser refused one write')
+  return h
+}
+/** An unchanged board writes nothing. */
+const quiet=(h:Shared)=>{ const writes=h.writes(); h.build.refresh(); assert.equal(h.writes(),writes) }
+/** What a reload opens. */
+const reopened=(t:TestContext,h:Shared)=>{ reload(t,h); return h.now() }
+const plain='/build?view=kanban', four=(h:Shared)=>plain+'&ticket='+h.ref('4')
+
+/** The host mounts again on this page, without a reload. */
+function remount(t:TestContext,h:Shared,page:ReturnType<typeof address>=h) {
+  h.build.dispose()
+  h.host.history=buildLinks(page.browser,{tickets:h.links})
+  return again(t,h)
+}
+
+test('one refused write is made up for at the next chance, and a reload never brings the left ticket back',async t=>{
+  // The neighbour is open while the address still names 4.
+  for(const refresh of [true,false]) {
+    let id=''
+    const h=await refused(t,h=>{ const next=other(h); id=next.id; next.open() })
+    assert.deepEqual([h.now(),h.here()],[[id],four(h)])
+    if(refresh) {
+      assert(h.build.refresh())
+      assert.deepEqual([h.now(),h.here()],[[id],plain+'&ticket='+h.ref(id)])
+    }
+    closes(h)
+    assert.equal(h.here(),plain)
+    assert.deepEqual([reopened(t,h),h.here(),h.entries.length],[[],plain,1])
+  }
+  const closed=await refused(t,closes)
+  assert.deepEqual([closed.now(),closed.here()],[[],four(closed)])
+  assert(closed.build.refresh())
+  assert.deepEqual([closed.now(),closed.here()],[[],plain])
+  // Nothing is owed any more, so the entry keeps what comes next.
+  quiet(closed)
+  closed.open('5')
+  closed.press('view:List')
+  closes(closed)
+  closed.back()
+  assert.deepEqual([closed.now(),closed.here()],[['5'],plain+'&ticket='+closed.ref('5')])
+  closes(closed)
+  assert.deepEqual(reopened(t,closed),[])
+  // A refused grant takes the reference out again. It waits for no board.
+  const lost=await refused(t,closes)
+  lost.grant({...lost.frame.stamp,grantRevision:'changed'})
+  lost.build.refresh()
+  assert.deepEqual([lost.now(),lost.here()],[[],plain])
+  quiet(lost)
+  // Control: a browser that never writes again keeps the old address, and a reload opens 4. Build has nowhere else to note the close.
+  const never=await refused(t,closes,Infinity)
+  never.build.refresh()
+  assert.deepEqual([reopened(t,never),never.here()],[['4'],four(never)])
+})
+
+test('a refused tab change adds its entry later, and the entry before it never keeps a closed ticket',async t=>{
+  const h=await refused(t,h=>h.press('view:List'),Infinity)
+  assert.deepEqual([h.now(),h.here(),h.entries.length],[['4'],four(h),1])
+  h.block(0)
+  assert(h.build.refresh())
+  assert.deepEqual([h.here(),h.entries.map(item=>item.url)],['/build?view=list&ticket='+h.ref('4'),[four(h),'/build?view=list&ticket='+h.ref('4')]])
+  h.back()
+  assert.deepEqual([h.now(),h.here()],[['4'],four(h)])
+
+  const left=await refused(t,closes)
+  left.press('view:List')
+  assert.deepEqual(left.entries.map(item=>item.url),[plain,'/build?view=list'])
+  left.back()
+  assert.deepEqual([left.now(),left.here()],[[],plain])
+  // While the old entry cannot be repaired, no new one hides it. Then both are written.
+  // The same if the browser would take the new entry but not the repair.
+  for(const times of [Infinity,2]) {
+    const both=await refused(t,h=>{ closes(h); h.press('view:List') },times)
+    assert.deepEqual([both.refusals(),both.entries.map(item=>item.url)],[times===2?0:times,[four(both)]])
+    both.block(0)
+    both.build.refresh()
+    assert.deepEqual(both.entries.map(item=>item.url),[plain,'/build?view=list'])
+  }
+  // Opened again, ticket 4 belongs to the entry again.
+  const again=await refused(t,closes)
+  again.open('4')
+  again.press('view:List')
+  again.back()
+  assert.deepEqual([again.now(),again.here()],[['4'],four(again)])
+})
+
+test('Back and Forward use what an entry should say, and keep every entry in its place',async t=>{
+  // Ticket 4 closes on List, and the write is refused. Kanban before it never had a ticket.
+  const away=async()=>{
+    const h=await shared(t,'/build')
+    h.press('view:List')
+    h.open('4')
+    h.block(1)
+    closes(h)
+    return h
+  }
+  const h=await away()
+  h.back()
+  assert.deepEqual([h.now(),h.here()],[[],plain])
+  h.forward()
+  assert.deepEqual([h.now(),h.here(),h.entries.length],[[],'/build?view=list',2])
+  assert.deepEqual(reopened(t,h),[])
+  // A new tab replaces the entry after this one, and what that one was still owed.
+  const cut=await away()
+  cut.back()
+  cut.press('view:Gantt')
+  cut.back()
+  cut.forward()
+  assert.deepEqual([cut.here(),cut.entries.length],['/build?view=gantt',2])
+  // A jump between two Kanban entries. The address of the one it leaves says nothing about the one it reaches.
+  const jump=await shared(t,'/build')
+  jump.open('4')
+  jump.press('view:List')
+  closes(jump)
+  jump.press('view:Kanban')
+  jump.go(-2)
+  assert.deepEqual(jump.now(),['4'])
+  jump.block(1)
+  closes(jump)
+  jump.go(2)
+  assert.deepEqual([jump.now(),jump.here(),jump.entries[0].url],[[],plain,four(jump)])
+  jump.go(-2)
+  assert.deepEqual([jump.now(),jump.here(),jump.entries.length],[[],plain,3])
+  assert.deepEqual(reopened(t,jump),[])
+  // A setting that was not written comes back too.
+  const set=await shared(t,'/build')
+  set.press('view:Gantt')
+  set.block(1)
+  set.press('span:7')
+  assert.equal(set.here(),'/build?view=gantt')
+  set.back()
+  set.forward()
+  assert.equal(set.here(),'/build?view=gantt&span=7')
+  // The write on arrival is refused. A later one goes to the entry that Back reached.
+  const late=await shared(t,'/build')
+  late.open('4')
+  late.press('view:List')
+  closes(late)
+  late.block()
+  late.back()
+  assert.deepEqual(late.now(),['4'])
+  closes(late)
+  late.block(0)
+  late.build.refresh()
+  assert.deepEqual(late.entries.map(({state,url})=>[(state as {cursor:number}).cursor,url]),[[0,plain],[1,'/build?view=list']])
+  late.forward()
+  assert.equal(late.root.all().find(item=>item.attrs.get('aria-selected')==='true')?.dataset.focus,'view:List')
+  assert.deepEqual([late.now(),late.entries.length],[[],2])
+})
+
+test('with every write refused the board still works, and the first one that succeeds tells the truth',async t=>{
+  const h=await refused(t,h=>{
+    closes(h)
+    h.press('view:Gantt')
+    h.press('span:7')
+    h.press('view:List')
+    h.open('5')
+    h.press('view:Kanban')
+    h.build.refresh()
+  },Infinity)
+  assert.deepEqual([h.now(),h.entries.map(item=>item.url)],[['5'],[four(h)]])
+  h.block(0)
+  h.build.refresh()
+  assert.deepEqual([h.now(),h.entries.map(item=>item.url)],[['5'],[plain+'&ticket='+h.ref('5')]])
+})
+
+test('a write that is still owed never reaches an entry of another owner',async t=>{
+  const theirs=plain+'&ticket=other-router-name-01'
+  // A router can also keep the state of Build and set an address of its own.
+  for(const other of [null,{router:'other'},{aiurBuild:'1-2-3-4',cursor:0},'same']) for(const way of ['replaced','added'] as const) {
+    const h=await refused(t,closes), state=other==='same'?h.entries[0].state:other, url=other==='same'?'/build?page=2':theirs
+    if(way==='replaced')h.browser.history.replaceState(state,'',url)
+    else h.browser.history.pushState(state,'',url)
+    const before=structuredClone(h.entries), at=JSON.stringify(state)+way
+    h.build.refresh()
+    h.press('view:List')
+    h.open('5')
+    closes(h)
+    assert.deepEqual(h.entries,before,at)
+  }
+  // The same before the first write of this mount has succeeded.
+  const h=await shared(t,'/build')
+  for(const [way,state,url] of [['replaced',null,theirs],['replaced',{router:'other'},'/build'],['added',null,'/build']] as const) {
+    const page=address('/build')
+    page.block()
+    const build=remount(t,h,page)
+    page.block(0)
+    page.browser.history[way==='added'?'pushState':'replaceState'](state,'',url)
+    const before=structuredClone(page.entries)
+    build.refresh()
+    assert.deepEqual(page.entries,before,way+url)
+    build.dispose()
+    assert.deepEqual(page.entries,before,way+url)
+  }
+})
+
+test('if even the first writes were refused, a closed ticket or a refused grant still leaves the address',async t=>{
+  for(const [end,silent,late] of [['close',false],['close',true],['close',false,true],['grant',false]] as const) {
+    const h=await shared(t,'/build'), page=address(four(h))
+    page.block(Infinity,silent)
+    const build=remount(t,h,page)
+    build.refresh()
+    assert.deepEqual([h.now(),page.entries],[['4'],[{state:null,url:four(h)}]])
+    if(!late)page.block(0)
+    if(end==='close')closes(h)
+    else {
+      h.grant({...h.frame.stamp,grantRevision:'changed'})
+      build.refresh()
+      h.grant(h.frame.stamp)
+    }
+    if(late) {
+      assert.equal(page.here(),four(h))
+      page.block(0)
+      build.refresh()
+    }
+    assert.deepEqual([h.now(),page.here()],[[],plain],end)
+    remount(t,h,page)
+    assert.deepEqual([h.now(),page.here(),page.entries.length],[[],plain,1],end)
+  }
+  // From the first write that succeeds, the entry is Build's own, and the old address is somebody else's again.
+  for(const tab of [true,false]) {
+    const h=await shared(t,'/build'), page=address(plain)
+    page.block(Infinity,true)
+    const build=remount(t,h,page)
+    page.block(0)
+    build.refresh()
+    if(tab)h.press('view:List')
+    assert.deepEqual(page.entries.map(item=>item.url),tab?[plain,'/build?view=list']:[plain])
+    page.browser.history.replaceState(null,'',plain)
+    const before=structuredClone(page.entries)
+    build.refresh()
+    h.press('view:Gantt')
+    assert.deepEqual(page.entries,before)
+  }
+})
+
+test('when Build ends, it writes what the current entry is still owed, but never over another owner',async t=>{
+  const h=await refused(t,closes), again=remount(t,h), writes=h.writes()
+  assert.deepEqual([h.now(),h.here(),h.entries.length],[[],plain,1])
+  // Nothing owed, nothing written.
+  again.dispose()
+  assert.equal(h.writes(),writes)
+  // An entry that was never written is the same.
+  const first=await shared(t,'/build'), page=address(four(first))
+  page.block()
+  const build=remount(t,first,page)
+  closes(first)
+  page.block(0)
+  build.dispose()
+  assert.equal(page.here(),plain)
+  // A ticket that the address does not name yet is not added, because the grant can be gone. The one that it left goes. One that it names stays.
+  for(const [act,url] of [
+    [(h:Shared)=>{ h.block(); h.open('4'); h.grant(null) },plain],
+    [(h:Shared)=>{ h.open('4'); h.block(); other(h).open() },plain],
+    [(h:Shared)=>{ h.press('view:Gantt'); h.open('4'); h.block(); h.press('span:7') },'/build?view=gantt&span=7&ticket='],
+  ] as const) {
+    const open=await shared(t,'/build')
+    act(open)
+    open.block(0)
+    open.build.dispose()
+    assert.equal(open.here(),url===plain?url:url+open.ref('4'))
+  }
+  for(const [state,url] of [[null,plain],[{router:'other'},plain],['same','/settings'],['same','/build?page=2']] as const) for(const way of ['replaced','added'] as const) {
+    const left=await refused(t,closes), kept=state==='same'?left.entries[0].state:state
+    if(way==='replaced')left.browser.history.replaceState(kept,'',url)
+    else left.browser.history.pushState(kept,'',url)
+    const before=structuredClone(left.entries)
+    left.build.dispose()
+    assert.deepEqual(left.entries,before,url+way)
+  }
+})
+
+test('a browser that ignores a write without an error counts as one that refuses it',async t=>{
+  const h=await shared(t,'/build')
+  h.open('4')
+  h.block(1,true)
+  closes(h)
+  assert.deepEqual([h.now(),h.here()],[[],four(h)])
+  h.build.refresh()
+  assert.equal(h.here(),plain)
+  h.block(1,true)
+  h.press('view:List')
+  assert.deepEqual(h.entries.map(item=>item.url),[plain])
+  h.build.refresh()
+  assert.deepEqual(h.entries.map(item=>item.url),[plain,'/build?view=list'])
+  // After a tab change the address is already right, so the next paint writes nothing.
+  quiet(h)
+  // After this refusal not even the state can be read. The ticket still closes.
+  h.open('4')
+  h.browser.history.replaceState=()=>{ Object.defineProperty(h.browser.history,'state',{get(){ throw Error('Unavailable') }}) }
+  closes(h)
+  assert.deepEqual(h.now(),[])
 })
