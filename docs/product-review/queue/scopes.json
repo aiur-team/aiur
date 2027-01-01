@@ -137,28 +137,6 @@
     },
     "ownerAction": "Maintain the private desk interface. Release after a verified handback."
   },
-  "10494": {
-    "files": [
-      "components/donate/plan.mjs",
-      "components/donate/plan.test.mjs",
-      "components/donate/queue.ts",
-      "components/donate/pickup.ts",
-      "components/donate/pickup.test.mjs",
-      "components/donate/desk.mts",
-      "components/donate/donate.mjs",
-      "components/donate/dispatch.mjs",
-      "components/donate/cli.test.mjs",
-      "components/donate/test-services.mjs",
-      "components/donate/README.md",
-      "components/donate/SKILL.md",
-      "docs/spec/volunteer-agents.md",
-      "components/donate/queue.test.mjs"
-    ],
-    "needs": {
-      "9172": 9701
-    },
-    "ownerAction": "Maintainer adapter. Use the landed Work Claims read from #10499."
-  },
   "10497": {
     "files": [
       "components/group-telemetry/examples/invocations.mts",
@@ -244,7 +222,7 @@
       "9144": 9659,
       "10522": 10529
     },
-    "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
+    "ownerAction": "Project writer for Donate's own files. #10529 and #10533 landed and the prior assignments were returned."
   },
   "10528": {
     "files": [
@@ -417,5 +395,29 @@
       "9119": 9894,
       "9288": 9939
     }
+  },
+  "10561": {
+    "files": [
+      "components/dashboard/src/build-links.ts",
+      "components/dashboard/build-ticket-links.test.ts"
+    ],
+    "needs": {
+      "9246": 9992,
+      "9281": 9681
+    }
+  },
+  "10562": {
+    "files": [
+      "docs/formal/BO-25.mts",
+      "docs/formal/BO-25/ledger.mts",
+      "components/spend-limits/test/correction.test.ts"
+    ],
+    "needs": {
+      "9141": 9656,
+      "9152": 9660,
+      "9153": 9678,
+      "9154": 9678
+    },
+    "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
   }
 }

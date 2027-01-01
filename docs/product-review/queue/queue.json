@@ -1,21 +1,23 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.45",
-  "base": "195851ca7fdf63f3ca3822898be009287108cfc4",
-  "taken": "2027-01-01 07:17:21 UTC",
+  "revision": "2027-01-01.46",
+  "base": "d54d4c8e6b28682a72546eb2c7ae9da324ff8d62",
+  "taken": "2027-01-01 07:20:52 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 99,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
     "10456",
+    "10488",
     "10494",
+    "10493",
     "10487",
     "10417",
     "10406",
@@ -26,17 +28,15 @@
     "10437",
     "10414",
     "10291",
+    "10524",
     "10543",
     "10540",
     "10553",
     "10554",
     "10557",
     "10447",
-    "10488",
     "10538",
-    "10493",
     "9064",
-    "10524",
     "10461",
     "10380",
     "9254",
@@ -64,6 +64,8 @@
     "10558",
     "10559",
     "10560",
+    "10561",
+    "10562",
     "10458",
     "10459",
     "10376",
@@ -114,7 +116,9 @@
   ],
   "holds": [
     "10456",
+    "10488",
     "10494",
+    "10493",
     "10487",
     "10417",
     "10406",
@@ -131,11 +135,8 @@
     "10554",
     "10557",
     "10447",
-    "10488",
     "10538",
-    "10493",
     "9064",
-    "10524",
     "10461",
     "10380",
     "9254",
@@ -152,6 +153,8 @@
     "10415",
     "10153",
     "10510",
+    "10511",
+    "10523",
     "10544",
     "10555",
     "10376",
@@ -293,7 +296,9 @@
     "10557": 1,
     "10558": 2,
     "10559": 2,
-    "10560": 2
+    "10560": 2,
+    "10561": 2,
+    "10562": 2
   },
   "waves": [
     [
@@ -328,6 +333,8 @@
       "10459",
       "10460",
       "10487",
+      "10488",
+      "10493",
       "10494",
       "10497",
       "10498",
@@ -335,6 +342,7 @@
       "10511",
       "10512",
       "10523",
+      "10524",
       "10528",
       "10531",
       "10540",
@@ -349,6 +357,8 @@
       "10558",
       "10559",
       "10560",
+      "10561",
+      "10562",
       "9318",
       "9321",
       "9349",
@@ -365,9 +375,6 @@
       "10376",
       "10461",
       "10470",
-      "10488",
-      "10493",
-      "10524",
       "10538",
       "9064",
       "9319",
@@ -657,15 +664,6 @@
     ],
     "10470": [
       10408
-    ],
-    "10488": [
-      10494
-    ],
-    "10493": [
-      10494
-    ],
-    "10524": [
-      10494
     ],
     "10538": [
       10494,
@@ -1299,7 +1297,7 @@
       "offered": true,
       "title": "Build Queue · explain priority changes and flag missing or idle requests",
       "scope": "Queue editor",
-      "outcome": "Use the actual queue with a prior decision. Restore one held item, identify a missing request, notify the prior setter of a demotion and detect 48 hours of real inactivity once.",
+      "outcome": "Require complete eligibility and progress history. Restoring rank during a pause keeps the clock stopped. Observe one alert 48 hours after the last hold clears.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10233",
@@ -1861,10 +1859,9 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "#10490 landed. Observe two real workers using the same desk, ranking and pair checks after #10494. Keep controls for an independent job and a changed page.",
+      "outcome": "Both #10490 and #10533 landed. Compare two real callers with a moved rank, a busy partner and a changed page.",
       "holds": [
-        "Waiting for #10494",
-        "waiting · Cloud lead"
+        "assessment · integration"
       ],
       "files": [
         "components/group-scheduler/examples/queue.mts",
@@ -1888,10 +1885,9 @@
       "offered": true,
       "title": "Work Claims · Let every worker see unresolved assignments from the same desk",
       "scope": "Work Claims view",
-      "outcome": "Desk read merged in #10499. The lead sees all unresolved checkouts in one read. Verify both callers from the same live source after the adapter lands.",
+      "outcome": "Desk and adapter landed. Reconcile the host with every outstanding assignment including non-ticket operations. Test the two real callers.",
       "holds": [
-        "Waiting for #10494",
-        "waiting · Codex"
+        "assessment · integration"
       ],
       "files": [
         "components/work-claims/examples/desk.mts",
@@ -1908,31 +1904,13 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Final extra regressions passed on #10533. Keep the joint host run and real two-caller pickup evidence open.",
+      "outcome": "The adapter #10533 landed. Verify both callers and the same reservations with #10534, then a real returned contributor draft.",
       "holds": [
-        "PR #10533",
-        "review · Cloud B"
+        "Awaiting exact return files",
+        "assessment · integration"
       ],
-      "files": [
-        "components/donate/plan.mjs",
-        "components/donate/plan.test.mjs",
-        "components/donate/queue.ts",
-        "components/donate/pickup.ts",
-        "components/donate/pickup.test.mjs",
-        "components/donate/desk.mts",
-        "components/donate/donate.mjs",
-        "components/donate/dispatch.mjs",
-        "components/donate/cli.test.mjs",
-        "components/donate/test-services.mjs",
-        "components/donate/README.md",
-        "components/donate/SKILL.md",
-        "docs/spec/volunteer-agents.md",
-        "components/donate/queue.test.mjs"
-      ],
-      "needs": {
-        "9172": 9701
-      },
-      "ownerAction": "Maintainer adapter. Use the landed Work Claims read from #10499."
+      "files": [],
+      "needs": {}
     },
     "10497": {
       "question": "Can a mirrored replay put release before return even when one recorder assigned a definite order?",
@@ -2001,7 +1979,9 @@
       "title": "Activity Board · Keep a stale peer from clearing a current queue hold",
       "scope": "Queue reconnect",
       "outcome": "Read a new queue hold and delayed old release on separate peers. Withhold a mixed board, then recover current rank and held work.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud D"
+      ],
       "files": [
         "components/build-activity-board/src/queue-reconnect.test.ts"
       ],
@@ -2036,7 +2016,9 @@
       "title": "Build Queue · Preserve which ticket an offline editor moved through lost replies",
       "scope": "Offline priority edit",
       "outcome": "Replay an offline priority edit through a lost response. Distinguish a retry from a different intended ticket with the same final list.",
-      "holds": [],
+      "holds": [
+        "reserved · Cloud H"
+      ],
       "files": [
         "components/group-queue/test/editor-intent-replay.test.ts"
       ],
@@ -2051,12 +2033,8 @@
       "offered": true,
       "title": "Donate · Use Quota Monitor for each dated allowance reading",
       "scope": "Pool readings",
-      "outcome": "#10529 supplies readingStatus. Use it with every observation before consuming capacity. Wait for the shared adapter files.",
-      "holds": [
-        "Waiting for #10494",
-        "PR #10533",
-        "waiting · adapter"
-      ],
+      "outcome": "Route the age of each observation through #10529. The shared files from #10533 have been returned. Check both sides of the five-minute boundary.",
+      "holds": [],
       "files": [
         "components/donate/allowance.mjs",
         "components/donate/allowance.test.mjs",
@@ -2070,9 +2048,12 @@
         "9144": 9659,
         "10522": 10529
       },
-      "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
+      "ownerAction": "Project writer for Donate's own files. #10529 and #10533 landed and the prior assignments were returned."
     },
     "10528": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10528#issuecomment-8274635757"
+      ],
       "question": "Does a whole project joining after the first read look empty, unavailable, or like another project’s workers?",
       "offered": true,
       "title": "Dashboard · Show an unread newly visible project as missing in Fleet",
@@ -2384,6 +2365,42 @@
         "9119": 9894,
         "9288": 9939
       }
+    },
+    "10561": {
+      "question": "Can a one-time browser history failure cause ticket 4 to reopen after the person opened 6 and closed it?",
+      "offered": true,
+      "title": "Dashboard · Clear a stale ticket link after a temporary history failure",
+      "scope": "Ticket link recovery",
+      "outcome": "Recover after a failed history write so a closed or replaced ticket cannot unexpectedly reopen on the next reload.",
+      "holds": [],
+      "files": [
+        "components/dashboard/src/build-links.ts",
+        "components/dashboard/build-ticket-links.test.ts"
+      ],
+      "needs": {
+        "9246": 9992,
+        "9281": 9681
+      }
+    },
+    "10562": {
+      "question": "Does a stopped, settled run corrected upward after its original window retired affect the next reservation differently from an in-window correction?",
+      "offered": true,
+      "title": "Verify · Reconcile the Spend Limits model with a correction after a window reset",
+      "scope": "Spend Limits model",
+      "outcome": "Correct BO-25’s late reset case and compare both traces with the local SQLite owner. Reject empty comparisons and the wrong decision after reset.",
+      "holds": [],
+      "files": [
+        "docs/formal/BO-25.mts",
+        "docs/formal/BO-25/ledger.mts",
+        "components/spend-limits/test/correction.test.ts"
+      ],
+      "needs": {
+        "9141": 9656,
+        "9152": 9660,
+        "9153": 9678,
+        "9154": 9678
+      },
+      "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
     }
   }
 }
