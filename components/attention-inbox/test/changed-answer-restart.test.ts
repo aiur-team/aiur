@@ -94,7 +94,11 @@ function interrupted() {
     review: { likes: [], dislikes: [], notes: 'Bigger map', reviewAgain: true } }))
   const { receipt } = found(request.open(first.as('designer'), { ...blocking, request_id: 'release', key: 'release', question: 'Release?',
     options: ['yes', 'no'], requiredEffect: { step: 'ship', reason: 'sign-off' } }))
-  first.saved.followUps.set(receipt, { kind: 'hold', route: 'reachable', remindAtMs: null })
+  // This permission would answer the question if nothing held it.
+  const shown = found(request.read(first.as('designer'), 'release'))
+  first.saved.followUps.set(receipt, { kind: 'hold', route: 'reachable', remindAtMs: null, instruction: { kind: 'standing', id: 'routine', project,
+    user: 'creator', executor: 'exec', object: 'release', revision: 1, opening: receipt, step: 'ship', evidenceHash: 'shot',
+    optionsHash: shown.optionsHash, choice: 'yes', expiresMs: 99 } })
 
   const before = first.page(10)
   first.saved.scan = first.walk(1)
@@ -142,6 +146,24 @@ test('a full fresh scan after a restart finds the answer that changed behind the
   assert.equal(third.take('second', { project, source: 'changes', object: release.object, revision: 1 }), 'stale')
   assert.deepEqual(listWaits(third.waits), wait)
   assert.equal(found(request.read(third.as('creator'), 'release')).command, undefined)
+  // Without the hold, the same permission answers the same question.
+  const unheld = third.restart([])
+  for (const followUp of unheld.saved.followUps.values()) followUp.kind = 'routine'
+  assert.equal(found(applyStanding(unheld.waits, release)).choice, 'yes')
+})
+
+test('an answer that changes between the fresh scan and the take is refused, and only its replacement is routed', () => {
+  const { second } = interrupted(), fresh = second.page(10), [A2, B1, C1] = fresh.items
+  second.ask('B', 2)
+  second.answer('B', 2, 'tall')
+  // The take reads the owner again. A take that trusts the scan accepts B1.
+  assert.equal(second.take('second', linkOf(B1)), 'stale')
+  assert.equal(found(second.restart([]).take('second', linkOf(B1), fresh)).handler, 'second')
+  assert.deepEqual(second.takeAll('second', fresh.items), [A2, C1].map(item => 'second ' + item.reference))
+  const now = second.page(10).items
+  assert.deepEqual(names(now), ['A2', 'B2', 'C1'])
+  second.takeAll('second', now)
+  assert.deepEqual(second.wakes, [A2, C1, now[1]].map(item => 'second ' + item.reference))
 })
 
 test('controls: a matching total, an earlier page and a named revision each confirm the wrong answer', () => {
@@ -151,12 +173,16 @@ test('controls: a matching total, an earlier page and a named revision each conf
   assert.deepEqual([scan.complete, scan.next, scan.seen.length, scan.total], [true, undefined, 3, 3])
   assert.deepEqual(names(scan.seen), ['A1', 'B1', 'C1'])
   second.takeAll('second', scan.seen)
-  const [A2] = second.page(10).items
-  assert.ok(!second.wakes.some(wake => wake.endsWith(A2.reference)), 'the total alone never reaches A2')
+  assert.deepEqual(names(second.page(10).items), ['A2', 'B1', 'C1'])
+  assert.deepEqual(second.wakes, scan.seen.slice(1).map(item => 'second ' + item.reference), 'B1 and C1 are routed, and the total alone never reaches A2')
 
-  // Either shortcut alone would accept A1.
-  assert.equal(second.current(A1, 1), true)
+  // A read of the named revision still confirms A1, and only the take refuses it. A take that trusts the earlier page accepts it.
+  assert.deepEqual([second.current(A1, 1), second.take('second', linkOf(A1))], [true, 'stale'])
   const control = second.restart([])
   found(control.take('second', linkOf(A1), before))
   assert.deepEqual(control.wakes, ['second ' + A1.reference])
+  // With a known gap in the history, nobody can take even a listed answer.
+  const gap = second.restart([]), [A2] = gap.page(10).items
+  gap.saved.questions.gaps.push('lost')
+  assert.deepEqual([gap.take('second', linkOf(A2)), gap.wakes], ['unavailable', []])
 })
