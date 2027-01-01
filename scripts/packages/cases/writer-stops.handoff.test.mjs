@@ -231,15 +231,15 @@ async function replaceWriter(root, prior, claim, { start, head, sent, other, sig
 
 // Two callers for the same repair after the old writer's saved end. Every row starts from its own copy of the stores.
 async function raceCallers(root, prior, next) {
-  const id = repairId(next), { attempt } = next.record, wake = ['42', attempt, 'wake']
+  const wake = ['42', next.record.attempt, 'wake']
   const row = name => {
     const copy = root + '-' + name
     cpSync(root, copy, { recursive: true })
-    const effects = () => ({
+    const effects = (writer = next, id = repairId(writer), { attempt, generation } = writer.record) => ({
       admissions: logged(copy, 'admissions').filter(key => key === id).length,
       messages: logged(copy, 'messages').filter(key => key === id).length,
       wakes: logged(copy, 'wakes').filter(row => row[1] === attempt),
-      receipt: look(copy, '42').findings['6/F1'],
+      receipt: look(copy, writer.ref).findings[generation + '/F1'],
     })
     return { copy, effects, call: (options = {}) => begin(copy, 'repair', '42', options) }
   }
@@ -264,7 +264,7 @@ async function raceCallers(root, prior, next) {
     await first.says('deciding')
     second.go()
     await second.says('waiting')
-    run(copy, 'launch', '45', '5')
+    const other = { ref: '45', record: run(copy, 'launch', '45', '5') }
     assert.equal(run(copy, 'repair', '45').status, 'sent')
     first.go()
     assert.equal((await first.result()).status, 'sent')
@@ -277,7 +277,10 @@ async function raceCallers(root, prior, next) {
     reader.child.stdin.write('finish\n')
     await reader.says('finished')
     assert.deepEqual(effects(), { ...sent, receipt: 'consumed' })
-    assert.deepEqual(run(copy, 'look', '45').findings, { '5/F1': 'unknown' })
+    // The other ticket saved its message while this one stood in its lock. It keeps that message and is not woken again.
+    for (const _ of ['reopened', 'reopened again']) assert.equal(run(copy, 'repair', '45').status, 'recorded')
+    assert.deepEqual(effects(other), { ...sent, wakes: [['45', other.record.attempt, 'wake']] })
+    assert.deepEqual(effects(), { ...sent, receipt: 'consumed' })
   }
 
   // A pause either comes first and stops the next action, or waits until this one is saved.

@@ -151,13 +151,14 @@ keep this safe:
 | Part | What it does | What it cannot do |
 | --- | --- | --- |
 | Runner | Admits the repair once. The other caller finds that admission. | See a pause or a missing stop. |
-| The store given to Message Delivery | Reads the saved message, decides and saves in one transaction. It then dispatches once. If the host reads before that transaction, another ticket's message can be lost. Without the lock below, both callers can also send a wake. | See a pause that is saved between the check and the transaction. |
+| The store given to Message Delivery | Reads the saved message, decides and saves in one transaction. It then dispatches once. It sends one wake for two callers, even without the lock below. If the host reads before that transaction, another ticket's message can be lost, and a retry of that ticket then sends again. If there is also no lock and both callers read before either saves, both send a wake. | See a pause that is saved between the check and the transaction. |
 | A lock for each ticket, from the example host | Joins reading the stops and the ticket with the action that follows, once for the notice, once for the admission and once for the message. Every change of the ticket or its stops takes the same lock. | Stop a wake whose message is already saved. |
 
 A pause that is saved first stops the next action. A pause that comes during an
 action waits until it is saved. If the message was saved first, its wake still goes
-out after the pause. Without the lock a wake can follow a pause that was saved
-before its message. The lock ends when its process dies, so a dead caller blocks
+out after the pause. Without the lock a pause can be saved after the check and
+before the message. The message is then still saved and its one wake follows the
+pause. The lock ends when its process dies, so a dead caller blocks
 nobody. Another ticket has its own lock and continues.
 
 A caller that dies after the message is saved and before the wake leaves the writer
