@@ -9,6 +9,7 @@ type Saved = NonNullable<DeliveryState['saved']>
 type Accepted = Extract<Observation, { kind: 'accepted' }>
 /**
  * The inbox with the one saved delivery of each finding. `enqueue` of the host saves it with `keep`, together with the message. A record must stay as long as its finding, or the message is sent again.
+ * Keep a finding and its message until the wait of its repair is over, or a later finding can wake the writer again.
  * `early` holds what a turn accepted before its read was proven. Message Delivery does not keep that. It proves no read, no wake and no finished task. An older file does not have it. Remove it together with the message.
  */
 export type Receipts = Inbox & { messages: Map<string, Saved>, early?: Map<string, readonly Accepted[]> }
@@ -118,6 +119,7 @@ const wokenAt = ({ messages, findings }: Receipts, id: string, work: { [name in 
  * One repair wakes its writer once, also after a proven read. A later finding goes only to the destination of that wake, and only while it is active.
  * It waits before Tickets saves a notice for it, because that notice binds it to this wait, and a new wait may wake again. It is checked again in the transaction
  * that saves the message. If the writer went idle between the two, the finding waits for it, and after a new wait it stays open for a person.
+ * The same is true at once if the writer is active but gets only pings: Message Delivery saves the later finding as held, and that is final.
  */
 function wakeOnce<S extends Receipts>(host: ReceiptHost<S>): Pick<Host<S>, 'facts' | 'enqueue'> {
   const mayFollow = (state: S, id: string, earlier: readonly Saved[]) => {

@@ -35,7 +35,7 @@ function initial(): State {
 type Answer = readonly Observation[] | null
 /** One process. `world` is outside it: the clock, and what the endpoint answers about F1 and about a later finding. Every message is due at 30, so one that is sent later is missed from the start. */
 type World = { ms: number, answer: (key: Direction) => Answer, second?: (key: Direction) => Answer, broken?: string, save?: typeof keep, settings?: number, hold?: boolean, ping?: boolean, refuse: number,
-  /** What the endpoint reports now about the writer, and the session that is the destination now. */ target: () => DeliveryState['target'], session?: string }
+  /** What the endpoint reports now about the writer, and what differs in its destination now. */ target: () => DeliveryState['target'], elsewhere?: Partial<Direction> }
 function open(root: string, world: World) {
   const inbox = openInbox(join(root, 'host.sqlite'), initial())
   const host: ReceiptHost<State> = {
@@ -52,7 +52,7 @@ function open(root: string, world: World) {
     lookup: async key => inbox.read().booked.find(row => row.key === key) ?? null,
     now({ messages }, id) {
       if (world.broken === id) throw Error('no facts')
-      const origin = messages.get(id)?.key ?? address(id, world.session)
+      const origin = messages.get(id)?.key ?? address(id, world.elsewhere)
       return { origin, current: origin, nowMs: world.ms, readByMs: DUE, readUntilMs: CLOSED, sendUntilMs: CLOSED, hold: !!world.hold, target: world.target(), event: world.ping ? null : { attention: 'immediate', revision: 2 },
         settings: { channel: 'review', listener: 'writer', revision: 2, mode: world.ping ? 'async' : 'sync', locked: true }, adapter: { verified: true, ping: true, queue: true, wake: true, steer: false } }
     },
@@ -79,8 +79,8 @@ function open(root: string, world: World) {
     sent: () => inbox.read().sent,
   }
 }
-const address = (id: string, session = 's1'): Direction => ({ source: 'repo-7', channel: 'review', messageId: id, digest: 'text ' + id, recipient: 'writer',
-  account: 'local', session, targetAttempt: 'W1', route: 'fixture', addressed: true, fromAgent: true })
+const address = (id: string, elsewhere: Partial<Direction> = {}): Direction => ({ source: 'repo-7', channel: 'review', messageId: id, digest: 'text ' + id, recipient: 'writer',
+  account: 'local', session: 's1', targetAttempt: 'W1', route: 'fixture', addressed: true, fromAgent: true, ...elsewhere })
 const read = (key: Direction, atMs: number, turn = 'turn 1'): Observation => ({ key, kind: 'consumed', turn, atMs })
 const look = (look: string, receipt: string, missed: boolean) => ({ id: 'F1', look, receipt: { receipt, missed } })
 
@@ -579,19 +579,21 @@ test('a writer that stays idle gets one wake for a repair, whatever is replayed,
 })
 
 test('only an active reading of the destination that was woken lets F2 go', async t => {
-  for (const [name, target, session] of [['unknown', 'pull', 's1'], ['stopped', 'stopped', 's1'], ['another session is active', 'active', 's2']] as const) {
+  const cases: [string, DeliveryState['target'], Partial<Direction>][] = [['unknown', 'pull', {}], ['stopped', 'stopped', {}],
+    ...[{ session: 's2' }, { account: 'other' }, { route: 'other' }, { targetAttempt: 'W2' }, { source: 'other' }].map((elsewhere): typeof cases[number] => ['active at ' + JSON.stringify(elsewhere), 'active', elsewhere])]
+  for (const [name, target, elsewhere] of cases) {
     const { world, run } = await reopened(t)
-    Object.assign(world, { target: () => target, session })
+    Object.assign(world, { target: () => target, elsewhere })
     for (let i = 0; i < 2; i++) await run.settle()
     assert.deepEqual([effects(run), run.inbox.read().messages.has('F2')], [[1, 'F1 wake'], false], name)
-    Object.assign(world, { target: () => 'active', session: 's1' })
+    Object.assign(world, { target: () => 'active', elsewhere: {} })
     await run.settle()
     assert.deepEqual(effects(run), [1, 'F1 wake', 'F2 nextTurn'], name)
   }
 })
 
 test('a change after F2 was let through is seen where its message is saved', async t => {
-  for (const [name, change] of [['idle again', { target: () => 'idle' }], ['another session', { session: 's2' }]] as const) for (const point of ['before', 'inside'] as const) {
+  for (const [name, change] of [['idle again', { target: () => 'idle' }], ['another session', { elsewhere: { session: 's2' } }]] as const) for (const point of ['before', 'inside'] as const) {
     const { world, run } = await reopened(t), { host } = run
     world.target = () => 'active'
     // Before: the booking is found, and then the activity changes. Inside: it changes between the two readings of one transaction.
@@ -601,7 +603,7 @@ test('a change after F2 was let through is seen where its message is saved', asy
     assert.deepEqual([tried[0].status, effects(run), run.inbox.read().messages.has('F2')],
       // The notice is saved by now, so F2 stays with this wait.
       [point === 'before' ? 'locked' : 'Error: this repair already woke its writer', [1, 'F1 wake'], false], name + ' ' + point)
-    Object.assign(world, { target: () => 'active', session: 's1' })
+    Object.assign(world, { target: () => 'active', elsewhere: {} })
     for (let i = 0; i < 2; i++) await run.settle()
     assert.deepEqual(effects(run), [1, 'F1 wake', 'F2 nextTurn'], name + ' ' + point)
   }
@@ -625,7 +627,7 @@ test('a new wait is a new repair with its own wake, also for a finding that was 
 })
 
 test('a wake for other work holds nothing', async t => {
-  for (const other of [{ repoId: '8' }, { ref: '43' }, { generation: 'two' }]) {
+  for (const other of [{ repoId: '8' }, { scope: 'tools' }, { ref: '43' }, { generation: 'two' }]) {
     const { world, run } = await reopened(t)
     await run.settle()
     // The saved wake of F1 now belongs to the other work, so this repair has woken nobody.
@@ -671,6 +673,33 @@ test('a ping wakes the writer too, so the repair gets no second one', async t =>
   park(first)
   await first.settle()
   assert.deepEqual(effects(first), [2, 'F1 ping', 'F2 ping'])
+  // Limit: an active writer gets no ping. Message Delivery saves F2 as held, which is final, so F2 stays open for a person.
+  const other = await start(t, { ping: true }, 'held', 'held')
+  Object.assign(other.world, { ms: 20, answer: world.answer, target: () => 'active' })
+  await other.first.settle()
+  assert.equal(other.first.inbox.read().messages.get('F2')!.status.receipt, 'held')
+  Object.assign(other.world, { target: () => 'idle' })
+  park(other.first)
+  assert.deepEqual([(await other.first.settle()).open, effects(other.first)], [['F2'], [1, 'F1 ping']])
+})
+
+test('a message for the next turn is no wake, so the first wake of the repair can still come, and only one', async t => {
+  const { world, first } = await start(t, { target: () => 'active' })
+  receive(first, 'F3')
+  Object.assign(world, { ms: 20, target: () => 'idle', answer: (key: Direction) => [read(key, 18)], second: (key: Direction) => key.messageId === 'F2' ? [read(key, 20, 'turn 2')] : [] })
+  for (let i = 0; i < 3; i++) await first.settle()
+  assert.deepEqual(effects(first), [1, 'F1 nextTurn', 'F2 wake'])
+  world.target = () => 'active'
+  await first.settle()
+  assert.deepEqual(effects(first), [1, 'F1 nextTurn', 'F2 wake', 'F3 nextTurn'])
+})
+
+test('control: a host that removes F1 after its read has lost the one wake, so F2 is a second one', async t => {
+  const { run } = await reopened(t)
+  await saveReceipts(run.inbox, run.host)
+  run.inbox.change(({ findings, messages }) => { findings.delete('F1'); messages.delete('F1') })
+  await run.settle()
+  assert.deepEqual(effects(run), [1, 'F1 wake', 'F2 wake'])
 })
 
 /** The pass as it was before, with the same saved receipts and without the check. */
@@ -689,7 +718,7 @@ test('controls: without the check the idle writer is woken twice, and a hold for
   const blanket = (run: Run) => settleWith(run, { enqueue: (state, id, receipt, allowed) => run.host.enqueue(state, id, receipt, allowed && !state.sent.length) })
   const traces: [string, (world: World, run: Run) => void, object][] = [
     ['idle', () => {}, { settled: [1, 'F1 wake'], plain: [1, 'F1 wake', 'F2 wake'], blanket: [1, 'F1 wake'] }],
-    ['another session', world => { world.target = () => 'active'; world.session = 's2' }, { settled: [1, 'F1 wake'], plain: [1, 'F1 wake', 'F2 nextTurn'], blanket: [1, 'F1 wake'] }],
+    ['another session', world => { world.target = () => 'active'; world.elsewhere = { session: 's2' } }, { settled: [1, 'F1 wake'], plain: [1, 'F1 wake', 'F2 nextTurn'], blanket: [1, 'F1 wake'] }],
     ['active', world => { world.target = () => 'active' }, { settled: [1, 'F1 wake', 'F2 nextTurn'], plain: [1, 'F1 wake', 'F2 nextTurn'], blanket: [1, 'F1 wake'] }],
     ['a new wait', (_, run) => park(run), { settled: [2, 'F1 wake', 'F2 wake'], plain: [2, 'F1 wake', 'F2 wake'], blanket: [2, 'F1 wake'] }],
   ]
