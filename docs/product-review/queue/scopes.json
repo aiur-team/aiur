@@ -161,7 +161,7 @@
       "9288": 9939,
       "10560": 10579
     },
-    "ownerAction": "Only the returning writer with the clean five-file checkout at caac9fbe may continue. Work remains local pending independent review. Keep #10643 for the separate replay after landing."
+    "ownerAction": "Original author only. Preserve 6fd97914 and the separate unfinished draft. Fresh confirmation on current V1 and independent review required. Keep #10643 for the replay after landing."
   },
   "10634": {
     "files": [

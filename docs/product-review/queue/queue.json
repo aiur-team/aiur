@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.134",
+  "revision": "2027-01-01.135",
   "base": "7ebaf78b6c782d8080f0bf58d2d82e6ece80672f",
-  "taken": "2027-01-01 20:00:33 UTC",
+  "taken": "2027-01-01 20:42:39 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -1261,11 +1261,14 @@
       "needs": {}
     },
     "9419": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/9419#issuecomment-8187080821"
+      ],
       "question": "Which part of a captured upstream change affects the installed adapter, and what fixture could distinguish that from a change to an unrelated provider?",
       "offered": true,
       "title": "V1 Updates — track provider changes and propose relevant upgrades",
       "scope": "Updates",
-      "outcome": "Observe one provider change offline and propose its relevant upgrade. Recheck the December 29 local-only decision. No scheduled check, installation or rollout.",
+      "outcome": "December 29 approved local work after #9064 for the assigned maintainer. Start with offline inventory and replay. Unchanged input costs zero calls. No service or installation.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9064",
@@ -1276,11 +1279,15 @@
       "needs": {}
     },
     "9422": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/9422#issuecomment-8187083082",
+        "https://github.com/aiur-team/aiur/issues/9422#issuecomment-8244781436"
+      ],
       "question": "On a clean project, which proposed changes belong to the full factory install and which must be absent for a one-component install?",
       "offered": true,
       "title": "V1 Aiur — one installation for the software factory",
       "scope": "Factory assembly",
-      "outcome": "Keep distribution and installation on hold. #10567 checks an inherited setting in the existing Setup example. The assembly decision and the independent host still need owner direction.",
+      "outcome": "December 29 approved local work after #9064 for the assigned maintainer. Compare core with one optional feature added and removed in a private offline consumer. Verify the caller. No publication or real install.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #9064",
@@ -1501,11 +1508,16 @@
       "needs": {}
     },
     "10291": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8284922356",
+        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8285002682",
+        "https://github.com/aiur-team/aiur/issues/10291#issuecomment-8289979410"
+      ],
       "question": "Which of the 20 linked steps still lacks independent proof that the promised change landed, and what would establish the missing game result?",
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "In two engines the switched-on package removed older lines after 41 and 11 seconds. The fallback stayed stale. #10295 and #10296 carry the remaining host questions.",
+      "outcome": "OGM PRs 5175 and 5176 landed. The review example was simulated. Preserve the existing writer. Still need a real Request, review version, visible game result and independent read. Keep #10295 and #10296 separate.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1519,7 +1531,7 @@
       "offered": true,
       "title": "Requests · keep one complete review when a creator rates several options",
       "scope": "OGM choices",
-      "outcome": "OGM #5172 uses saved native answers. Resolve the existing design references, preserve each note and name the exact approved version. The real Request is still missing.",
+      "outcome": "Resolve the exact design version for each review round and preserve its notes. A change to the OGM record needs an owner decision. Still missing a real Request.",
       "holds": [
         "Awaiting exact return files",
         "field · NUC - GM"
@@ -1532,7 +1544,7 @@
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
-      "outcome": "The fallback still shows withdrawn text. Confirm which snapshot, gap and reload action reached the package when valid row 182 disappeared. OGM #5144 tracks movement.",
+      "outcome": "Trace row 182 from package to fallback and identify the snapshot, gap and reload. The two switched-on runs removed older text after 41 and 11 seconds. The fallback stayed stale. OGM issue 5144 tracks this.",
       "holds": [
         "Awaiting exact return files",
         "PR #10728",
@@ -1582,11 +1594,14 @@
       "needs": {}
     },
     "10374": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10374#issuecomment-8286852442"
+      ],
       "question": "Which event proves the same turn was suspended when a later turn reuses its counter?",
       "offered": true,
       "title": "Runner · distinguish an acknowledged turn pause from a ticket hold or cancellation",
       "scope": "Runner pause",
-      "outcome": "#10729 landed. The local resume case preserves uncertainty on refusal. Keep independent evidence for the actual live adapter outstanding. No launch.",
+      "outcome": "#10729 passed the local pause and resume case. A live adapter still needs to distinguish the same suspended turn from a later turn. No launch.",
       "holds": [
         "field · project owner"
       ],
@@ -1650,7 +1665,7 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "#10789 passed 66 selected checks including BO-27. Check #10696 and #10768 for the installed report and exact confirmed half. Retain the field limits separately.",
+      "outcome": "Use the installed return #10696 and #10768 with the existing 66-check result for #10789. Keep field results separate and reconcile prior handbacks.",
       "holds": [
         "Waiting for #10696, #10768",
         "Check #10415 handback",
@@ -1664,13 +1679,14 @@
     },
     "10406": {
       "reports": [
-        "https://github.com/aiur-team/aiur/issues/10406#issuecomment-8272739323"
+        "https://github.com/aiur-team/aiur/issues/10406#issuecomment-8272739323",
+        "https://github.com/aiur-team/aiur/issues/10406#issuecomment-8286847621"
       ],
       "question": "Which exact receipt proves each profile field for the counted turn after the host restarts with a newer setup?",
       "offered": true,
       "title": "Runner · prove receipt of a coordinated worker profile before native dispatch",
       "scope": "Runner receiver",
-      "outcome": "The counted turn in #10704 landed. The installed receiver and remembered ceiling used simulated inputs. An authorized native receiver must still prove the same profile after restart. No launch.",
+      "outcome": "The counted turn in #10704 used simulated inputs. Retain the approved receiver check after restart with the exact profile and limit. No launch.",
       "holds": [
         "field · project owner"
       ],
@@ -1788,7 +1804,7 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "The third-finding and same-head receipt cases landed in #10723 and #10760. Verify the two together across both event delivery and an independent sweep.",
+      "outcome": "Settle #10708 and #10751 locally first. Compare event delivery with an independent sweep for a second unread repair then a third finding. Require a receipt for the current wait.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10708, #10751",
@@ -1799,13 +1815,16 @@
     },
     "10447": {
       "reports": [
-        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8273103573"
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8273103573",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289650398",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8289904850",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8290052094"
       ],
-      "question": "Which proposed checkout can be handed back from the current evidence, and which still needs the original worker to confirm it stopped?",
+      "question": "Which prerequisite still lacks a decision after its local return, and who owns the remaining field result?",
       "offered": true,
       "title": "Aiur V1 · Agent coordination and handoffs",
       "scope": "Handoffs",
-      "outcome": "Publish each current scope before proposing a writer. Keep findings on the PR. Reconcile outstanding requests and returns on the same desk. The outside trial is stopped. No outreach.",
+      "outcome": "Keep one published order and desk. Resolve returns before new assignments. Both proposed repairs on #10613 and #10800 are stopped. Retain #10559 pending PC. No outside trial or outreach.",
       "holds": [
         "Awaiting exact return files",
         "active · Codex"
@@ -1818,7 +1837,7 @@
       "offered": true,
       "title": "Homepage · keep the subtitle readable on phones",
       "scope": "Website layout",
-      "outcome": "Obtain the minimum text size decision. Measure the subtitle at 320 and 390 px with a longer line and large text. Verify the result in a preview on the website branch.",
+      "outcome": "Site owner to decide minimum size. The first line measured 10.2 and 11.4 CSS pixels at 320 and 390. Recheck with longer text, wrapping and large type in preview.",
       "holds": [
         "Awaiting exact return files",
         "Check #10392 handback",
@@ -1830,13 +1849,15 @@
     "10456": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8273185650",
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8286823144",
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8287037061",
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8288842875"
       ],
-      "question": "Does another user of the same desk moving its clock ahead stop a stale host from publishing?",
+      "question": "Which step after a verified return first lacks a durable handoff and a named reader on the released route?",
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "The owner stopped the trial. No outreach or pickup. Four internal returns were reconciled manually. A real public claim, fork draft, reader, original-author repair and second independent job remain unverified.",
+      "outcome": "The trial is stopped. A local two-job rehearsal used simulated GitHub. The project still owes a confirmed public start, fork draft, reader, author repair and second pickup. No outreach or live run.",
       "holds": [
         "assessment · Codex lead"
       ],
@@ -1870,13 +1891,14 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273371779",
         "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273421896",
-        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273527813"
+        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8273527813",
+        "https://github.com/aiur-team/aiur/issues/10461#issuecomment-8286842623"
       ],
       "question": "If a message was saved before a lost wake, what independent receipt lets a second process recover it without waking the worker twice?",
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "#10694 landed with a simulated endpoint. Check the actual receipt requirement separately from the local example. No live dispatch.",
+      "outcome": "#10694 used a simulated endpoint. Preserve the actual independent receipt check after a lost wake. No live dispatch.",
       "holds": [
         "assessment · integration"
       ],
@@ -1916,7 +1938,7 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Compare one returning worker on both routes using the landed cases for #10659 and #10757. Verify the same eligible scope and the same reason for a hold on a newly observed page.",
+      "outcome": "Have the lead settle the two local returns #10659 and #10757 once. Compare both routes on the same page after a linked PR changes. Preserve the first reservation. No new start.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10757, #10659",
@@ -1999,11 +2021,13 @@
       }
     },
     "10600": {
-      "question": "After V1 moves, can the same confirmed operation be distinguished from an unrelated or unresolved pickup without a second ledger?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10600#issuecomment-8286835326"
+      ],
       "offered": true,
       "title": "Donate · Report the Scheduler decision for a confirmed pickup after an unrelated landing",
       "scope": "Confirmed claim read",
-      "outcome": "The Scheduler answer in #10702 landed. Compare the result for each current pickup against #10602 and #10717. No claim release or host activation.",
+      "outcome": "#10702 landed. Lead to check local acceptance once. #10538 · Use the confirmed Scheduler answer after a landing in #10602 and #10717.",
       "holds": [
         "assessment · integration"
       ],
@@ -2050,13 +2074,14 @@
     "10613": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289407338",
-        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289488265"
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289488265",
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8289813504"
       ],
-      "question": "Can a failed save of a new screenshot edit let Send return the previous message when the words are identical?",
+      "question": "When the action promises to check only, which versions were actually sent and which attachment is visible after a later removal?",
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Generation 5 reconciled. The original author holds a local checkpoint at 6fd97914 and a separate unfinished draft. Keep both. Reconfirm the same five files on current V1 before repair. Two findings remain. No generation 6 issued.",
+      "outcome": "Generation 5 returned. Check only must never send the next edit. Preserve the unsaved picture and respect any later removal. Keep all three traces. The next generation is unconfirmed.",
       "holds": [
         "review · cloud-ci"
       ],
@@ -2073,14 +2098,16 @@
         "9288": 9939,
         "10560": 10579
       },
-      "ownerAction": "Only the returning writer with the clean five-file checkout at caac9fbe may continue. Work remains local pending independent review. Keep #10643 for the separate replay after landing."
+      "ownerAction": "Original author only. Preserve 6fd97914 and the separate unfinished draft. Fresh confirmation on current V1 and independent review required. Keep #10643 for the replay after landing."
     },
     "10634": {
-      "question": "Can a correction to the previous attempt change the current cost even when the settling attempt has no new row?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10634#issuecomment-8286840294"
+      ],
       "offered": true,
       "title": "Usage · Read an attempt at the current ledger position inside settlement",
       "scope": "Current Usage read",
-      "outcome": "#10649 landed. Verify the current ledger position after an older usage correction and preserve any uncertainty about the settling attempt.",
+      "outcome": "#10649 landed. Lead to check local acceptance once. #10291 · Read the corrected cost at settlement. Preserve uncertainty about the current attempt.",
       "holds": [
         "assessment · integration"
       ],
@@ -2122,11 +2149,13 @@
       }
     },
     "10659": {
-      "question": "If B has a PR for y and its ticket also needs x, may an earlier contributor take x when the project worker would skip it?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10659#issuecomment-8286825541"
+      ],
       "offered": true,
       "title": "Donate · Give Scheduler the linked file scopes of later tickets before the first choice",
       "scope": "Shared linked PR scopes",
-      "outcome": "#10669 landed. Check the linked-file case with #10488 when an open PR names only one file of another ticket.",
+      "outcome": "#10669 landed. Lead to check local acceptance once. #10488 · Compare the first eligible scope on both routes when a linked PR touches one file of a larger ticket.",
       "holds": [
         "assessment · integration"
       ],
@@ -2143,11 +2172,13 @@
       "ownerAction": "The existing contributor file rules reserve the pickup adapter for a project writer. The same comparison can be checked independently."
     },
     "10673": {
-      "question": "When a return gets ahead of a new session in the same checkout, can both commands report success?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10673#issuecomment-8286837696"
+      ],
       "offered": true,
       "title": "Donate · Keep a checkout return and a new session from succeeding at the same time",
       "scope": "Checkout handback",
-      "outcome": "#10678 landed. Verify the interrupted return and new session on the same checkout with #10494. Neither loss of a reply nor a restart can authorize another writer.",
+      "outcome": "#10678 landed. Lead to check local acceptance once. #10494 · Observe the interrupted handback and next session on one checkout.",
       "holds": [
         "assessment · integration"
       ],
@@ -2211,11 +2242,13 @@
       "ownerAction": "A project worker owns the package entry. The host supplies a scoped read of one consistent snapshot. The actual Inbox integration stays in #10414."
     },
     "10696": {
-      "question": "Can an unordered failure be forgotten after a later passing retry, or an old conflicting observation disappear when the current digest is selected?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10696#issuecomment-8286845187"
+      ],
       "offered": true,
       "title": "Tests and Verify · Pin the history of an unordered retry and a conflicting old report",
       "scope": "Installed evidence order",
-      "outcome": "#10703 landed. Compare the stored verdict with the separate Verify response on unordered failures and disputed old reports.",
+      "outcome": "#10703 landed. Lead to check local acceptance once. #10405 · Compare the independent Verify response for an unordered failure and an older disputed report.",
       "holds": [
         "assessment · integration"
       ],
@@ -2228,11 +2261,13 @@
       "ownerAction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
     },
     "10708": {
-      "question": "Can a third finding on one repair pass a reserved or delivered but unread second finding after restart?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10708#issuecomment-8286849946"
+      ],
       "offered": true,
       "title": "Triggers · Hold a third repair finding until the same writer reads the second",
       "scope": "Third repair finding",
-      "outcome": "#10723 landed. Confirm that #10437 cannot pass a third finding ahead of an unread second one. Keep the receipt test separate from a real wake.",
+      "outcome": "#10723 landed. Lead to check local acceptance once. #10437 · Show that a third finding waits until the writer reads the second, across event and sweep.",
       "holds": [
         "assessment · integration"
       ],
@@ -2254,7 +2289,7 @@
       "offered": true,
       "title": "Donate · Publish the shared continuation decision for a confirmed assignment in a local host replay",
       "scope": "Publish confirmed decisions",
-      "outcome": "#10587 and #10702 landed. Verify local publication of the existing Scheduler answer for one opted-in pickup, including a lost reply and an unrelated landing. The stopped trial excludes this feature.",
+      "outcome": "Confirm the local return on #10600. Compare the same opted-in claim after an unrelated landing and lost reply. The stopped trial excludes continuation.",
       "holds": [
         "Waiting for #10600",
         "waiting · project worker"
@@ -2294,11 +2329,13 @@
       }
     },
     "10735": {
-      "question": "When the checkout is already current but the queue is a commit behind, does a contributor retain the session and find the next permitted action?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10735#issuecomment-8286827872"
+      ],
       "offered": true,
       "title": "Donate · Continue permitted work when the published queue is one landing behind",
       "scope": "Wait for a queue refresh",
-      "outcome": "#10746 landed. Check the queue-lag guidance with #10487 from a current checkout, a pending request and an earlier checkout.",
+      "outcome": "#10746 landed. Lead to check guide acceptance once. #10487 · Walk a current, waiting and older checkout through the published refresh instructions.",
       "holds": [
         "assessment · integration"
       ],
@@ -2312,11 +2349,13 @@
       "ownerAction": "Project writer for contributor instructions. Owner decides on landing before shared file pickup."
     },
     "10740": {
-      "question": "Can an author still read feedback on the same open draft after V1 moves twice without treating it as permission to edit?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10740#issuecomment-8286830234"
+      ],
       "offered": true,
       "title": "Donate · Keep review feedback readable after an unrelated V1 landing",
       "scope": "Read an existing draft",
-      "outcome": "#10750 landed. Read the exact draft review after V1 moves. Confirm in #10602 that reading alone cannot resume editing.",
+      "outcome": "#10750 landed. Lead to check local acceptance once. #10602 · Read feedback after V1 moves. Verify a read alone cannot resume edits.",
       "holds": [
         "assessment · integration"
       ],
@@ -2333,11 +2372,13 @@
       "ownerAction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
     },
     "10741": {
-      "question": "If V1 advances between next and check, request or verify, can the agent identify a recoverable queue mismatch without acting on stale work?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10741#issuecomment-8286832788"
+      ],
       "offered": true,
       "title": "Donate · Distinguish a valid queue on another V1 revision from an unreadable queue",
       "scope": "Command refresh reason",
-      "outcome": "#10752 landed. Compare a valid page on an older commit with an incomplete page using #10735 guidance and #10602.",
+      "outcome": "#10752 landed. Lead to check local acceptance once. #10602 · Show a recoverable mismatch for a valid older page and a distinct response for missing facts.",
       "holds": [
         "assessment · integration"
       ],
@@ -2354,11 +2395,13 @@
       "ownerAction": "Only a project writer can change the Donate helper. Owner review before landing. No change to contributor terms."
     },
     "10751": {
-      "question": "After the same writer parks again on a new head, can the previous wait’s consumed receipt make an unread follow-up look read?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10751#issuecomment-8286854886"
+      ],
       "offered": true,
       "title": "Review delivery · Read each repair receipt against the current wait after a writer parks again",
       "scope": "Reused finding on a new wait",
-      "outcome": "#10760 landed. Confirm #10437 requires the correct receipt for the second wait even for the same finding and the same author.",
+      "outcome": "#10760 landed. Lead to check local acceptance once. #10437 · Require the receipt for the new wait even when the writer and finding are unchanged.",
       "holds": [
         "assessment · integration"
       ],
@@ -2379,11 +2422,10 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10753#issuecomment-8289557724"
       ],
-      "question": "After an interrupted pass, does the last page preserve an earlier unresolved start, its history and every outstanding gap?",
       "offered": true,
       "title": "Runner · Resume an unfinished attention pass with its open rows and gaps intact",
       "scope": "Attention pass recovery",
-      "outcome": "#10761 landed at 0e93c503. Generation 4 reconciled. The local restart and lost-reply cases passed. Check consumption by the actual Inbox source and the host’s history observation under #10414.",
+      "outcome": "#10761 landed. Lead to check local acceptance once. #10414 · Compare the recovered history and gaps with the real Inbox source after an interrupted pass.",
       "holds": [
         "assessment · integration"
       ],
@@ -2422,11 +2464,13 @@
       "ownerAction": "Project writer on the installed case. Have a separate reader check the episode counts and the reloaded observations."
     },
     "10757": {
-      "question": "What happens if the first worker is reserved and a new PR claims the next ticket or a paired ticket before the second reservation?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10757#issuecomment-8285155510"
+      ],
       "offered": true,
       "title": "Scheduler · Recheck linked pull requests that appear during the same assignment pass",
       "scope": "New PR between selections",
-      "outcome": "The new-PR case landed in #10804. Verify the current pass in #10488 when a PR arrives after one reservation and when it has no ticket link.",
+      "outcome": "#10804 landed. Lead to check local acceptance once. #10488 · Compare both routes when a linked or unlinked PR arrives between two choices. Keep #10797 paused.",
       "holds": [
         "assessment · integration"
       ],
@@ -2450,7 +2494,7 @@
       "offered": true,
       "title": "Scheduler · Read the published title and question for every worker, including held work",
       "scope": "Shared ticket descriptions",
-      "outcome": "#10783 returned at 37ff8188. The shared read shows all 96 titles on .120. Retire the old parsing in #10770 after landing.",
+      "outcome": "PR #10783 at 37ff8188 showed 96 titles on .120. Compare the released reader with every title, question and report on one revision. Share the result with #10770 after landing.",
       "holds": [
         "PR #10783",
         "review · cloud-proof"
@@ -2532,11 +2576,13 @@
       }
     },
     "10775": {
-      "question": "When a ready signal or the first reply is lost, how many times does the intended reviewer actually receive the turn after restart?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10775#issuecomment-8286857360"
+      ],
       "offered": true,
       "title": "Review · Follow a recovered ready event through the installed reviewer session",
       "scope": "Review after restart",
-      "outcome": "#10785 landed. Verify the recovered reviewer session with #10380. Identify the next owner if no live receiver can accept it.",
+      "outcome": "#10785 landed. Lead to check local acceptance once. #10380 · Name the live reader and follow one ready signal through a restart and repair.",
       "holds": [
         "assessment · integration"
       ],
@@ -2576,11 +2622,13 @@
       "ownerAction": "Project CI writer. The owner decides on this revision."
     },
     "10782": {
-      "question": "When only the second promise changes on a ticket with two similar needs, what exactly does the worker receive on its next turn?",
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10782#issuecomment-8286859868"
+      ],
       "offered": true,
       "title": "Intake · Deliver every corrected check to the same installed worker on a shared ticket",
       "scope": "Multi-outcome handoff",
-      "outcome": "#10793 landed. Confirm both current checks survive a later correction on the actual #10408 handoff. Uncertain delivery remains unresolved.",
+      "outcome": "#10793 landed. Lead to check local acceptance once. #10408 · Show both current checks reach the worker after one promise changes.",
       "holds": [
         "assessment · Intake owner"
       ],
@@ -2676,11 +2724,10 @@
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10796#issuecomment-8289564672"
       ],
-      "question": "Can two reports and one lost reply raise only the filed repair, without spending the increase on the original ticket?",
       "offered": true,
       "title": "Build Queue · Apply a repair’s one priority increase to the filed ticket and its current generation",
       "scope": "Filed repair priority",
-      "outcome": "#10802 landed at 7ebaf78b. Generation 2 reconciled. The filed ticket rose once with simulated host records. Check real Tracker decisions and worker delivery under #10236.",
+      "outcome": "#10802 landed. Lead to check local acceptance once. #10236 · Follow one real Tracker filing and delivery. Only the filed repair may rise once.",
       "holds": [
         "assessment · integration"
       ],
@@ -2704,7 +2751,7 @@
       "offered": true,
       "title": "Scheduler · Recheck competing PRs and reopened prerequisites before a confirmed worker continues",
       "scope": "Changed facts after confirmation",
-      "outcome": "#10757 landed. Preserve the requested pause pending the continuation decision. Distinguish a confirmed conflicting PR or reopened input from missing evidence.",
+      "outcome": "Record #10757’s local result once. Keep the owner pause on continuation. Distinguish a confirmed conflict or reopened input from missing evidence.",
       "holds": [
         "Waiting for #10757",
         "waiting · project owner"
@@ -2734,7 +2781,7 @@
       "offered": true,
       "title": "BO-36 · Align the active Inbox acceptance text with confirmed replacements and preserve the filed ticket",
       "scope": "Inbox acceptance rule",
-      "outcome": "Generation 1 reconciled. Correct the gap wording on #10806 with its author under fresh confirmation. Distinguish a missing row from conflicting copies. Check the #10794 limit and preserve the original filing.",
+      "outcome": "Generation 1 returned. Preserve 704380ac and the author’s draft #10806. Separate a missing row from conflicting copies and compare #10794. The next generation is unconfirmed.",
       "holds": [
         "PR #10806",
         "review · cloud-request"
