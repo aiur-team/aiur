@@ -9,7 +9,7 @@ type Departure = Extract<Resolution, { kind: 'left' }>
 type Claim = { commit: string, keys: readonly string[], members: Submission['members'] }
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
-  claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a key missing from the record.
+  claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued.
   departure?: Departure // An exit that contradicts a reported landing.
 }
 
@@ -200,16 +200,19 @@ function landingClaims({ history, mappings, admissions }: LandingRead) {
   return claims
 }
 
-// Save a claim with each exact admission it names. Keep a claim for an unknown key with the request that received it.
+// Save a claim with each exact admission it names. While one is missing or awaits its reply, the reader keeps the claim too.
 function rememberClaims(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
   for (const { commit, admissions, members } of landingClaims(read)) {
     const keys = admissions.map(a => a.key)
-    const exact = admissions.every(a => {
+    const queued = admissions.flatMap(a => {
       const observation = operations.get(a.key)?.observation
-      return observation?.kind === 'queued' && same(submission(observation), a)
+      return observation?.kind === 'queued' ? [{ key: a.key, exact: same(submission(observation), a) }] : []
     })
-    if (!exact && (keys.length > 1 || keys[0] === original.key)) continue
-    for (const key of exact ? keys : [original.key]) {
+    // Evidence for a changed admission belongs to nobody here.
+    if (queued.some(({ exact }) => !exact)) continue
+    const holders = new Set(queued.map(({ key }) => key))
+    if (queued.length < keys.length) holders.add(original.key)
+    for (const key of holders) {
       const row = operations.get(key)!, claim = { commit, keys, members }, saved = claimsOf(key, row)
       if (!saved.some(old => same(old, claim))) row.claims = [...saved, claim]
     }
@@ -236,17 +239,27 @@ function credit(operations: QueueRecord['operations'], current: Operation, { ori
   if (result.kind !== 'left' || !current.associatedAt) current.settlement = result
 }
 
-// Save what every read reported before crediting any of it. Otherwise the first read would win.
+function unchanged(operations: QueueRecord['operations'], { original, observation }: Seen) {
+  const row = operations.get(original.key)
+  if (row && same(row.observation, observation)) return row
+}
+
+// Save each report as it arrives. A later read that hangs cannot lose it.
+function remember(store: QueueStore, item: Seen) {
+  store.transact(({ operations }) => {
+    if (!unchanged(operations, item)) return
+    rememberClaims(operations, item.original, item.read)
+    rememberMembership(operations, item.original, item.read)
+  })
+}
+
+// Credit only after every read has reported. Otherwise the first read would win.
 function settle(store: QueueStore, seen: readonly Seen[]) {
   store.transact(({ operations }) => {
     const current = seen.flatMap(item => {
-      const row = operations.get(item.original.key)
-      return row && same(row.observation, item.observation) ? [{ item, row }] : []
+      const row = unchanged(operations, item)
+      return row ? [{ item, row }] : []
     })
-    for (const { item: { original, read } } of current) {
-      rememberClaims(operations, original, read)
-      rememberMembership(operations, original, read)
-    }
     for (const { item, row } of current) rememberExit(item.original.key, row, item)
     const contested = contests(operations)
     for (const { item, row } of current)
@@ -271,6 +284,7 @@ function line(key: string, row: Operation, claims?: readonly Claim[]): QueueLine
 /**
  * Recover original submissions by lookup and reconcile their target history before any new admissions.
  * @param next - Explicit requests with current approval and checks. Pass an empty list to observe only.
+ * The host must bound each read. One that never returns keeps this pass from crediting or sending anything.
  * @returns Saved outcomes and any unsent requests. An exit never closes or resubmits a pull request.
  */
 export async function resumeQueue(store: QueueStore, host: QueueHost, next: readonly ReviewRequest[]): Promise<QueueLine[]> {
@@ -282,7 +296,9 @@ export async function resumeQueue(store: QueueStore, host: QueueHost, next: read
     const observation = row.observation.kind === 'queued' ? row.observation
       : await enqueueReviewed(row.request, writer(store, host, row.request, true))
     const read = observation.kind === 'queued' && await look(host, observation)
-    if (read) seen.push(read)
+    if (!read) continue
+    remember(store, read)
+    seen.push(read)
   }
   if (seen.length) settle(store, seen)
   const refused: QueueLine[] = []

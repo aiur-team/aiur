@@ -50,7 +50,7 @@ function queue() {
     await observe(() => undefined)
     reads.length = 0
   }
-  return { observe, start, sent, reads, plan: (key: string) => plans.get(key)!, record: () => deserialize(saved) as QueueRecord }
+  return { store, observe, start, sent, reads, plan: (key: string) => plans.get(key)!, record: () => deserialize(saved) as QueueRecord }
 }
 
 const history = (commit: string, base = 'M') => ({ ...target, path: [{ parent: base, commit, tree: 'tree-' + commit }], tip: commit })
@@ -234,12 +234,54 @@ test('finished history is never read from the host again, and one saved before c
 })
 
 test('evidence for a changed admission is no claim, so it cannot contest an exact one', async () => {
-  for (const grouped of [false, true]) {
+  for (const changedRow of ['own', 'group', 'neighbor']) {
     const q = queue()
     await q.start(ask('8', [8]), ask('9', [9]), ask('40', [40]))
     const changed = (key: string) => ({ ...q.plan(key), proofRefs: ['replaced'] })
-    await q.observe(key => key !== '8' ? undefined : grouped ? joined([changed('9'), q.plan('8')]) : landed(row(changed('8'))))
+    await q.observe(key => key !== '8' ? undefined
+      : changedRow === 'group' ? joined([changed('9'), q.plan('8')]) : landed(row(changed(changedRow === 'own' ? '8' : '9'))))
     const lines = await q.observe(key => key === '40' ? landed(row(q.plan('40'))) : undefined)
-    assert.deepEqual(states(lines), ['8 queued', '9 queued', '40 landed'])
+    assert.deepEqual(states(lines), ['8 queued', '9 queued', '40 landed'], changedRow)
   }
+})
+
+test('a group with a request outside this record still claims its commit, in both orders', async () => {
+  for (const order of [['8', '40'], ['40', '8']]) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    const missing = { ...q.plan('8'), key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }
+    let lines: QueueLine[] = []
+    for (const turn of order) lines = await q.observe(key => key !== turn ? undefined
+      : key === '8' ? joined([missing, q.plan('8')]) : landed(row(q.plan('40'))))
+    assert.deepEqual(states(lines), ['8 contested', '40 contested'], order.join())
+  }
+})
+
+test('a claim for a request whose reply is still missing is kept until that request is recovered', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  const exact = q.plan('40'), store = q.store
+  // The provider accepted 40, but this record has not seen its entry yet.
+  store.transact(({ operations }) => {
+    const row = operations.get('40')!
+    operations.set('40', { ...row, observation: { kind: 'uncertain', intent: row.observation.intent } })
+  })
+  await q.observe(() => landed(row(exact)))
+  assert.deepEqual(states(await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)), ['8 contested', '40 uncertain'])
+})
+
+test('a read that never returns delays credit, but every earlier claim is already saved', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  const asked = Promise.withResolvers<void>()
+  void q.observe(key => {
+    if (key === '8') return landed(row(q.plan('8')))
+    asked.resolve()
+    return new Promise<Read>(() => {})
+  })
+  await asked.promise
+  assert.equal(q.record().operations.get('8')!.settlement?.kind, undefined)
+  assert.equal(q.record().operations.get('8')!.associatedAt, 'S')
+  const lines = await q.observe(key => key === '40' ? landed(row(q.plan('40'))) : undefined)
+  assert.deepEqual(states(lines), ['8 contested', '40 contested'])
 })
