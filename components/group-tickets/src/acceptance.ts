@@ -161,22 +161,24 @@ const placeOf = (facts?: Facts) => facts?.kind === 'live' ? facts.serving ?? fac
 /**
  * The targets, revisions and runs that these facts describe in two ways. One revision of a target has one build, one list of changes and one switch for each
  * audience. In one place, one receipt names one run, as `clash` in repair.ts says. Its start time is not known here.
- * `all` has every reading, because a second reading cannot take back the first one. `present` has the ones that count for their step, at most one for each.
- * They must be from one revision, and nobody may have read a later one.
+ * `steps` has every reading of each step, because a second reading cannot take back the first one. The last revisions that the steps saw must be the same one.
+ * A reading of a step from before its last revision is history.
  */
-function contradicted(all: readonly Facts[], present: readonly Facts[]) {
+function contradicted(steps: readonly (readonly Facts[])[]) {
   const known = new Map<string, unknown>(), found = new Set<string>()
   const say = (about: string, field: string, value: unknown) => {
     const name = placed(about, field)
     if (!known.has(name)) known.set(name, value)
     else if (!same(known.get(name), value)) found.add(about)
   }
-  const places = present.flatMap(facts => placeOf(facts) ?? [])
-  for (const facts of all) {
+  for (const readings of steps) {
+    // A step has one target.
+    const places = readings.flatMap(facts => placeOf(facts) ?? [])
+    if (places.length) say(placed(places[0].target), 'at', Math.max(...places.map(({ at }) => at)))
+  }
+  for (const facts of steps.flat()) {
     const place = placeOf(facts)
     if (facts.kind !== 'live' || !place) continue
-    // A reading of a later revision shows that the target has moved on. An earlier one is history.
-    if (places.some(({ target, at }) => target === place.target && at < place.at)) found.add(placed(place.target))
     const { serving, exposure, use } = facts, revision = placed(place.target, String(place.at))
     if (serving ?? use) say(revision, 'build', (serving ?? use)!.build)
     if (serving) say(revision, 'changes', new Set(serving.changes))
@@ -217,7 +219,7 @@ export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly E
     return agreed ? [[key(row), { end: agreed.end, all: readings(row, agreed, evidence), ...assess(row, agreed, evidence) }] as const] : []
   }))
   // Facts that do not match their own step say nothing here. An incomplete read still counts.
-  const split = contradicted([...found.values()].flatMap(({ all }) => all), [...found.values()].flatMap(({ verdict, facts }) => facts && (verdict.met !== null || verdict.reason === 'no evidence') ? [facts] : []))
+  const split = contradicted([...found.values()].map(({ all }) => all))
   const steps = set.steps.flatMap((row): StepResult[] => {
     if (row.status === 'replaced' || row.status === 'withdrawn') return []
     const step = identity(row), judged = found.get(key(row))
