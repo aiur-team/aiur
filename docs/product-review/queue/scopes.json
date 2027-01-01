@@ -191,17 +191,6 @@
       "10409": 10520
     }
   },
-  "10508": {
-    "files": [
-      "components/group-queue/test/repeat-priority.test.ts"
-    ],
-    "needs": {
-      "9089": 9476,
-      "9094": 9897,
-      "9168": 9700,
-      "9169": 9720
-    }
-  },
   "10509": {
     "files": [
       "components/group-tickets/src/provisional-delivery.test.ts"
@@ -395,6 +384,60 @@
       "9195": 9662,
       "9244": 9671,
       "9245": 9671
+    }
+  },
+  "10557": {
+    "files": [
+      "components/donate/examples/listener.mts",
+      "components/donate/examples/listener.test.mts"
+    ],
+    "needs": {
+      "9140": 9438,
+      "9141": 9656,
+      "9144": 9659,
+      "9251": 9444,
+      "9252": 9529,
+      "10522": 10529
+    },
+    "ownerAction": "The shared contributor reader reserves changes to Donate itself for a project worker. Outside contributors can verify the listener decision offline."
+  },
+  "10558": {
+    "files": [
+      "components/group-triggers/examples/promise-source.mts",
+      "components/group-triggers/examples/promise-source.test.mts"
+    ],
+    "needs": {
+      "9092": 9453,
+      "9093": 9897,
+      "9127": 9539,
+      "9128": 9548,
+      "10507": 10550
+    }
+  },
+  "10559": {
+    "files": [
+      "components/dashboard/src/build-ticket-views.ts",
+      "components/dashboard/build-ticket-map.test.ts"
+    ],
+    "needs": {
+      "9244": 9671,
+      "9245": 9671,
+      "9255": 9657,
+      "9284": 9694,
+      "9285": 9934
+    }
+  },
+  "10560": {
+    "files": [
+      "components/conversation-widget/examples/game-editor.ts",
+      "components/conversation-widget/examples/game-editor.test.ts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9118": 9532,
+      "9119": 9894,
+      "9288": 9939
     }
   }
 }

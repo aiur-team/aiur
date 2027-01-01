@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.43",
-  "base": "f6d64dd4000395c289d01bc81764b7b8752d461b",
-  "taken": "2027-01-01 07:04:24 UTC",
+  "revision": "2027-01-01.44",
+  "base": "fb754755dded6b9dc1a2a4757762f06d7f4e166b",
+  "taken": "2027-01-01 07:14:13 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 96,
+    "queued": 99,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -30,6 +30,7 @@
     "10540",
     "10553",
     "10554",
+    "10557",
     "10447",
     "10488",
     "10538",
@@ -52,7 +53,6 @@
     "10415",
     "10153",
     "10506",
-    "10508",
     "10509",
     "10510",
     "10511",
@@ -63,6 +63,9 @@
     "10542",
     "10544",
     "10555",
+    "10558",
+    "10559",
+    "10560",
     "10458",
     "10459",
     "10376",
@@ -126,6 +129,8 @@
     "10291",
     "10543",
     "10540",
+    "10553",
+    "10554",
     "10447",
     "10488",
     "10538",
@@ -148,7 +153,6 @@
     "10415",
     "10153",
     "10506",
-    "10508",
     "10509",
     "10544",
     "10555",
@@ -273,7 +277,6 @@
     "10497": 3,
     "10498": 3,
     "10506": 2,
-    "10508": 2,
     "10509": 2,
     "10510": 2,
     "10511": 2,
@@ -290,7 +293,11 @@
     "10544": 2,
     "10553": 1,
     "10554": 1,
-    "10555": 2
+    "10555": 2,
+    "10557": 1,
+    "10558": 2,
+    "10559": 2,
+    "10560": 2
   },
   "waves": [
     [
@@ -329,7 +336,6 @@
       "10497",
       "10498",
       "10506",
-      "10508",
       "10509",
       "10510",
       "10511",
@@ -345,6 +351,10 @@
       "10553",
       "10554",
       "10555",
+      "10557",
+      "10558",
+      "10559",
+      "10560",
       "9318",
       "9321",
       "9349",
@@ -1677,7 +1687,7 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "#10515 and #10536 cover lost booking and readback. Demonstrate late consumption with missed still visible and the actual lost wake under #10461.",
+      "outcome": "#10554 owns late, persisted consumption. Keep the real lost wake and field check under #10461.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -1721,7 +1731,7 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Keep the two-return cap and the original time limit across restart. Count only verified drafts. Require a joint check with #10494 before any rollout.",
+      "outcome": "Keep publication on the validated page and version. Repeat the bounded host exercise with the final #10494 revision. No live trial.",
       "holds": [
         "PR #10534",
         "active · Cloud A"
@@ -1825,9 +1835,9 @@
       ],
       "question": "Does the current consumer see the replacement value when the work key stays unchanged? Keep any edits with the original writer.",
       "offered": true,
-      "title": "[V1 verification] Request Intake — Can a changed need still count as covered?",
+      "title": "Intake · Verify the worker receives a replacement need when the work key stays the same",
       "scope": "Request Intake",
-      "outcome": "Check the changed need after #10439. Preserve one work key and show that the worker actually receives the replacement before taking action.",
+      "outcome": "Red to blue to red left contradictory needs. After #10439, verify that the worker reads the replacement and the unrelated ticket stays intact.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10408",
@@ -1904,7 +1914,7 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "#10533 fixed earlier guidance. Recheck the current order at decision, interrupted desk returns and a moving draft before trial credit.",
+      "outcome": "Recheck both late regression tests, then the joint two-caller run before any rollout.",
       "holds": [
         "PR #10533",
         "active · Cloud B"
@@ -1967,7 +1977,7 @@
       "offered": true,
       "title": "Attention Inbox · Recover a changed answer behind the previous scan position",
       "scope": "Answer recovery",
-      "outcome": "Replace an answer behind a cursor. Recover it after coordinator restart with equal totals, a fresh scan and one current handoff.",
+      "outcome": "The held release, exact stale routes and replacement during take are covered in #10552. Await final reread and landed confirmation.",
       "holds": [
         "PR #10552",
         "review · Cloud E"
@@ -1983,29 +1993,6 @@
         "10409": 10520
       }
     },
-    "10508": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10508#issuecomment-8274251759"
-      ],
-      "question": "Can two identical queue permutations lead to different correct decisions about raising a repair?",
-      "offered": true,
-      "title": "Build Queue · Honor the editor’s intended move when the same repair returns",
-      "scope": "Repeat priority",
-      "outcome": "Reach the same order by moving different tickets. Preserve the intended move across restart, rollback and retry of an acknowledged repeat.",
-      "holds": [
-        "PR #10551",
-        "review · Cloud C"
-      ],
-      "files": [
-        "components/group-queue/test/repeat-priority.test.ts"
-      ],
-      "needs": {
-        "9089": 9476,
-        "9094": 9897,
-        "9168": 9700,
-        "9169": 9720
-      }
-    },
     "10509": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10509#issuecomment-8274267780"
@@ -2016,7 +2003,8 @@
       "scope": "Correction evidence",
       "outcome": "Carry a changed answer through acceptance. Preserve the original and require current evidence even if a later choice returns to A.",
       "holds": [
-        "active · PC-Aiurv1"
+        "PR #10556",
+        "review · PC-Aiurv1"
       ],
       "files": [
         "components/group-tickets/src/provisional-delivery.test.ts"
@@ -2197,10 +2185,10 @@
       "offered": true,
       "title": "Workflow · Prove the next writer consumed the specific design the creator chose",
       "scope": "Approved design input",
-      "outcome": "Choose B, then A with reused labels. Have the receiving writer measure the actual digest. Recheck the decision and artifact across restart.",
+      "outcome": "Keep the original host intent across a lost order and a lost reply. Use the independently measured design. Hold another round until settled.",
       "holds": [
         "PR #10549",
-        "review · Cloud F"
+        "active · Cloud F"
       ],
       "files": [
         "components/group-workflow/examples/chosen-input.mts",
@@ -2297,12 +2285,17 @@
       "ownerAction": "A maintainer regenerates the public index at the chosen revision before a site pin."
     },
     "10553": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10553#issuecomment-8275570056"
+      ],
       "question": "Can a second planning pass put a different job on a worker who still holds an earlier claim?",
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
       "outcome": "Reconcile offered workers against Work Claims before and during the shared Scheduler decision. Keep a busy writer out and admit a free peer.",
-      "holds": [],
+      "holds": [
+        "active · Cloud C"
+      ],
       "files": [
         "components/group-scheduler/examples/available.mts",
         "components/group-scheduler/examples/available.test.mts"
@@ -2313,12 +2306,17 @@
       }
     },
     "10554": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10554#issuecomment-8275570318"
+      ],
       "question": "After the current view sees a late read, can the same repair reopen when the next observation is empty?",
       "offered": true,
       "title": "Triggers · Save a late writer read before deciding which repair is still open",
       "scope": "Saved repair reads",
       "outcome": "Save a late read through the existing delivery operation. Reopen SQLite and retain both the missed deadline and actual consumption.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/group-triggers/examples/repair-receipts.mts",
         "components/group-triggers/examples/repair-receipts.test.mts"
@@ -2331,6 +2329,9 @@
       }
     },
     "10555": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10555#issuecomment-8275570596"
+      ],
       "question": "What does the Commands reader return when a whole review and scalar question are both open?",
       "offered": true,
       "title": "Dashboard · Preserve the project when counting a creator review in Commands",
@@ -2349,6 +2350,84 @@
         "9195": 9662,
         "9244": 9671,
         "9245": 9671
+      }
+    },
+    "10557": {
+      "question": "Can a short reset or another workspace accidentally restart a fully used weekly allowance?",
+      "offered": true,
+      "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
+      "scope": "Donor listener",
+      "outcome": "Use one supplied listener tick to check consent and remaining weekly allowance across workspaces. Preserve Listener and Usage ownership.",
+      "holds": [],
+      "files": [
+        "components/donate/examples/listener.mts",
+        "components/donate/examples/listener.test.mts"
+      ],
+      "needs": {
+        "9140": 9438,
+        "9141": 9656,
+        "9144": 9659,
+        "9251": 9444,
+        "9252": 9529,
+        "10522": 10529
+      },
+      "ownerAction": "The shared contributor reader reserves changes to Donate itself for a project worker. Outside contributors can verify the listener decision offline."
+    },
+    "10558": {
+      "question": "Can a new obligation be missed when it keeps the original work key, attempt and recovery answer?",
+      "offered": true,
+      "title": "Triggers · Report a corrected obligation even when the work key stays the same",
+      "scope": "Promise corrections",
+      "outcome": "Track a correction by ticket generation and outcome version even with unchanged work key. Reopen an audit around a missed day and lost response.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/promise-source.mts",
+        "components/group-triggers/examples/promise-source.test.mts"
+      ],
+      "needs": {
+        "9092": 9453,
+        "9093": 9897,
+        "9127": 9539,
+        "9128": 9548,
+        "10507": 10550
+      }
+    },
+    "10559": {
+      "question": "Can a partial or withdrawn transcript claim there were never any entries?",
+      "offered": true,
+      "title": "Dashboard · Distinguish unavailable ticket history from a verified empty transcript",
+      "scope": "History coverage",
+      "outcome": "Display an empty transcript only on confirmed complete history. Restore the usable page after missing or withdrawn rows.",
+      "holds": [],
+      "files": [
+        "components/dashboard/src/build-ticket-views.ts",
+        "components/dashboard/build-ticket-map.test.ts"
+      ],
+      "needs": {
+        "9244": 9671,
+        "9245": 9671,
+        "9255": 9657,
+        "9284": 9694,
+        "9285": 9934
+      }
+    },
+    "10560": {
+      "question": "Can the game editor show the creator’s full review rather than saying a valid saved answer is unavailable?",
+      "offered": true,
+      "title": "Conversation · Display the full saved creator review beside the game chat",
+      "scope": "Review in game chat",
+      "outcome": "Use the existing review renderer to show the saved review in the editor chat. Keep the draft, screenshot and scalar writer intact.",
+      "holds": [],
+      "files": [
+        "components/conversation-widget/examples/game-editor.ts",
+        "components/conversation-widget/examples/game-editor.test.ts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9118": 9532,
+        "9119": 9894,
+        "9288": 9939
       }
     }
   }
