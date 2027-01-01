@@ -1,5 +1,5 @@
 # issue|priority|writer scope|state|owner|requires (additional)|next outcome|independent acceptance question (optional)
-10456|1|Bounded pickup host|code|eligible maintainer||Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Join #10493 and #10494 before a two-ticket trial.|Can the same host recover an edit between pages and an interrupted delivery without a second comment register?
+10456|1|Bounded pickup host|active|Cloud A||Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Join #10493 and #10494 before a two-ticket trial.|Can the same host recover an edit between pages and an interrupted delivery without a second comment register?
 10488|1|Shared Scheduler|waiting|Cloud lead|10494|#10490 landed. Observe two real workers using the same desk, ranking and pair checks after #10494. Keep controls for an independent job and a changed page.|Does the desk recheck the same first eligible job as the two discovery callers when priority changes between reading and reserving?
 10494|1|Contributor adapter|active|Cloud B||Withdraw a stale request before the next pickup. Use landed #10490 and after #10493 compare both real callers on one desk through restart. No extra ranking or claim store.|Does a withdrawal that arrives just before or just after confirmation result in at most one live writer?
 10493|1|Work Claims view|reserved|Codex||Read every unresolved assignment and last generation directly from the desk. Compare two readers across expiry, release and restart.
@@ -74,7 +74,7 @@
 10107|4|V0 lifecycle CI|legacy|main owner||Repeat the contended writer measurement under the original load. Show why the deadline was missed before tuning it.
 10133|4|Design export|review|site owner||Reconcile main PR #10132 against the current canvas. Preserve a readable, versioned export and the original source.
 10447|1|Handoffs|active|Codex||Collect short acknowledgements, original checkout returns and next owners. Keep PR findings on the PR. Reconcile every outstanding claim before replacement.
-10461|1|Repair delivery|reserved|PC-Aiurv1||Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.
+10461|1|Repair delivery|code|eligible maintainer||Split the lost-repair case into its own installed test. Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.
 10458|2|Build Order test|check|available worker||Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.
 10459|2|Ticket example|check|available worker||Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.
 10460|3|Handover example|check|available worker||Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.

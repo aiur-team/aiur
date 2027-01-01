@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.21",
+  "revision": "2027-01-01.22",
   "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
-  "taken": "2027-01-01 05:19:51 UTC",
+  "taken": "2027-01-01 05:21:24 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -96,6 +96,7 @@
     "9343"
   ],
   "holds": [
+    "10456",
     "10494",
     "10493",
     "10487",
@@ -110,7 +111,6 @@
     "10404",
     "10291",
     "10447",
-    "10461",
     "10488",
     "10380",
     "10414",
@@ -1697,7 +1697,9 @@
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
       "outcome": "Read comments through Repo Events, recover interrupted delivery and count only verified recorded returns in local tests. Join #10493 and #10494 before a two-ticket trial.",
-      "holds": [],
+      "holds": [
+        "active · Cloud A"
+      ],
       "files": [
         "components/donate/host.mts",
         "components/donate/host.test.mts",
@@ -1771,15 +1773,13 @@
       "offered": true,
       "title": "Triggers · recover a repair whose caller died before booking or before the wake",
       "scope": "Repair delivery",
-      "outcome": "Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.",
-      "holds": [
-        "reserved · PC-Aiurv1"
-      ],
+      "outcome": "Split the lost-repair case into its own installed test. Part 1 only. Finish the same repair booking under the destination lock. Preserve the first deadline and fail closed without the guarantee. Part 2 waits for #10417 and a delivery decision.",
+      "holds": [],
       "files": [
         "components/group-triggers/review.ts",
         "components/group-triggers/review.test.ts",
         "components/group-triggers/examples/REVIEW.md",
-        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+        "scripts/packages/cases/lost-repair.handoff.test.mjs"
       ],
       "needs": {
         "9128": 9548,
