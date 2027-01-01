@@ -7,6 +7,7 @@ export { probeDue, spend } from './BO-02/allowance.mts'
 // components/github-access/src and test/cache-race.mts.
 // Domain of the cache: one resource, texts A and B, one edit, two accounts of which one can lose access, two requests in flight, every order.
 // Domain of the allowance: five calls (two actors, one sweep, two pools), 0 to 3 core requests known or unknown, one GraphQL point, a reply that takes longer than a minute, every order in one window.
+// Domain of the wait: one refusal on a fixed clock in whole seconds, with a delay, a reset and a remaining count that are each absent or known.
 export const contract = {
   owner: 'BO-02',
   scope: 'Reads of one GitHub resource by two accounts around one edit, and the shared request allowance they spend.',
@@ -24,6 +25,7 @@ export const contract = {
     'Copies and shared requests stay inside one account, and end with its access.',
     'With a known allowance no admitted call finds it empty. An unknown allowance permits one call at a time, and one more only after the last one had no reply for 60 seconds.',
     'A call without a reply stays charged until its reply. A late reply returns only what that call itself had reserved, once.',
+    'A reset at or before now is no hint. Without a delay the wait is then 60 seconds, unless the refusal reports an empty pool, which that reset has refilled.',
     'A header never returns allowance to calls already admitted. Core requests and GraphQL points are never mixed.',
   ],
   progress: 'After a settled edit, one refresh with access and allowance makes the new text reusable. An edit that vanished without a reply keeps the copy blocked until an owner settles it, while live reads still work.',
@@ -31,6 +33,7 @@ export const contract = {
     'Real argument parsing by gh, GitHub validators and header timing (fixture tests and a live check).',
     'Which other resources an edit changes, such as a list that contains the issue.',
     'A second quota window, and a call that has no reply for an hour. The merged code (admission.ts) then drops its charge and refuses its late reply as invalid.',
+    'Whether GitHub reports a true delay, reset or count, a clock that differs from GitHub, damaged or negative values, and a second refusal.',
     'When to refresh (BO-17), what an issue means (BO-07) and whether to land (BO-11).',
   ],
   tickets: {
@@ -229,14 +232,72 @@ test('BO-02 bounded: a copy is reused only below both age limits', () => {
   assert.deepEqual([reusable(29_000, 30_000), reusable(30_000, 30_000), reusable(29_000, 30_000, 5_000)], [true, false, false])
 })
 
+export type WeakerWait = 'an elapsed reset counts' | 'now counts as ahead' | 'an empty pool gets the default' | 'a reset counts while allowance is left' | 'zero means no delay'
 // Wait for the latest hint. A reset says nothing about a refusal while allowance is left.
-export function waitUntil(now: number, hint: { retryAfter?: number, resetAt?: number, left?: number }) {
-  const reset = hint.left ? undefined : hint.resetAt
-  return Math.max(reset ?? 0, now + (hint.retryAfter ?? (reset === undefined ? 60 : 0)))
+// A reset that has passed says only that an empty pool is full again. It does not explain any other refusal.
+export function waitUntil(now: number, hint: { retryAfter?: number, resetAt?: number, left?: number }, weaker?: WeakerWait) {
+  const reset = hint.left && weaker !== 'a reset counts while allowance is left' ? undefined : hint.resetAt
+  const delay = weaker === 'zero means no delay' ? hint.retryAfter || undefined : hint.retryAfter
+  const refilled = hint.left === 0 && weaker !== 'an empty pool gets the default'
+  const counts = reset !== undefined && (reset > now || refilled || weaker === 'an elapsed reset counts' || (weaker === 'now counts as ahead' && reset === now))
+  return Math.max(counts ? reset : 0, now + (delay ?? (counts ? 0 : 60)))
 }
+
+const clock = 10
+const pick = <T,>(...values: T[]) => values
+const hints = pick(undefined, 0, 1, 5, 9, 10, 11, 60, 61).flatMap(retryAfter => pick(undefined, 0, 5, 9, 10, 11, 12, 20, 69, 70, 71).flatMap(resetAt =>
+  pick(undefined, 0, 1, 40).map(left => ({ retryAfter, resetAt, left }))))
+
+// Written from the promises. Ask about one second at a time whether a caller may try again. It never calls waitUntil.
+function mayRetry(second: number, { retryAfter, resetAt, left }: typeof hints[number]) {
+  if (retryAfter !== undefined && second - clock < retryAfter) return false
+  const aboutThisRefusal = left === undefined || left === 0
+  if (aboutThisRefusal && resetAt !== undefined && resetAt > clock) return second >= resetAt
+  if (retryAfter !== undefined) return true
+  const refilled = left === 0 && resetAt !== undefined
+  return refilled || second - clock >= 60
+}
+function firstRetry(hint: typeof hints[number]) {
+  let second = clock
+  while (!mayRetry(second, hint)) second++
+  return second
+}
+const wrong = (weaker?: WeakerWait) => hints.filter(hint => waitUntil(clock, hint, weaker) !== firstRetry(hint))
 
 test('BO-02 allowed: at second 10 a reset at 20 and a delay of 15 mean second 25', () => {
   assert.equal(waitUntil(10, { retryAfter: 15, resetAt: 20 }), 25)
   assert.equal(waitUntil(10, { retryAfter: 5, resetAt: 20 }), 20)
   assert.deepEqual([waitUntil(10, {}), waitUntil(10, { resetAt: 3_000, left: 40 })], [70, 70])
+})
+
+test('BO-02 refused: a reset that has passed gives no permission to ask again at once', () => {
+  const at = (resetAt?: number, retryAfter?: number, left?: number) => waitUntil(10, { resetAt, retryAfter, left })
+  assert.deepEqual([at(), at(9), at(10), at(11), at(10, 5)], [70, 70, 70, 11, 15])
+  // A delay of zero is a delay. An absent one is not.
+  assert.deepEqual([at(9, 0), at(10, 0)], [10, 10])
+  // An empty pool is full again at its reset. Without a reset nothing says when.
+  assert.deepEqual([at(9, undefined, 0), at(10, undefined, 0), at(11, undefined, 0), at(undefined, undefined, 0)], [10, 10, 11, 70])
+  assert.deepEqual([at(10, undefined, 40), at(20, undefined, 40), at(20, 5, 40)], [70, 70, 15])
+})
+
+test('BO-02 bounded: 396 refusals at second 10 wait exactly as long as their hints require', () => {
+  assert.equal(hints.length, 396)
+  assert.deepEqual(wrong(), [])
+  // Only distances count. Move the clock and the reset together and the answer moves with them.
+  for (const { resetAt, ...rest } of hints)
+    assert.equal(waitUntil(clock + 990, { ...rest, resetAt: resetAt === undefined ? undefined : resetAt + 990 }) - 990, waitUntil(clock, { ...rest, resetAt }))
+})
+
+test('BO-02 negative control: each weaker wait is wrong only where its rule is', () => {
+  const places = (weaker: WeakerWait) => {
+    const found = wrong(weaker)
+    return { resets: [...new Set(found.map(hint => hint.resetAt))], delays: [...new Set(found.map(hint => hint.retryAfter))], left: [...new Set(found.map(hint => hint.left))] }
+  }
+  // Equality is the whole difference: no other reset, and only when nothing else is known.
+  assert.deepEqual(wrong('now counts as ahead'), [{ retryAfter: undefined, resetAt: 10, left: undefined }])
+  assert.equal(waitUntil(10, { resetAt: 10 }, 'now counts as ahead'), 10)
+  assert.deepEqual(places('an elapsed reset counts'), { resets: [0, 5, 9, 10], delays: [undefined], left: [undefined] })
+  assert.deepEqual(places('an empty pool gets the default'), { resets: [0, 5, 9, 10], delays: [undefined], left: [0] })
+  assert.deepEqual(places('a reset counts while allowance is left').left, [1, 40])
+  assert.deepEqual(places('zero means no delay').delays, [0])
 })
