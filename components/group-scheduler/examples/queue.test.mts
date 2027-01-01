@@ -227,6 +227,26 @@ test('a page that changes before the reservation asks for a new plan only if ano
   assert.equal(desk.lookup('one-12')?.live, true)
 })
 
+test('a pair that appears between two reservations of one pass starts only the first', async t => {
+  const conflicts: QueuePage['conflicts'] = [['11', '12']]
+  const cases: [QueuePage, number[]][] = [
+    [page([11, 12], { revision: 'q2' }), [11, 12]],
+    [page([12, 11], { revision: 'q2', conflicts }), [11]],
+    // The new plan no longer contains 11, but its writer is real.
+    [page([11, 12], { revision: 'q2', conflicts, holds: ['11'] }), [11]],
+  ]
+  for (const [next, expected] of cases) {
+    const { batch, host, run, desk, location } = setup(t, { order: [11, 12], workers: ['one', 'two'], edit: batch => {
+      for (const [i, job] of batch.jobs.entries()) job.workers = [batch.offers[i].optionId]
+    } })
+    host.queue = async () => ({ ...desk.lookup('one-11') ? next : batch.queue!, claims: reserved(location) })
+    const { picked, why } = await run()
+    assert.deepEqual(picked, expected)
+    assert.deepEqual(reserved(location).map(claim => claim.issue), expected)
+    if (expected.length === 1) assert.equal(why[12], 'refresh queue')
+  }
+})
+
 test('a replay returns the confirmed reservation after the order changed', async t => {
   const { host, desk } = setup(t, { order: [11, 12] })
   const task = {

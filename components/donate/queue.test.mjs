@@ -119,7 +119,7 @@ test('an original ticket keeps its reviewed files, and the live Runner pilot sta
 
 test('the internal planner and a donor name the same next ticket from one queue', async () => {
   const comment = {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}
-  /** Ask both for one free worker. The planner gets its catalog from the queue rows here, unlike its host today. */
+  /** Ask both for one free worker with the same queue page. Nothing else tells the planner about order, holds or claims. */
   async function both(patch = {}, { noted, reversed = false } = {}) {
     const queue = {...menu,...patch}, rows = reversed ? page.toReversed() : page
     const get = path => noted && path.startsWith('issues/'+noted+'/comments?') ? [comment]
@@ -127,14 +127,13 @@ test('the internal planner and a donor name the same next ticket from one queue'
     const donor = (await nextOffer(user,get,policy,queue))?.task.issue
     const files = issue => queue.donations[issue].files
     const batch = {
-      revision:base,observedMs:1,validUntilMs:9,newWork:1,checked:[],claimed:queue.claims.flatMap(row=>row.files),
+      revision:base,observedMs:1,validUntilMs:9,newWork:1,checked:[],claimed:[],queue,
       offers:[{gateway:'existing',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:1,validUntilMs:9,capabilities:['code'],
         binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:base}}],
-      jobs:rows.map(({number})=>({number,original:number,id:String(number),updated:'v1',operation:'code',workers:['A'],scopes:files(number),needs:[]})),
-      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:!queue.holds.includes(String(number)),pull:null})),
+      jobs:rows.map(({number})=>({number,original:null,id:String(number),updated:'v1',operation:'code',workers:['A'],scopes:files(number),needs:[]})),
+      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:true,pull:null})),
     }
-    const catalog = queue.order.map((issue,i)=>({original:Number(issue),order:i+1,needs:queue.dependencies[issue] ?? []}))
-    const plan = planTeam(batch,catalog,2)
+    const plan = planTeam(batch,[],2)
     assert.equal(plan.problem,undefined)
     return [donor,plan.choices[0]?.number]
   }
@@ -143,6 +142,8 @@ test('the internal planner and a donor name the same next ticket from one queue'
   assert.deepEqual(await both({},{noted:b.issue}),[b.issue,b.issue])
   assert.deepEqual(await both({},{noted:b.issue,reversed:true}),[b.issue,b.issue])
   assert.deepEqual(await both({claims:[claim]}),[a.issue,a.issue])
+  // The first ticket may not run beside the one that is already claimed.
+  assert.deepEqual(await both({claims:[{...claim,issue:c.issue,files:c.files}],conflicts:[[key(b),key(c)]]}),[a.issue,a.issue])
   assert.deepEqual(await both({dependencies:{[key(b)]:[c.issue]}}),[a.issue,a.issue])
   assert.deepEqual(await both({holds:[key(b)]}),[a.issue,a.issue])
   assert.deepEqual(await both({holds:menu.order}),[undefined,undefined])
