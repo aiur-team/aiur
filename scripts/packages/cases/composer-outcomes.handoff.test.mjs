@@ -27,6 +27,7 @@ function open(path) {
     CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, saved TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, scope TEXT NOT NULL, draft TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, UNIQUE (scope, draft, version));
     CREATE TABLE IF NOT EXISTS deliveries (message INTEGER PRIMARY KEY, done INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS refusals (key TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS ledger (project TEXT PRIMARY KEY, last INTEGER NOT NULL, saved BLOB NOT NULL)`)
   return db
 }
@@ -41,6 +42,7 @@ function host(db) {
     catch (error) { db.exec('ROLLBACK'); throw error }
   }
   const find = ({ scope, draftId, version }) => db.prepare('SELECT id FROM messages WHERE scope=? AND draft=? AND version=?').get(JSON.stringify(scope), draftId, version)
+  const keyOf = ({ scope, draftId, version }) => JSON.stringify({ scope, draftId, version })
   const accepted = ({ draftId, version }, { id }) => ({ status: 'accepted', draftId, version, messageId: 'm' + id })
   return {
     transact,
@@ -51,16 +53,23 @@ function host(db) {
     /** Publish once for each key. The open delivery is saved together with the message. */
     accept: (message, remember) => transact(() => {
       if (setting('access') !== 'publish') return { status: 'denied' }
+      if (db.prepare('SELECT 1 FROM refusals WHERE key=?').get(keyOf(message))) return { status: 'refused' }
       if (!find(message)) {
         const { lastInsertRowid: id } = db.prepare('INSERT INTO messages (scope, draft, version, text) VALUES (?, ?, ?, ?)').run(JSON.stringify(message.scope), message.draftId, message.version, message.text)
+        // Only the control host commits here.
+        if (setting('commits') === 'twice') db.exec('COMMIT; BEGIN IMMEDIATE')
         if (remember) db.prepare('INSERT INTO deliveries VALUES (?, 0)').run(id)
       }
       return accepted(message, find(message))
     }),
+    /** A missing message can still be on its way, so it is uncertain. A host that settles saves a refusal for its key first. No late request can publish it after that. */
     lookup: key => transact(() => {
       if (setting('access') !== 'publish') return { status: 'denied' }
-      const found = setting('chat') === 'up' && find(key)
-      return found ? accepted(key, found) : { status: 'uncertain' }
+      const found = setting('chat') !== 'down' && find(key)
+      if (found) return accepted(key, found)
+      if (setting('chat') !== 'settles') return { status: 'uncertain' }
+      db.prepare('INSERT INTO refusals VALUES (?) ON CONFLICT DO NOTHING').run(keyOf(key))
+      return { status: 'refused' }
     }),
     outcomes: { transact: (project, decide) => transact(() => {
       const row = db.prepare('SELECT last, saved FROM ledger WHERE project=?').get(project)
@@ -96,11 +105,15 @@ const commands = {
     type(words)
     await composer.send()
   },
-  /** The page is opened again, and the person presses Send. The newer words come before that, or while the chat owner looks. */
+  /** The page is opened again, and the person presses Send. The newer words come before that, while the chat owner looks, or while it publishes. */
   async reopen({ drafts, accept, lookup }, when) {
     const { input, type } = keyboard()
     let sends = 0
-    const composer = bindComposer({ input, scope, drafts, async onSend(message) { sends++; return accept(message, true) }, async lookup(key) {
+    const composer = bindComposer({ input, scope, drafts, async onSend(message) {
+      sends++
+      if (when === 'publishing') type(newer)
+      return accept(message, true)
+    }, async lookup(key) {
       if (when === 'during') type(newer)
       return lookup(key)
     } })
@@ -110,6 +123,8 @@ const commands = {
     assert.equal(input.value, text)
     return { key, status, sends, text, unsettled }
   },
+  /** The first request arrives after its key was refused. */
+  late: ({ accept }) => db.prepare('SELECT key FROM refusals').all().map(({ key }) => accept({ ...JSON.parse(key), text: words }, true)),
   /** Give each open delivery to Intake. It stays open until Intake confirms that it has the message. */
   deliver({ transact, outcomes }, split, mode) {
     const rows = transact(() => db.prepare('SELECT id, scope, text FROM messages JOIN deliveries ON message=id WHERE done=0 OR ?').all(Number(mode === 'again')))
@@ -228,6 +243,30 @@ test('BO-60 and Intake · a creator message keeps its three outcomes after eithe
   refused.set('access', 'denied')
   refused.lose('send')
   assert.deepEqual(refused.saved(), nothing)
+  // While the first request can still arrive, Send repeats nothing.
+  const { key: first, ...waits } = half.run('reopen')
+  assert.deepEqual(waits, { status: 'unknown', sends: 0, text: words, unsettled: first })
+  // Once the host refuses that key for good, one Send publishes the same words under a new version. What the person types meanwhile stays.
+  function recovers(world) {
+    world.set('chat', 'settles')
+    world.run('reopen', 'publishing')
+    world.run('deliver', 'three')
+    assert.deepEqual(world.saved(), { messages: one, draft: newer, due: 0, outcomes: refs })
+  }
+  recovers(half)
+  assert.deepEqual(half.run('show'), shown)
+  assert.deepEqual(half.run('late'), [{ status: 'refused' }])
+  assert.deepEqual(half.saved().messages, one)
+
+  // Control. This host commits the message and then its delivery. After the same stop the message is there, and nobody gives it to Intake.
+  const split = start('split')
+  split.set('commits', 'twice')
+  split.lose('send', 'half')
+  assert.deepEqual(split.saved(), { ...nothing, messages: one })
+  assert.throws(() => recovers(split), ({ actual }) => {
+    assert.deepEqual(actual, { messages: one, draft: '', due: 0, outcomes: [] })
+    return true
+  })
 
   // Control. Only the message is saved. The page looks the same, and after the restart nobody knows that Intake needs it.
   const control = start('control')
