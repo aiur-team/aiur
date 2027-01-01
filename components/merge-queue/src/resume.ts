@@ -222,7 +222,7 @@ function rememberClaims(operations: QueueRecord['operations'], original: Submiss
   }
 }
 
-// An association or a partial result holds an exit back. Only its owner can tell what happened to the rest.
+// An exit does not disprove an association or a partial result. Keep the request reserved until its owner has looked.
 function mayLeave(row: Operation) {
   const saved = resolution(row)
   return !row.associatedAt && (!saved || (saved.kind === 'uncertain' && !saved.observed))
@@ -230,10 +230,8 @@ function mayLeave(row: Operation) {
 
 // Keep a verified exit apart from its outcome. It grants no follow-up and frees nothing before its pass is complete.
 function rememberExit(operations: QueueRecord['operations'], row: Operation, { original, read }: Seen) {
-  const { admissions } = read, { key } = original
-  const whole = claimsOf(key, row).some(claim => claim.keys.includes(key) &&
-    (claim.keys.length > 1 || same(claim.members, original.members)))
-  if (row.departure || resolution(row)?.kind === 'left' || (!whole && !mayLeave(row))) return
+  const { admissions } = read
+  if (row.departure || resolution(row)?.kind === 'left') return
   if (admissions !== undefined && !(Array.isArray(admissions) && (admissions.length > 1
     ? savedGroup(operations, original, admissions) : admissions.every(a => same(a, original))))) return
   const result = confirmLanding(original, read)

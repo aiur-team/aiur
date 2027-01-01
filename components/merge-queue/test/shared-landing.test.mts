@@ -342,18 +342,7 @@ test('a saved exit changes nothing until a pass completes, and then needs no sec
   }
 })
 
-test('an interrupted exit cannot replace a partial result or a target association', async () => {
-  const q = queue()
-  await q.start(ask('8', [8, 9]), ask('40', [40]))
-  const part = () => landed(row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1)))
-  await interrupted(q, part)
-  await interrupted(q, () => exited(q.plan('8')))
-  assert.deepEqual(states(await q.observe(() => undefined)), ['8 queued', '40 queued'])
-  assert.deepEqual(states(await q.observe(key => key === '8' ? part() : undefined)), ['8 partial', '40 queued'])
-  await interrupted(q, () => exited(q.plan('8')))
-  assert.deepEqual(states(await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)), ['8 landed', '40 queued'])
-
-  // The exit came first this time. Another reader then finds the pull request on the target without landing evidence.
+test('an association found after a saved exit keeps the request reserved', async () => {
   const held = queue()
   await held.start(ask('8', [8]), ask('40', [40]))
   await interrupted(held, () => exited(held.plan('8')))
@@ -370,5 +359,86 @@ test('an exit with evidence for a changed group is not saved', async () => {
     await interrupted(q, () => ({ ...exited(q.plan('8')), admissions }))
     assert.equal(q.record().operations.get('8')!.departure, undefined)
     assert.deepEqual(states(await q.observe(() => undefined)), ['8 queued', '40 queued'])
+  }
+})
+
+type Queue = ReturnType<typeof queue>
+type Step = { by: string, read: () => Read }
+const orders = <T,>(items: T[]): T[][] => items.length < 2 ? [items]
+  : items.flatMap((item, i) => orders(items.toSpliced(i, 1)).map(rest => [item, ...rest]))
+
+/**
+ * Deliver each step through an observer that began before any of them, so a finished request can still receive a late report.
+ * A stopped observer handles its step, then waits for the last request and never ends.
+ */
+async function deliver(q: Queue, steps: Step[], stopped: boolean) {
+  const turns = steps.map(({ by, read }) => {
+    const asked = Promise.withResolvers<void>(), answer = Promise.withResolvers<Read>(), reached = Promise.withResolvers<void>()
+    const pass = q.observe(key => {
+      if (key === by) { asked.resolve(); return answer.promise }
+      if (key !== 'last' || !stopped) return
+      reached.resolve()
+      return new Promise<Read>(() => {})
+    })
+    return { asked: asked.promise, answer: () => answer.resolve(read()), done: stopped ? reached.promise : pass }
+  })
+  for (const turn of turns) await turn.asked
+  for (const turn of turns) { turn.answer(); await turn.done }
+}
+
+test('a verified exit and a full landing of the same admission are contested in every order, with or without earlier evidence', async () => {
+  const single = (q: Queue) => {
+    const seen = row(q.plan('8'))
+    seen.test.result = 'cancelled'
+    return { early: { by: '8', read: () => landed(seen) }, exit: { by: '8', read: () => exited(q.plan('8')) }, landing: { by: '8', read: () => landed(row(q.plan('8'))) } }
+  }
+  const partial = (q: Queue) => ({ ...single(q), early: { by: '8', read: () => landed(row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))) } })
+  const group = (q: Queue) => {
+    const both = joined([q.plan('8'), q.plan('two')])
+    return { early: { by: '8', read: () => ({ ...both, admissions: undefined, mappings: both.mappings.slice(0, 1) }) },
+      exit: { by: 'two', read: () => exited(q.plan('two')) }, landing: { by: '8', read: () => both } }
+  }
+  for (const [name, prs, steps] of [['single', [8], single], ['partial', [8, 9], partial], ['joined', [8], group]] as const)
+    for (const stopped of [false, true]) {
+      const clear = ['early', 'landing'] as const, all = ['early', 'exit', 'landing'] as const
+      const results: QueueLine['contest'][] = []
+      for (const order of [...orders([...all]), ...orders(['exit', 'landing'] as (typeof all)[number][]), ...orders([...clear])]) {
+        const q = queue(), label = [name, stopped, ...order].join()
+        await q.start(ask('8', prs), ask('two', [2]), ask('last', [40]))
+        const step = steps(q)
+        await deliver(q, order.map(kind => step[kind]), stopped)
+        const ends = name === 'joined' ? ['8', 'two'] : ['8']
+        // Without an exit nothing contradicts the landing. An interrupted pass needs to read it once more.
+        const lines = (await q.observe(key => stopped && !order.some(kind => kind === 'exit') && key === '8' ? step.landing.read() : undefined,
+          [ask('retry', [8]), ask('other', [50])]))
+        const found = lines.filter(({ key }) => ends.includes(key))
+        if (!order.some(kind => kind === 'exit')) {
+          assert.ok(found.every(({ state, commit }) => state === 'landed' && commit === 'S'), label)
+          continue
+        }
+        assert.ok(found.every(({ state, commit, followUp }) => state === 'contested' && !commit && !followUp), label + JSON.stringify(found))
+        assert.equal(found.at(-1)!.contest!.exit!.reason, 'removed', label)
+        assert.deepEqual(states(lines).slice(-2), ['other queued', 'retry blocked'], label)
+        assert.deepEqual(q.sent, ['8', 'two', 'last', 'other'], label)
+        if (order.length === 3) results.push({ ...found.at(-1)!.contest!, receipt: undefined })
+      }
+      for (const contest of results) assert.deepEqual(contest, results[0], name)
+    }
+})
+
+test('an exit with only an association or a partial result grants nothing', async () => {
+  for (const part of [false, true]) for (const exitFirst of [false, true]) for (const stopped of [false, true]) {
+    const q = queue()
+    await q.start(ask('8', [8, 9]), ask('last', [40]))
+    const seen = row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))
+    if (!part) seen.test.result = 'cancelled'
+    const steps = [{ by: '8', read: () => landed(seen) }, { by: '8', read: () => exited(q.plan('8')) }]
+    await deliver(q, exitFirst ? steps.reverse() : steps, stopped)
+    const [line] = await q.observe(() => undefined), label = [part, exitFirst, stopped].join()
+    // A completed pass had already ended this request before the association was seen. It is no landing evidence.
+    const left = !part && exitFirst && !stopped
+    assert.deepEqual([line.state, line.commit, line.followUp?.reason], [part ? 'contested' : left ? 'left' : 'queued', undefined, left ? 'removed' : undefined], label)
+    const lines = await q.observe(() => undefined, [ask('again', [8])])
+    assert.equal(lines.at(-1)!.state, left ? 'queued' : 'blocked', label)
   }
 })

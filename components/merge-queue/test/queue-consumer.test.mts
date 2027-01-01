@@ -195,19 +195,22 @@ test('a failed membership read keeps its reservation while a neighboring PR land
 })
 
 test('a group with proof for one member is not finished, and a later lost read does not erase that proof', async t => {
-  const store = shared(t), { sim, host, land } = provider(), later = ask('later', 'S', [3], { generation: 2 })
-  await resumeQueue(store(), host, [ask('pair', 'M', [1, 2])])
-  land('pair', 'S')
-  sim.proven = 1
-  assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
-  sim.left.add('pair')
-  assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
-  sim.left.clear()
-  sim.proven = 0
-  assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
-  sim.proven = 2
-  sim.generation = 2
-  assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair landed', 'later queued'])
+  for (const left of [false, true]) {
+    const store = shared(t), { sim, host, land } = provider(), later = ask('later', 'S', [3], { generation: 2 })
+    await resumeQueue(store(), host, [ask('pair', 'M', [1, 2])])
+    land('pair', 'S')
+    sim.proven = 1
+    assert.deepEqual(states(await resumeQueue(store(), host, [later])), ['pair partial', 'later blocked'])
+    if (left) sim.left.add('pair')
+    const held = left ? 'pair contested' : 'pair partial'
+    assert.deepEqual(states(await resumeQueue(store(), host, [later])), [held, 'later blocked'])
+    sim.left.clear()
+    sim.proven = 0
+    assert.deepEqual(states(await resumeQueue(store(), host, [later])), [held, 'later blocked'])
+    sim.proven = 2
+    sim.generation = 2
+    assert.deepEqual(states(await resumeQueue(store(), host, [later])), left ? ['pair contested', 'later blocked'] : ['pair landed', 'later queued'])
+  }
 })
 
 test('a new writer generation starts only after every earlier operation is settled', async t => {
@@ -306,7 +309,7 @@ test('a verified exit can retain its old group and frees only its own admission'
 
 test('a target association holds a second submission even before its lost reply is recovered', async t => {
   for (const journal of [true, false]) for (const exit of ['absent', 'incomplete', 'complete']) {
-    for (const lost of [true, false]) {
+    for (const lost of [true, false]) for (const left of [true, false]) {
       const store = shared(t), { sim, host } = provider()
       await resumeQueue(store(), host, [ask('one', 'M', [1])])
       sim.lose = lost
@@ -332,20 +335,21 @@ test('a target association holds a second submission even before its lost reply 
         }, [])
         assert.deepEqual(states(contradicted), ['one queued', 'two uncertain'])
       }
-      sim.left.add('two')
+      if (left) sim.left.add('two')
       const next = await resumeQueue(store(), host, [ask('retry', 'M', [2])])
       assert.deepEqual(states(next), ['one queued', 'two queued', 'retry blocked'])
       const confirmed = await resumeQueue(store(), {
         ...host, async landing(one) { return one.key === 'one' ? receipt(one) : undefined },
       }, [])
-      assert.deepEqual(states(confirmed), ['one landed', 'two landed'])
+      // The exit does not disprove the association. It withholds credit from the landing.
+      assert.deepEqual(states(confirmed), left ? ['one contested', 'two contested'] : ['one landed', 'two landed'])
       assert.deepEqual(sim.sent, ['one', 'two'])
     }
   }
 })
 
 test('a joined landing pins every admission and settles the group together, even with concurrent observers', async t => {
-  for (const other of ['active', 'changed proof', 'left', 'landed elsewhere', 'same commit', 'partial', 'missing journal']) {
+  for (const other of ['active', 'changed proof', 'left', 'landed elsewhere', 'same commit', 'partial', 'missing journal', 'partial then left', 'missing journal then left']) {
     const store = shared(t), { sim, host, land } = provider()
     await resumeQueue(store(), host, [ask('one', 'M', [1]), ask('two', 'M', [2])])
     const admissions: Submission[] = []
@@ -354,11 +358,11 @@ test('a joined landing pins every admission and settles the group together, even
     // Both the supplied admissions and the host mappings repeat this substitution.
     if (other === 'changed proof') admissions[1].proofRefs = ['replacement']
     const read = joinedRead(admissions)
-    if (other === 'partial' || other === 'missing journal') {
+    if (other.startsWith('partial') || other.startsWith('missing journal')) {
       const incomplete = { ...read, mappings: read.mappings.slice(0, 1),
-        admissions: other === 'partial' ? admissions : undefined }
+        admissions: other.startsWith('partial') ? admissions : undefined }
       await resumeQueue(store(), { ...host, async landing({ key }) { return key === 'one' ? incomplete : undefined } }, [])
-      sim.left.add('two')
+      if (other.endsWith('then left')) sim.left.add('two')
       const replay = await resumeQueue(store(), host, [ask('retry', 'M', [2])])
       assert.deepEqual(states(replay), ['one queued', 'two queued', 'retry blocked'], other)
       sim.left.clear()
@@ -372,7 +376,7 @@ test('a joined landing pins every admission and settles the group together, even
     } }, [])
     const expected = other === 'changed proof' ? ['one queued', 'two queued']
       // The group reports a landing for work that already left, or that landed as another commit.
-      : other === 'left' || other === 'landed elsewhere' ? ['one contested', 'two contested'] : ['one landed', 'two landed']
+      : other.endsWith('left') || other === 'landed elsewhere' ? ['one contested', 'two contested'] : ['one landed', 'two landed']
     assert.deepEqual(states(lines), expected, other)
     sim.offline = true
     assert.deepEqual(await resumeQueue(store(), host, []), lines, other)
