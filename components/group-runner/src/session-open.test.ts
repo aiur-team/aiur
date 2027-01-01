@@ -31,14 +31,28 @@ function fixture() {
   return f
 }
 
+// Hold the reply to the first open. Count and reject another one at once, so that it cannot wait for the held reply.
+function holdOpen(f: ReturnType<typeof fixture>) {
+  const reply = Promise.withResolvers<void>(), { open } = f.provider
+  let opens = 0
+  f.provider.open = async b => {
+    const first = ++opens === 1, id = await open(b)
+    if (!first) throw Error('Opened again')
+    await reply.promise
+    return id
+  }
+  return () => {
+    assert.equal(opens, 1, 'the attempt opens once')
+    reply.resolve()
+  }
+}
+
 // A second caller refreshes while the first open is accepted but unanswered.
 async function lateOpen(f: ReturnType<typeof fixture>, during: () => unknown, more: Partial<Run> = {}) {
-  const reply = Promise.withResolvers<void>(), open = f.provider.open
-  f.provider.open = async b => { const id = await open(b); await reply.promise; return id }
-  const first = f.open(more)
+  const release = holdOpen(f), first = f.open(more)
   await during()
   const before = f.saved()
-  reply.resolve()
+  release()
   return { first: await first, before }
 }
 
@@ -112,14 +126,12 @@ test('a late session is recorded after access, funding or time is lost, and perm
     const canUse = () => loss !== 'access' || live
     f.provider.funding = () => loss !== 'funding' || live
     const open = () => openSession(run, f.provider, f.store, () => f.now, canUse)
-    const reply = Promise.withResolvers<void>(), original = f.provider.open
-    f.provider.open = async b => { const id = await original(b); await reply.promise; return id }
-    const first = open()
+    const release = holdOpen(f), first = open()
     assert.deepEqual(await open(), { kind: 'uncertain' })
     live = false
     if (loss === 'deadline') f.now = run.limits.deadlineMs
     const before = f.saved()
-    reply.resolve()
+    release()
     assert.deepEqual(await first, { kind: 'uncertain' }, loss)
     assert.deepEqual(f.saved(), { ...before, session: 's1' }, loss)
     assert.deepEqual(await open(), { kind: 'unsupported', unmet: [unmet] }, loss)
