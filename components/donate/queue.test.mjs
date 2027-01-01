@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eligible, nextOffer, offers, policy, units, worksOn } from './plan.mjs'
 import { openLead } from './desk.mts'
+import { readOrderPage } from './queue.ts'
 import { formatReturn, operationFor, readRequest } from './pickup.ts'
-import { begin, entry, first, given, hour, second, setup, tasks, third } from './test-services.mjs'
+import { begin, entry, first, given, hold, hour, second, setup, tasks, third } from './test-services.mjs'
 import { planTeam } from '../group-scheduler/examples/maintainers.mts'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openDesk } from '../work-claims/examples/desk.mts'
@@ -14,6 +15,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 const [a,b,c] = offers().filter(t => !t.needs.length)
 const user = {id:57}
 const base = 'c'.repeat(40)
+const behind = 'The queue does not cover the newest V1 commit yet. Run next in this checkout and follow that answer.'
+const broken = 'Incomplete or changed Build Queue. Refresh the published order.'
 const key = t => String(t.issue)
 const page = [a,b,c].map(({issue:number,title}) => ({
   number, title, state:'open', locked:false, updated_at:'2027-01-01T04:00:00Z',
@@ -280,7 +283,7 @@ test('the lead confirms only the ticket that comes first at that moment', t => {
   assert.match(b.run('check',second.issue).text,/#10238 comes before #10153 now\. Nothing posted\.\nNext: .* next$/m)
   // An old page decides nothing.
   w.set({base:'e'.repeat(40)})
-  assert.match(w.desk('take',id).text,/Incomplete or changed Build Queue/)
+  assert.match(w.desk('take',id).text,RegExp(behind))
   w.set({base:w.common.BASE})
   w.front(second)
   for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'refresh queue')
@@ -479,7 +482,7 @@ test('a page that changes during the decision reserves nothing, and the request 
     assert.equal(w.deskAt({SWAP:'later.json'},'take',id).value?.result,'refresh queue',JSON.stringify(patch))
   }
   later({base:'e'.repeat(40)})
-  assert.match(w.deskAt({SWAP:'later.json'},'take',id).text,/Incomplete or changed Build Queue/)
+  assert.match(w.deskAt({SWAP:'later.json'},'take',id).text,RegExp(behind))
   // V1 can also move before anybody updates the page.
   assert.match(w.deskAt({LANDED:'e'.repeat(40)},'take',id).text,/V1 moved/)
   assert.deepEqual(claimed(w),[])
@@ -598,4 +601,56 @@ test('a retry finds its own confirmed pickup, and a new V1 commit that the page 
   const back = a.follow(old)
   assert(back.ok,back.text)
   assert.deepEqual(w.desk('handback',given(w)).value,{op,recorded:true})
+})
+
+test('only a complete page for another V1 commit is a delay', async () => {
+  const read = (value,...base) => readOrderPage(() => ({type:'file',encoding:'base64',
+    content:Buffer.from(JSON.stringify(value)).toString('base64')}),...base)
+  const other = 'e'.repeat(40)
+  const claim = {issue:a.issue,op:'1'.repeat(64),generation:'1',expiresAtMs:1,files:a.files,packetDigest:'2'.repeat(64)}
+  const planning = {...menu,mode:'planning',claims:undefined}
+  for (const page of [menu,{...menu,claims:[claim]},planning]) {
+    assert.deepEqual(await read(page,base),JSON.parse(JSON.stringify(page)))
+    await assert.rejects(read(page,other),{message:behind})
+  }
+  const cycle = {[key(a)]:[b.issue],[key(b)]:[a.issue]}
+  const damaged = [null,{...menu,order:undefined},{...menu,dependencies:cycle},{...planning,dependencies:cycle},
+    {...menu,claims:undefined},{...menu,claims:[null]},{...menu,claims:[{...claim,files:undefined}]},
+    ...[undefined,'','later','e'.repeat(39)].map(base=>({...menu,base}))]
+  for (const page of damaged) {
+    await assert.rejects(read(page,other),{message:broken},JSON.stringify(page))
+    // A reader that names no commit still gets the page as it is.
+    assert.deepEqual(await read(page),JSON.parse(JSON.stringify(page)))
+  }
+})
+
+test('a page for another V1 commit stops every command, and the same request goes on after the refresh', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
+  hold(w,a)
+  assert(a.run(...begin(first.issue)).ok)
+  w.branch(b,second.issue)
+  const ask = () => b.run('request',second.issue,'--post')
+  assert(ask().ok)
+  const posted = w.requests(second.issue), {claims} = w.page
+  assert.equal(posted.length,1)
+  const all = text => {
+    for (const [donor,...args] of [[b,'check',second.issue],[b,'request',second.issue,'--post'],[b,...begin(second.issue)],[a,'verify',first.issue],[a,'ready',first.issue]])
+      assert.equal(donor.run(...args).text.trim(),'Donate stopped. '+text,args[0])
+  }
+  w.set({base:'e'.repeat(40)})
+  all(behind)
+  w.set({mode:'planning'})
+  all(behind)
+  w.set({mode:'pickup',claims:[null]})
+  all(broken)
+  w.set({claims,base:'later'})
+  all(broken)
+  w.set({base:w.common.BASE})
+  assert(a.run('verify',first.issue).ok)
+  assert(ask().ok)
+  assert.deepEqual(w.requests(second.issue),posted)
+  assert.equal(w.desk('take',posted[0]).value.result,'confirmed')
+  w.publish()
+  assert.match(ask().text,/Your pickup of #10153 is confirmed for this checkout/)
+  assert.deepEqual(w.requests(second.issue),posted)
 })

@@ -57,7 +57,13 @@ export async function readOrderPage(get: (path: string) => unknown, base?: strin
   const row = await get(path) as { type: string, encoding: string, content: string }
   expect(row?.type === 'file' && row.encoding === 'base64' && typeof row.content === 'string')
   const page: OrderPage = JSON.parse(Buffer.from(row.content,'base64').toString('utf8'))
-  expect(base === undefined || page?.base === base)
+  if (base !== undefined && page?.base !== base) {
+    // A damaged page is no delay, however its reader fails.
+    let whole = false
+    try { whole = !!pickupQueue(page) } catch { /* The next line stops. */ }
+    expect(whole)
+    throw Error('The queue does not cover the newest V1 commit yet. Run next in this checkout and follow that answer.')
+  }
   return page
 }
 
