@@ -11,7 +11,7 @@ import { reserveAttempt } from '../src/attempt.ts'
 import { recoverAttempt, type AdmissionRefusal, type Receipt } from '../src/recovery.ts'
 import { openSession, type Provider, type Run } from '../src/session.ts'
 import { sessionStore } from '../src/store.ts'
-import { showAttempt, showOpenAttempts, type Host, type Known, type ListHost, type Mark, type Page } from './attempt-attention.mts'
+import { findAttempt, showAttempt, showOpenAttempts, type Host, type Known, type ListHost, type Mark, type Page } from './attempt-attention.mts'
 
 const payload = { inputHash: 'input', revision: 'main-A', deadlineMs: 600_000, limitRef: 'limit-1' }
 const scope = { work: 'T', generation: '4', child: 'A' }, intent = { key: 'K', intentDigest: 'first', coordinated: scope }
@@ -253,7 +253,7 @@ function list(t: TestContext, names: readonly string[]) {
   for (const name of names) admit(name)
   const asked: string[] = []
   const host: ListHost = {
-    reservations: open(files[0], true), sessions: open(files[1], true), list: project => project === 'P', access: project => project === 'P' ? 'status' : undefined,
+    viewer: 'V', reservations: open(files[0], true), sessions: open(files[1], true), list: project => project === 'P', access: project => project === 'P' ? 'status' : undefined,
     history: () => owner.history, view: () => ({ state: String(owner.state), fromStart: owner.fromStart }), async lookup() { return undefined },
     async refusal(attempt) {
       const key = ids.get(attempt)!
@@ -272,7 +272,7 @@ function list(t: TestContext, names: readonly string[]) {
       if (result === 'withheld') { assert.equal(pages.length, 0); return { withheld: true as const } }
       assert.equal(pages.length, 1)
       const [{ open, gaps, complete }] = pages
-      return { open: open.map(({ attempt }) => ids.get(attempt)), gaps, complete, mark: result.next && JSON.parse(JSON.stringify(result.next)) as Mark, texts: open.map(({ status }) => status) }
+      return { open: open.map(({ attempt }) => ids.get(attempt)), gaps, complete, mark: result.next && JSON.parse(JSON.stringify(result.next)) as Mark, texts: open.map(({ status }) => status), earlier: open.filter(one => one.earlier).map(({ attempt }) => ids.get(attempt)) }
     },
   }
 }
@@ -458,7 +458,7 @@ test('a viewer gets nothing about records that it may not see, and access counts
   assert.deepEqual([wide.open, wide.gaps, wide.complete], [['c-open'], [moved], false])
   const generations: unknown[] = []
   const scoped = setup(t), pages: Page[] = []
-  await showOpenAttempts({ project: 'P' }, { ...scoped.host, list: () => true, view: () => ({ state: '1', fromStart: true }), access(...call) { generations.push(call); return 'status' } }, page => { pages.push(page) })
+  await showOpenAttempts({ project: 'P' }, { ...scoped.host, viewer: 'V', list: () => true, view: () => ({ state: '1', fromStart: true }), access(...call) { generations.push(call); return 'status' } }, page => { pages.push(page) })
   assert.deepEqual(pages, [{ open: [{ attempt: scoped.attempt, coordinated: scope, status: admittedOnly }], gaps: [], complete: true }])
   assert.deepEqual([...new Set(generations.map(call => JSON.stringify(call)))], [JSON.stringify(['P', scoped.attempt, '4'])])
 })
@@ -469,9 +469,10 @@ test('a wrong limit, a damaged mark or a mark of another project ends the reques
   let questions = 0
   const count = { list() { questions++; return true } }
   for (const limit of [0, -1, 1.5, NaN, Infinity, '2' as never]) await assert.rejects(job.page(undefined, limit, count), /Invalid limit/)
-  for (const change of [{ project: 'Q' }, { project: undefined }, { last: 'x' }, { last: 'a1' }, { last: undefined }, { after: 5 }, { history: 5 }, { history: undefined }, { state: 5 }, { open: undefined }, { open: [{}] }, { open: [null] },
+  for (const change of [{ project: 'Q' }, { project: undefined }, { viewer: 'W' }, { viewer: undefined }, { last: 'x' }, { last: 'a1' }, { last: undefined }, { after: 5 }, { history: 5 }, { history: undefined }, { state: 5 }, { open: undefined }, { open: [{}] }, { open: [null] },
     { open: [{ attempt: 'A', status: 'Started' }] }, { open: [{ attempt: 'A', status: 'other' }] }, { gaps: 'none' }, { gaps: ['all fine'] }])
-    await assert.rejects(job.page({ ...mark, ...change } as never, 2, count), /Not a mark of this project/, JSON.stringify(change))
+    await assert.rejects(job.page({ ...mark, ...change } as never, 2, count), /Not a mark of this project and viewer/, JSON.stringify(change))
+  for (const viewer of ['', ' ', undefined as never]) await assert.rejects(job.page(undefined, 2, { ...count, viewer }), /Invalid viewer/)
   assert.equal(questions, 0)
   // The caller's own mark stays as it was, and a display that fails is not shown again.
   const same = structuredClone(mark)
@@ -481,5 +482,61 @@ test('a wrong limit, a damaged mark or a mark of another project ends the reques
   const pages: Page[] = [], reading = showOpenAttempts({ project: 'P', mark }, job.host, page => { pages.push(page) })
   mark.open[0].attempt = 'other'
   await reading
-  assert.deepEqual(pages[0].open, same.open)
+  assert.deepEqual(pages[0].open, same.open.map(found => ({ ...found, earlier: true })))
+})
+
+test('a failed question about access is a gap, and a clear no stays silent', async t => {
+  const offline = () => { throw Error('offline') }
+  const one = list(t, ['open']), failed = await one.page(undefined, 200, { access: offline })
+  assert.deepEqual([failed.open, failed.gaps, failed.complete], [[], [unvouched], false])
+  assert.deepEqual(await one.page(undefined, 200, { access: () => undefined }), { open: [], gaps: [], complete: true, mark: undefined, texts: [], earlier: [] })
+  // Only undefined is a no.
+  for (const access of [() => 'yes', () => Promise.resolve('status'), () => null, () => false]) assert.deepEqual((await one.page(undefined, 200, { access: access as never })).gaps, [unvouched])
+  // It fails for one record, also for a damaged one. The pass goes on, and its end still shows that something may be missing.
+  const job = list(t, ['a-open', 'b', 'c-open']), idOf = (key: string) => [...job.ids].find(([, name]) => name === key)![0], secret = idOf('a-open')
+  const except = (attempt: string): Partial<ListHost> => ({ access: (_, asked) => asked === attempt ? offline() : 'status' })
+  const first = await job.page(undefined, 1, except(secret)), last = await job.page(first.mark)
+  assert.deepEqual([first.open, first.gaps, last.open, last.gaps, last.complete], [[], [unvouched], ['c-open'], [unvouched], false])
+  // It fails only at the last check before delivery.
+  let asked = 0
+  const late = await job.page(undefined, 1, { access: () => ++asked > 2 ? offline() : 'status', async refusal() { asked = 2; return undefined } })
+  assert.deepEqual([late.open, late.gaps], [[], [unvouched]])
+  // It fails for an attempt of an earlier page. The mark still holds that one, so a later request can show it again.
+  const begun = await job.page(undefined, 1), middle = await job.page(begun.mark, 1, except(secret)), end = await job.page(middle.mark, 1)
+  assert.deepEqual([middle.open, middle.gaps, end.open, end.gaps, end.complete], [[], [unvouched], ['a-open', 'c-open'], [], true])
+  job.attempts.exec("UPDATE attempts SET binding='{' WHERE key='b'")
+  assert.deepEqual((await job.page(undefined, 200, except(idOf('b')))).gaps, [unvouched])
+})
+
+test('an attempt of an earlier request is marked as such, and it can be checked again', async t => {
+  const job = list(t, ['a-open', 'b', 'c-open']), first = await job.page(undefined, 2), [attempt] = [...job.ids].find(([, key]) => key === 'a-open')!
+  assert.deepEqual([first.open, first.earlier], [['a-open'], []])
+  // Its owner confirms it between two requests. The old text stays, and the mark says so.
+  const host = { ...job.host, async refusal(id: string) { return id === attempt ? { ...payload, attempt, intentDigest: 'first', disposition: 'ProvenNonStart' as const, nonStart: 'denied' as const, requestRef: 'q', fenced: 'attempt' as const } : undefined } }
+  const last = await job.page(first.mark, 2, host)
+  assert.deepEqual([last.open, last.texts, last.earlier, last.complete], [['a-open', 'c-open'], [admittedOnly, admittedOnly], ['a-open'], true])
+  const known = findAttempt('P', attempt, host), screen: string[] = []
+  assert.ok(known)
+  assert.equal(await showAttempt(known, host, status => { screen.push(status) }), 'shown')
+  assert.deepEqual(screen, ['Did not start'])
+  // A page that could not be read shows earlier ones only.
+  assert.deepEqual((await job.page(first.mark, 2, { history: () => undefined })).earlier, ['a-open'])
+  // A page that read the attempt again shows what is known now.
+  job.owner.history = 'h2'
+  assert.deepEqual((await job.page(first.mark, 1)).earlier, [])
+  // What shows is the attempt and its work only. The digests and the key stay with the host.
+  await showOpenAttempts({ project: 'P', limit: 2 }, job.host, page => { assert.deepEqual(page.open, [{ attempt, status: admittedOnly }]) })
+  for (const change of [{ history: () => undefined }, { reservations: new DatabaseSync(':memory:') }]) assert.equal(findAttempt('P', attempt, { ...job.host, ...change }), undefined)
+  assert.equal(findAttempt('P', 'other', job.host), undefined)
+  job.attempts.exec("UPDATE attempts SET binding=NULL")
+  assert.equal(findAttempt('P', attempt, job.host), undefined)
+})
+
+test('a mark belongs to one viewer', async t => {
+  const job = list(t, ['a-open', 'b']), narrow = await job.page(undefined, 1, { access: () => undefined })
+  assert.deepEqual([narrow.open, narrow.gaps], [[], []])
+  let questions = 0
+  await assert.rejects(job.page(narrow.mark, 1, { viewer: 'W', list() { questions++; return true } }), /Not a mark of this project and viewer/)
+  assert.equal(questions, 0)
+  assert.deepEqual((await job.page(undefined, 1, { viewer: 'W' })).open, ['a-open'])
 })

@@ -88,22 +88,33 @@ export type View = {
   fromStart: boolean
 }
 export type ListHost = Host & {
+  /** The one viewer whom every answer of this host is about. */
+  viewer: string
   /** Whether this viewer may see a list of this project at all. */
   list(project: string): boolean
   view(project: string): View | undefined
 }
 
 /** One attempt whose start nobody confirmed, as it was when this pass read it. No record says since when. */
-export type Open = { attempt: string, coordinated?: Known['intent']['coordinated'], status: Status }
+type Found = { attempt: string, coordinated?: Known['intent']['coordinated'], status: Status }
+/**
+ * `earlier` says that an earlier request read it. It can be settled by now, also in a complete pass. Before anybody acts on it, check it
+ * again with `findAttempt` and `showAttempt`.
+ */
+export type Open = Found & { earlier?: true }
 const gapTexts = ['the records cannot be read', 'the owner cannot vouch for the records', 'the records changed during this pass', 'the history was replaced',
   'earlier records are missing', 'a record is unreadable'] as const
 export type Gap = typeof gapTexts[number]
 /**
  * Where a pass goes on, as plain JSON for the next request or the next process. It holds record keys and attempts that this viewer may
- * not see, so it stays with the host. It is no journal. Without it, a new pass reads everything again.
+ * not see, so it stays with the host. It is no journal. Without it, a new pass reads everything again. An unchanged mark means that this
+ * request got no further, so do not loop on it.
  */
-export type Mark = { project: string, history?: string, state?: string, last?: string, after?: string, open: Open[], gaps: Gap[] }
-/** `complete` covers the whole pass. An empty list says only then that nothing waits. */
+export type Mark = { project: string, viewer: string, history?: string, state?: string, last?: string, after?: string, open: Found[], gaps: Gap[] }
+/**
+ * `complete` covers the whole pass. An empty list says only then that nothing waits. It depends on the owner's `state`: a change that the
+ * owner does not notice is missing here, and the pass still looks complete.
+ */
 export type Page = { open: Open[], gaps: Gap[], complete: boolean }
 
 /** The texts without an answer from the owner. A start that the owner confirmed as queued is not open. */
@@ -128,8 +139,26 @@ function readRows(db: DatabaseSync, { last, after }: Mark, limit: number) {
   })
 }
 
+/**
+ * What `showAttempt` needs to check one attempt again, from the current records. It holds more than a viewer may see, so it stays with the host.
+ * Undefined means that the records do not show this admission. That settles nothing.
+ */
+export function findAttempt(project: string, attempt: string, host: Pick<Host, 'reservations' | 'history'>): Known | undefined {
+  try {
+    const db = host.reservations, history = host.history(project)
+    if (!history?.trim() || db.isTransaction) return
+    const known = readCommitted(db, reader => {
+      const query = reader.prepare('SELECT key, intent, scope, attempt, binding FROM main.attempts WHERE attempt=?')
+      query.setReturnArrays(false)
+      const row = query.get(attempt) as Omit<Row, 'place'> | undefined
+      return row && decode(row)
+    })
+    return known && { project, history, ...known }
+  } catch { return }
+}
+
 /** The admission in a record, or undefined if the record does not hold exactly one. */
-function decode({ key, intent, scope, attempt, binding }: Row): Omit<Known, 'project' | 'history'> | undefined {
+function decode({ key, intent, scope, attempt, binding }: Omit<Row, 'place'>): Omit<Known, 'project' | 'history'> | undefined {
   try {
     const [inputHash, revision, deadlineMs, limitRef] = JSON.parse(binding!), payload = { inputHash, revision, deadlineMs, limitRef }
     if (!validAttemptKey(key) || !intent?.trim() || !validAdmission(payload) || encodeAdmission(payload) !== binding) return
@@ -144,12 +173,12 @@ function scopeOf(scope: string | null) {
   return { work, generation, child }
 }
 
-/** A damaged mark, or one of another project, would hide records. So it ends the request. */
-function checkMark(mark: Mark, project: string) {
+/** A damaged mark, or one of another project or viewer, would hide records. So it ends the request. */
+function checkMark(mark: Mark, project: string, viewer: string) {
   const texts = [mark.history, mark.state, mark.last, mark.after].every(one => one === undefined || typeof one === 'string')
-  if (mark.project !== project || !texts || ![mark.last, mark.after].every(place => /^(?:[0-9A-F]{2})*$/.test(place ?? '')) || (mark.after !== undefined && mark.last === undefined) || (mark.last !== undefined && mark.history === undefined) ||
+  if (mark.project !== project || mark.viewer !== viewer || !texts || ![mark.last, mark.after].every(place => /^(?:[0-9A-F]{2})*$/.test(place ?? '')) || (mark.after !== undefined && mark.last === undefined) || (mark.last !== undefined && mark.history === undefined) ||
       !Array.isArray(mark.open) || !mark.open.every(one => validAttemptKey(one?.attempt) && openTexts.includes(one.status)) ||
-      !Array.isArray(mark.gaps) || !mark.gaps.every(gap => gapTexts.includes(gap))) throw Error('Not a mark of this project')
+      !Array.isArray(mark.gaps) || !mark.gaps.every(gap => gapTexts.includes(gap))) throw Error('Not a mark of this project and viewer')
 }
 
 /**
@@ -163,27 +192,40 @@ function checkMark(mark: Mark, project: string) {
  */
 export async function showOpenAttempts({ project, limit = 200, mark }: { project: string, limit?: number, mark?: Mark }, host: ListHost, show: (page: Page) => undefined) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw Error('Invalid limit')
-  const from: Mark = structuredClone(mark ?? { project, open: [], gaps: [] })
-  checkMark(from, project)
+  const { viewer } = host
+  if (!viewer?.trim()) throw Error('Invalid viewer')
+  const from: Mark = structuredClone(mark ?? { project, viewer, open: [], gaps: [] })
+  checkMark(from, project, viewer)
   function ask<T>(question: () => T) { try { return question() } catch { return } }
   const listed = () => ask(() => host.list(project)) === true
-  const visible = ({ attempt, coordinated }: Pick<Open, 'attempt' | 'coordinated'>) =>
-    ['status', 'result'].includes(ask(() => host.access(project, attempt, coordinated?.generation))!)
+  // Only undefined is a clear no, and a no is never mentioned. A failed or other answer may hide an open attempt.
+  let unclear = false
+  const access: Host['access'] = (...attempt) => {
+    try {
+      const answer = host.access(...attempt)
+      if (answer === undefined || answer === 'status' || answer === 'result') return answer
+    } catch { /* As unclear as another answer. */ }
+    unclear = true
+  }
+  const visible = ({ attempt, coordinated }: Pick<Found, 'attempt' | 'coordinated'>) => access(project, attempt, coordinated?.generation) !== undefined
+  // A host can keep its state private, so each call goes to the host itself.
+  const one: Host = { reservations: host.reservations, sessions: host.sessions, access, history: project => host.history(project),
+    lookup: (...request) => host.lookup(...request), refusal: attempt => host.refusal(attempt) }
   const name = () => { const now = ask(() => host.history(project)); return now?.trim() ? now : undefined }
   const view = () => { const now = ask(() => host.view(project)); return now?.state?.trim() ? now : undefined }
   if (!listed()) return 'withheld'
 
   const history = name()
-  let next = from, now: Gap | undefined, done = false
+  let next = from, now: Gap | undefined, done = false, current: ReadonlySet<string> = new Set()
   if (history === undefined) now = 'the owner cannot vouch for the records'
   else {
     if (from.history !== undefined && from.history !== history) {
       // The old references stay visible. Nobody can say any more what became of them, unless the new records hold them too.
-      next = { project, open: from.open.map(one => ({ ...one, status: 'Start not resolved' })), gaps: [...from.gaps, 'the history was replaced'] }
+      next = { project, viewer, open: from.open.map(one => ({ ...one, status: 'Start not resolved' })), gaps: [...from.gaps, 'the history was replaced'] }
     }
     if (next.history === undefined) next = { ...next, history, state: view()?.state }
     try {
-      const { rows, end, lost } = readRows(host.reservations, next, limit), open = new Map(next.open.map(one => [one.attempt, one])), gaps = new Set(next.gaps)
+      const { rows, end, lost } = readRows(host.reservations, next, limit), open = new Map(next.open.map(one => [one.attempt, one])), gaps = new Set(next.gaps), read = new Set<string>()
       if (lost) gaps.add('the records changed during this pass')
       for (const row of rows) {
         // Nothing may start on a reservation alone.
@@ -195,28 +237,33 @@ export async function showOpenAttempts({ project, limit = 200, mark }: { project
           continue
         }
         const { binding: { attempt }, intent: { coordinated } } = known
-        await showAttempt({ project, history, ...known }, host, status => {
+        await showAttempt({ project, history, ...known }, one, status => {
           open.delete(attempt)
+          read.add(attempt)
           if (openTexts.includes(status)) open.set(attempt, { attempt, ...coordinated && { coordinated }, status })
         })
       }
+      if (unclear) gaps.add('the owner cannot vouch for the records')
       // Under another name these answers say nothing. The next request reads the same records again.
       if (name() !== history) now = 'the owner cannot vouch for the records'
       else {
         const after = rows.at(-1)?.place ?? undefined
+        current = read
         done = rows.length < limit || after === end
         next = { ...next, last: end, after: after ?? next.after, open: [...open.values()], gaps: [...gaps] }
       }
     } catch { now = 'the records cannot be read' }
   }
 
-  const open = next.open.filter(visible)
+  const open = next.open.filter(visible).map(found => current.has(found.attempt) ? found : { ...found, earlier: true as const })
   // Ask for the view after everything else, so that it also covers the access to each attempt.
   const seen = view(), gaps = new Set(next.gaps)
   if (next.state === undefined || !seen) now ??= 'the owner cannot vouch for the records'
   else if (seen.state !== next.state) gaps.add('the records changed during this pass')
   if (seen && seen.fromStart !== true) gaps.add('earlier records are missing')
   next = { ...next, gaps: [...gaps] }
+  // The mark still holds an attempt whose access is unclear only now.
+  if (unclear) now ??= 'the owner cannot vouch for the records'
   if (now) gaps.add(now)
   if (!listed()) return 'withheld'
   show({ open, gaps: [...gaps], complete: done && !gaps.size })
