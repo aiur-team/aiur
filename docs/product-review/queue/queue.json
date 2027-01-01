@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.48",
-  "base": "c1c1654a222bc6bcd5b47163610ef0d2e6a2874a",
-  "taken": "2027-01-01 07:35:51 UTC",
+  "revision": "2027-01-01.49",
+  "base": "2baaa3e7dec3582c2e69bfb6d218e20cb3398d35",
+  "taken": "2027-01-01 07:41:22 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 98,
+    "queued": 96,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,7 +28,6 @@
     "10437",
     "10414",
     "10291",
-    "10524",
     "10540",
     "10553",
     "10557",
@@ -51,7 +50,6 @@
     "10405",
     "10415",
     "10153",
-    "10510",
     "10511",
     "10523",
     "10531",
@@ -128,10 +126,10 @@
     "10437",
     "10414",
     "10291",
-    "10524",
     "10540",
     "10553",
     "10557",
+    "10566",
     "10447",
     "10538",
     "9064",
@@ -150,7 +148,6 @@
     "10405",
     "10415",
     "10153",
-    "10510",
     "10511",
     "10523",
     "10544",
@@ -275,11 +272,9 @@
     "10494": 1,
     "10497": 3,
     "10498": 3,
-    "10510": 2,
     "10511": 2,
     "10512": 3,
     "10523": 2,
-    "10524": 1,
     "10531": 2,
     "10538": 1,
     "10540": 1,
@@ -335,11 +330,9 @@
       "10494",
       "10497",
       "10498",
-      "10510",
       "10511",
       "10512",
       "10523",
-      "10524",
       "10531",
       "10540",
       "10541",
@@ -1514,7 +1507,7 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "#10530, #10535, #10529 and #10547 landed. Trace actual callers in #10470 and #10524. Keep the model and field checks separate.",
+      "outcome": "Align the Donate comparison after #10565. Keep #10562’s Spend Limits traces separate from the usage, planner and actual field checks.",
       "holds": [
         "assessment · lead"
       ],
@@ -1940,36 +1933,6 @@
         "9186": 9677
       }
     },
-    "10510": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10510#issuecomment-8274252001"
-      ],
-      "question": "Which evidence beyond a naming merged PR is required before the next dependent step can start?",
-      "offered": true,
-      "title": "Build Order · Release a dependency only after confirming delivery through the tracker",
-      "scope": "Landing evidence",
-      "outcome": "Connect a verified landing and current ticket readback to dependency release. Reject a mention, pending sibling, reopened step and wrong target.",
-      "holds": [
-        "PR #10568",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/group-build-order/test/landing-evidence.test.ts"
-      ],
-      "needs": {
-        "9076": 9875,
-        "9084": 9452,
-        "9085": 9474,
-        "9092": 9453,
-        "9094": 9897,
-        "9102": 9885,
-        "9170": 9720,
-        "9211": 9454,
-        "9212": 9478,
-        "9213": 9528,
-        "9214": 9913
-      }
-    },
     "10511": {
       "question": "Can a delayed release from one peer make a newly held item look available on another?",
       "offered": true,
@@ -1977,7 +1940,8 @@
       "scope": "Queue reconnect",
       "outcome": "Read a new queue hold and delayed old release on separate peers. Withhold a mixed board, then recover current rank and held work.",
       "holds": [
-        "active · Cloud D"
+        "PR #10569",
+        "review · Cloud D"
       ],
       "files": [
         "components/build-activity-board/src/queue-reconnect.test.ts"
@@ -2024,31 +1988,6 @@
         "9170": 9720,
         "9171": 9924
       }
-    },
-    "10524": {
-      "question": "Can a fresh weekly observation hide a stale shorter window?",
-      "offered": true,
-      "title": "Donate · Use Quota Monitor for each dated allowance reading",
-      "scope": "Pool readings",
-      "outcome": "Review both sides of the five-minute boundary and the mixed-window readings against #10529. Keep the shared listener independent.",
-      "holds": [
-        "PR #10565",
-        "review · Cloud B"
-      ],
-      "files": [
-        "components/donate/allowance.mjs",
-        "components/donate/allowance.test.mjs",
-        "components/donate/test-services.mjs",
-        "components/donate/cli.test.mjs",
-        "components/donate/USAGE.md",
-        "components/donate/SKILL.md",
-        "docs/spec/volunteer-agents.md"
-      ],
-      "needs": {
-        "9144": 9659,
-        "10522": 10529
-      },
-      "ownerAction": "Project writer for Donate's own files. #10529 and #10533 landed and the prior assignments were returned."
     },
     "10531": {
       "reports": [
@@ -2357,7 +2296,9 @@
       "title": "Triggers · Keep an eligible review moving when an earlier ready event waits",
       "scope": "Review catch-up",
       "outcome": "Save each ready observation before acknowledging it. Reopen and recover the second eligible PR while the first remains held.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/group-triggers/examples/ready-inbox.mts",
         "components/group-triggers/examples/ready-inbox.test.mts"

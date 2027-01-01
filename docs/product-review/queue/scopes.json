@@ -157,24 +157,6 @@
       "9186": 9677
     }
   },
-  "10510": {
-    "files": [
-      "components/group-build-order/test/landing-evidence.test.ts"
-    ],
-    "needs": {
-      "9076": 9875,
-      "9084": 9452,
-      "9085": 9474,
-      "9092": 9453,
-      "9094": 9897,
-      "9102": 9885,
-      "9170": 9720,
-      "9211": 9454,
-      "9212": 9478,
-      "9213": 9528,
-      "9214": 9913
-    }
-  },
   "10511": {
     "files": [
       "components/build-activity-board/src/queue-reconnect.test.ts"
@@ -207,22 +189,6 @@
       "9170": 9720,
       "9171": 9924
     }
-  },
-  "10524": {
-    "files": [
-      "components/donate/allowance.mjs",
-      "components/donate/allowance.test.mjs",
-      "components/donate/test-services.mjs",
-      "components/donate/cli.test.mjs",
-      "components/donate/USAGE.md",
-      "components/donate/SKILL.md",
-      "docs/spec/volunteer-agents.md"
-    ],
-    "needs": {
-      "9144": 9659,
-      "10522": 10529
-    },
-    "ownerAction": "Project writer for Donate's own files. #10529 and #10533 landed and the prior assignments were returned."
   },
   "10531": {
     "files": [
