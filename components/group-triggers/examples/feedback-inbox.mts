@@ -1,5 +1,5 @@
-// Save every finding before the sweep is acknowledged, then reconcile each open one alone. An old finding that stays held
-// then stops no later one. Real: Tickets, Triggers and one SQLite file. The host supplies the facts, the booking and the outbox.
+// Save every finding before the sweep is acknowledged, then reconcile each open one alone. An old finding without an
+// issued message then stops no later one. Real: Tickets, Triggers and one SQLite file. The host supplies the facts, the booking and the outbox.
 // Tickets keeps one repair notice per wait. So a later finding on a new head also needs a new wait, or it stays withheld.
 // Only for one writer attempt. After a message to another attempt everything is held, because only Runner can prove its stop.
 import { DatabaseSync } from 'node:sqlite'
@@ -31,7 +31,7 @@ export type Host<S extends Inbox> = Pick<ReviewHost, 'lookup' | 'booksRepairOnce
    * again under the delivery lock, because the head can move in between.
    */
   enqueue(state: S, id: string, receipt: Receipt, allowed: boolean): string
-  /** What is proven about the message, or undefined if it was surely never issued. */
+  /** What is proven about the message, or undefined only with proof that it was never issued. A refused submission needs that proof too. */
   delivery(state: S, id: string): string | undefined
 }
 
@@ -79,7 +79,7 @@ export function unresolved<S extends Inbox>(state: S, host: Host<S>) {
 export async function reconcileFindings<S extends Inbox>(inbox: ReturnType<typeof openInbox<S>>, host: Host<S>) {
   const lines: { id: string, status: string }[] = []
   for (const id of inbox.read().findings.keys()) {
-    // A fault with one finding is reported. It must not stop the next one.
+    // A fault with one finding is reported, and the next one still gets its try.
     try {
       if (host.delivery(inbox.read(), id) !== 'consumed') lines.push({ id, status: await attempt(id, inbox, host) })
     } catch (error) { lines.push({ id, status: String(error) }) }
@@ -89,13 +89,20 @@ export async function reconcileFindings<S extends Inbox>(inbox: ReturnType<typeo
 
 async function attempt<S extends Inbox>(id: string, { change }: ReturnType<typeof openInbox<S>>, host: Host<S>) {
   const signal = change(state => {
-    const row = state.findings.get(id)!
-    return row.signal ??= offer(id, row.change, host.facts(state, id))
+    const row = state.findings.get(id)!, view = host.facts(state, id)
+    if (row.signal) return row.signal
+    // Try it on a copy first. Tickets binds a saved notice to this wait, and the writer can park anew while the finding is held.
+    const draft = offer(id, row.change, structuredClone(view))
+    if (!draft) return 'withheld'
+    return awaits(state, id, draft, host) ? 'held' : row.signal = offer(id, row.change, view)!
   })
-  if (!signal) return 'withheld'
+  if (typeof signal === 'string') return signal
   const result = await reviewPass(signal, {
     transact: (_, apply) => change(state => apply(state.ledger, host.facts(state, id))),
-    admit: (order, recheck) => host.admit(order, state => !awaits(state, id, signal, host) && recheck(host.facts(state, id))),
+    admit: (order, recheck) => host.admit(order, state => {
+      // An error here would leave the booking in doubt for good. Nothing is booked yet, so refuse and let the next pass try again.
+      try { return !awaits(state, id, signal, host) && recheck(host.facts(state, id)) } catch { return false }
+    }),
     lookup: key => host.lookup(key), booksRepairOnce: host.booksRepairOnce,
   })
   const receipt = 'receipt' in result && result.receipt

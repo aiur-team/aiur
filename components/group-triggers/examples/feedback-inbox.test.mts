@@ -83,7 +83,8 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       const read = readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: reads })
       const known = typeof read === 'string' ? read : read.receipt
       // A hold and a preview that was only saved were never issued, so nothing waits for their reader.
-      return !saved.issued && ['held', 'unavailable'].includes(known) ? undefined : known
+      // A record that says it woke the writer, but lost its issuance, proves nothing.
+      return !saved.issued && 'wake' in saved.status && !saved.status.wake && ['held', 'unavailable'].includes(known) ? undefined : known
     },
     ...more,
   }
@@ -284,6 +285,53 @@ test('a message to another attempt holds every later repair, even after its read
   run.close()
 })
 
+test('a fault or a doubt about the earlier message at the booking books nothing, and a later pass recovers', async t => {
+  for (const name of ['fault', 'doubt'] as const) {
+    const root = await start(t), base = open(root)
+    let bad = true
+    const run = open(root, {
+      async admit(order, recheck) {
+        try { return await base.host.admit(order, recheck) } finally { bad = false }
+      },
+      // The notice of F3 is saved first, so only the check at the booking meets this.
+      delivery(state, id) {
+        if (!bad || state.ticket.notifications.size < 2 || state.findings.get(id)!.change.objectId !== 'F1') return base.host.delivery(state, id)
+        if (name === 'fault') throw Error('no answer')
+        return 'conflict'
+      },
+    })
+    assert.deepEqual(await run.sweep([F3]), done)
+    assert.deepEqual((await run.reconcile()).at(-1), 'F3 held', name)
+    assert.deepEqual([bad, run.inbox.read().booked.length], [false, 1], name)
+    for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F3 unknown'], name)
+    const { sent, booked } = run.inbox.read()
+    assert.deepEqual([sent, booked.length], [['F1', 'F3'], 2], name)
+    run.close()
+    base.close()
+  }
+})
+
+test('F3 goes out on the newest wait if the writer parks again while F1 is in doubt', async t => {
+  const run = open(await start(t, false))
+  assert.deepEqual(await run.sweep(page), done)
+  assert.equal((await run.reconcile()).at(-1), 'F3 held')
+  publish(run, 'park-3')
+  assert.equal((await run.reconcile()).at(-1), 'F3 held')
+  run.reads('F1')
+  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  assert.deepEqual([...run.inbox.read().findings.values()].map(row => row.signal?.wait), ['park-1', undefined, 'park-3'])
+  run.close()
+})
+
+test('a message for another pull request does not hold F3', async t => {
+  const run = open(await start(t, false))
+  run.inbox.change(({ ticket }) => { ticket.evidence = { ...ticket.evidence, prs: [{ ...ticket.evidence.prs[0], id: '9' }] } })
+  assert.deepEqual(await run.sweep(page), done)
+  assert.equal((await run.reconcile()).at(-1), 'F3 unknown')
+  assert.deepEqual([run.inbox.read().sent, run.open()], [['F1', 'F3'], ['F1', 'F2', 'F3']])
+  run.close()
+})
+
 test('a pause or a doubt about the earlier message between the booking and the message is seen before the send', async t => {
   for (const [name, happen, end] of [
     ['pause', ({ ticket }: State) => { ticket.holds.pause = { actor: 'owner', version: '1', reason: 'wait' } }, ({ ticket }: State) => { delete ticket.holds.pause }],
@@ -363,7 +411,7 @@ test('a stop before the booking recovers if the host promises one booking for ea
   base.close()
 })
 
-test('a head that moves after the booking, or facts that cannot be read, stop only that finding', async t => {
+test('a head that moves after the booking, or a fault while F2 is read, stops only F2', async t => {
   const root = mkdtempSync(join(tmpdir(), 'inbox-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const base = open(root), run = open(root, {
