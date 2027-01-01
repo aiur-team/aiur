@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Responder } from './respond.ts'
 import { exact, intact, normalize, reviewHash, type Deck, type Review, type ReviewCommand } from './review.ts'
-import { missingAnswer, snapshot, submissionKey } from './submission.ts'
+import { missingAnswer, missingAnswers, snapshot, submissionKey } from './submission.ts'
 
 /** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
@@ -170,7 +170,7 @@ export type RevisionWork = {
 }
 
 function page<T extends { request_id: string }>(authority: Authority, { limit, cursor }: Paging,
-  select: (entry: Entry) => T | undefined): Page<T> | PageError {
+  select: (entry: Entry) => T | undefined, partial?: (project: Project) => boolean): Page<T> | PageError {
   return authority.transact('request:read', project => {
     if (!Number.isSafeInteger(limit) || limit < 1) return 'invalid'
     const items: T[] = []
@@ -187,7 +187,8 @@ function page<T extends { request_id: string }>(authority: Authority, { limit, c
       }
       items.push(item)
     }
-    return { items, ...(next !== undefined && { next }), coverage: { complete: !project.gaps.length, gaps: [...project.gaps] } }
+    const complete = !project.gaps.length && !partial?.(project)
+    return { items, ...(next !== undefined && { next }), coverage: { complete, gaps: [...project.gaps] } }
   })
 }
 
@@ -203,6 +204,7 @@ function list(authority: Authority, query: Paging & { unresolved?: true }) {
 
 // A provisional choice follows delivery correction. An exact blocking choice, a revise verdict or an explicit
 // request to review again returns work to its author. Notes and ratings alone do not.
+// A damaged answer could owe work too, so check the whole project on every page.
 function revisions(authority: Authority & { readonly project: string }, query: Paging):
   PageError | (Page<RevisionWork> & { project: string, after?: string }) {
   const project = authority.project
@@ -218,9 +220,18 @@ function revisions(authority: Authority & { readonly project: string }, query: P
     const work = { request_id, revision, author: actor, command_id: command.command_id, evidenceHash, step }
     const reference = createHash('sha256').update(JSON.stringify([project, work, command.responder, command.receipt])).digest('hex')
     return { reference, ...work }
+  }, state => {
+    const missing = missingAnswers(state)
+    return [...state.history.values()].some(rows => {
+      const entry = rows.at(-1)
+      if (!entry) return false
+      const { input, reviewCommand } = entry
+      return ((input.review !== undefined || reviewCommand !== undefined) && !intact(project, entry)) ||
+        (input.blocking && missingAnswer(state, entry, missing))
+    })
   })
   if (typeof result === 'string') return result
-  if (!result.coverage.complete) return 'unavailable'
+  if (result.coverage.gaps.length) return 'unavailable'
   return { project, ...result, ...(query.cursor !== undefined && { after: query.cursor }) }
 }
 
@@ -293,6 +304,7 @@ function changes(authority: Authority & { readonly project: string }, { limit, c
 /**
  * Open a request revision, read a decision or list unresolved requests.
  * revisions lists pending author work using the authenticated authority's project. A replacement returns to list.
+ * Its coverage is incomplete while the newest answer to any blocking question is lost or damaged. Intact work stays listed.
  * changes lists current answers that differ from their provisional option, so a missed notice cannot hide one.
  * To check a lost reply, pass the revision and original { choice, key } or { review, optionsHash, key } to read. Only a matched submission
  * confirms this caller's answer. Reading a past answer never approves the current revision.
