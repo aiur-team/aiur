@@ -72,8 +72,8 @@ export function connect(exec: Exec): GitHub {
 
 /** A comment that waits for its turn. Only its number reaches the desk. `pass` is its last turn, `failed` counts refusals. */
 type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string,
-  /** The draft that a return names. */
-  work?: { pr: number, head: string }, pass: number, failed: number }
+  /** The draft that a return names, or the open PR that a request continues. */
+  work?: { pr: number, head: string }, pr?: number, pass: number, failed: number }
 /** What waits for the desk. Losing it costs another read, never a second decision. */
 type Position = { waiting: Waiting[], pass: number, published: Claim[] }
 /** The desk's last words on a request. After any other answer, also one that is new here, the request waits and is tried again. */
@@ -112,7 +112,7 @@ function read(row: any): Waiting | undefined {
   if (!found) return
   return { id: row.id, issue: found.issue, account: row.user.id, kind: request ? 'request' : 'return',
     op: request ? operationFor(row.user.id, request) : back!.op,
-    ...(request && { base: request.base }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
+    ...(request && { base: request.base, ...(request.pr && { pr: request.pr }) }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
 }
 
 const readerFile = 'host.reader.sqlite'
@@ -417,6 +417,10 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (error instanceof Refused && error.status === 404 && error.path === 'issues/comments/' + row.id) {
         done()
         log(label + 'the comment is gone.')
+      } else if (error instanceof Refused && error.status === 404 && error.path === 'pulls/' + (row.work?.pr ?? row.pr)) {
+        // Only this line is wrong. It must not fail the pass for everyone.
+        row.failed++
+        log(label + 'not accepted. Its pull request does not exist.')
       } else if (error instanceof Refused || error instanceof Spent || error instanceof Over || (error as { code?: unknown }).code) throw error
       else {
         row.failed++

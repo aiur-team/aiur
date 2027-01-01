@@ -83,6 +83,7 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | `Unreliable desk clock` | The clock is behind the latest time that any work on this desk has seen. The host decides and publishes nothing until it has caught up, and ends after ten passes. Correct the clock and do not reset the desk |
 | `host.trial.json` is lost | `resume` refuses. Do not use `start` to go on, because that is a new trial. The desk and the page show what was confirmed |
 | The time ended after a decision, before the page was updated | The desk holds the files and the page does not show it. Publish `desk.mts claims` yourself |
+| `Its pull request does not exist` | The line names a wrong number and is tried again with a growing wait. The donor can delete the wrong comment or post a correct newer return |
 | A return was `not recorded` | Its pickup had expired or ended. It counts as a pickup without a draft, and the files stay held. Check the draft and the donor yourself, then release |
 | `Work without a ticket holds files of` a ticket | Put a queue hold on that ticket, or wait until the work has ended. Then `resume`. `desk.mts claims` names the files |
 | V1 moved | The trial needs a quiet V1. To go on, update the checkout and the queue, then `resume`. Donors return and ask again, and that is a new pickup |

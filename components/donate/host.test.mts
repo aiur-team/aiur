@@ -460,9 +460,8 @@ test('a second pickup follows internal work that started between two tickets, wi
     () => d.request(),
     () => { seen.push(d.issue); d.deliver(702) },
   ], { bounds: agreed })
-  assert.deepEqual(seen, [first.issue, third.issue])
   assert.equal(end.reason, 'Every agreed pickup has ended. 2 of 2 agreed drafts are verified.')
-  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, third.issue])
+  assert.deepEqual([seen, w.claims().map(row => row.issue)], [[first.issue, third.issue], [second.issue, first.issue, third.issue]])
 })
 
 test('return lines by other accounts for a live pickup never fill the list', async t => {
@@ -607,14 +606,10 @@ test('a lost publish reply and an update by the lead in between never lose a cla
   const w = setup(t)
   let lost = 1, edit = 1
   w.ask(1, 57)
-  await w.host([() => {}, () => {}], { hooks: {
-    written() { if (w.claims().length && lost-- > 0) throw new Refused(0, queuePath) },
-  } })
+  await w.host([() => {}, () => {}], { hooks: { written() { if (w.claims().length && lost-- > 0) throw new Refused(0, queuePath) } } })
   assert.equal(w.claims().length, 1)
   w.ask(2, 58, second)
-  await w.host([() => {}, () => {}], { hooks: {
-    write() { if (w.log.at(-1)!.includes('confirmed') && edit-- > 0) w.queue({ note: 'by the lead' }) },
-  } })
+  await w.host([() => {}, () => {}], { hooks: { write() { if (w.log.at(-1)!.includes('confirmed') && edit-- > 0) w.queue({ note: 'by the lead' }) } } })
   assert.equal(edit, 0)
   assert.equal(w.claims().length, 2)
   assert.equal(w.queue().note, 'by the lead')
@@ -640,13 +635,9 @@ test('a page that changes after its check is never overwritten', async t => {
     // The next pass checks the new page from the start. The desk keeps the files in every case.
     const end = await w.resume()
     assert.equal(w.desk().snapshot().outstanding.length, 1)
-    if (stop) {
-      assert.match(end.reason, stop)
-      assert.equal(text(w.remote), changed)
-    } else {
-      assert.equal(w.queue().note, 'by the lead')
-      assert.deepEqual(w.claims().map(row => row.issue), [first.issue])
-    }
+    if (stop) assert.match(end.reason, stop)
+    else assert.deepEqual(w.claims().map(row => row.issue), [first.issue])
+    assert.equal(stop ? text(w.remote) : w.queue().note, stop ? changed : 'by the lead')
   }
 })
 
@@ -664,8 +655,7 @@ test('comments are data: only an exact, unchanged line from its author counts, a
   // Only the exact line on the wrong ticket reaches the desk.
   assert.deepEqual(w.log.filter(text => text.startsWith('Request')), ['Request on #10238: not accepted. Not a pickup request for this ticket.'])
   assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), [6])
-  assert(!w.log.join('\n').includes('touch'))
-  assert(!readFileSync(join(w.lead, 'host.json'), 'utf8').includes('touch'))
+  assert(!(w.log.join('\n') + readFileSync(join(w.lead, 'host.json'), 'utf8')).includes('touch'))
   // Changed or deleted after the host listed it and before the desk reads it.
   for (const [id, change] of [[7, { body: hostile, updated_at: '2100-01-01T00:00:00Z' }], [8, undefined]] as const) {
     const v = setup(t), row = v.ask(id, 57)
@@ -923,16 +913,21 @@ test('a flood from one account or on one ticket leaves others their turn and eve
   assert.equal(s.claims().length, 3)
 })
 
-test('a return is recorded only for the exact draft, and nothing releases its files', async t => {
-  const w = setup(t), d = donate(w, 'a', 57)
-  await w.host([() => d.request(), () => d.deliver(701, { files: [{ filename: 'V1.md', status: 'added' }] }), () => {
-    assert.match(w.log.at(-1)!, /Return on #10238: not accepted/)
+test('a return is recorded only for the exact draft, a wrong number stops nobody, and nothing releases its files', async t => {
+  const w = setup(t), d = donate(w, 'a', 57), wrong = { pr: 999, head: 'c'.repeat(40) } // No pull request has this number.
+  await w.host([() => d.request(), () => {
+    w.ask(3, 57, first, { body: formatReturn({ issue: first.issue, op: w.claims()[0].op, work: wrong }) })
+    w.ask(4, 58, second, { body: formatRequest(prepare(second, w.common.BASE, 58, 1, wrong.pr)) })
+  }, () => w.ask(5, 58, second), () => d.deliver(701, { files: [{ filename: 'V1.md', status: 'added' }] }), () => {
+    assert(w.log.includes('Return on #10238: not accepted. The PR does not change exactly the assigned files.'))
     w.pull(d.pulled.map(pr => ({ ...pr, files: first.files.map(filename => ({ filename, status: 'added' })) })))
   }, () => {}, () => {}])
   assert.match(w.log.findLast(line => line.startsWith('Return'))!, /checked, with an open draft\. Its files stay held/)
   const op = readdirSync(w.lead).find(name => name.endsWith('.return.json'))!.slice(0, 64)
   assert.equal(w.desk().lookup(op)!.status, 'returned')
-  assert.equal(w.claims().length, 1)
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue])
+  for (const line of ['Return on #10238', 'Request on #10153']) assert(w.log.includes(line + ': not accepted. Its pull request does not exist.'))
+  assert(!w.log.some(line => line.startsWith('Pass not finished')))
 })
 
 test('a second host, another desk, a missing claim, a moved V1 or a paused queue stops the run and keeps the claims', async t => {
@@ -978,6 +973,11 @@ test('a failing GitHub makes the host wait longer and then call a person', async
   r.queue({ holds: [String(first.issue)] })
   await r.host(Array(15).fill(() => {}))
   assert.equal(r.log.filter(line => line.startsWith('Request')).length, 4)
+  // Something else that is missing is no mistake of this line, so it fails the pass.
+  const s = setup(t), hooks = { read(path: string) { if (path === 'issues/' + first.issue) throw new Refused(404, path) } }
+  s.ask(1, 57)
+  await s.host([], { hooks })
+  assert(s.log.includes('Pass not finished. GitHub refused a call (404).'))
   let now = Date.now()
   const limit = await w.host([], { bounds: { minutes: 3 }, clock: () => now, stopping: () => false, sleep: async ms => { now += ms } })
   assert.deepEqual(limit, { person: false, reason: 'The time limit is reached.' })
