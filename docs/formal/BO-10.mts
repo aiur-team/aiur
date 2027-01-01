@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { nameOf, verify, type Bytes, type List, type Receipt, type Report, type Requirement, type Subject, type Weaker } from './BO-10/verify.mts'
 
 // Sources: docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-10.md, integration/methods.json (V1-10-C),
 // integration/reviews/01-13.md (V1-10-A to D), integration/HARNESS.md. Compare against the public verify entry using the same subject.
 // Domain of one requirement: three requirements (a commit check, a PR check, a PR screenshot), every history of up to two runs from 25 kinds
 // (one right run and 24 that differ in one field or lack it), every such pair with a third run from the first 8 kinds, one receipt hidden or none, order known or not, two list orders.
+// Domain of one retry: a success at order 1 and a queued retry of another attempt, in both list orders. Its PR is 17, 18, 0, -1, 1.5, NaN or absent.
+// Its order is 2, 1, 0, -1, 0.5, NaN or absent.
 // Domain of one inspection: heads B and C, one push, a test run with a queued rerun, a screenshot taken for A and once again for B,
 // stored bytes that can change or vanish, five reads answered or lost, one saved old failure, and every order.
 export const contract = {
@@ -23,6 +26,8 @@ export const contract = {
     'The newest run is chosen first and judged second. A narrower run hides an old success. A pending or cancelled check is unknown. Only a matching failure is red.',
     'A tested PR merge has the proposed commit and tree, with the current target first and submitted head second, whatever base the event named.',
     'A run that does not say its PR, repository, commit or source could belong here. If it is the newest one, the answer is unknown. A run of another known PR changes nothing, and a commit check does not need a PR.',
+    'A PR number is a whole number from 1. Any other value says nothing, so the run could belong here. An order is a whole number from 0. Any other value is unknown.',
+    'One attempt at one place in the order with two contents is invalid evidence.',
     'A list with a gap, an unknown order or an unreadable file gives unknown. Changed bytes give invalid evidence.',
     'Old proof is called stale and absent proof is called missing. Each requirement is in exactly one list.',
     'A description edit invalidates only its own check. Two readers and a restart may request one replacement, and none while that revision is already being checked.',
@@ -45,66 +50,7 @@ export const contract = {
   },
 } as const
 
-export type Requirement = { kind: 'check' | 'artifact', context: string, producer: string, scope: 'commit' | 'pr', checkRef?: string, descriptionRev?: string | null }
-export type Receipt = { repo: string, sha: string, kind: 'check' | 'artifact', context: string, producer: string, attempt: string, order?: number,
-  result: 'success' | 'failure' | 'cancelled' | 'queued', pr?: number, scopeHash?: string, policyRev?: string, checkRef?: string, digest?: string, descriptionRev?: string }
-export type Subject = { repo: string, pr: number, head: string, scopeHash: string, policyRev: string }
-export type Bytes = 'match' | 'changed' | 'unreadable'
-type List = 'satisfied' | 'missing' | 'stale' | 'failed' | 'unknown'
-export type Report = { head: string } & Record<List, string[]>
-export type Weaker = 'repo' | 'head' | 'pr' | 'scopeHash' | 'policyRev' | 'checkRef' | 'kind' | 'context' | 'producer' | 'result' | 'bytes' |
-  'any success wins' | 'checker before newest' | 'a gap is nothing' | 'guess the order' | 'drop a run without its PR'
-const fields = ['attempt', 'order', 'repo', 'sha', 'pr', 'kind', 'context', 'producer', 'result', 'scopeHash', 'policyRev', 'checkRef', 'digest', 'descriptionRev'] as const
-const nameOf = (r: Requirement) => JSON.stringify([r.kind, r.context, r.producer])
-
-/** Put each requirement in one list. A weaker name that is a field means: do not compare this field. */
-export function verify(subject: Subject, required: readonly Requirement[], receipts: readonly Receipt[], complete: boolean,
-  bytes: (digest: string) => Bytes, weaker?: Weaker): Report | 'invalidEvidence' {
-  const report: Report = { head: subject.head, satisfied: [], missing: [], stale: [], failed: [], unknown: [] }
-  const blank = [subject.repo, subject.head, subject.scopeHash, subject.policyRev, ...required.flatMap(r => [r.context, r.producer, r.checkRef ?? 'none'])].some(text => !text.trim())
-  // Two requirements with one source would let one run satisfy both.
-  if (!required.length || blank || !Number.isSafeInteger(subject.pr) || subject.pr < 1 || new Set(required.map(nameOf)).size !== required.length) return 'invalidEvidence'
-  let broken = false
-  // The same receipt can arrive twice.
-  const single = receipts.filter((e, i) => !receipts.slice(0, i).some(other => fields.every(key => other[key] === e[key])))
-  const place = (r: Requirement): List => {
-    if (!complete && weaker !== 'a gap is nothing') return 'unknown'
-    if (r.descriptionRev !== undefined && (!r.descriptionRev?.trim() || !r.checkRef?.trim())) return 'unknown'
-    // Another known identity excludes a run. An absent one does not.
-    const known = (key: 'repo' | 'sha' | 'pr' | 'kind' | 'context' | 'producer', e: Receipt) => e[key] !== undefined && String(e[key]).trim() !== ''
-    const fits = (key: Parameters<typeof known>[0], wanted: string | number, e: Receipt) => weaker === (key === 'sha' ? 'head' : key) || e[key] === wanted ||
-      (!known(key, e) && weaker !== 'drop a run without its PR')
-    const names = ['repo', 'sha', 'kind', 'context', 'producer', ...(r.scope === 'pr' ? ['pr'] as const : [])] as const
-    const certain = (e: Receipt) => names.every(key => known(key, e) || weaker === (key === 'sha' ? 'head' : key))
-    const source = single.filter(e => (['kind', 'context', 'producer'] as const).every(key => fits(key, r[key], e)) && fits('repo', subject.repo, e) &&
-      (r.scope === 'commit' || fits('pr', subject.pr, e)))
-    let own = source.filter(e => fits('sha', subject.head, e))
-    if (!own.length) return source.some(certain) ? 'stale' : source.length ? 'unknown' : 'missing'
-    if (weaker === 'any success wins') own = own.filter(e => e.result === 'success').concat(own).slice(0, 1)
-    if (weaker === 'checker before newest' && own.some(e => e.checkRef === r.checkRef)) own = own.filter(e => e.checkRef === r.checkRef)
-    const orders = new Set(own.map(e => e.order)), attempts = new Set(own.map(e => e.attempt))
-    if (own.some(e => !e.attempt || (e.order !== undefined && !Number.isSafeInteger(e.order)))) return 'unknown'
-    if (own.length > 1 && weaker !== 'guess the order' && (orders.has(undefined) || orders.size < own.length || attempts.size < own.length)) return 'unknown'
-    const newest = own.reduce((a, b) => (b.order ?? 0) >= (a.order ?? 0) ? b : a)
-    if (!certain(newest)) return 'unknown'
-    if (r.scope === 'pr') {
-      const parts = (['scopeHash', 'policyRev'] as const).filter(key => weaker !== key)
-      if (parts.some(key => !newest[key]?.trim())) return 'unknown'
-      if (parts.some(key => newest[key] !== subject[key])) return 'stale'
-    }
-    if (r.checkRef !== undefined && newest.checkRef !== r.checkRef && weaker !== 'checkRef') return newest.checkRef === undefined ? 'unknown' : 'stale'
-    if (r.descriptionRev !== undefined && r.descriptionRev !== newest.descriptionRev) return newest.descriptionRev?.trim() ? 'stale' : 'unknown'
-    if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' ? 'failed' : 'unknown'
-    if (r.kind === 'artifact' && weaker !== 'bytes') {
-      const read = newest.digest === undefined ? 'unreadable' : bytes(newest.digest)
-      if (read === 'changed') broken = true
-      if (read !== 'match') return 'unknown'
-    }
-    return 'satisfied'
-  }
-  for (const r of required) report[place(r)].push(nameOf(r))
-  return broken ? 'invalidEvidence' : report
-}
+export { verify, type Requirement, type Receipt, type Subject, type Bytes, type Report, type Weaker } from './BO-10/verify.mts'
 
 const subject: Subject = { repo: 'r', pr: 17, head: 'B', scopeHash: 'h1', policyRev: 'p1' }
 const requirements: Requirement[] = [{ kind: 'check', context: 'tests', producer: 'ci', scope: 'commit' },
@@ -261,6 +207,26 @@ test('BO-10 allowed: tests at B and a new screenshot at B are proof, also from a
   // A commit check from another PR on the same commit stays valid. A PR check does not.
   const place = (r: Requirement) => verify(subject, [r], [receipt(r, { pr: 18 })], true, store) as Report
   assert.deepEqual([place(requirements[0]).satisfied.length, place(requirements[1]).missing.length], [1, 1])
+})
+
+test('BO-10 refused: a retry without a usable PR number or order never leaves an older success in place', () => {
+  const design = requirements[1], old = receipt(design)
+  const read = (change: Partial<Receipt>, weaker?: Weaker) => {
+    const retry = receipt(design, { attempt: 'two', order: 2, result: 'queued', ...change })
+    const [one, other] = [[old, retry], [retry, old]].map(list => verify(subject, [design], list, true, store, weaker))
+    assert.deepEqual(one, other)
+    return one === 'invalidEvidence' ? one : (['satisfied', 'unknown'] as const).find(list => one[list].length)
+  }
+  let cases = 0
+  for (const pr of [17, 18, 0, -1, 1.5, NaN, undefined]) for (const order of [2, 1, 0, -1, 0.5, NaN, undefined]) {
+    // Only a retry of another PR, or one that is surely older, leaves the success in place.
+    assert.equal(read({ pr, order }), pr === 18 || order === 0 ? 'satisfied' : 'unknown', pr + ' at ' + order)
+    cases++
+  }
+  assert.equal(cases, 49)
+  assert.deepEqual([read({ attempt: 'one', order: 1 }), read({ attempt: 'one' })], ['invalidEvidence', 'unknown'])
+  assert.equal(read({ pr: 0 }, 'zero is another PR'), 'satisfied')
+  assert.equal(read({ order: -1 }, 'a negative order counts'), 'satisfied')
 })
 
 test('BO-10 refused: a screenshot at A, a lint pass, a queued rerun, a lookalike, a cancelled run and one source for two requirements', () => {
