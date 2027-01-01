@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, linkSync, readdirSync, unlinkSync, writeFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual as same } from 'node:util'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openDesk, type Assignment, type Location, type Task } from '../work-claims/examples/desk.mts'
 // @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
@@ -123,13 +124,27 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     }
   }
 
+  /** The donor's comments already accept the exact scope and its end, so a lost acknowledgement does not stop the return. */
+  function recordReturn({ assignment, status }: NonNullable<ReturnType<typeof desk.lookup>>, evidence: string) {
+    if (status === 'reserved') desk.acknowledge(assignment)
+    return desk.returnEvidence(assignment, evidence)
+  }
+
+  /** Whether the donor returned this pickup. A crash can leave the checked return here before the desk has it, so finish that first. */
+  function finished(op: string) {
+    const row = desk.lookup(op)
+    if (!row || !existsSync(join(dir, op + '.return.json'))) return false
+    // The desk takes no return after the expiry. The checked receipt then waits for the lead's reconciliation.
+    return !row.live || recordReturn(row, (load(op + '.return.json') as Return).evidence)
+  }
+
   /** Count what one account still occupies on other tickets. Time alone never makes room. */
   function makesRoom(account: number, issue: number, pr?: number) {
     const held = entries().filter(entry => entry.account === account && entry.task.workKey !== String(issue)).filter(({ op }) => {
       const status = desk.lookup(op)?.status
       return status && status !== 'released' && status !== 'reconciled'
     })
-    const working = held.find(({ op }) => !existsSync(join(dir, op + '.return.json')))
+    const working = held.find(({ op }) => !finished(op))
     need(!working, 'This account has not returned #' + working?.task.workKey + '.')
     // Answering a review of an open draft adds no new ticket.
     need(pr || held.length < maxHeld, 'This account has ' + maxHeld + ' returned tickets that wait for a check.')
@@ -187,6 +202,10 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
         // The choice covers these live checks. Otherwise they name the exact reason if this ticket cannot start at all.
         if (first !== issue) await eligible(unit, { id: account }, get, project, request.pr)
         if (!reason && !request.pr && first !== issue) reason = 'refresh queue'
+        // The choice used the first page. Anything but its copy of the claims must still be the same.
+        const latest = await readOrderPage(get, base), now = (await get('git/ref/heads/v1')).object.sha
+        need(now === base, 'V1 moved. Ask for a new request.')
+        if (!reason && !same({ ...latest, claims: [] }, { ...page, claims: [] })) reason = 'refresh queue'
         // The donor may have returned it during these reads. This last look decides: a later return ends a confirmed pickup.
         if (!reason && await withdrawn(op, asked)) reason = 'withdrawn'
         return current
@@ -238,6 +257,8 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       need(Array.isArray(files) && new Set(files.map(change => change.filename)).size === scopes.length &&
         files.every(change => ['added', 'modified'].includes(change.status) && scopes.includes(change.filename)),
         'The PR does not change exactly the assigned files.')
+      // The list has no commit of its own. It belongs to this head only if the head is still the same.
+      need((await ownPull(pr, account, issue)).head.sha === head, 'The PR changed during the check. Keep the files occupied.')
     } else await noPull(account, issue)
     const saved = back.op + '.return.json', proof = digest(body)
     const first = existsSync(join(dir, saved)) ? load(saved) as Return : undefined
@@ -246,7 +267,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       need(row.status !== 'released' && row.status !== 'reconciled', 'This pickup has already ended.')
       save(saved, { ...back, comment: id, digest: proof, evidence: first?.evidence ?? proof } satisfies Return, true)
     }
-    return { op: back.op, ...(back.work && { pr: back.work.pr }), recorded: desk.returnEvidence(row.assignment, first?.evidence ?? proof) }
+    return { op: back.op, ...(back.work && { pr: back.work.pr }), recorded: recordReturn(row, first?.evidence ?? proof) }
   }
 
   /**

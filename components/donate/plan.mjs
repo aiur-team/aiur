@@ -102,18 +102,31 @@ export function priority(item) {
   return Number(tags[0].name.slice(9))
 }
 
-const number = String.raw`(?:https://github\.com/aiur-team/aiur/issues/|(?:aiur-team/aiur)?#)[1-9]\d*`
-const linked = new RegExp(String.raw`\b(?:refs?|references?|advances?|addresses|completes?|delivers?|work for|parts?(?: [\w,]+){0,4} of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:-]+` +
-  number + String.raw`(?:(?:\s*(?:,|&|\band\b)\s*)+${number}|\s*\n\s*-\s+${number})*`, 'gi')
+const ticket = /(?:https:\/\/github\.com\/aiur-team\/aiur\/issues\/|(?:aiur-team\/aiur)?#)([1-9]\d{0,8})(?!\d)/g
+const links = String.raw`\b(?:refs?|references?|advances?|addresses|completes?|delivers?|work for|parts?(?: [\w,]+){0,4} of|implements?|continues?|clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[\s:-]*`
+const before = new RegExp(links + String.raw`(?:(?:issues?|tickets?)\s+)?(?:\[[^\]]*\]?\(?)?$`, 'i')
+const opens = new RegExp(links + '$', 'i')
+const item = /^\s*(?:[-+]|\d{1,3}[.)])\s+(?:\[[ x]?\]\s+)?\[?$/i
 
 /**
  * The tickets that a pull request works on. Its branch, its title or a linking word says so, also for a list.
- * A mention as background is no work on a ticket.
+ * A mention as background is no work on a ticket. Anyone can write this text, so each step looks at a short piece only.
  */
-function worksOn({ head, title, body }) {
-  const plain = (body ?? '').replace(/\[([^\]]*)\]\(([^)]*)\)/g, (_, text, url) => /\/issues\/\d+$/.test(url) ? url : text).replace(/[*_<>`]/g,'-')
-  const text = [...(title ?? '').matchAll(/#[1-9]\d*/g), ...plain.matchAll(linked)].flatMap(([part]) => part.match(/(?:#|\/issues\/)\d+/g))
-  return new Set([/^(?:donate|aiur)\/(\d+)(?:-|$)/.exec(head.ref)?.[1], ...text.map(part => /\d+$/.exec(part)[0])].map(Number))
+export function worksOn({ head, title, body }) {
+  const found = [/^(?:donate|aiur)\/(\d+)(?:-|$)/.exec(head.ref)?.[1], ...[...(title ?? '').matchAll(ticket)].map(([,n]) => n)]
+  let list = false
+  for (const line of (body ?? '').replace(/^(\s*)\*(?=\s)/gm,'$1-').replace(/[*_<>`]/g,'').split('\n')) {
+    let end = 0, linked = false
+    for (const match of line.matchAll(ticket)) {
+      const gap = line.slice(end, match.index), near = gap.slice(-120)
+      const joined = linked && gap.length <= 120 && /^(?:[\s,;&+()[\]:-]|and\b)*$/i.test(gap.replace(/\([^()]*\)/g,' '))
+      linked = joined || before.test(near) || (list && !end && item.test(gap))
+      if (linked) found.push(match[1])
+      end = match.index + match[0].length
+    }
+    if (line.trim()) list = opens.test(line.slice(-120)) || (list && /^\s*(?:[-+]|\d{1,3}[.)])\s/.test(line))
+  }
+  return new Set(found.map(Number))
 }
 
 async function pending(get, currentPR) {

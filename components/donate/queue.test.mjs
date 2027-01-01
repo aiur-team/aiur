@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eligible, nextOffer, offers, policy, units } from './plan.mjs'
+import { eligible, nextOffer, offers, policy, units, worksOn } from './plan.mjs'
 import { openLead } from './desk.mts'
 import { formatReturn, operationFor, readRequest } from './pickup.ts'
 import { begin, entry, first, given, hour, second, setup, tasks, third } from './test-services.mjs'
 import { planTeam } from '../group-scheduler/examples/maintainers.mts'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openDesk } from '../work-claims/examples/desk.mts'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -75,8 +76,18 @@ test('only a pull request that works on a ticket holds it, not one that mentions
   for (const patch of [{title:'Part one (#'+first+')'},{head:{ref:'aiur/'+first+'-part'}},{head:{ref:'donate/'+first}},{body:'Text.\n\nRefs #'+first},
     {body:'Advances [#'+first+']('+url+')'},{body:'Closes: '+url},{body:'Part 1 of #'+first},{body:'Work for **#'+first+'**'},
     {body:'Refs #900 and #'+first},{body:'Refs #900, #901, and #'+first+'.'},{body:'Parts A and B of #'+first},{body:'Closes:\n\n- #900\n- #'+first},
-    {body:'Refs [the ticket]('+url+')'},{body:'Refs <'+url+'>'},{body:'Addresses #'+first},{head:{ref:'aiur/'+first}}])
+    {body:'Refs [the ticket]('+url+')'},{body:'Refs <'+url+'>'},{body:'Addresses #'+first},{head:{ref:'aiur/'+first}},
+    {body:'Closes:\r\n\r\n- #900 One\r\n- [ ] #'+first+' Two'},{body:'Closes:\n1. #900 One\n2. #'+first+' Two'},{body:'* Refs #900; #'+first},
+    {body:'[Closes #'+first+']('+url+')'},{body:'Refs issue #'+first},{body:'Refs #900 (first part), #'+first}])
     assert.equal(await pick(patch),a.issue,JSON.stringify(patch))
+})
+
+test('hostile pull request text is read quickly', () => {
+  const at = performance.now()
+  for (const part of [' ,','[','(',' and','()','refs ','parts a ','#1 ','Refs #1, ','- ','\n- #1','*','closes:\n','[](','https://github.com/aiur-team/aiur/issues/'])
+    for (const start of ['','refs #1','Closes:\n- #1'])
+      worksOn({head:{ref:'x'},title:part.repeat(100),body:start+part.repeat(65_000/part.length)+' #2'})
+  assert(performance.now()-at < 5000)
 })
 
 test('each missing or unreadable field holds its own ticket and leaves the next one free', async () => {
@@ -440,6 +451,62 @@ test('internal work that skips the lock changes the answer, but never uses up th
   const won = w.deskAt({LATE:'rival',RIVAL:JSON.stringify({location,release:'e'.repeat(64),
     task:assignment(w,String(first.issue),'r3',first.files,'1')})},'take',id).value
   assert.deepEqual([won.result,won.generation],['confirmed','3'])
+})
+
+test('a page that changes during the decision reserves nothing, and the request stays usable', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), {order} = w.page
+  const later = patch => w.write(join(w.home,'remote/later.json'),JSON.stringify({...w.page,...patch}))
+  for (const patch of [{order:[order[1],order[0],order[2]]},{holds:[order[0]]},{mode:'planning'},
+    {donations:{...w.page.donations,[order[0]]:{...w.page.donations[order[0]],outcome:'Something else'}}}]) {
+    later(patch)
+    assert.equal(w.deskAt({SWAP:'later.json'},'take',id).value?.result,'refresh queue',JSON.stringify(patch))
+  }
+  later({base:'e'.repeat(40)})
+  assert.match(w.deskAt({SWAP:'later.json'},'take',id).text,/Incomplete or changed Build Queue/)
+  assert.deepEqual(claimed(w),[])
+  // Published claims are only a copy of the desk.
+  later({claims:[{issue:10999,op:'1'.repeat(64),generation:'1',expiresAtMs:9e12,files:['components/x/y.md'],packetDigest:'2'.repeat(64)}]})
+  assert.equal(w.deskAt({SWAP:'later.json'},'take',id).value.result,'confirmed')
+})
+
+test('a crash while a return is recorded is completed before the same account gets another ticket', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), desk = openDesk(w.location)
+  assert(a.run('request',first.issue,'--post').ok)
+  const {op} = w.desk('take',w.requests(first.issue)[0]).value
+  w.publish()
+  assert(a.run('return',first.issue,'--post').ok)
+  a.env.ISSUE = String(second.issue)
+  assert(a.run('request',second.issue,'--post').ok)
+  const [next] = w.requests(second.issue), file = op+'.return.json'
+  assert(!w.deskAt({DIE:file},'handback',given(w)).ok)
+  assert.equal(desk.lookup(op).status,'acknowledged')
+  // A receipt that the desk does not accept is no return.
+  const saved = readFileSync(join(w.lead,file),'utf8')
+  w.write(join(w.lead,file),JSON.stringify({...JSON.parse(saved),evidence:'broken'}))
+  assert.match(w.desk('take',next).text,/has not returned #10238/)
+  w.write(join(w.lead,file),saved)
+  assert.equal(w.desk('take',next).value.result,'confirmed')
+  assert.equal(desk.lookup(op).status,'returned')
+  assert.deepEqual(claimed(w).sort(),[second.issue,first.issue])
+  assert.deepEqual(w.desk('handback',given(w)).value,{op,recorded:true})
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+})
+
+test('a draft that changes while it is checked gives no return', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), head = '1'.repeat(40)
+  assert(a.run('request',first.issue,'--post').ok)
+  const {op} = w.desk('take',w.requests(first.issue)[0]).value
+  say(w,90001,57,formatReturn({issue:first.issue,op,work:{pr:701,head}}))
+  const pr = {ISSUE:String(first.issue),PUBLISHED:head,FILES:JSON.stringify(first.files)}
+  const moved = w.deskAt({...pr,MOVED:'2'.repeat(40)},'handback',90001)
+  assert(!moved.ok,moved.text)
+  assert.match(moved.text,/changed during the check/)
+  assert(!existsSync(join(w.lead,op+'.return.json')))
+  assert.equal(openDesk(w.location).lookup(op).status,'acknowledged')
+  assert.deepEqual(claimed(w),[first.issue])
+  assert.deepEqual(w.deskAt(pr,'handback',90001).value,{op,pr:701,recorded:true})
 })
 
 test('internal work and a donor take turns on one lock', async t => {

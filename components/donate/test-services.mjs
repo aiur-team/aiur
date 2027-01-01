@@ -1,6 +1,6 @@
 // Simulated GitHub, provider and clock. Git, the command lines, files and the lead's desk stay real.
 import cp, { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 const {env} = process
 const self = import.meta.filename
-let reads = 0, looks = 0
+let reads = 0, looks = 0, heads = 0
 const json = (file,otherwise) => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : otherwise
 
 function install() {
@@ -17,6 +17,12 @@ function install() {
   globalThis.fetch = async url => {
     if (!url.startsWith('https://platform.claude.com/')) throw Error('unexpected destination')
     return {ok:true,url,headers:new Headers(),text:()=> '| Claude API ID | `claude-opus-6-2` |'}
+  }
+  // The process dies right after it has put this file in place.
+  const rename = fs.renameSync
+  if (env.DIE) fs.renameSync = (from,to) => {
+    rename(from,to)
+    if (to.endsWith(env.DIE)) process.kill(process.pid,'SIGKILL')
   }
   const real = cp.execFileSync
   cp.execFileSync = (name,args,opts) => {
@@ -93,6 +99,8 @@ function github(api,write) {
     const pr = {number:701,state:env.PR_STATE??'open',merged:false,auto_merge:null,user:{...user,id:57},comments:0,review_comments:0,
       base:{ref:'v1',sha:env.BASE,repo:{id:1241902373,full_name:'aiur-team/aiur'}},
       head:{ref:'donate/'+env.ISSUE,sha:env.PUBLISHED,repo:{fork:true,id:201,owner:{...user,id:57}}}}
+    // The draft can get a new head between two reads.
+    if (env.MOVED && api==='pulls/701' && heads++) return {...pr,head:{...pr.head,sha:env.MOVED}}
     if (api==='pulls/701' || api==='pulls/702') return pr
     if (/^pulls\/70[12]\/files\?per_page=100$/.test(api)) return JSON.parse(env.FILES).map(filename=>({filename,status:'added'}))
     if (api==='pulls/701/reviews?per_page=100') return [{id:1,body:'PRIVATE',
