@@ -1,4 +1,4 @@
-// Compare the public decision with the BO-10 reference when a retry has no usable order or PR number.
+// Compare the public decision with the BO-10 reference when a retry has no usable order, PR number, attempt or checker reference.
 // Real: the public verify and the decision that the BO-10 model checks. Simulated: every receipt. Nothing was fetched.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -65,4 +65,51 @@ test('controls: zero as another PR, a negative order that counts and an empty co
   assert.deepEqual([zero.length, zero.filter(name => !name.startsWith('PR 0,'))], [18, []])
   assert.deepEqual([negative.length, negative.filter(name => !name.includes('order -1, attempt two'))], [6, []])
   assert.throws(() => compare([]), /nothing was compared/)
+})
+
+const values = { absent: undefined, empty: '', spaces: '  ', tab: '\t', same: 'same', other: 'other' } as const
+
+/** What has to come out when one field of one success has this value. The other success, if any, is complete. */
+function expectName(field: 'attempt' | 'checkRef', value: keyof typeof values, where: 'only' | 'earlier' | 'later'): Answer {
+  const names = value === 'same' || value === 'other'
+  // An attempt without a name can be any attempt. One attempt at two places in the order proves nothing.
+  if (field === 'attempt') return names && (where === 'only' || value === 'other') ? 'satisfied' : 'unknown'
+  // Only the newest receipt has to name the checker.
+  if (where === 'earlier' || value === 'same') return 'satisfied'
+  return names ? 'stale' : 'unknown'
+}
+
+/** One success alone, or before or after another one: two fields, six values, both page orders, with and without exact copies. */
+function names() {
+  const all: Case[] = []
+  for (const field of ['attempt', 'checkRef'] as const) for (const value of Object.keys(values) as (keyof typeof values)[]) for (const where of ['only', 'earlier', 'later'] as const) {
+    const text = value === 'same' ? first[field] : values[value]
+    const changed = { ...first, attempt: 'two', order: where === 'later' ? 2 : 0, [field]: text } as Receipt
+    const pages = where === 'only' ? [[changed]] : [[first, changed], [changed, first]]
+    for (const [page, receipts] of pages.entries()) for (const copies of [1, 2])
+      all.push({ name: `${field} ${value}, ${where}, page order ${page}, ${copies} of each`, receipts: Array(copies).fill(receipts).flat().map(row => ({ ...row })), expected: expectName(field, value, where) })
+  }
+  return all
+}
+
+test('the reference and the public decision agree on a blank, a matching and another name of an attempt or a checker', () => {
+  assert.equal(new Set(names().map(({ name }) => name)).size, 120)
+  assert.deepEqual(compare(names()), { matches: 120, counts: { satisfied: 42, unknown: 72, stale: 6 }, different: [] })
+  // Asking only for any text lets spaces and a tab through. Asking only whether the field is there lets empty text through as well.
+  const spaces = compare(names(), 'only empty text is blank').different, blank = compare(names(), 'a blank is another name').different
+  const wrong = (wanted: RegExp) => names().filter(({ name, expected }) => wanted.test(name) && expected === 'unknown').map(({ name }) => name)
+  assert.deepEqual([spaces.length, spaces], [32, wrong(/ (spaces|tab),/)])
+  assert.deepEqual([blank.length, blank], [48, wrong(/ (empty|spaces|tab),/)])
+})
+
+test('a blank name keeps its place among the other reasons', () => {
+  const blank = { ...first, attempt: ' ' }, unchecked = { ...first, checkRef: ' ' }
+  const cases: Case[] = [
+    { name: 'surely another PR', receipts: [first, { ...blank, pr: 18, order: 2 }], expected: 'satisfied' },
+    { name: 'two contents without an attempt', receipts: [blank, { ...blank, result: 'failure' }], expected: 'unknown' },
+    { name: 'two contents of one attempt', receipts: [first, unchecked], expected: 'invalidEvidence' },
+    { name: 'an older scope before the checker', receipts: [{ ...unchecked, scopeHash: 'h0' }], expected: 'stale' },
+    { name: 'the checker before a failure', receipts: [{ ...unchecked, result: 'failure' }], expected: 'unknown' },
+  ]
+  assert.deepEqual(compare(cases).different, [])
 })

@@ -9,7 +9,7 @@ export type List = 'satisfied' | 'missing' | 'stale' | 'failed' | 'unknown'
 export type Report = { head: string } & Record<List, string[]>
 export type Weaker = 'repo' | 'head' | 'pr' | 'scopeHash' | 'policyRev' | 'checkRef' | 'kind' | 'context' | 'producer' | 'result' | 'bytes' |
   'any success wins' | 'checker before newest' | 'a gap is nothing' | 'guess the order' | 'drop a run without its PR' |
-  'zero is another PR' | 'a negative order counts'
+  'zero is another PR' | 'a negative order counts' | 'only empty text is blank' | 'a blank is another name'
 const fields = ['attempt', 'order', 'repo', 'sha', 'pr', 'kind', 'context', 'producer', 'result', 'scopeHash', 'policyRev', 'checkRef', 'digest', 'descriptionRev'] as const
 export const nameOf = (r: Requirement) => JSON.stringify([r.kind, r.context, r.producer])
 
@@ -23,6 +23,8 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
   let broken = false
   // The same receipt can arrive twice.
   const single = receipts.filter((e, i) => !receipts.slice(0, i).some(other => fields.every(key => other[key] === e[key])))
+  // Blank text names no attempt and no checker.
+  const named = (text?: string) => weaker === 'a blank is another name' ? text !== undefined : Boolean(weaker === 'only empty text is blank' ? text : text?.trim())
   const place = (r: Requirement): List => {
     if (!complete && weaker !== 'a gap is nothing') return 'unknown'
     if (r.descriptionRev !== undefined && (!r.descriptionRev?.trim() || !r.checkRef?.trim())) return 'unknown'
@@ -41,7 +43,7 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
     if (weaker === 'checker before newest' && own.some(e => e.checkRef === r.checkRef)) own = own.filter(e => e.checkRef === r.checkRef)
     const orders = new Set(own.map(e => e.order)), attempts = new Set(own.map(e => e.attempt))
     const placed = (order: number) => Number.isSafeInteger(order) && (order >= 0 || weaker === 'a negative order counts')
-    if (own.some(e => !e.attempt || (e.order !== undefined && !placed(e.order)))) return 'unknown'
+    if (own.some(e => !named(e.attempt) || (e.order !== undefined && !placed(e.order)))) return 'unknown'
     // Exact copies are gone. One attempt at one place in the order cannot have two contents.
     if (own.some((e, i) => own.slice(0, i).some(other => other.attempt === e.attempt && other.order === e.order))) {
       broken = true
@@ -55,7 +57,7 @@ export function verify(subject: Subject, required: readonly Requirement[], recei
       if (parts.some(key => !newest[key]?.trim())) return 'unknown'
       if (parts.some(key => newest[key] !== subject[key])) return 'stale'
     }
-    if (r.checkRef !== undefined && newest.checkRef !== r.checkRef && weaker !== 'checkRef') return newest.checkRef === undefined ? 'unknown' : 'stale'
+    if (r.checkRef !== undefined && newest.checkRef !== r.checkRef && weaker !== 'checkRef') return named(newest.checkRef) ? 'stale' : 'unknown'
     if (r.descriptionRev !== undefined && r.descriptionRev !== newest.descriptionRev) return newest.descriptionRev?.trim() ? 'stale' : 'unknown'
     if (newest.result !== 'success' && weaker !== 'result') return newest.result === 'failure' ? 'failed' : 'unknown'
     if (r.kind === 'artifact' && weaker !== 'bytes') {
