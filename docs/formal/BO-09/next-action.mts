@@ -4,15 +4,17 @@ export type Step = { id: string, pausedBy?: string, untilMs?: number,
 // step is the step that a finding belongs to. Absent, or not in the list of steps, means that nobody knows it.
 export type Pull = { id: string, head: string, base: string, state: 'checks' | 'review' | 'ready' | 'merged'
   finding?: { id: string, head: string, base: string, handled: boolean, step?: string } }
+// proof says what the owner of the evidence verified: that the listed pull requests landed, or that nothing had to change. A list with a merge in it proves neither.
 export type Facts = { ticket: string, generation: number, atMs: number, complete: boolean, closed: boolean | null, launched: boolean
   attempt: 'none' | 'queued' | 'unknown' | 'running' | 'waiting' | 'stopped', owner: 'free' | 'self' | 'other' | 'unknown', labels: readonly string[]
-  steps: readonly Step[], pulls: readonly Pull[], children: readonly (boolean | null)[], cancelled: boolean, noChange: boolean
+  steps: readonly Step[], pulls: readonly Pull[], children: readonly (boolean | null)[], cancelled: boolean, proof: 'merged' | 'noChange' | null
   ready: boolean, automatic: boolean, granted: boolean, offeredElsewhere: boolean }
 export type Next = { phase: 'open' | 'in_progress' | 'closed' | null, delivered: boolean | null, pauses: string[], blockers: string[], runnable: string[]
   action: 'start' | 'attach' | 'requestReview' | 'repair' | 'close' | 'none', key?: string }
 export type Weaker = 'omitted coverage is empty' | 'time ends every hold' | 'unknown means delivered' | 'one hold is enough' | 'a gap is fine' | 'start again beside a pull request' | 'an uncertain attempt is over' |
   'old findings count' | 'one landed pull request is enough' | 'closed means delivered' | 'a held step holds all' | 'an unknown need stops the ticket' | 'a held step stops the pull request' |
-  'a paused step still gets a repair' | 'an unknown relation is independent' | 'a name that is not listed is independent' | 'one paused step stops every repair' | 'a landing beats a cancellation'
+  'a paused step still gets a repair' | 'an unknown relation is independent' | 'a name that is not listed is independent' | 'one paused step stops every repair' | 'a landing beats a cancellation' |
+  'a listed merge is a proof'
 
 /** Show every hold and every free step, and name at most one operation with its key. */
 export function decide(f: Facts, weaker?: Weaker): Next {
@@ -41,7 +43,9 @@ export function decide(f: Facts, weaker?: Weaker): Next {
   if (weaker === 'a held step holds all' && pauses.length + blockers.length) free.length = 0
   const open = f.pulls.filter(pull => pull.state !== 'merged')
   const landed = f.pulls.length > 0 && (weaker === 'one landed pull request is enough' ? open.length < f.pulls.length : !open.length)
-  const finished = known && (!f.cancelled || weaker === 'a landing beats a cancellation') && !f.steps.length && f.children.every(child => child === true) && (landed || (f.noChange && !f.pulls.length))
+  // A proof that nothing had to change contradicts every pull request, also a merged one. Somebody must settle that first.
+  const proven = f.proof === 'noChange' ? !f.pulls.length : f.proof === 'merged' && landed
+  const finished = known && (!f.cancelled || weaker === 'a landing beats a cancellation') && !f.steps.length && f.children.every(child => child === true) && (proven || (weaker === 'a listed merge is a proof' && landed))
   const phase = f.closed === null ? null : f.closed ? 'closed' : f.launched ? 'in_progress' : 'open'
   const delivered = !f.closed ? null : f.cancelled ? false : finished || weaker === 'closed means delivered' ? true : null
   const to = (action: Next['action'], ...about: string[]): Next =>
@@ -67,11 +71,11 @@ export function decide(f: Facts, weaker?: Weaker): Next {
   }
   if (f.attempt === 'running' || f.attempt === 'waiting') return f.launched && f.owner === 'self' && free.length ? to('attach', free[0]) : to('none')
   if (finished) return to('close')
-  const prior = f.launched || f.attempt === 'stopped' || f.pulls.length > 0 || f.noChange || f.cancelled
+  const prior = f.launched || f.attempt === 'stopped' || f.pulls.length > 0 || f.proof !== null || f.cancelled
   if ((prior && weaker !== 'start again beside a pull request') || !f.automatic || !f.ready || f.offeredElsewhere || !free.length) return to('none')
   return to('start', free[0])
 }
 
 // One free ticket with one free step.
 export const plain: Facts = { ticket: 'R/1', generation: 1, atMs: 100, complete: true, closed: false, launched: false, attempt: 'none', owner: 'free', labels: [], steps: [{ id: 'build', enumerated: true, needs: [] }],
-  pulls: [], children: [], cancelled: false, noChange: false, ready: true, automatic: true, granted: true, offeredElsewhere: false }
+  pulls: [], children: [], cancelled: false, proof: null, ready: true, automatic: true, granted: true, offeredElsewhere: false }
