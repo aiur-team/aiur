@@ -179,28 +179,6 @@
       "9186": 9677
     }
   },
-  "10506": {
-    "files": [
-      "components/attention-inbox/test/changed-answer-restart.test.ts"
-    ],
-    "needs": {
-      "9116": 9449,
-      "9117": 9484,
-      "9195": 9662,
-      "9196": 9682,
-      "10409": 10520
-    }
-  },
-  "10509": {
-    "files": [
-      "components/group-tickets/src/provisional-delivery.test.ts"
-    ],
-    "needs": {
-      "9094": 9897,
-      "9116": 9449,
-      "9117": 9484
-    }
-  },
   "10510": {
     "files": [
       "components/group-build-order/test/landing-evidence.test.ts"

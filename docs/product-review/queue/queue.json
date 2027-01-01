@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.44",
-  "base": "fb754755dded6b9dc1a2a4757762f06d7f4e166b",
-  "taken": "2027-01-01 07:14:13 UTC",
+  "revision": "2027-01-01.45",
+  "base": "195851ca7fdf63f3ca3822898be009287108cfc4",
+  "taken": "2027-01-01 07:17:21 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 99,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -52,8 +52,6 @@
     "10405",
     "10415",
     "10153",
-    "10506",
-    "10509",
     "10510",
     "10511",
     "10523",
@@ -131,6 +129,7 @@
     "10540",
     "10553",
     "10554",
+    "10557",
     "10447",
     "10488",
     "10538",
@@ -152,8 +151,7 @@
     "10405",
     "10415",
     "10153",
-    "10506",
-    "10509",
+    "10510",
     "10544",
     "10555",
     "10376",
@@ -276,8 +274,6 @@
     "10494": 1,
     "10497": 3,
     "10498": 3,
-    "10506": 2,
-    "10509": 2,
     "10510": 2,
     "10511": 2,
     "10512": 3,
@@ -335,8 +331,6 @@
       "10494",
       "10497",
       "10498",
-      "10506",
-      "10509",
       "10510",
       "10511",
       "10512",
@@ -1731,7 +1725,7 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Keep publication on the validated page and version. Repeat the bounded host exercise with the final #10494 revision. No live trial.",
+      "outcome": "Recheck the exact conditional publish, account and restart limits on #10534 and the offline run with #10533. No trial start.",
       "holds": [
         "PR #10534",
         "active · Cloud A"
@@ -1914,10 +1908,10 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Recheck both late regression tests, then the joint two-caller run before any rollout.",
+      "outcome": "Final extra regressions passed on #10533. Keep the joint host run and real two-caller pickup evidence open.",
       "holds": [
         "PR #10533",
-        "active · Cloud B"
+        "review · Cloud B"
       ],
       "files": [
         "components/donate/plan.mjs",
@@ -1972,49 +1966,6 @@
         "9186": 9677
       }
     },
-    "10506": {
-      "question": "Does a restarted coordinator discover A2 without taking A1 or stealing an unrelated author’s case?",
-      "offered": true,
-      "title": "Attention Inbox · Recover a changed answer behind the previous scan position",
-      "scope": "Answer recovery",
-      "outcome": "The held release, exact stale routes and replacement during take are covered in #10552. Await final reread and landed confirmation.",
-      "holds": [
-        "PR #10552",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/attention-inbox/test/changed-answer-restart.test.ts"
-      ],
-      "needs": {
-        "9116": 9449,
-        "9117": 9484,
-        "9195": 9662,
-        "9196": 9682,
-        "10409": 10520
-      }
-    },
-    "10509": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10509#issuecomment-8274267780"
-      ],
-      "question": "Does a restored choice A reject an older A receipt while keeping the first delivered build intact?",
-      "offered": true,
-      "title": "Tickets · Tie a corrected provisional choice to its own delivery evidence",
-      "scope": "Correction evidence",
-      "outcome": "Carry a changed answer through acceptance. Preserve the original and require current evidence even if a later choice returns to A.",
-      "holds": [
-        "PR #10556",
-        "review · PC-Aiurv1"
-      ],
-      "files": [
-        "components/group-tickets/src/provisional-delivery.test.ts"
-      ],
-      "needs": {
-        "9094": 9897,
-        "9116": 9449,
-        "9117": 9484
-      }
-    },
     "10510": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10510#issuecomment-8274252001"
@@ -2024,7 +1975,9 @@
       "title": "Build Order · Release a dependency only after confirming delivery through the tracker",
       "scope": "Landing evidence",
       "outcome": "Connect a verified landing and current ticket readback to dependency release. Reject a mention, pending sibling, reopened step and wrong target.",
-      "holds": [],
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/group-build-order/test/landing-evidence.test.ts"
       ],
@@ -2253,10 +2206,10 @@
       "offered": true,
       "title": "Factory · Recover one creator message into Intake after either reply is lost",
       "scope": "Installed composer to Intake",
-      "outcome": "Repair #10548 on its existing branch. Interrupt between saving the message and recording the delivery. A split commit must strand the message.",
+      "outcome": "Interruption between writes is now exercised. Check the installed package after the corrected PR lands.",
       "holds": [
         "PR #10548",
-        "active · Cloud D"
+        "review · Cloud D"
       ],
       "files": [
         "scripts/packages/cases/composer-outcomes.handoff.test.mjs"
@@ -2358,7 +2311,9 @@
       "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
       "scope": "Donor listener",
       "outcome": "Use one supplied listener tick to check consent and remaining weekly allowance across workspaces. Preserve Listener and Usage ownership.",
-      "holds": [],
+      "holds": [
+        "active · Cloud G"
+      ],
       "files": [
         "components/donate/examples/listener.mts",
         "components/donate/examples/listener.test.mts"
