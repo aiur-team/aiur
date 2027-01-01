@@ -28,7 +28,7 @@ export type GraphView = { render(context: GraphContext): void, hide(): void }
 /** Local data and optional host parts for one mounted board. */
 export type ActivityOptions = ActivityInput & {
   state?: Partial<State>
-  /** When the work ran. The timeline lists work without a start under its own heading. */
+  /** When the work ran. The timeline lists work without a start, and a finished ticket without an end, under its own heading. */
   times?(identity: ActivityIdentity): { startMs: number, endMs: number | null } | undefined
   /** A picture or other extra for one card, asked once for each update. Without it, or if it fails, the card is plain text. */
   media?(row: ActivityRow): HTMLElement | undefined
@@ -231,7 +231,7 @@ export function mountActivityViews(root: HTMLElement, options: ActivityOptions) 
     for (const row of all) {
       let span: ReturnType<NonNullable<typeof times>>
       try { span = times?.({ ...row.identity }) } catch { /* It is listed without a time. */ }
-      const startMs = span?.startMs, endMs = span?.endMs ?? data.asOfMs
+      const startMs = span?.startMs, endMs = span?.endMs ?? (row.lifecycle === 'Done' ? undefined : data.asOfMs)
       if (time(startMs) && time(endMs) && startMs <= endMs) placed.push({ row, startMs, endMs })
       else unplaced.push(row)
     }
