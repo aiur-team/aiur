@@ -70,3 +70,33 @@ export async function observeCapacity(root, page, coveredPaths) {
   assert.deepEqual(reversed.choices.map(choice => choice.number),selected)
   return {count:selected.length, readable:eligible.choices.length}
 }
+
+/**
+ * Lead-only check before publishing a planning snapshot. The caller supplies the current
+ * trusted Scheduler reader and the same open desk used for dispatch. Only ticket numbers
+ * leave this function. Run inside the lead's decision lock, without sending or storing its input.
+ */
+export function publicationGaps(page,base,desk,readQueue) {
+  assert(page.mode === 'planning' && page.base === base && page.claims === undefined,'check the planning base')
+  const {outstanding} = desk.snapshot()
+  assert(Array.isArray(outstanding),'check the desk')
+  const claims = [], other = new Set()
+  const named = value => typeof value === 'string' && value.trim().length > 0
+  for (const {workKey,scopes,status,live} of outstanding) {
+    assert(named(workKey) && Array.isArray(scopes) && scopes.length && [...scopes].every(named) &&
+      ['reserved','acknowledged','returned'].includes(status) && typeof live === 'boolean','check the outstanding assignments')
+    // Even an expired or returned assignment counts. Some assignments have no issue number.
+    const issue = Number(workKey)
+    if (Number.isSafeInteger(issue) && issue > 0 && String(issue) === workKey) claims.push({issue,files:scopes})
+    else for (const file of scopes) other.add(file)
+  }
+  const view = readQueue({...page,claims},base)
+  assert(view && view.revision === page.revision,'check the queue')
+  const held = new Set(page.holds)
+  return view.order.filter(n => {
+    if (held.has(String(n))) return false
+    const files = page.donations[n]?.files
+    assert(Array.isArray(files) && files.length && [...files].every(named),'check the file scope')
+    return view.busy(n,files,'code') || files.some(file => other.has(file))
+  })
+}

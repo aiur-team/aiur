@@ -79,3 +79,32 @@ test('the PR file inventory follows each current V1 head, including renamed path
     }
   }
 })
+
+// Run from the trusted V1 checkout, as for replay.mjs. The journal here is synthetic.
+test('publication catches missing holds without storing a second set of claims or changing rank', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const { readQueue } = await import(new URL('group-scheduler/examples/queue.mts',pathToFileURL(process.cwd() + '/components/')))
+  const { publicationGaps } = await import('./start.mjs')
+  const order = ['10153','22','23','24']
+  const candidate = { queue:page.queue,project:page.project,mode:'planning',revision:'desk-test',base:page.base,order,
+    conflicts:[['22','23']],holds:['22'],dependencies:{},priorities:{10153:1,22:1,23:1,24:2},
+    donations:Object.fromEntries(order.map(id => [id,{files:['file-' + id]}])) }
+  const prior = structuredClone(candidate)
+  const row = (workKey,scopes,status='acknowledged',live=true) => ({workKey,scopes,status,live})
+  let reads = 0
+  const check = outstanding => publicationGaps(candidate,page.base,{snapshot() { reads++; return {outstanding} }},readQueue)
+  // A claimed check, an expired partner and non-ticket files all matter, even after a return.
+  assert.deepEqual(check([row('10153',['other']),row('22',['file-22'],'reserved',false),
+    row('unlisted',['file-24'],'returned')]), [10153,23,24])
+  assert.equal(reads,1)
+  assert.deepEqual(check([row('400',['file-10153'],'acknowledged',false)]),[10153])
+  assert.deepEqual(check([row('400',['other'])]),[])
+  assert.deepEqual(check([]),[])
+  assert.deepEqual(candidate,prior)
+  assert.throws(() => check(undefined))
+  assert.throws(() => check([row('22',[])]))
+  assert.throws(() => check([row('22',['file-22'],'unexpected')]))
+  assert.throws(() => publicationGaps(candidate,'wrong',{snapshot:()=>({outstanding:[]})},readQueue))
+  assert.throws(() => publicationGaps(candidate,page.base,{snapshot(){ throw Error('read interrupted') }},readQueue))
+  assert.throws(() => publicationGaps({...candidate,mode:'open'},page.base,{snapshot:()=>({outstanding:[]})},readQueue))
+})

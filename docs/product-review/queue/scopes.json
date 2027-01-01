@@ -67,13 +67,6 @@
     },
     "ownerAction": "Reconcile the stopped #10417 checkout before releasing any shared path. The installed case needs a maintainer."
   },
-  "10409": {
-    "files": [
-      "components/request/examples/REVIEWS.md",
-      "components/request/examples/WAITS.md"
-    ],
-    "needs": {}
-  },
   "10456": {
     "files": [
       "components/donate/host.mts",
@@ -225,7 +218,8 @@
       "9116": 9449,
       "9117": 9484,
       "9195": 9662,
-      "9196": 9682
+      "9196": 9682,
+      "10409": 10520
     }
   },
   "10507": {
@@ -334,15 +328,6 @@
       "10505": 10517
     }
   },
-  "10522": {
-    "files": [
-      "components/group-quota/windows.ts",
-      "components/group-quota/windows.test.ts"
-    ],
-    "needs": {
-      "9144": 9659
-    }
-  },
   "10523": {
     "files": [
       "components/group-queue/test/editor-intent-replay.test.ts"
@@ -364,7 +349,8 @@
       "docs/spec/volunteer-agents.md"
     ],
     "needs": {
-      "9144": 9659
+      "9144": 9659,
+      "10522": 10529
     },
     "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
   },

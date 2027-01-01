@@ -47,3 +47,11 @@ Each V1 PR has a pinned head and changed paths in [the input snapshot](sources.j
 If a paired ticket closes while its writer is still in doubt, keep the pair in [the coordination record](conflicts.json). Its open partner waits for handback. The closed issue gets no rank. Remove that pair after the lead verifies the checkout and stopped worker, then rebuild. Never drop an outstanding file hold because a lease elapsed.
 
 These counts describe a local example with sufficient workers. Actual claims, agreed limits, scope and installed tools can reduce them. Only the live handback path can show successful consecutive pickups.
+
+## Check the planning page before publishing
+
+The public replay cannot see an unpublished reservation. The coordinator checks the candidate against the same Work Claims desk used for dispatch. In the lead's existing decision lock, run `publicationGaps(page, base, desk, readQueue)` from [start.mjs](start.mjs) with the trusted Scheduler's `readQueue` and the current V1 base. This check reads one snapshot. Keep it private. If a read fails, the revision changes or the result lists any tickets, stop publication and reconcile the affected rows first. Repeat the check after a new reservation. Use the ordinary claim and handback procedure for actual writes.
+
+The check returns only public ticket numbers whose new-work scopes would collide. A claimed ticket, a paired task, an overlapping file or an assignment with no ticket can all stop an offer. An expired or returned writer stays held until the desk records release or reconciliation. A later report alone cannot clear it. The check cannot change rank, start work, publish claims or replace a live decision.
+
+Run `node --test /path/to/handoff/docs/product-review/queue/order.test.mjs` from the trusted V1 checkout alongside the replay. It uses a synthetic desk.

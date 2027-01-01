@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.31",
-  "base": "be224c688d003862a71d5282e2c0e26bfcc6fd6a",
-  "taken": "2027-01-01 06:08:12 UTC",
+  "revision": "2027-01-01.32",
+  "base": "aee51b3f1ac4e7832de77f58977c405857923637",
+  "taken": "2027-01-01 06:13:18 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 99,
+    "queued": 97,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,7 +28,6 @@
     "10404",
     "10291",
     "10521",
-    "10522",
     "10526",
     "10527",
     "10447",
@@ -46,7 +45,6 @@
     "10372",
     "10233",
     "10431",
-    "10409",
     "10238",
     "10405",
     "10415",
@@ -116,6 +114,7 @@
   ],
   "holds": [
     "10456",
+    "10494",
     "10487",
     "10417",
     "10406",
@@ -128,7 +127,6 @@
     "10404",
     "10291",
     "10521",
-    "10522",
     "10447",
     "10488",
     "10493",
@@ -144,7 +142,6 @@
     "10372",
     "10233",
     "10431",
-    "10409",
     "10238",
     "10405",
     "10415",
@@ -250,7 +247,6 @@
     "10405": 2,
     "10406": 1,
     "10408": 1,
-    "10409": 2,
     "10412": 1,
     "10413": 1,
     "10414": 1,
@@ -287,7 +283,6 @@
     "10513": 3,
     "10514": 3,
     "10521": 1,
-    "10522": 1,
     "10523": 2,
     "10524": 1,
     "10525": 3,
@@ -311,7 +306,6 @@
       "10405",
       "10406",
       "10408",
-      "10409",
       "10412",
       "10413",
       "10415",
@@ -343,7 +337,6 @@
       "10513",
       "10514",
       "10521",
-      "10522",
       "10523",
       "10525",
       "10526",
@@ -436,10 +429,6 @@
     [
       "10237",
       "10295"
-    ],
-    [
-      "10237",
-      "10409"
     ],
     [
       "10237",
@@ -648,8 +637,7 @@
       10235
     ],
     "10237": [
-      10431,
-      10409
+      10431
     ],
     "10239": [
       10234,
@@ -658,7 +646,6 @@
       10238
     ],
     "10295": [
-      10409,
       10501
     ],
     "10296": [
@@ -691,7 +678,6 @@
       10494
     ],
     "10524": [
-      10522,
       10494
     ]
   },
@@ -1350,7 +1336,7 @@
       "outcome": "Connect the scheduled reader to the correct coordinator or author. Recover a missed notification, preserve an explicit wait and reconcile changed standing permission.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10431, #10409",
+        "Waiting for #10431",
         "waiting · integration"
       ],
       "files": [],
@@ -1423,7 +1409,7 @@
       "outcome": "Compare a real multi-option review across three views. Retain feedback, conflicts and missing verdicts after reload. Keep the old writer.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10409, #10501",
+        "Waiting for #10501",
         "waiting · NUC - GM"
       ],
       "files": [],
@@ -1606,23 +1592,6 @@
         "reserved · cloud-v1-claude"
       ],
       "files": [],
-      "needs": {}
-    },
-    "10409": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10409#issuecomment-8272809042"
-      ],
-      "offered": true,
-      "title": "Request · surface an explicit request to review again after a missed notice",
-      "scope": "Review request",
-      "outcome": "The author reader and #10520 guides landed. Verify installed recovery with two callers and the late answer regression before closing.",
-      "holds": [
-        "assessment · lead"
-      ],
-      "files": [
-        "components/request/examples/REVIEWS.md",
-        "components/request/examples/WAITS.md"
-      ],
       "needs": {}
     },
     "10412": {
@@ -1970,8 +1939,10 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Resume the parked adapter with its original writer. Verify the return race and both callers against one live desk. Keep public pickup paused.",
-      "holds": [],
+      "outcome": "Bring the two tested parts into a draft. Join the existing desk and live Scheduler. Exercise a return during the decision, internal reservations, conflicts and a lost reply.",
+      "holds": [
+        "reserved · Cloud B"
+      ],
       "files": [
         "components/donate/plan.mjs",
         "components/donate/plan.test.mjs",
@@ -2075,7 +2046,8 @@
         "9116": 9449,
         "9117": 9484,
         "9195": 9662,
-        "9196": 9682
+        "9196": 9682,
+        "10409": 10520
       }
     },
     "10507": {
@@ -2202,7 +2174,8 @@
       "scope": "Usage model",
       "outcome": "Reconcile the BO-22 model with retained totals after compaction. Run all 144 ticket cases and a wrong version that trusts only the visible row.",
       "holds": [
-        "active · Cloud D"
+        "PR #10530",
+        "review · Cloud D"
       ],
       "files": [
         "docs/formal/BO-22.mts"
@@ -2251,24 +2224,6 @@
         "10505": 10517
       }
     },
-    "10522": {
-      "question": "Can one dated reading at exactly the cutoff be treated differently depending on which worker asks?",
-      "offered": true,
-      "title": "Quota Monitor · Share one window freshness rule with local callers",
-      "scope": "Quota window status",
-      "outcome": "Extract the existing Quota Monitor classification. Show the local helper and the granted reader agree at 299999, 300000 and 300001 ms.",
-      "holds": [
-        "PR #10529",
-        "review · Cloud lead"
-      ],
-      "files": [
-        "components/group-quota/windows.ts",
-        "components/group-quota/windows.test.ts"
-      ],
-      "needs": {
-        "9144": 9659
-      }
-    },
     "10523": {
       "question": "Can a replay recover an edit without guessing who was moved from the final permutation?",
       "offered": true,
@@ -2290,9 +2245,9 @@
       "offered": true,
       "title": "Donate · Use Quota Monitor for each dated allowance reading",
       "scope": "Pool readings",
-      "outcome": "Use the existing Quota Monitor result for each pool. Accept two separately dated fresh readings and refuse stale ones before a comment, session or publication.",
+      "outcome": "#10529 supplies readingStatus. Use it with every observation before consuming capacity. Wait for the shared adapter files.",
       "holds": [
-        "Waiting for #10522, #10494",
+        "Waiting for #10494",
         "waiting · adapter"
       ],
       "files": [
@@ -2305,7 +2260,8 @@
         "docs/spec/volunteer-agents.md"
       ],
       "needs": {
-        "9144": 9659
+        "9144": 9659,
+        "10522": 10529
       },
       "ownerAction": "Maintainer for shared client guidance. Wait for both the owner export and release of matching adapter paths."
     },
