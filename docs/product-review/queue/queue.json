@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.97",
-  "base": "31fffbaa243fc51303dc673da42f0ca4d039ce0f",
-  "taken": "2027-01-01 12:11:37 UTC",
+  "revision": "2027-01-01.98",
+  "base": "610d345a8f0894358d72f956308ed4dfd6132161",
+  "taken": "2027-01-01 12:16:46 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 87,
+    "queued": 88,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -20,29 +20,30 @@
     "10433",
     "10412",
     "10413",
-    "10437",
     "10291",
     "10600",
     "10601",
     "10613",
-    "10616",
     "10659",
     "10673",
     "10674",
     "10686",
     "10688",
     "10689",
+    "10698",
+    "10697",
     "10447",
     "10461",
     "10488",
     "10494",
     "10408",
-    "10380",
+    "10437",
     "10414",
     "9064",
     "10602",
     "10643",
     "10538",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -60,7 +61,7 @@
     "10559",
     "10634",
     "10682",
-    "10687",
+    "10696",
     "10376",
     "10235",
     "10237",
@@ -107,13 +108,12 @@
     "10487",
     "10406",
     "10433",
+    "10412",
     "10413",
-    "10437",
     "10291",
     "10600",
     "10601",
     "10613",
-    "10616",
     "10659",
     "10673",
     "10674",
@@ -125,12 +125,13 @@
     "10488",
     "10494",
     "10408",
-    "10380",
+    "10437",
     "10414",
     "9064",
     "10602",
     "10643",
     "10538",
+    "10380",
     "9254",
     "10457",
     "9906",
@@ -148,7 +149,6 @@
     "10559",
     "10634",
     "10682",
-    "10687",
     "10376",
     "10235",
     "10237",
@@ -267,7 +267,6 @@
     "10601": 1,
     "10602": 1,
     "10613": 1,
-    "10616": 1,
     "10634": 2,
     "10643": 1,
     "10659": 1,
@@ -275,9 +274,11 @@
     "10674": 1,
     "10682": 2,
     "10686": 1,
-    "10687": 2,
     "10688": 1,
-    "10689": 1
+    "10689": 1,
+    "10696": 2,
+    "10697": 1,
+    "10698": 1
   },
   "waves": [
     [
@@ -300,7 +301,6 @@
       "10415",
       "10431",
       "10433",
-      "10437",
       "10447",
       "10452",
       "10456",
@@ -312,16 +312,17 @@
       "10600",
       "10601",
       "10613",
-      "10616",
       "10634",
       "10659",
       "10673",
       "10674",
       "10682",
       "10686",
-      "10687",
       "10688",
       "10689",
+      "10696",
+      "10697",
+      "10698",
       "9318",
       "9321",
       "9349",
@@ -334,10 +335,10 @@
       "10235",
       "10237",
       "10376",
-      "10380",
       "10405",
       "10408",
       "10414",
+      "10437",
       "10488",
       "10494",
       "10602",
@@ -348,6 +349,7 @@
     ],
     [
       "10234",
+      "10380",
       "10538",
       "9095",
       "9133",
@@ -612,14 +614,18 @@
       10461
     ],
     "10405": [
-      10687
+      10696
     ],
     "10408": [
       10674
     ],
     "10414": [
       10688,
-      10689
+      10689,
+      10698
+    ],
+    "10437": [
+      10697
     ],
     "10488": [
       10659
@@ -1513,9 +1519,9 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "The one-unit comparison passed 792 cases. #10687 covers a missing two-file return assertion. Keep the formal proof limits on #10415.",
+      "outcome": "#10693 covers the held two-file return. #10696 checks installed report history. Distinguish model, replay and installed verification.",
       "holds": [
-        "Waiting for #10687",
+        "Waiting for #10696",
         "assessment · lead"
       ],
       "files": [
@@ -1573,8 +1579,10 @@
       "offered": true,
       "title": "Merge Queue · bind the same ticket and assignment to review, admission and landing",
       "scope": "Merge Queue",
-      "outcome": "Reconcile the stopped 7d211610 draft on V1. Keep a named work association and verified exit of the same admission contested in both orders. No repeat submission.",
-      "holds": [],
+      "outcome": "Generation 1 through 14:12 UTC. Recheck the two observations in either order and a subsequent admission. Keep mixed readers separate.",
+      "holds": [
+        "active · Cloud J"
+      ],
       "files": [
         "components/merge-queue/src/resume.ts",
         "components/merge-queue/test/queue-consumer.test.mts",
@@ -1611,10 +1619,10 @@
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
       "scope": "Attention Inbox",
-      "outcome": "J is finishing the ordering study for bounded Runner reads. #10688 and #10689 cover separate local recovery readers. Preserve the saved Inbox study.",
+      "outcome": "#10698 covers a bounded Runner read after the two ordering studies. #10688 and #10689 cover other owners. Preserve the frozen Inbox draft pending the source contract.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10688, #10689",
+        "Waiting for #10688, #10689, #10698",
         "PR #10692",
         "assessment · Inbox team"
       ],
@@ -1694,9 +1702,10 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "The two-finding installed restart passed in #10683. Reconfirm F2 after F3 or keep it held for its owner. Identify the first missing read or caller.",
+      "outcome": "#10683 verifies two distinct repairs. #10697 covers the recorded wait. Keep F2 visible after F3 and establish who can confirm it is current.",
       "holds": [
         "Awaiting exact return files",
+        "Waiting for #10697",
         "assessment · integration"
       ],
       "files": [],
@@ -2012,27 +2021,6 @@
         "10560": 10579
       }
     },
-    "10616": {
-      "question": "Can a passing test justify continuing after a landing if a package manifest, dynamic read or directory listing is missing from its evidence?",
-      "offered": true,
-      "title": "Project checks · Record which project inputs a supported local check actually used",
-      "scope": "Local check evidence",
-      "outcome": "308 of 415 checks gave full records before the correction. Verify explicit module files, incomplete reads and the #10648 join.",
-      "holds": [
-        "PR #10664",
-        "review · Cloud A"
-      ],
-      "files": [
-        "components/group-scheduler/examples/local-check.mts",
-        "components/group-scheduler/examples/check-reads.mts",
-        "components/group-scheduler/examples/local-check.test.mts"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701
-      }
-    },
     "10634": {
       "question": "Can a correction to the previous attempt change the current cost even when the settling attempt has no new row?",
       "offered": true,
@@ -2189,24 +2177,6 @@
         "10593": 10648
       }
     },
-    "10687": {
-      "question": "After one file is omitted from a two-file return, can another ticket acquire either file before a complete handback?",
-      "offered": true,
-      "title": "Work Claims · Pin the result of returning only one of two reserved files",
-      "scope": "Complete claim return",
-      "outcome": "Through 14:06 UTC. Review #10693 for the two-file return. Verify both the original receipt and the current reservation.",
-      "holds": [
-        "PR #10693",
-        "active · Cloud D"
-      ],
-      "files": [
-        "components/work-claims/src/claim.test.ts"
-      ],
-      "needs": {
-        "9069": 9445
-      },
-      "ownerAction": "A project worker runs this test in Work Claims. Independent readers can compare the two observed handbacks."
-    },
     "10688": {
       "question": "If two targets still have an open entry but only one was independently verified, which target can leave the recovery list?",
       "offered": true,
@@ -2249,6 +2219,54 @@
         "9103": 9900
       },
       "ownerAction": "A project worker owns the package entry. The host supplies a scoped read of one consistent snapshot. The actual Inbox integration stays in #10414."
+    },
+    "10696": {
+      "question": "Can an unordered failure be forgotten after a later passing retry, or an old conflicting observation disappear when the current digest is selected?",
+      "offered": true,
+      "title": "Tests and Verify · Pin the history of an unordered retry and a conflicting old report",
+      "scope": "Installed evidence order",
+      "outcome": "Check two distinct attempts in the installed evidence fixture, with and without a proven order. Compare both the verdict and the complete relevant history.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/evidence.test.mjs"
+      ],
+      "needs": {
+        "9340": 9446
+      },
+      "ownerAction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
+    },
+    "10697": {
+      "question": "When only F3 is current and F2 has been recorded on this wait, what can the Tickets view say about F2 without a delivery receipt?",
+      "offered": true,
+      "title": "Tickets · Show the distinct findings recorded for the current repair wait",
+      "scope": "Repair notice visibility",
+      "outcome": "Project recorded repair references for this wait, pull and writer. Keep observation, active finding, delivery and resolution distinct.",
+      "holds": [],
+      "files": [
+        "components/group-tickets/src/reconcile.ts",
+        "components/group-tickets/src/reconcile.test.ts"
+      ],
+      "needs": {
+        "9093": 9897,
+        "9129": 9647,
+        "10672": 10683
+      }
+    },
+    "10698": {
+      "question": "After 200 resolved rows, can a caller find and retain an unresolved start while a new admission appears before the cursor?",
+      "offered": true,
+      "title": "Runner · Find unresolved starts beyond a full page of settled attempts",
+      "scope": "Runner attention pages",
+      "outcome": "Read bounded pages from the existing Runner records. Keep prior gaps and unresolved starts through the last page. Require a consistent owner view before reporting complete.",
+      "holds": [],
+      "files": [
+        "components/group-runner/examples/attempt-attention.mts",
+        "components/group-runner/examples/attempt-attention.test.mts"
+      ],
+      "needs": {
+        "9063": 9497,
+        "10633": 10662
+      }
     }
   },
   "claims": [
@@ -2262,18 +2280,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10616,
-      "op": "4aff758db417c0b6dee5b4307afa1052e36a047ead205785f6fb852c817b17d1",
-      "generation": "2",
-      "expiresAtMs": 1798808581110,
-      "files": [
-        "components/group-scheduler/examples/check-reads.mts",
-        "components/group-scheduler/examples/local-check.mts",
-        "components/group-scheduler/examples/local-check.test.mts"
-      ],
-      "packetDigest": "211ba8d00d8a714858ab1365a27b98e320791b3e0a5b7a9407e93f65922432bc"
     },
     {
       "issue": 10613,
@@ -2409,14 +2415,17 @@
       "packetDigest": "ad7ec7576019f4b2f54570c373c4448349f3e0843a55d6add9db8817e8c8d49c"
     },
     {
-      "issue": 10687,
-      "op": "408e81d6d3acec87cff76ed2b4bde768fbaef540a0da18d939dd380cf938fa1c",
+      "issue": 10412,
+      "op": "c7da5c9c50f090801043d9a9700c3bdb33d327fc7f7b0bee314841ee0f0e96aa",
       "generation": "1",
-      "expiresAtMs": 1798812419661,
+      "expiresAtMs": 1798812739498,
       "files": [
-        "components/work-claims/src/claim.test.ts"
+        "components/merge-queue/src/resume.ts",
+        "components/merge-queue/test/queue-consumer.test.mts",
+        "components/merge-queue/test/shared-landing.test.mts",
+        "docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LANDING.md"
       ],
-      "packetDigest": "8cf099f5271292cdb63c9c25c86b8f3a2d06303b71f3f3729a0dcf6a521e0a4d"
+      "packetDigest": "b388923d6f9437c63f9d54fbff0cc2683f20c52f573b1ff1f7c2de921b6a27da"
     }
   ]
 }

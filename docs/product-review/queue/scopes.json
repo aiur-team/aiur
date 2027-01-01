@@ -223,18 +223,6 @@
       "10560": 10579
     }
   },
-  "10616": {
-    "files": [
-      "components/group-scheduler/examples/local-check.mts",
-      "components/group-scheduler/examples/check-reads.mts",
-      "components/group-scheduler/examples/local-check.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701
-    }
-  },
   "10634": {
     "files": [
       "components/group-usage/events.ts",
@@ -330,15 +318,6 @@
       "10593": 10648
     }
   },
-  "10687": {
-    "files": [
-      "components/work-claims/src/claim.test.ts"
-    ],
-    "needs": {
-      "9069": 9445
-    },
-    "ownerAction": "A project worker runs this test in Work Claims. Independent readers can compare the two observed handbacks."
-  },
   "10688": {
     "files": [
       "components/release-automation/examples/publication-holds.mts",
@@ -364,5 +343,35 @@
       "9103": 9900
     },
     "ownerAction": "A project worker owns the package entry. The host supplies a scoped read of one consistent snapshot. The actual Inbox integration stays in #10414."
+  },
+  "10696": {
+    "files": [
+      "scripts/packages/cases/evidence.test.mjs"
+    ],
+    "needs": {
+      "9340": 9446
+    },
+    "ownerAction": "A project worker runs the registered installed case. Independent readers can compare the expected histories."
+  },
+  "10697": {
+    "files": [
+      "components/group-tickets/src/reconcile.ts",
+      "components/group-tickets/src/reconcile.test.ts"
+    ],
+    "needs": {
+      "9093": 9897,
+      "9129": 9647,
+      "10672": 10683
+    }
+  },
+  "10698": {
+    "files": [
+      "components/group-runner/examples/attempt-attention.mts",
+      "components/group-runner/examples/attempt-attention.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "10633": 10662
+    }
   }
 }
