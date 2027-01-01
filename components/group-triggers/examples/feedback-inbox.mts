@@ -1,6 +1,7 @@
 // Save every finding before the sweep is acknowledged, then reconcile each open one alone. An old finding that stays held
 // then stops no later one. Real: Tickets, Triggers and one SQLite file. The host supplies the facts, the booking and the outbox.
 // Tickets keeps one repair notice per wait. So a later finding on a new head also needs a new wait, or it stays withheld.
+// Only for one writer attempt. After a message to another attempt everything is held, because only Runner can prove its stop.
 import { DatabaseSync } from 'node:sqlite'
 import { deserialize, serialize } from 'node:v8'
 import { reconcileTicket } from '../../group-tickets/src/reconcile.ts'
@@ -15,7 +16,9 @@ type Finding = { change: Observation, signal?: Repair, receipt?: Receipt }
 export type Inbox = { findings: Map<string, Finding>, ledger: ReviewLedger }
 
 /** Limit the time of `admit` and `lookup`, because a pass waits for them. See `ReviewHost` for a stop before the booking. */
-export type Host<S extends Inbox> = Pick<ReviewHost, 'admit' | 'lookup' | 'booksRepairOnce'> & {
+export type Host<S extends Inbox> = Pick<ReviewHost, 'lookup' | 'booksRepairOnce'> & {
+  /** As in `ReviewHost`, but give `recheck` the state that is read under the lock that books. */
+  admit(order: Parameters<ReviewHost['admit']>[0], recheck: (state: S) => boolean): ReturnType<ReviewHost['admit']>
   /**
    * Fresh facts with this finding on its pull request, at the head where it was written. Keep the saved notifications map.
    * A webhook can leave that head out. Then ask the source for it, and never take the current head instead.
@@ -28,7 +31,7 @@ export type Host<S extends Inbox> = Pick<ReviewHost, 'admit' | 'lookup' | 'books
    * again under the delivery lock, because the head can move in between.
    */
   enqueue(state: S, id: string, receipt: Receipt, allowed: boolean): string
-  /** What is proven about the message, or undefined while none was issued or held. */
+  /** What is proven about the message, or undefined if it was surely never issued. */
   delivery(state: S, id: string): string | undefined
 }
 
@@ -92,16 +95,27 @@ async function attempt<S extends Inbox>(id: string, { change }: ReturnType<typeo
   if (!signal) return 'withheld'
   const result = await reviewPass(signal, {
     transact: (_, apply) => change(state => apply(state.ledger, host.facts(state, id))),
-    admit: (order, recheck) => host.admit(order, recheck), lookup: key => host.lookup(key), booksRepairOnce: host.booksRepairOnce,
+    admit: (order, recheck) => host.admit(order, state => !awaits(state, id, signal, host) && recheck(host.facts(state, id))),
+    lookup: key => host.lookup(key), booksRepairOnce: host.booksRepairOnce,
   })
   const receipt = 'receipt' in result && result.receipt
   if (!receipt) return result.status
   return change(state => {
     state.findings.get(id)!.receipt = receipt
-    // The writer reads the findings of one repair in turn. Another repair has its own wait and is independent.
+    // The writer reads the findings of one repair in turn.
     const unread = [...state.findings].some(([other, row]) => other !== id && row.receipt?.key === receipt.key &&
       ![undefined, 'consumed'].includes(host.delivery(state, other)))
-    return host.enqueue(state, id, receipt, !unread && mayDispatchRepair(signal, receipt, host.facts(state, id), state.ledger))
+    return host.enqueue(state, id, receipt, !unread && !awaits(state, id, signal, host) && mayDispatchRepair(signal, receipt, host.facts(state, id), state.ledger))
+  })
+}
+
+// "Earlier messages" in REVIEW.md: a new wait names a new repair, but it does not prove that the writer got the last message.
+function awaits<S extends Inbox>(state: S, id: string, { repoId, scope, ref, generation, pull, attempt, notification }: Repair, host: Host<S>) {
+  return [...state.findings].some(([other, { signal: s }]) => {
+    if (other === id || !s || s.notification === notification || s.repoId !== repoId || s.scope !== scope || s.ref !== ref ||
+        s.generation !== generation || s.pull.id !== pull.id) return false
+    const known = host.delivery(state, other)
+    return known !== undefined && (s.attempt !== attempt || !['delivered', 'consumed'].includes(known))
   })
 }
 

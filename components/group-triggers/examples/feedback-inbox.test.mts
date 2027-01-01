@@ -24,7 +24,7 @@ const done = { state: 'complete', cursor: at(9), undelivered: 0 }
 
 type State = Inbox & {
   ticket: ReviewSnapshot['ticket'], complete: boolean, booked: { key: string, attempt: string }[]
-  messages: Map<string, NonNullable<DeliveryState['saved']>>, reads: DeliveryState['observations'][number][], sent: string[], stale?: string
+  messages: Map<string, NonNullable<DeliveryState['saved']>>, reads: DeliveryState['observations'][number][], sent: string[], stale?: string, quiet?: string
 }
 
 function initial(): State {
@@ -54,8 +54,8 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       return { enabled: true, complete, review: null, reviewer: null, writer,
         ticket: { ...ticket, evidence: { ...ticket.evidence, prs: [{ ...pr, finding }] } } }
     },
-    admit: async ({ key, work }, recheck) => inbox.change(state => {
-      if (work.kind !== 'repair' || !recheck(host.facts(state, work.finding))) return 'refused'
+    admit: async ({ key }, recheck) => inbox.change(state => {
+      if (!recheck(state)) return 'refused'
       const receipt = { key, attempt: 'repair-' + (state.booked.length + 1) }
       state.booked.push(receipt)
       return receipt
@@ -68,7 +68,7 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       const result = deliver({ ...key, operation: 'dispatch', settingsRevision: state.stale === objectId ? 2 : 3 }, { transact(_, __, decide) {
         const saved = state.messages.get(id)
         const step = decide({ lookup: saved ? 'existing' : 'first', saved, origin: key, current: key, nowMs: 10, readByMs: 30, readUntilMs: 40,
-          sendUntilMs: allowed ? 40 : undefined, hold: false, target: 'idle', observations: state.reads,
+          sendUntilMs: allowed ? 40 : undefined, hold: state.quiet === objectId, target: 'idle', observations: state.reads,
           event: { attention: 'immediate', revision: 3 }, settings: { channel: 'review', listener: 'writer', revision: 2, mode: 'sync', locked: true },
           adapter: { verified: true, ping: true, queue: true, wake: true, steer: false } })
         if (step.save) state.messages.set(id, step.save)
@@ -79,10 +79,11 @@ function open(root: string, more: Partial<Host<State>> = {}) {
     },
     delivery({ messages, reads }, id) {
       const saved = messages.get(id)
-      // A saved preview was never issued, so nothing waits for its reader.
-      if (!saved || (!saved.issued && saved.status.receipt === 'unknown')) return
+      if (!saved) return
       const read = readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: reads })
-      return typeof read === 'string' ? read : read.receipt
+      const known = typeof read === 'string' ? read : read.receipt
+      // A hold and a preview that was only saved were never issued, so nothing waits for their reader.
+      return !saved.issued && ['held', 'unavailable'].includes(known) ? undefined : known
     },
     ...more,
   }
@@ -98,24 +99,25 @@ function open(root: string, more: Partial<Host<State>> = {}) {
       }, 1),
     reconcile: async () => (await reconcileFindings(inbox, host)).map(({ id, status }) => name(id) + ' ' + status),
     open: () => unresolved(inbox.read(), host).map(name),
-    /** The writer's own turn is the only proof of a read. Any other end of the message proves none. */
-    reads: (finding: string, ...ends: ('failed' | 'superseded')[]) => inbox.change(({ messages, reads }) => {
+    /** The writer's own turn is the only proof of a read. No other fact about the message proves one. */
+    reads: (finding: string, ...facts: ('delivered' | 'failed' | 'superseded')[]) => inbox.change(({ messages, reads }) => {
       const [, { key }] = [...messages].find(([id]) => name(id) === finding)!
-      for (const kind of ends) reads.push({ key, kind, atMs: 10 })
-      if (!ends.length) reads.push({ key, kind: 'consumed', turn: 'turn ' + finding, atMs: 10 })
+      for (const kind of facts) reads.push({ key, kind, atMs: 10 })
+      if (!facts.length) reads.push({ key, kind: 'consumed', turn: 'turn ' + finding, atMs: 10 })
     }),
     close() { inbox.close(); mirror.close() },
   }
 }
 
 // The writer got F1 on H1, fixed it, published H2 and waits again. Nobody has seen F2 yet.
-async function start(t: TestContext, read = true, wait?: string) {
+async function start(t: TestContext, read = true, wait?: string, quiet?: string) {
   const root = mkdtempSync(join(tmpdir(), 'inbox-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const run = open(root)
+  run.inbox.change(state => { state.quiet = quiet })
   run.hook(F1)
   assert.deepEqual(await run.sweep([F1]), done)
-  assert.deepEqual(await run.reconcile(), ['F1 unknown'])
+  assert.deepEqual(await run.reconcile(), [quiet ? 'F1 held' : 'F1 unknown'])
   if (read) run.reads('F1')
   publish(run, wait)
   run.close()
@@ -217,8 +219,8 @@ test('a second finding of the same repair waits until the first is read, and an 
   run.close()
 })
 
-test('a failed, superseded or contradicting delivery resolves nothing and releases nothing', async t => {
-  for (const ends of [['failed'], ['superseded'], ['failed', 'superseded']] as const) {
+test('a message that is only delivered, failed, superseded or contradicting resolves nothing and releases nothing in its repair', async t => {
+  for (const ends of [['delivered'], ['failed'], ['superseded'], ['failed', 'superseded']] as const) {
     const run = open(await start(t))
     assert.deepEqual(await run.sweep([...page, F4]), done)
     await run.reconcile()
@@ -229,41 +231,83 @@ test('a failed, superseded or contradicting delivery resolves nothing and releas
   }
 })
 
-test('a message that was never issued does not hold the next finding of its repair', async t => {
+test('a listener hold or old settings stop the message of F3 only, and it stays open', async t => {
+  for (const [knob, status] of [['quiet', 'held'], ['stale', 'stale']] as const) {
+    const run = open(await start(t))
+    run.inbox.change(state => { state[knob] = 'F3' })
+    assert.deepEqual(await run.sweep([...page, F4]), done)
+    assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 ' + status, 'F4 unknown'])
+    assert.deepEqual([run.inbox.read().sent, run.open()], [['F1', 'F4'], ['F2', 'F3', 'F4']])
+    run.close()
+  }
+})
+
+test('a new wait books and sends nothing until the earlier message of the same writer is known to have arrived', async t => {
+  for (const facts of [[], ['failed'], ['superseded'], ['failed', 'superseded']] as const) {
+    const run = open(await start(t, false))
+    if (facts.length) run.reads('F1', ...facts)
+    // F3 is saved and visible, but not booked.
+    assert.deepEqual(await run.sweep(page), done)
+    for (let i = 0; i < 2; i++) assert.deepEqual((await run.reconcile()).slice(1), ['F2 withheld', 'F3 held'])
+    const { sent, booked } = run.inbox.read()
+    assert.deepEqual([sent, booked.length, run.open()], [['F1'], 1, ['F1', 'F2', 'F3']], String(facts))
+    run.close()
+  }
+  for (const [facts, left] of [[['delivered'], ['F1', 'F2', 'F3']], [[], ['F2', 'F3']]] as const) {
+    const run = open(await start(t, false))
+    assert.deepEqual(await run.sweep(page), done)
+    await run.reconcile()
+    run.reads('F1', ...facts)
+    for (let i = 0; i < 2; i++) assert.equal((await run.reconcile()).at(-1), 'F3 unknown')
+    const { sent, booked } = run.inbox.read()
+    // A delivery lets the next repair go. Only a read takes F1 off the list.
+    assert.deepEqual([sent, booked.length, run.open()], [['F1', 'F3'], 2, left])
+    run.close()
+  }
+})
+
+test('an earlier message that was held and never issued does not hold the next repair', async t => {
+  const run = open(await start(t, false, undefined, 'F1'))
+  assert.deepEqual(await run.sweep(page), done)
+  assert.deepEqual(await run.reconcile(), ['F1 held', 'F2 withheld', 'F3 unknown'])
+  assert.deepEqual([run.inbox.read().sent, run.open()], [['F3'], ['F1', 'F2', 'F3']])
+  run.close()
+})
+
+test('a message to another attempt holds every later repair, even after its read', async t => {
   const run = open(await start(t))
-  run.inbox.change(state => { state.stale = 'F3' })
-  assert.deepEqual(await run.sweep([...page, F4]), done)
-  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 stale', 'F4 unknown'])
-  assert.deepEqual(run.inbox.read().sent, ['F1', 'F4'])
-  run.close()
-})
-
-test('an unread message of an earlier repair does not hold the next repair', async t => {
-  const run = open(await start(t, false))
+  run.inbox.change(({ ticket }) => { ticket.attempt = 'W2'; ticket.wait = { ...ticket.wait!, id: 'park-3', attempt: 'W2' } })
   assert.deepEqual(await run.sweep(page), done)
-  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F1 held', 'F2 withheld', 'F3 unknown'])
-  assert.deepEqual([run.inbox.read().sent, run.open()], [['F1', 'F3'], page.map(row => row.objectId)])
-  run.close()
-})
-
-test('a pause between the booking and the message is seen before the send', async t => {
-  const run = open(await start(t)), { change } = run.inbox
-  let paused = false
-  assert.deepEqual(await run.sweep(page), done)
-  // The booking of F3 is the second saved receipt. The pause comes before the next step of the host.
-  const lines = await reconcileFindings({ ...run.inbox, change: edit => change(state => {
-    if (!paused && [...state.ledger.receipts.values()].filter(row => row.receipt).length === 2) {
-      paused = true
-      state.ticket.holds.pause = { actor: 'owner', version: '1', reason: 'wait' }
-    }
-    return edit(state)
-  }) }, run.host)
-  assert.deepEqual([paused, lines.map(row => row.status), run.inbox.read().sent], [true, ['withheld', 'locked'], ['F1']])
-  change(({ ticket }) => { delete ticket.holds.pause })
-  assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'])
+  for (let i = 0; i < 2; i++) assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 held'])
   const { sent, booked } = run.inbox.read()
-  assert.deepEqual([sent, booked.length], [['F1', 'F3'], 2])
+  assert.deepEqual([sent, booked.length], [['F1'], 1])
   run.close()
+})
+
+test('a pause or a doubt about the earlier message between the booking and the message is seen before the send', async t => {
+  for (const [name, happen, end] of [
+    ['pause', ({ ticket }: State) => { ticket.holds.pause = { actor: 'owner', version: '1', reason: 'wait' } }, ({ ticket }: State) => { delete ticket.holds.pause }],
+    // A second turn claims the same read, so none is proven.
+    ['doubt', ({ reads }: State) => { reads.push({ key: reads[0].key, kind: 'consumed', turn: 'other', atMs: 10 }) }, ({ reads }: State) => { reads.pop() }],
+  ] as const) {
+    const run = open(await start(t)), { change } = run.inbox
+    let happened = false
+    assert.deepEqual(await run.sweep(page), done)
+    // The booking of F3 is the second saved receipt. The change comes before the next step of the host.
+    const lines = await reconcileFindings({ ...run.inbox, change: edit => change(state => {
+      if (!happened && [...state.ledger.receipts.values()].filter(row => row.receipt).length === 2) {
+        happened = true
+        happen(state)
+      }
+      return edit(state)
+    }) }, run.host)
+    assert.deepEqual([happened, lines.map(row => row.status), run.inbox.read().sent], [true, ['withheld', 'locked'], ['F1']], name)
+    change(end)
+    assert.deepEqual(await run.reconcile(), ['F2 withheld', 'F3 unknown'], name)
+    const { sent, booked } = run.inbox.read()
+    assert.deepEqual([sent, booked.length], [['F1', 'F3'], 2], name)
+    run.close()
+  }
 })
 
 test('facts that move an old finding to the current head are refused', async t => {
@@ -299,10 +343,10 @@ test('a booking with a lost reply stays open until it is found, and is not booke
 test('a stop before the booking recovers if the host promises one booking for each repair', async t => {
   const root = await start(t), base = open(root)
   let stopped = false
-  const run = open(root, { booksRepairOnce: true, admit: async ({ key, work }, recheck) => base.inbox.change(state => {
+  const run = open(root, { booksRepairOnce: true, admit: async ({ key }, recheck) => base.inbox.change(state => {
     if (!stopped) { stopped = true; throw Error('stopped') }
     // Look, check and book in one step, so two passes cannot both book.
-    const known = state.booked.find(row => row.key === key), current = work.kind === 'repair' && recheck(base.host.facts(state, work.finding))
+    const known = state.booked.find(row => row.key === key), current = recheck(state)
     if (known) return known
     if (!current) return 'refused'
     const receipt = { key, attempt: 'repair-' + (state.booked.length + 1) }
