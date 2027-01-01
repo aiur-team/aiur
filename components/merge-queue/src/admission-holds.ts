@@ -10,7 +10,10 @@ type Target = Pick<QueueIntent, 'repo' | 'branch'>
  */
 export type HoldView = {
   id: string, target: Target
-  /** All records of this snapshot, the finished ones too. Leave it out if it is unknown. Then no page is ever complete. */
+  /**
+   * All records of this snapshot, the finished ones too. Leave it out if it is unknown. Then no page is ever complete.
+   * If it is too small, a page that ends exactly there is wrongly `complete`. For example, 5 records with size 4, 2 per call.
+   */
   size?: number
   /**
    * Read at most `max` records that follow this key, or the first ones without a key. Never read the rest to answer.
@@ -26,7 +29,7 @@ export type AdmissionHold = {
   requestId?: string
   /** Named by a reply that did not confirm it. */
   entry?: string
-  /** The record is saved before the request is sent, so `uncertain` never shows that anything was submitted. */
+  /** The record is saved before the request is sent. Only a saved request ID or entry shows that the provider answered. */
   submission: 'acknowledged' | 'may have been submitted'
   /** What the owner of recovery looks up before anything is sent again. Without an ID that is the original request. */
   check: 'request ID' | 'entry' | 'original request'
@@ -43,7 +46,7 @@ export type HoldPage = { snapshot: string, holds: AdmissionHold[], examined: num
   next?: string
   /**
    * Why the list stays incomplete. Only `size unknown` can come with `next`. After `snapshot changed`, start again without a cursor.
-   * The holds before a `damaged record` are listed, and nothing behind it is.
+   * The holds before a `damaged record` are listed, and nothing behind it is. `seen` gives its place: the record after that many.
    */
   gap?: 'invalid request' | 'snapshot changed' | 'unreadable' | 'records missing' | 'damaged record' | 'size unknown'
 }
