@@ -244,20 +244,6 @@
       "9281": 9681
     }
   },
-  "10562": {
-    "files": [
-      "docs/formal/BO-25.mts",
-      "docs/formal/BO-25/ledger.mts",
-      "components/spend-limits/test/correction.test.ts"
-    ],
-    "needs": {
-      "9141": 9656,
-      "9152": 9660,
-      "9153": 9678,
-      "9154": 9678
-    },
-    "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
-  },
   "10567": {
     "files": [
       "scripts/packages/cases/setup.test.mjs"
