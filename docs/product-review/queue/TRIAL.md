@@ -4,6 +4,16 @@
 
 **Waiting for the trusted release.** The volunteer [confirmed participation](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8271986918) for two eligible tasks. The plan below covers one bounded trial. Read the current published mode before taking any action.
 
+## Shared selection before release
+
+[Scheduler integration](https://github.com/aiur-team/aiur/issues/10488) and [Donate transport](https://github.com/aiur-team/aiur/issues/10456) are pending. A simulated host rehearsal cannot establish that the same factory is serving two workers. Verify both actual entry points at the same queue revision.
+
+1. Make the worker’s local availability the only difference. With equal capability, authority, operation and available time, expect the same first eligible ticket and exact files. Include an implementation ticket. Do not reserve easier tasks for a donated worker.
+2. Reverse the rollout order, permute issue arrivals and put a courtesy comment on the top ticket. Expect the Build Queue order. Hold the first item and verify the next independent item wins on both paths. Include two follow-ups of one original.
+3. Compete for the same work, a shared file and a serialized pair. Require one confirmed writer on the same desk. A revision change before reservation triggers a fresh plan. An unanswered request resumes by its original identity.
+4. Check a listener tick outside the contributor’s approved schedule, inside it, after a return, at an exhausted allowance and after the real reset. No work outside agreed terms. Preserve prior use across workspaces. A weekly window makes local agent capacity available. The donor’s login stays on the donor’s machine.
+5. Save the draft, confirm its return and choose again through the common queue. A draft keeps its own files. A project question does not prevent unrelated work. Record any manual intervention.
+
 ## What the contributor should experience
 
 The agent opens the trusted V1 guide once. Within the contributor’s agreed limits, it finds a ticket, requests the exact files and waits for confirmation. It returns a tested draft from the contributor’s own fork. After checking remaining allowance, it continues to another independent ticket without a chat message, a hand assignment or a maintainer copying data between machines.

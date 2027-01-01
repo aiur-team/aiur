@@ -4,7 +4,7 @@
 
 **76 open issues** · 13 open PRs · 8 dependency waves · 4 independent checks without an outstanding queue hold.
 
-Snapshot at 2027-01-01 04:03:01 UTC · [V1 72712664](https://github.com/aiur-team/aiur/tree/72712664023a320eaef96ea7c4b850b75aa37c3b) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
+Snapshot at 2027-01-01 04:05:57 UTC · [V1 72712664](https://github.com/aiur-team/aiur/tree/72712664023a320eaef96ea7c4b850b75aa37c3b) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
 
 **[Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen) · 76 of 76 tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).
 
@@ -143,7 +143,7 @@ Numbers identify observed revisions. A new head or a changed target needs a fres
 | [#10464](https://github.com/aiur-team/aiur/pull/10464) | v1 | `3033a32180` | [#10456](https://github.com/aiur-team/aiur/issues/10456) |
 | [#10485](https://github.com/aiur-team/aiur/pull/10485) | v1 | `c5a62f1897` | [#10233](https://github.com/aiur-team/aiur/issues/10233) |
 | [#10486](https://github.com/aiur-team/aiur/pull/10486) | v1 | `087871704c` | [#10413](https://github.com/aiur-team/aiur/issues/10413) |
-| [#10489](https://github.com/aiur-team/aiur/pull/10489) | v1 | `34b7e405cd` | [#10487](https://github.com/aiur-team/aiur/issues/10487) |
+| [#10489](https://github.com/aiur-team/aiur/pull/10489) | v1 | `b7eee1f836` | [#10487](https://github.com/aiur-team/aiur/issues/10487) |
 
 ## Shared paths
 
