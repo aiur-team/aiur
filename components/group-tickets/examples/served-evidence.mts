@@ -42,8 +42,8 @@ const table = `CREATE TABLE IF NOT EXISTS observations
   (id INTEGER PRIMARY KEY, step TEXT NOT NULL, data TEXT NOT NULL) STRICT`
 
 function agreed(step: OutcomeStep, set: PromiseSet) {
-  const end = set.agreements.find(row => keyOf(row) === keyOf(step))?.end
-  return end?.kind === 'live' ? end : undefined
+  const row = set.agreements.find(row => keyOf(row) === keyOf(step))
+  return row?.end.kind === 'live' ? { end: row.end, agreedMs: row.agreedMs } : undefined
 }
 
 /** Compare the facts alone. The order of the changes and any other field of a reader mean nothing. Two missing facts are not equal. */
@@ -71,6 +71,8 @@ function steady(read: () => History | null, { target, cohort }: Live, fromMs: nu
  * and nothing before it. The present time cannot decide this, because it passes a wrong time some day.
  * An older result that is found later can still count wrongly if no row shows that the clock ran back. The same is true if that result was never
  * saved and started after the lost time or within the later wait. The rows cannot tell it from a new check.
+ * One receipt names one run. If any other saved copy of this step says something else about the run, also about its start, nobody knows which one is right.
+ * So a copy that no longer counts can still dispute this one. Only a new check with another receipt helps.
  */
 function newest(db: DatabaseSync, step: OutcomeStep) {
   const all = db.prepare('SELECT id, data FROM observations WHERE step=? ORDER BY id').all(keyOf(step))
@@ -82,16 +84,18 @@ function newest(db: DatabaseSync, step: OutcomeStep) {
   // This check can be older than a row that is gone: it is in one itself, it was there before someone asked for it, or that row was not saved yet.
   const doubt = startedMs <= passedMs && (gone.some(({ run }) => run.receipt === rows[0].run.receipt) ||
     rows.every(({ after, observedMs }) => startedMs < observedMs || after < all[last].id))
-  return { rows, doubt }
+  const disputed = all.some(({ run }) => run.receipt === rows[0].run.receipt && !isDeepStrictEqual(run, rows[0].run))
+  return { rows, doubt: doubt || disputed }
 }
 
 /**
  * Wait for the check and save it with the history of the same time. This credits nothing. The wait has no limit here, so the host sets one.
  * The history is read while the file is locked, so give the connection a timeout.
+ * `repair` accepts no run that started after its first reading was asked for. For a recovery wait for the run first, and then call this with it.
  * @returns none if there is no check, and failed if nobody could say or save it, or its times are impossible. An earlier row stays in both cases.
  */
 export async function observe(step: OutcomeStep, set: PromiseSet, owners: Owners, db: DatabaseSync) {
-  const end = agreed(step, set)
+  const end = agreed(step, set)?.end
   if (!end) return 'no agreed end'
   let locked = false
   try {
@@ -120,13 +124,18 @@ export async function observe(step: OutcomeStep, set: PromiseSet, owners: Owners
  * @returns `seen` is history: what the session got at that time. Only `result` speaks about now. `evidence` can join other steps.
  */
 export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: DatabaseSync) {
-  const end = agreed(step, set)
-  if (!end) return { result: acceptance(step, set, []), evidence: [], continuity: 'no check' as Continuity, seen: null }
+  const agreement = agreed(step, set)
+  if (!agreement) return { result: acceptance(step, set, []), evidence: [], continuity: 'no check' as Continuity, seen: null }
+  const { end, agreedMs } = agreement
   db.exec(table)
   const startMs = owners.nowMs(), { rows, doubt } = newest(db, step)
   const before = ({ history, run, toMs }: Observation) => steady(() => history, end, run.startedMs, toMs)
   // The same run can be observed again while its history cannot be read. The earlier history still holds.
-  const saved = rows.find(row => before(row) !== 'unknown') ?? rows[0], agree = !doubt && rows.every(({ run }) => isDeepStrictEqual(run, saved.run))
+  const readable = rows.filter(row => before(row) !== 'unknown'), saved = readable[0] ?? rows[0]
+  // Each later history covers the time of the earlier ones too. If it is steady, they must all show its state.
+  const shown = readable.map(before).map(part => typeof part === 'string' ? part : facts(part))
+  const agree = !doubt && rows.every(({ run }) => isDeepStrictEqual(run, saved.run)) && (shown[0] === 'changed' || new Set(shown).size < 2)
+  let observedMs = saved?.observedMs ?? startMs
   const landing = ask(() => owners.landing(end.branch)), controller = ask(() => owners.controller(end.target))
   const exposure = ask(() => owners.exposure(end.target, end.cohort))
 
@@ -140,14 +149,19 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
     const parts = [...[during, since].map(part => typeof part === 'string' ? part : facts(part)), now]
     continuity = parts.includes('changed') ? 'changed' : parts.includes('unknown') ? 'unknown' : new Set(parts).size === 1 ? 'steady' : 'changed'
     // Keep the revision of the check. Never give it the present one.
-    if (typeof during === 'object') seen = { ...run, at: during.at }
+    if (typeof during === 'object') {
+      seen = { ...run, at: during.at }
+      // Reading the same run again is no new proof. The first saved reading keeps its time, also if another one was asked for earlier.
+      // A reading from before the agreement belongs to another assessment.
+      observedMs = (readable.findLast(row => row.observedMs >= agreedMs) ?? saved).observedMs
+    }
   }
   let use: Facts['use'] = null
   if (seen && continuity === 'steady') {
     const { startedMs: _, endedMs: __, ...checked } = seen
     use = checked
   }
-  const evidence: Evidence[] = [{ ...step, observedMs: saved?.observedMs ?? startMs,
+  const evidence: Evidence[] = [{ ...step, observedMs,
     facts: { kind: 'live', landing, serving: controller && serving as Facts['serving'], exposure, use } }]
   return { result: acceptance(step, set, evidence), evidence, continuity, seen }
 }
