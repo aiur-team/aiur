@@ -403,6 +403,8 @@ test('a refused operation returns to the earlier state and only stop evidence is
   script.applied.set('p2', 'paused')
   assert.equal((await one.pause(target, 'p2')).kind, 'paused')
   script.applied.set('r2', 'refused')
+  // The refusal says nothing about p2. Only a lookup of p2 itself can confirm it.
+  assert.deepEqual(await one.resume(target, 'p2', 'r2'), { kind: 'uncertain' })
   assert.deepEqual(await one.resume(target, 'p2', 'r2'), { kind: 'paused', pause: 'p2' })
   // The end of a paused turn without its resume is a contradiction, not a completion.
   script.applied.set('p2', 'ended')
@@ -413,6 +415,29 @@ test('a refused operation returns to the earlier state and only stop evidence is
   assert.deepEqual(await reply, { kind: 'uncertain' })
   assert.deepEqual([state().turnOpen, await one.read(target)], [true, { kind: 'stopped' }])
   assert.deepEqual(await one.resume(target, 'p2', 'r3'), { kind: 'stopped' })
+})
+
+test('a refused resume keeps the pause on record but does not confirm it', async t => {
+  for (const [now, expected] of [['paused', { kind: 'paused', pause: 'p1' }], [undefined, { kind: 'uncertain' }], ['stopped', { kind: 'stopped' }]] as const) {
+    const { send, client, script } = await live(t)
+    const { target } = await send()
+    const one = client(), sent: string[] = []
+    assert.equal((await one.pause(target, 'p1')).kind, 'paused')
+    script.deliver = () => { sent.push('r1') }
+    script.applied.set('r1', 'refused')
+    if (now) script.applied.set('p1', now)
+    else script.applied.delete('p1')
+    assert.deepEqual(await one.resume(target, 'p1', 'r1'), { kind: 'uncertain' })
+    assert.deepEqual(await client().read(target), expected)
+    assert.deepEqual(await one.resume(target, 'p1', 'r1'), expected)
+    assert.deepEqual([sent, script.effects], [['r1'], ['p1']])
+    // The saved pause outlasts the gap. Its receiver can confirm it later and a new resume is possible.
+    if (now === 'stopped') continue
+    script.applied.set('p1', 'paused')
+    assert.deepEqual(await one.read(target), { kind: 'paused', pause: 'p1' })
+    script.deliver = apply => apply()
+    assert.deepEqual(await one.resume(target, 'p1', 'r2'), { kind: 'unpaused' })
+  }
 })
 
 test('an adapter that returns an interrupted turn cannot open the next one', async t => {

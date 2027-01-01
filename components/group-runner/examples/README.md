@@ -113,7 +113,7 @@ The tracked adapter learns how Runner names each turn that it sends: attempt, cl
 | `pausing`, `resuming` | The request is saved. Nobody has confirmed its effect. Time alone never changes this. |
 | `paused` | The worker owner just confirmed this operation on this exact turn. |
 | `ended`, `stopped` | The turn completed, or the owner has evidence that the worker stopped. |
-| `uncertain` | Read again, or repeat the same operation. Never pick a new operation or a replacement worker. |
+| `uncertain` | The effect is not clear, for example right after a refused resume, which doesn't show that the pause still holds. Read again, or repeat the same operation. Never pick a new operation or a replacement worker. |
 | `unsupported`, `denied`, `expired`, `stale`, `busy`, `conflict` | This request had no effect. |
 
 - **The receiver** must never use one identity for two turns. It must name the exact target in its support claim and in each observation. It applies an operation at most once, checks authority and the deadline at the effect, and keeps the turn's promise pending until the turn is resumed and finished. Use `refused` only if the operation can never take effect.

@@ -177,10 +177,10 @@ function show({ state, pause, resume }: Row): PauseState {
   return state === 'resuming' ? { kind: state, pause: pause!, resume: resume! } : { kind: state, pause: pause! }
 }
 
-// Evidence moves only the operation it names. A pause that nobody can confirm now is uncertain.
-function settle(state: State, seen: TurnEvidence['state'] | undefined): State | 'uncertain' {
+// What to save. Evidence moves only the operation it names.
+function settle(state: State, seen: TurnEvidence['state'] | undefined): State {
   if (seen === 'stopped') return seen
-  if (state === 'paused') return seen === 'paused' ? state : 'uncertain'
+  if (state === 'paused') return state
   if (seen === 'ended') return seen
   if (state === 'pausing') return seen === 'paused' ? seen : seen === 'refused' ? 'running' : state
   return seen === 'running' ? seen : seen === 'refused' ? 'paused' : state
@@ -261,16 +261,17 @@ export function turnPause(host: PauseHost) {
     const operation = before.state === 'resuming' ? before.resume! : before.pause!
     const evidence = await ask(() => control?.observe(structuredClone(target), operation))
     const seen = evidence && same(copyTarget(evidence.target), target) && evidence.operation === operation ? evidence.state : undefined
+    // A saved pause counts only if this lookup confirmed that same pause. A refused resume does not.
+    const answer = (row: Row): PauseState =>
+      row.state === 'paused' && (seen !== 'paused' || row.pause !== operation) ? { kind: 'uncertain' } : show(row)
     return locked(db, sessions, target.attempt, saved => {
       const row = check(saved)
       if ('kind' in row) return row
-      // Someone else moved on, so this evidence changes nothing. Their pause still needs its confirmation from this read.
-      if (row.state !== before.state || row.pause !== before.pause || row.resume !== before.resume)
-        return row.state === 'paused' && (seen !== 'paused' || row.pause !== operation) ? { kind: 'uncertain' } : show(row)
+      // Someone else moved on, so this evidence changes nothing.
+      if (row.state !== before.state || row.pause !== before.pause || row.resume !== before.resume) return answer(row)
       const state = settle(row.state, seen)
-      if (state === 'uncertain') return { kind: state }
       if (state !== row.state) move(db, target, { ...row, state })
-      return show({ ...row, state })
+      return answer({ ...row, state })
     })
   }
 
