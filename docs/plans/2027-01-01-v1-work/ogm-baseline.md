@@ -30,3 +30,40 @@ The [release check](https://github.com/aiur-team/open-game-maker/blob/66ec606ae8
 3. For any approved restoration, verify the same destination, recorded identities, switch values and served behavior. A native OGM restore remains a consumer result. The separate Aiur checks are [#9278](../../research/2027-01-01-v1-work/9278.md) and [#9343](../../research/2027-01-01-v1-work/9343.md).
 
 The report adds evidence to [#10291](https://github.com/aiur-team/aiur/issues/10291). It changes no pin, configuration, writer or authority.
+
+## One real plan through the installed reader
+
+[Record on Aiur #10291](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8293446808) · [OGM editor plan](https://github.com/aiur-team/open-game-maker/issues/4475) · [First comparison](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8278240324) · [Criteria check](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8279286256)
+
+**January 1, 23:17 UTC.** The OGM lead could find no recorded example of a V1 comparison changing a worker's next action. I took one of their real comparisons and repeated it independently with a current plan. This tells us how a caller can change the result simply by supplying a different set of facts.
+
+I built Build Order from [trusted Aiur V1](https://github.com/aiur-team/aiur/tree/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/components/group-build-order). Only documentation and tests under that component had changed since OGM's pin. I installed the archive offline into a new local consumer. The 23,285 bytes and SHA-512 matched [OGM's record](https://github.com/aiur-team/open-game-maker/blob/66ec606ae802601ffb2df816f8b29dfd3da74f6d/apps/web/vendor/aiur-group-build-order/VENDORED.md). So did the hashes of all 20 installed files. The first offline install failed. Repeating with a dedicated temporary cache worked. I did not run or change the OGM app.
+
+### What changed since the first count
+
+The earlier 20 versus 14 was a single reading. Five of the six affected steps have since closed. At this reading 28 of 61 steps were open. I read all 127 GitHub dependency links, including 20 to issues outside the 61 rows, and reread the plan. All 61 issue timestamps matched. I preserved the returned order and kept the 20 external references outside the package's readable rows. Fifteen open steps had no open dependency in the GitHub lists.
+
+There was no GitHub dependency link to [the drawing ticket #4449](https://github.com/aiur-team/open-game-maker/issues/4449). Twelve descriptions placed the board in their dependency clause. Nine of those were closed. Two open tickets had no other open dependency. A third depended on one of the first two.
+
+| Open example | Native links | Additional wording in the ticket |
+|---|---|---|
+| [#4461 · Chat](https://github.com/aiur-team/open-game-maker/issues/4461) | #4429 and #4480 closed | Chat board from #4449 |
+| [#4466 · Map](https://github.com/aiur-team/open-game-maker/issues/4466) | #4425 and #4458 closed | Map checks from #4449 |
+| [#4467 · Chat](https://github.com/aiur-team/open-game-maker/issues/4467) | #4461 still open | Chat board from #4449 |
+
+I repeated the comparison with those 12 explicitly named board links. I left [#4479](https://github.com/aiur-team/open-game-maker/issues/4479) alone because it lists #4449 as related work.
+
+| Open rows with no hold from the reader | Native links | Also include the named boards |
+|---|---:|---:|
+| Supply no independent landing evidence | 8 | 8 |
+| Repeat the first study’s proxy, a merged PR that closed the issue | 15 | 13 |
+
+In the first row the three board links create three extra reasons. Other reasons already hold those same tickets. In the second row #4461 and #4466 change. #4467 still depends on #4461. All four readings preserved 61 rows. **No reading selects or authorizes a worker.**
+
+### Why proof still matters
+
+For the second comparison only, I used the latest close or reopen event for each of the 33 closed items. A completed issue whose latest event names a PR merged to main matched the proxy in 29 cases. The other four were #4442, #4449, #4454 and #4460. On the first attempt I also required the issue and closing event timestamps to be identical. That missed ten explicit links because GitHub recorded the event one second later. Use the event's relationship for this comparison. A time coincidence cannot establish it.
+
+The two PRs linked from #4449 merged, then somebody closed the ticket separately. OGM found drawings and approvals but no complete record connecting each criterion to a check. The [actual Aiur rule](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/components/group-build-order/examples/COMPARE.md#which-landing-counts-after-a-reopening) needs evidence for the current ticket generation. This study supplied no actual Aiur close receipt and created none.
+
+**Recommendation for the next approved OGM use.** Ask the project to identify which of its named board prerequisites are binding. Let OGM supply those relationships in the normal input. Let Aiur explain any hold, including which evidence is missing. Record the intended next action, the comparison, what the worker chose and the observed result. Elapsed time, repeat work and interventions remain unknown here. Keep the current dispatcher and writer.

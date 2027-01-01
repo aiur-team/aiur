@@ -1,18 +1,22 @@
 # Aiur building Aiur · January 1, 2027
 
-**23:12 UTC · [V1 revision][base] · [Last published order][order] · [Project handoff](V1-LEAD.md) · [Decision guide](VOICE.md)**
+**23:44 UTC · [V1 revision][base] · [Last published order][order] · [Project handoff](V1-LEAD.md) · [Decision guide](VOICE.md)**
 
-Three original writers [reported](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293217339) [starting](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293231906) local work at 23:09 UTC. The public planning page predates those starts. **All three scopes are busy. Public pickup remains paused.** Do not infer availability from a rehearsal or the absence of a PR.
+**23:46 UTC · [#10807 landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427).** The reviewed tree matches V1 and [the V1 job passed](https://github.com/aiur-team/aiur/actions/runs/53218164255). The [author’s lead](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293867894) cited separate standing authority. My [review](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) supplied no merge approval. See [the clarification](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293890907). The shared page .137 predates this change. Recheck the base and holds before acting.
+
+Three original writers [reported](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293217339) [starting](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293231906) local work at 23:09 UTC. The public planning page predates those starts. **Two drafts returned for review. Composer remains active. Public pickup stays paused.** [PR evidence by revision](2027-01-01-v1-prs.md) · [15 architecture questions](2027-01-01-orchestration.md)
+
+Do not infer availability from a rehearsal or the absence of a PR.
 
 ## What an extra person could do
 
 Use the [web table][order] to find a question with evidence you can supply. Check the current ticket and [coordination thread][room] first. Both readers and writers follow the same priorities. A file edit needs its own confirmation. Don't take the original author's stopped draft. One witness of the actual result is more useful than a second version of the same fix.
 
-| Work already in progress | What will count | Next report, UTC |
+| Work already in progress | What will count | Status and next check, UTC |
 |---|---|---|
 | [#10613 · Composer](https://github.com/aiur-team/aiur/issues/10613) | Keep later words and pictures recoverable after a lost reply or an intervening edit. Preserve both disputed examples and test the corrected expectations. | Progress by 00:15 on January 2. Independent reading after the writer stops. |
-| [#10757 · Scheduler][case] | Keep the first reservation. When links formerly readable in this pass become unknown, refresh before assigning more affected work. Preserve the stable controls. | Progress by 00:15 on January 2. Two readers in sequence. |
-| [#10800 · Inbox](https://github.com/aiur-team/aiur/issues/10800) | Reconcile the active statement with the four list observations below. Preserve the model, original filing and history. | Local result and independent reading by 23:50 on January 1. |
+| [#10757 · Scheduler][case] | Keep the first reservation. When links formerly readable in this pass become unknown, refresh before assigning more affected work. Preserve the stable controls. | [Both readers reported back](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8293748311). Review on [#10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839). |
+| [#10800 · Inbox](https://github.com/aiur-team/aiur/issues/10800) | Reconcile the active statement with the four list observations below. Preserve the model, original filing and history. | [Returned](https://github.com/aiur-team/aiur/pull/10806#issuecomment-8293825558). [Wording corrected](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281). |
 
 The [CI plan](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291667814) now has six files and the corrected prerequisite. Its writer reads the Scheduler change first. Keep #10790 behind #10779 and keep #10559 with its original worker until the return has been checked. No live exercise, paid run, public pickup, hosted dispatch, publish permission or landing decision is implied.
 
@@ -66,17 +70,39 @@ We compared the [list implementation][inbox] with the [reference list][model] us
 
 A missing row alone cannot establish an answer or valid replacement. A [returning panel fixture][panel] can also remember an unresolved earlier version. A fresh list lacks that history. The single-row panel model cannot certify the returning panel. The negative controls that ignored silence and disagreement both failed as intended.
 
+The [six histories in the panel test](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/components/attention-inbox/test/inbox-panel.test.ts#L465-L475) keep at least one card. Three do so without a reported gap. An independent reader caught that distinction in the first proposed correction. [The second change](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293632042) removes the stronger promise. The current PR now keeps the filed record, the executable model and the active wording separate.
+
+### Two readers agree when their inputs agree
+
+In [14 of 14 synthetic first choices](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8293714359) the existing project and contributor readers chose the same ticket on equivalent inputs. A later held ticket can block an earlier one by sharing a file. We supplied the project links independently. A separate test changed the body of the same PR between list and detail. The contributor route picked 902 until a full reread selected 903. A branch without a ticket number also reproduced the earlier invalid-number result. The first-choice comparison did not attempt a reservation or establish that a live caller can supply complete information.
+
+### A returned draft can still lack a reader
+
+[The two sides of #10456](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8293706499) have different starting conditions. The return host counts an open draft. The ordinary readiness path ignores return comments and declines drafts. A request to a permitted reader is the first missing action. Record that request, the acknowledgment, the exact revision and the next check if it goes unanswered. Keep the public draft held and leave its review to an authorized reader. A listener alone cannot make these inputs equivalent.
+
 ## What actually ran
 
 | Check | Observed result | What is still missing |
 |---|---|---|
 | [Installed Runner][runner] | Packaged and installed a local consumer. A worker subprocess lost a reply. A fresh observer recovered the confirmed result. Eighteen incomplete or conflicting histories remained uncertain without a repeat attempt. | The provider was simulated. [#9064](https://github.com/aiur-team/aiur/issues/9064) is still a separate operator decision and limited demonstration. |
-| [Chosen game][play] | Seven checks. Two jumps produced 0, 2, 4. The revised design required 0, 3, 6. An incomplete file, changed file or superseded check did not earn credit. | The small program ran. The participants and serving boundary were simulated. There was no observed game change inside OGM. |
+| [Chosen game][play] | Seven checks. Two jumps produced 0, 2, 4. The revised design required 0, 3, 6. Once bound to the new version, the correct check rejected the previous build. Reusing the old check in the new promise falsely gave credit. | The small program ran. The participants and serving boundary were simulated. There was no observed game change inside OGM. |
 | Trusted repository and queue | Node 24.22.3, 319 repository checks and 22 queue checks passed. The six focused Scheduler suites passed 163 checks. | Case counts overlap the larger suite. Never sum these results into a readiness score. |
 | [Verify][verify] | Five distinct reference models passed. BO-01 had 18 checks, BO-30 had 14, BO-36 had 11, BO-60 had 12 and BO-77 had 7. Three Runner selections reach the same BO-01. | Reference behavior is bounded. Verify the actual caller separately. |
-| Full component suite | First run in progress. Two Runner fixture assertions encountered an isolation hold on the shared temporary directory. All 33 Runner fixture checks passed separately in a dedicated empty location with unchanged tests. | Repeat the full suite in that environment. No live client or provider was used. |
+| Full component suite | 5,173 passed in 418 files, zero skipped, cancelled or missing. The first run passed 5,171 and failed two Runner fixture assertions on a shared temporary directory. All 33 Runner fixture checks then passed alone and the full suite passed in a dedicated directory with unchanged tests. | The second run took about 12½ minutes locally. This is a different machine and workload from hosted verification. No live client or provider was used. |
+| [Installed package checks](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/check.mts#L140-L166) | 67 packages, 131 typed consumers and 61 distinct handoff files reported success with the offline toolchain. | The individual examples supply their own inputs. An accepted turn and a playable result can belong to different tickets. |
 
 The first local game command could not spawn a child. The initial installed Runner check lacked the pinned TypeScript compiler. Repeating with local subprocess support and TypeScript 5.9.3 from the V1 CI lockfile produced the results above. Keep the environment differences visible in any timing comparison. Only the trusted landed tree ran.
+
+### What the installed examples join
+
+| Installed exercise | Result it can support | Next observation still needed |
+|---|---|---|
+| [Decision](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/workflow-reviews.handoff.test.mjs#L107-L147) and [resume](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/resume.test.mjs#L75-L136) | One recovers the latest verdict. Another admits an attempt. | The actual launch tied to that approved choice. |
+| [Interrupted promise](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/interrupted-promises.handoff.test.mjs#L150-L188) and [closure](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/queue-recovery.handoff.test.mjs#L154-L194) | A checkpoint survives. Closure depends on landing evidence. | Recover the same real game ticket and all promised results. |
+| [Lost wake](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/lost-wake.handoff.test.mjs#L257-L275) and [turn receipt](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/turn-receipt.handoff.test.mjs#L51-L84) | Real process interruptions. A simulated endpoint that forgets can wake twice. Reading and accepting are distinct. | Independent destination evidence after a live interruption. |
+| [Review start](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/review-start.handoff.test.mjs#L266-L299) and [repair](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/scripts/packages/cases/review-cycle.handoff.test.mjs#L437-L497) | One-turn recovery and two findings with simulated workers on different examples. | A finding reaches the right writer and the changed game passes independent play. |
+
+**Why this matters.** The [game fixture](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/components/group-workflow/examples/chosen-play.test.mts#L282-L325) can credit the old jump when a new promise carries the old test. The working example binds the decision, option version and acceptance check and verifies what was served. OGM has yet to show the chain for one real change. The [installed Build Order replay](../plans/2027-01-01-v1-work/ogm-baseline.md#one-real-plan-through-the-installed-reader) matched the archived package and showed how the answer changed from 15 to 13 under a historical proxy. No OGM worker decision was observed.
 
 ### Recheck on the same revision
 
@@ -85,6 +111,7 @@ From a clean trusted V1 tree at [383e2f9f][base], follow [the isolated CI tool s
 ```sh
 node --test checks/*.test.mjs
 node scripts/test-components.mts
+node scripts/packages/check.mts --all
 node --test components/group-workflow/examples/chosen-play.test.mts
 node --test components/group-runner/examples/delegate.test.mts
 node components/verify/tools/check.mts 9172

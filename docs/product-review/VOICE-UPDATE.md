@@ -2,7 +2,9 @@
 
 **January 1, 2027 · [Main handoff](VOICE.md) · [Decisions awaiting the owner](VOICE.md#decisions-to-recover) · [Current queue](queue/README.md)**
 
-**[23:12 UTC update](2027-01-01-v1-integration.md)** · Three existing local repairs started at 23:09. #10613, #10757 and #10800 are busy. The CI entry now has six files. Its author reads the Scheduler change first. Page .137 has 58 first-wave entries and 13 code roles. The earlier capture below remains useful for comparison. Read the new evidence before discussing the public CLI, internal use or review delays.
+**23:46 UTC · [The 15 architecture questions](2027-01-01-orchestration.md) · [What actually ran](2027-01-01-v1-integration.md) · [Review decisions](2027-01-01-v1-prs.md)**
+
+[Scheduler #10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) [landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427) at 23:44. [Inbox #10806](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281) remains a draft. Composer #10613 is still active. The public CLI shows only 17 of 104 titles. The web table has every description, and the planning snapshot predates the landing. Use [the integration report](2027-01-01-v1-integration.md) for the latest checks, limits and project decisions. No outside pickup or live exercise.
 
 ### The answer in thirty seconds
 

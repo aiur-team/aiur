@@ -1,10 +1,18 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 23:12 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 23:44 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
-## January 1, 2027 · Local work underway
+## January 1, 2027 · 23:44 UTC
+
+**23:46 UTC · [#10807 landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427).** The reviewed tree matches V1 and [the V1 job passed](https://github.com/aiur-team/aiur/actions/runs/53218164255). The [author’s lead](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293867894) cited separate standing authority. My [review](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) supplied no merge approval. See [the clarification](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293890907). The shared page .137 predates this change. Recheck the base and holds before acting.
+
+**23:44 UTC · [The 15 architecture questions](2027-01-01-orchestration.md) · [What actually ran](2027-01-01-v1-integration.md) · [Review decisions](2027-01-01-v1-prs.md)**
+
+Two corrections have returned. [Scheduler #10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) and [Inbox #10806](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281) have functional readings and successful hosted checks. Only the Scheduler run names the current V1 base. Both were drafts at this reading. Composer #10613 is still in progress. No external pickup or live demonstration. The next lead should read [#10447](https://github.com/aiur-team/aiur/issues/10447) and check the original desk. A file can remain held by a PR after the worker stops. Treat #10559 as unresolved. Keep #10153 at the checkout preparation step until a current assignment is confirmed. The 23:44 reading used V1 383e2f9f.
+
+## January 1, 2027 · 23:12 UTC · Earlier local starts
 
 **[What ran, what failed and who checks it](2027-01-01-v1-integration.md)** · [Start](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293211648) · [Scheduler team](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293217339) · [Composer and Inbox team](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293231906)
 

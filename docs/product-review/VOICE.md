@@ -4,7 +4,11 @@
 
 **For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
 
-**23:12 UTC · [Three local starts and two integration gaps](2027-01-01-v1-integration.md)** · Use this for the latest staffing and test results. All three existing scopes are busy. The public CLI shows 17 of 104 titles even though all 104 are available in the web table. A caller using the real Scheduler also tried to reserve another ticket after losing information. No external restart or new live trial.
+**23:46 UTC · [The 15 architecture questions](2027-01-01-orchestration.md) · [What actually ran](2027-01-01-v1-integration.md) · [Review decisions](2027-01-01-v1-prs.md)**
+
+If the owner asks about orchestration, lead with this example. The contributor host counts an open draft. The internal review path skips drafts. A project can report a checked handoff while no permitted reader has been asked. We need an owner for that next action who remains reachable after a restart. Use [the comparison](2027-01-01-orchestration.md) to distinguish that missing connection from the work V1 already specifies.
+
+[Scheduler #10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) [landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427) at 23:44. [Inbox #10806](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281) remains a draft. Composer #10613 is still active. The public CLI shows only 17 of 104 titles. The web table has every description, and the planning snapshot predates the landing. Use [the integration report](2027-01-01-v1-integration.md) for the latest checks, limits and project decisions. No outside pickup or live exercise.
 
 **Start here · January 1 evening update** · [What changed](VOICE-UPDATE.md) · [All 104 tickets with worker roles](../plans/2027-01-01-v1-work/order.md) · [Critical paths](../plans/2027-01-01-v1-work/validation.md) · [Live order](queue/README.md)
 
@@ -14,7 +18,7 @@ At [21:45 UTC](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b6
 
 > Seventeen checks from the original plan are still active. Some need code before an operator can demonstrate the result. We’re missing the editor connection for previews, for example. There are 104 open issues including follow-ups, decisions and other work.
 >
-> Everyone can now see the same order, roles and restrictions. We verified that from outside the project. The next problem is actually getting a worker started and a returned draft reviewed. The project route still lacks a caller for live queue and PR data.
+> The public web table shows the same order, roles and restrictions to everyone. The command line still hides 87 titles. The next problem is actually getting a worker started and a returned draft reviewed. The project route still lacks a caller for live queue and PR data.
 >
 > For Monday, I’d aim to demonstrate one real game change, including an interruption, a review, any needed repair and an independent check. Runner recovery and the result in the game have yet to be witnessed. The full fleet exercise stays separate.
 
