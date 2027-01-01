@@ -1,10 +1,12 @@
 # V1 delivery research
 
-**January 1, 2027 · 25 of 104 research notes · Research in progress**
+**January 1, 2027 · 48 of 104 research notes · Research in progress**
 
 [Requirements](requirements.md) · [Decisions](decisions.md) · [Owner questions](questions-or-commands.md) · [Shared order](../../product-review/queue/README.md) · [Contributor guide](../../product-review/queue/PICKUP.md)
 
-Use the [shared page](../../product-review/queue/README.md) to choose work. These notes answer individual questions against [V1 at 7ebaf78b](https://github.com/aiur-team/aiur/tree/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f). The 104 open issues on [page .135](https://github.com/aiur-team/aiur/blob/06d8ff84febff30ad2b7156aebba32bf3571af51/docs/product-review/queue/queue.json) have one order. The notes grant no assignments. Every file pickup on that page is held.
+Use [the shared page](../../product-review/queue/README.md) to choose work. At [capture .136](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/queue.json), 104 open issues had priority, feature, lane, role and complexity on GitHub. All file pickups were held. A role describes the requested help. It cannot assign work.
+
+Readings use [7ebaf78b](https://github.com/aiur-team/aiur/tree/7ebaf78b6c782d8080f0bf58d2d82e6ece80672f) unless the study states otherwise. Only [the notice test](https://github.com/aiur-team/aiur/commit/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b) changed by the capture at 383e2f9f. [Proof inventory and all 48 rule sources](verification.md) · [Label guide](../../product-review/queue/PICKUP.md#read-the-labels-in-the-same-queue)
 
 ## What changed our understanding
 
@@ -42,5 +44,28 @@ Use the [shared page](../../product-review/queue/README.md) to choose work. Thes
 | 43 | [#10457](https://github.com/aiur-team/aiur/issues/10457) | [Snapshot checkpoint](../../research/2027-01-01-v1-work/10457.md) | code | 2 |
 | 44 | [#9906](https://github.com/aiur-team/aiur/issues/9906) | [Dashboard Build](../../research/2027-01-01-v1-work/9906.md) | review | 3 |
 | 45 | [#10371](https://github.com/aiur-team/aiur/issues/10371) | [Build links](../../research/2027-01-01-v1-work/10371.md) | review | 2 |
+| 46 | [#10372](https://github.com/aiur-team/aiur/issues/10372) | [Build reconnect](../../research/2027-01-01-v1-work/10372.md) | review | 2 |
+| 47 | [#10374](https://github.com/aiur-team/aiur/issues/10374) | [Runner pause](../../research/2027-01-01-v1-work/10374.md) | review | 3 |
+| 51 | [#10238](https://github.com/aiur-team/aiur/issues/10238) | [Abandoned work](../../research/2027-01-01-v1-work/10238.md) | review | 3 |
+| 53 | [#10544](https://github.com/aiur-team/aiur/issues/10544) | [API publication](../../research/2027-01-01-v1-work/10544.md) | review | 1 |
+| 54 | [#10559](https://github.com/aiur-team/aiur/issues/10559) | [History coverage](../../research/2027-01-01-v1-work/10559.md) | lead | 2 |
+| 57 | [#10756](https://github.com/aiur-team/aiur/issues/10756) | [Idle finding handoff](../../research/2027-01-01-v1-work/10756.md) | review | 2 |
+| 58 | [#10768](https://github.com/aiur-team/aiur/issues/10768) | [Failed group comparison](../../research/2027-01-01-v1-work/10768.md) | review | 2 |
+| 59 | [#10779](https://github.com/aiur-team/aiur/issues/10779) | [CI subprocess evidence](../../research/2027-01-01-v1-work/10779.md) | review | 2 |
+| 63 | [#10376](https://github.com/aiur-team/aiur/issues/10376) | [Build navigation](../../research/2027-01-01-v1-work/10376.md) | review | 2 |
+| 64 | [#10235](https://github.com/aiur-team/aiur/issues/10235) | [Queue editor](../../research/2027-01-01-v1-work/10235.md) | code | 3 |
+| 70 | [#10720](https://github.com/aiur-team/aiur/issues/10720) | [Hidden reading mark](../../research/2027-01-01-v1-work/10720.md) | code | 2 |
+| 71 | [#10234](https://github.com/aiur-team/aiur/issues/10234) | [Delivery evidence](../../research/2027-01-01-v1-work/10234.md) | research | 4 |
+| 73 | [#10236](https://github.com/aiur-team/aiur/issues/10236) | [Repair intake](../../research/2027-01-01-v1-work/10236.md) | research | 3 |
+| 74 | [#10239](https://github.com/aiur-team/aiur/issues/10239) | [Missed checks](../../research/2027-01-01-v1-work/10239.md) | research | 4 |
+| 75 | [#9351](https://github.com/aiur-team/aiur/issues/9351) | [OGM questions](../../research/2027-01-01-v1-work/9351.md) | research | 3 |
+| 76 | [#9349](https://github.com/aiur-team/aiur/issues/9349) | [Workflow display](../../research/2027-01-01-v1-work/9349.md) | research | 2 |
+| 77 | [#10262](https://github.com/aiur-team/aiur/issues/10262) | [Donate notice test](../../research/2027-01-01-v1-work/10262.md) | review | 1 |
+| 78 | [#10332](https://github.com/aiur-team/aiur/issues/10332) | [Website evidence](../../research/2027-01-01-v1-work/10332.md) | review | 2 |
+| 79 | [#10452](https://github.com/aiur-team/aiur/issues/10452) | [Website layout](../../research/2027-01-01-v1-work/10452.md) | design | 1 |
+| 82 | [#9419](https://github.com/aiur-team/aiur/issues/9419) | [Updates](../../research/2027-01-01-v1-work/9419.md) | code | 3 |
+| 83 | [#9422](https://github.com/aiur-team/aiur/issues/9422) | [Factory assembly](../../research/2027-01-01-v1-work/9422.md) | code | 4 |
+| 90 | [#9354](https://github.com/aiur-team/aiur/issues/9354) | [Provider option](../../research/2027-01-01-v1-work/9354.md) | research | 3 |
+| 91 | [#9820](https://github.com/aiur-team/aiur/issues/9820) | [V0 Listener CI](../../research/2027-01-01-v1-work/9820.md) | research | 2 |
 
 Worker roles and sizes are planning estimates. One is a localized change and five is an outcome across systems. A role identifies the kind of help needed. The actual evidence owner, permission and equipment are separate. See the holds on the shared page before taking any action.
