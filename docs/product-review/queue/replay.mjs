@@ -32,6 +32,7 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
 const map = new Map([[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const scopes=JSON.parse(local('scopes.json'))
 const lines=local('work.txt').trim().split('\n').slice(1)
 const rows=lines.map((s,i)=>{
   const values=s.split('|')
@@ -52,7 +53,7 @@ const rows=lines.map((s,i)=>{
   assert.equal(tags.length,1,'missing queue priority '+id)
   const offered=labels.includes('donate:open')
   const gates=labels.filter(s=>/^(agent:|human:|needs-triage|model:|(?:.*:)?(?:pause[d]?|blocked|hold|on-hold)$)/.test(s))
-  const available=offered && state==='check' && !requires.length && !prs.length && !gates.length
+  const available=offered && scopes[id]!==undefined && state==='check' && !requires.length && !prs.length && !gates.length
   return {n,priority:+p,by:tags.length?'GitHub':'lead',lane,state,who,action,requires,prs,
     original:orig?ranked.indexOf(orig.id)+1:null, originalNeeds:saved,available,offered,gates,index:i,title,updated}
 })
@@ -113,14 +114,21 @@ const fmt=s=>s.replace(/#(\d+)/g,(_,n)=>link(n)).replaceAll('|','\\|')
 const next=rows.filter(r=>r.available)
 const files={}
 const donations=Object.fromEntries(rows.map(r=>{
+  const spec=scopes[r.n]
   const reasons=[]
+  if(!spec) reasons.push('Awaiting exact return files')
+  if(spec){
+    assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
+    for(const path of spec.files) assert(/^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts)$/.test(path),path)
+    assert(Array.isArray(spec.needs) && spec.needs.every(n=>Number.isSafeInteger(n) && n>0 && !records.has(n)))
+  }
   if (!r.offered) reasons.push('Offer paused')
   if (r.requires.length) reasons.push('Waiting for '+r.requires.map(n=>'#'+n).join(', '))
   if (r.prs.length) reasons.push('PR '+r.prs.map(n=>'#'+n).join(', '))
   reasons.push(...r.gates)
   if (r.state!=='check') reasons.push(r.state+' · '+r.who)
   assert.equal(reasons.length===0,r.available)
-  return [String(r.n),{offered:r.offered,scope:r.lane,outcome:r.action,holds:reasons}]
+  return [String(r.n),{offered:r.offered,title:r.title,scope:r.lane,outcome:r.action,holds:reasons,files:spec?.files??[],needs:spec?.needs??[],...(spec?.ownerAction?{ownerAction:spec.ownerAction}:{})}]
 }))
 assert.deepEqual(Object.keys(donations).sort(),[...order].sort())
 const offers=order.filter(id=>donations[id].offered)
@@ -128,21 +136,23 @@ const query=rootUrl+'issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen'
 const md=[
   '# Aiur V1 build queue',
   '',
+  '**Pickup paused · 0 claimable now.** Shared pickup is pending '+link(10456)+'. If Donate reports no task, wait for the release. No repeated checks or signup comments needed.',
+  '',
   '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+next.length+' independent checks without an outstanding queue hold.',
   '',
   'Snapshot at '+taken+' · [V1 '+base.slice(0,8)+']('+rootUrl+'tree/'+base+') · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)',
   '',
   '**[Donate offers]('+query+') · '+offers.length+' of '+order.length+' tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).',
   '',
-  '**Shared pickup is pending '+link(10456)+'.** This snapshot lists the work. Start only after the trusted helper confirms your checkout and scope.',
+  'The [return files](scopes.json) describe the next deliverables. Only a confirmed claim allows editing.',
   '',
-  '## First checks in queue order',
+  '## Checks awaiting shared pickup',
   '',
-  'These checks have no open input or recorded queue hold in this snapshot. Confirm the current state before starting. A claim by another contributor or internal worker takes precedence over this list.',
+  'These checks have no outstanding prerequisite. Each result goes into the indicated file on a contributor fork. Current pickup status takes precedence.',
   '',
   '| Queue | Ticket | Independent evidence to return |',
   '| ---: | --- | --- |',
-  ...next.map(r=>'| '+(rows.indexOf(r)+1)+' · P'+r.priority+' | '+link(r.n)+' '+r.lane+' | '+fmt(r.action)+' |'),
+  ...next.map(r=>'| '+(rows.indexOf(r)+1)+' · P'+r.priority+' | '+link(r.n)+' '+r.lane+' | '+fmt(r.action)+' Return `'+scopes[r.n].files[0]+'`. |'),
   '',
   '## Every remaining ticket',
   '',

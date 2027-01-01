@@ -1,0 +1,89 @@
+{
+  "10153": {
+    "files": [
+      "components/ci-diagnosis/examples/VERIFICATION.md"
+    ],
+    "needs": [
+      9340,
+      10144,
+      10148
+    ]
+  },
+  "10238": {
+    "files": [
+      "components/group-tickets/examples/RESUME.md"
+    ],
+    "needs": [
+      9063,
+      9071,
+      9093
+    ]
+  },
+  "10376": {
+    "files": [
+      "components/dashboard/examples/NAVIGATION.md"
+    ],
+    "needs": [
+      9244,
+      9245,
+      9246,
+      9280,
+      9281
+    ]
+  },
+  "10404": {
+    "files": [
+      "components/group-workflow/examples/FACTORY.md"
+    ],
+    "needs": [
+      10382,
+      10400
+    ],
+    "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
+  },
+  "10405": {
+    "files": [
+      "components/verify/examples/COVERAGE.md"
+    ],
+    "needs": [],
+    "ownerAction": "The lead integrates the evidence into the readiness report and decides what remains unverified."
+  },
+  "10409": {
+    "files": [
+      "components/request/examples/REVIEW-REPLAY.md"
+    ],
+    "needs": []
+  },
+  "10431": {
+    "files": [
+      "components/request/examples/CHANGED-CHOICE.md"
+    ],
+    "needs": []
+  },
+  "10458": {
+    "files": [
+      "components/group-build-order/test/ready-work.test.ts"
+    ],
+    "needs": [
+      9211,
+      9212
+    ]
+  },
+  "10459": {
+    "files": [
+      "components/group-tickets/examples/NEXT.md"
+    ],
+    "needs": [
+      9092
+    ]
+  },
+  "10460": {
+    "files": [
+      "components/work-claims/examples/CONTENTION.md"
+    ],
+    "needs": [
+      9069,
+      9070
+    ]
+  }
+}

@@ -2,9 +2,13 @@
 
 [Build queue](README.md) · [Current assignments](https://github.com/aiur-team/aiur/issues/10447) · [The live branch](https://github.com/aiur-team/aiur/tree/v1) · [Open Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen)
 
-**Every open ticket belongs to one queue.** Contributors and internal workers use [the same ranked order](README.md). Each ticket has a Donate offer and a priority. The same rule applies to new tickets. The first three example tasks have no special status.
+## Pickup paused · no claimable tickets yet
 
-**Rollout is in progress on [#10456](https://github.com/aiur-team/aiur/issues/10456).** You can inspect the full order now. The trusted V1 helper still reads the older offer list. Wait for shared pickup to confirm your checkout before doing the work. A GitHub label alone cannot reserve a ticket.
+**If `next` said “No available Donate task”, your setup may be fine.** V1 still reads the old offer list. Shared pickup is pending [#10456](https://github.com/aiur-team/aiur/issues/10456). Do not retry or ask for an assignment. Wait for the release notice on that issue.
+
+The queue shows planned work. `donate:open` means a ticket is included. The [machine-readable queue](queue.json) reports `mode: planning`. When the release changes it to `pickup`, refresh your trusted checkout and follow the steps below. A returned number is a candidate until your claim is confirmed.
+
+Each evidence check has a [named return file](scopes.json). Prepare it as a draft on your own fork once claimed. A public comment is optional feedback, never a required work report. The project owner handles final decisions and live operations.
 
 ## Pick the next item
 

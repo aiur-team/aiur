@@ -73,3 +73,4 @@
 10458|2|Build Order test|waiting|Donate|10456|Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.
 10459|2|Ticket example|waiting|Donate|10456|Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.
 10460|3|Handover example|waiting|Donate|10456|Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file.
+10462|2|Contributor guide|active|Codex||Consolidate the V1 guide. Explain the Donate result and publish the contributor view of Build Order and Build Queue. Check CLI guidance and queue data against the same example.
