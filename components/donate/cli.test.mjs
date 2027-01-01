@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { createDesk } from '../work-claims/examples/desk.mts'
@@ -10,8 +10,10 @@ import { project } from './test-services.mjs'
 test('one donor, one branch and one reviewable commit, with no service writes', t => {
   const [task] = offers()
   const issue = String(task.issue)
-  const reading = {observedAt:new Date().toISOString(), paidFallback:false,
-    reset:new Date(Date.now()+36*3600000).toISOString(), remainingPercent:75,donatedPercent:0,otherWindows:[]}
+  const ago = ms => new Date(Date.now()-ms).toISOString()
+  const short = {observedAt:ago(1000),reset:ago(-5*3600000),remainingPercent:90,donatedPercent:0}
+  const reading = {observedAt:ago(0), paidFallback:false,
+    reset:ago(-36*3600000), remainingPercent:75,donatedPercent:0,otherWindows:[short]}
   let input = JSON.stringify(reading)
   const guide=offers().find(t=>!t.needs.length && t.files[0].endsWith('/SKILL.md'))
   const world = project(t,root,[task,guide])
@@ -26,6 +28,16 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
     const given = desk(env,'take',request.id)
     assert.equal(given.value?.result,'confirmed',given.text)
     publish({claims:desk(env,'claims').value})
+  }
+  /** Only the short window is old. Every step that leads to work or to a public line refuses it and leaves no trace. */
+  const refuse = (...args) => {
+    const files = [notes,...['aiur-donate.json','aiur-donate-pickup.json'].map(name=>join(cwd,'.git',name))]
+    const trace = () => JSON.stringify([world.comments(),git('status','--porcelain'),files.map(name=>existsSync(name) && readFileSync(name,'utf8'))])
+    const fresh = input, before = trace()
+    input = JSON.stringify({...reading,otherWindows:[{...short,observedAt:ago(300_000)}]})
+    assert.match(run(false,...args),/Refresh every provider reading/)
+    input = fresh
+    assert.equal(trace(),before)
   }
   const mock = join(import.meta.dirname,'test-services.mjs')
   const run = (ok, ...args) => {
@@ -59,7 +71,10 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   const start = ['start',issue,'--spare-only','--announce']
   run(false,'start',issue,'--announce')
   assert.match(run(false,...start), /No confirmed pickup/)
+  refuse('preview')
+  refuse('request',issue,'--post')
   pickup()
+  refuse(...start)
   input = JSON.stringify({...reading,remainingPercent:40})
   assert.match(run(false,...start), /No spare/)
   input = JSON.stringify(reading)
@@ -85,9 +100,11 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   rmSync(join(cwd,'unrelated'))
   for (const f of task.files) write(join(cwd,f),'// temporary test fixture\n')
   run(true,'verify',issue)
+  refuse('verify',issue)
   run(false,'ready',issue)
   git('add','--',...task.files)
   git('commit','-m','fixture')
+  refuse('ready',issue)
   const draft = run(true,'ready',issue)
   assert.match(draft, /Check the setup authorization/)
   assert.doesNotMatch(draft, /donor review|ask before/i)
@@ -101,6 +118,7 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   env.COMPETING = 'yes'
   assert.match(run(false,'revise',issue,'701','--spare-only'),/overlapping/)
   delete env.COMPETING
+  refuse('revise',issue,'701','--spare-only')
   run(true,'revise',issue,'701','--spare-only')
   run(true,'verify',issue)
   env.REVIEW_STATE = 'APPROVED'

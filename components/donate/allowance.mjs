@@ -1,3 +1,4 @@
+import { readingStatus } from '../group-quota/windows.ts'
 import { expiry, requireThat } from './plan.mjs'
 
 const defaults = [
@@ -6,6 +7,8 @@ const defaults = [
   {hours:24, protectPercent:20},
 ]
 const windowKeys = ['reset', 'remainingPercent', 'donatedPercent']
+// Exclusive, as in Quota Monitor. A reading of exactly this age is stale.
+const maxAgeMs = 5*60_000
 const percent = value => Number.isInteger(value) && value >= 0 && value <= 100
 const iso = ms => new Date(ms).toISOString()
 
@@ -29,8 +32,7 @@ function utc(value) {
 export function allowance(input, now = Date.now()) {
   checkFields(input, [...windowKeys, 'observedAt', 'paidFallback', 'otherWindows', 'reservePercent', 'maximumPercent', 'steps'])
   const {observedAt, paidFallback, otherWindows, reservePercent=0, maximumPercent=30, steps=defaults} = input
-  const age = now - utc(observedAt)
-  requireThat(Number.isSafeInteger(now) && age >= 0 && age <= 5*60_000, 'Refresh all provider readings within five minutes.')
+  const observedMs = utc(observedAt)
   requireThat(paidFallback === false, 'Confirm no spendable credits or paid overage.')
   requireThat(Array.isArray(otherWindows), 'Include each other quota window, or [] if none apply.')
   requireThat(percent(reservePercent) && percent(maximumPercent) && reservePercent + maximumPercent <= 100,
@@ -59,11 +61,15 @@ export function allowance(input, now = Date.now()) {
   // Points belong to their own pool. Never convert a short-window point to a weekly one.
   let earliest = resetAt
   const windows = [input, ...otherWindows].map((pool, i) => {
-    if (i) checkFields(pool, windowKeys)
+    if (i) checkFields(pool, [...windowKeys, 'observedAt'])
     const {reset, remainingPercent, donatedPercent} = pool
     const end = utc(reset)
-    requireThat(end > now && percent(remainingPercent) && percent(donatedPercent),
-      'Each window needs a future reset and whole remaining and donated percentages from 0 to 100.')
+    requireThat(percent(remainingPercent) && percent(donatedPercent),
+      'Each window needs whole remaining and donated percentages from 0 to 100.')
+    // Without its own time, a window belongs to the common snapshot. Quota Monitor decides whether the reading is fresh.
+    const {freshness} = readingStatus({ observedMs:Object.hasOwn(pool,'observedAt') ? utc(pool.observedAt) : observedMs,
+      resetMs:end, usedPercent:100-remainingPercent }, now, maxAgeMs)
+    requireThat(freshness === 'fresh', 'Refresh every provider reading. Each must be less than five minutes old and not from the future, and its reset must still be ahead. Check your clock too.')
     earliest = Math.min(earliest, end)
     const availablePercent = Math.max(0, Math.min(remainingPercent - protectedPercent, maximumPercent - donatedPercent))
     return {reset, availablePercent}
