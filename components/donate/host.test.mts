@@ -1,0 +1,448 @@
+// Real: the donor's command line in its own checkout, Git, the lead's desk and its files. Simulated: GitHub, people and time.
+// Nothing here reaches the network.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test, { type TestContext } from 'node:test'
+import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
+import { connect, Refused, run, turns, type GitHub, type Setting } from './host.mts'
+import { formatRequest, formatReturn, operationFor, prepare, readRequest } from './pickup.ts'
+// @ts-expect-error The existing helpers are plain JavaScript.
+import * as donor from './test-services.mjs'
+// @ts-expect-error The same plan as the donor's command line.
+import { root } from './plan.mjs'
+
+const queuePath = 'contents/docs/product-review/queue/queue.json'
+const load = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
+const text = (remote: string) => readFileSync(join(remote, 'queue.json'), 'utf8')
+type Checkout = { cwd: string, env: Record<string, string>, git(...args: string[]): string, run(...args: unknown[]): { ok: boolean, text: string } }
+type Project = { home: string, lead: string, common: Record<string, string>, write(file: string, text: string): void
+  checkout(name: string, issue: number, account: number): Checkout, desk(env: object, ...args: unknown[]): { ok: boolean, text: string } }
+type Hooks = { read?(path: string): void, write?(): void, written?(): void }
+
+/** GitHub as files. A second process sees the same state. Each write is one line in `writes`. */
+function github(remote: string, hooks: Hooks = {}): GitHub {
+  const sha = (value: string) => createHash('sha1').update(value).digest('hex')
+  const comments = () => readdirSync(join(remote, 'lines')).filter(name => name.endsWith('.json')).map(name => load(join(remote, 'lines', name)))
+  const requests = () => existsSync(join(remote, 'pulls.json')) ? load(join(remote, 'pulls.json')) as any[] : []
+  const answers: [RegExp, (...parts: string[]) => unknown][] = [
+    [/^issues\/comments\?sort=updated&direction=asc&per_page=100&since=(.+)$/, since => comments()
+      .filter(row => row.updated_at >= decodeURIComponent(since))
+      .sort((a, b) => a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.id - b.id).slice(0, 100)],
+    [/^issues\/comments\/(\d+)$/, id => comments().find(row => row.id === Number(id))],
+    [/^git\/ref\/heads\/v1$/, () => ({ object: { sha: readFileSync(join(remote, 'base'), 'utf8') } })],
+    [/^contents\/docs\/product-review\/queue\/queue\.json\?ref=handoff%2Fv1-lead$/, () => ({ type: 'file', encoding: 'base64',
+      content: Buffer.from(text(remote)).toString('base64'), sha: sha(text(remote)) })],
+    [/^issues\/(\d+)$/, id => ({ number: Number(id), title: load(join(remote, 'queue.json')).donations[id]?.title, state: 'open', locked: false,
+      body: 'Fixture', updated_at: '2026-12-20T13:10:30Z', labels: [{ name: 'donate:open' }, { name: 'priority:1' }], assignees: [] })],
+    [/^issues\/\d+\/dependencies\/blocked_by\?per_page=100$/, () => []],
+    [/^pulls\?state=open&base=v1&per_page=100$/, () => requests().filter(pr => pr.state === 'open')],
+    [/^pulls\/(\d+)$/, id => requests().find(pr => pr.number === Number(id))],
+    [/^pulls\/(\d+)\/files\?per_page=100$/, id => requests().find(pr => pr.number === Number(id)).files],
+  ]
+  return {
+    get(path) {
+      hooks.read?.(path)
+      for (const [pattern, answer] of answers) {
+        const match = pattern.exec(path)
+        if (!match) continue
+        const found = answer(...match.slice(1))
+        if (found === undefined) throw new Refused(404, path)
+        return structuredClone(found)
+      }
+      throw Error('unexpected endpoint ' + path)
+    },
+    publish(content, expected) {
+      hooks.write?.()
+      if (sha(text(remote)) !== expected) throw new Refused(409, queuePath)
+      const next = Buffer.from(content, 'base64').toString('utf8')
+      // Every test relies on this. Nothing but the claims may ever change, not even the order or format of the rest.
+      assert.equal(next, JSON.stringify({ ...load(join(remote, 'queue.json')), claims: JSON.parse(next).claims }, null, 2) + '\n')
+      writeFileSync(join(remote, 'queue.json'), next)
+      writeFileSync(join(remote, 'writes'), 'x', { flag: 'a' })
+      hooks.written?.()
+    },
+  }
+}
+
+// The host in its own process. It dies without any cleanup at the named point.
+if (process.argv[2] === '--host') {
+  const [, , , lead, remote, head, point] = process.argv, die = () => process.kill(process.pid, 'SIGKILL')
+  await run(lead, { head: () => head, limits: { minutes: 1 }, sleep: async () => process.exit(0),
+    github: github(remote, { ...(point === 'before publishing' && { write: die }), ...(point === 'after publishing' && { written: die }) }),
+    log: line => { if (point === 'after the decision' && line.includes('confirmed')) die() } })
+  process.exit(0)
+}
+
+// Real queued tickets with simulated file names.
+const tasks = [[10238, 'group-tickets/examples/abandoned.test.mts'], [10153, 'group-testing/examples/coverage.md'],
+  [10376, 'dashboard/examples/build/keyboard.mjs']].map(([issue, file]) =>
+  ({ issue: Number(issue), title: 'Ticket ' + issue, caller: 'One bounded result for ' + issue, files: ['components/' + file], needs: [] as number[] }))
+const [first, second, third] = tasks
+
+function setup(t: TestContext) {
+  const world: Project = donor.project(t, root, tasks), remote = join(world.home, 'remote')
+  const location = createDesk(join(world.home, 'desk.sqlite'), '1241902373')
+  world.write(join(world.lead, 'location.json'), JSON.stringify(location))
+  writeFileSync(join(remote, 'base'), world.common.BASE)
+  /** The published queue in its real format. */
+  const queue = (change: object = {}) => {
+    const page = { ...load(join(remote, 'queue.json')), ...change }
+    writeFileSync(join(remote, 'queue.json'), JSON.stringify(page, null, 2) + '\n')
+    return page
+  }
+  queue()
+  const log: string[] = [], waits: number[] = []
+  /** Run the host. Each step happens while it sleeps. After the last step it is asked to stop. */
+  function host(steps: (() => unknown)[] = [], { hooks, ...setting }: Partial<Setting> & { hooks?: Hooks } = {}) {
+    const rest = [...steps]
+    let ended = false
+    return run(world.lead, { github: github(remote, hooks), head: () => world.common.BASE, log: line => log.push(line), stopping: () => ended,
+      async sleep(ms) { waits.push(ms); const step = rest.shift(); if (step) await step(); else ended = true }, ...setting })
+  }
+  /** Post a request line without a checkout. */
+  function ask(id: number, account: number, task = first, change: object = {}) {
+    const at = new Date(Date.now()).toISOString(), saved = prepare(task, world.common.BASE, account, 1)
+    const row = { id, user: { id: account, type: 'User' }, created_at: at, updated_at: at, body: formatRequest(saved),
+      issue_url: 'https://api.github.com/repos/aiur-team/aiur/issues/' + task.issue, ...change }
+    writeFileSync(join(remote, 'lines', id + '.json'), JSON.stringify(row))
+    return row
+  }
+  const writes = () => existsSync(join(remote, 'writes')) ? readFileSync(join(remote, 'writes'), 'utf8').length : 0
+  const pull = (rows: object[]) => writeFileSync(join(remote, 'pulls.json'), JSON.stringify(rows))
+  const claims = () => queue().claims as { issue: number, op: string, files: string[], generation: string }[]
+  const child = (point: string) => spawnSync(process.execPath,
+    [import.meta.filename, '--host', world.lead, remote, world.common.BASE, point], { encoding: 'utf8', timeout: 20_000 })
+  return { ...world, remote, location, command: (...args: unknown[]) => world.desk({}, ...args), desk: () => openDesk(location), queue, host, ask, writes, pull, claims, child, log, waits }
+}
+type World = ReturnType<typeof setup>
+
+/** One donor in one checkout, as the Donate guide describes it. */
+function donate(w: World, name: string, account: number) {
+  const a = w.checkout(name, first.issue, account), pulled: object[] = []
+  const say = (...args: unknown[]) => { const got = a.run(...args); assert(got.ok, got.text); return got.text as string }
+  let issue = 0
+  return { a, pulled, get issue() { return issue },
+    request() {
+      issue = Number(/^Candidate #(\d+),/.exec(say('next'))?.[1])
+      a.env.ISSUE = String(issue)
+      assert.match(say('request', issue, '--post'), /Posted/)
+    },
+    /** Work on the confirmed ticket, open a draft and return it. */
+    deliver(pr: number, change: object = {}) {
+      const { files } = tasks.find(task => task.issue === issue)!
+      a.git('switch', '-C', 'donate/' + issue)
+      say('start', issue, '--spare-only')
+      w.write(join(a.cwd, files[0]), '// fixture\n')
+      a.git('add', '.')
+      a.git('commit', '-m', 'fixture')
+      say('ready', issue)
+      const head = a.git('rev-parse', 'HEAD')
+      pulled.push({ number: pr, state: 'open', title: '[Donate]', body: '', user: { id: account, type: 'User' }, base: { ref: 'v1' },
+        head: { ref: 'donate/' + issue, sha: head }, files: files.map(filename => ({ filename, status: 'added' })), ...change })
+      w.pull(pulled)
+      say('stop')
+      Object.assign(a.env, { PUBLISHED: head, FILES: JSON.stringify(files) })
+      say('return', issue, pr, '--post')
+      // This simulated donor view knows one PR. The host sees all of them.
+      delete a.env.PUBLISHED
+      a.git('switch', '--detach', w.common.BASE)
+    } }
+}
+
+test('one donor delivers two tickets in a row with no action by the lead, and both scopes stay held', async t => {
+  const w = setup(t), d = donate(w, 'a', 57), seen: number[] = []
+  const end = await w.host([
+    () => d.request(),
+    () => { seen.push(d.issue); d.deliver(701); d.request() },
+    () => { seen.push(d.issue); assert.equal(w.claims().length, 2); d.deliver(702) },
+  ], { limits: { returns: 2 } })
+  assert.deepEqual(end, { person: false, reason: 'The planned returns are checked.' })
+  assert.deepEqual(seen, [first.issue, second.issue])
+  // No closed PR, silence or later time frees a file. The next donor is offered the third ticket.
+  w.pull(d.pulled.map(pr => ({ ...pr, state: 'closed' })))
+  await w.host([], { clock: () => Date.now() + 100 * 3_600_000 })
+  assert.deepEqual(w.claims().map(row => row.issue).sort(), [first.issue, second.issue].sort())
+  assert.match(w.checkout('b', third.issue, 58).run('next').text, new RegExp('#' + third.issue + ','))
+  assert(!JSON.stringify(w.queue()).match(/github-57|"account"/))
+})
+
+test('a request that its donor withdrew before any answer is never confirmed later', async t => {
+  const w = setup(t), d = donate(w, 'a', 57)
+  await w.host()
+  d.request()
+  assert(d.a.run('return', d.issue, '--post').ok)
+  // Someone else cannot withdraw it. The line counts only from its own author.
+  const [, back] = readdirSync(join(w.remote, 'lines')).map(name => load(join(w.remote, 'lines', name))).sort((a, b) => a.id - b.id)
+  assert.match(back.body, /^Donate return v1/)
+  await w.host([() => {}, () => {}, () => {}])
+  assert.deepEqual(w.claims(), [])
+  assert.deepEqual(load(join(w.lead, 'host.json')).waiting, [])
+  assert(w.log.includes('Request on #10238: withdrawn before an answer.'))
+
+  const v = setup(t), e = donate(v, 'a', 57)
+  await v.host()
+  e.request()
+  const [ask] = readdirSync(join(v.remote, 'lines')).map(name => load(join(v.remote, 'lines', name)))
+  const op = operationFor(57, readRequest(ask.body)!)
+  v.ask(99_000, 58, first, { body: formatReturn({ issue: first.issue, op }) })
+  await v.host()
+  assert.deepEqual(v.claims().map(({ issue }) => issue), [first.issue])
+
+  // The desk had decided, but the host died before anyone saw it. Then the desk records the return like any other.
+  const u = setup(t), f = donate(u, 'a', 57)
+  await u.host()
+  f.request()
+  assert.equal(u.child('after the decision').signal, 'SIGKILL')
+  assert(f.a.run('return', f.issue, '--post').ok)
+  await u.host([() => {}, () => {}])
+  const decided = readdirSync(u.lead).find(name => name.endsWith('.pickup.json'))!.slice(0, 64)
+  assert.equal(u.desk().lookup(decided)!.status, 'returned')
+  assert.equal(u.claims().length, 1)
+})
+
+test('a donor who returned and asked again before the host looked is confirmed in the same pass', async t => {
+  const w = setup(t), d = donate(w, 'a', 57)
+  await w.host([() => d.request(), () => d.deliver(701)])
+  await w.host([() => d.request(), () => {
+    d.deliver(702)
+    // The next request has the lower number here, and it is on a ticket that comes first.
+    w.ask(1, 57, third)
+  }, () => assert.equal(w.claims().length, 3)])
+  const log = w.log.filter(line => /^Re(quest|turn)/.test(line))
+  assert.deepEqual(log.slice(-2), ['Return on #10153: checked. Its files stay held.', 'Request on #10376: confirmed.'])
+})
+
+test('one account cannot hold a second ticket before its return, and others are not delayed', async t => {
+  const w = setup(t)
+  w.ask(1, 57)
+  w.ask(2, 57, second)
+  w.ask(3, 58, third)
+  await w.host([() => {}])
+  assert.deepEqual(w.claims().map(({ issue }) => issue), [first.issue, third.issue])
+  assert.equal(w.log.filter(line => line === 'Request on #10153: not accepted. This account has not returned #10238.').length, 1)
+})
+
+test('a request made while the host is stopped waits, and the same request is confirmed after the host returns', async t => {
+  const w = setup(t), d = donate(w, 'a', 57)
+  await w.host()
+  d.request()
+  d.a.git('switch', '-C', 'donate/' + d.issue)
+  // The donor cannot start. Asking again finds the same line and posts nothing.
+  assert(!d.a.run('start', d.issue, '--spare-only').ok)
+  const again = d.a.run('request', d.issue, '--post')
+  assert(again.ok, again.text)
+  const lines = () => readdirSync(join(w.remote, 'lines')).filter(name => name.endsWith('.json'))
+  assert.equal(lines().length, 1)
+  await w.host()
+  assert.deepEqual(w.claims().map(({ issue }) => issue), [d.issue])
+  assert.equal(lines().length, 1)
+  const started = d.a.run('start', d.issue, '--spare-only')
+  assert(started.ok, started.text)
+})
+
+test('two donors and internal work compete for files, and unrelated work continues', async t => {
+  const w = setup(t)
+  const internal = { action: 'acquire' as const, repoId: w.location.repoId, workKey: '10999', holder: 'maintainer', op: 'internal-1',
+    scopes: third.files, base: w.common.BASE, packetDigest: 'd'.repeat(64), expectedGeneration: '0', ttlMs: 3_600_000 }
+  assert.equal(typeof w.desk().reserve(internal), 'object')
+  assert(w.command('watch', 'internal-1').ok)
+  for (const [id, account, task] of [[1, 57, first], [2, 58, first], [3, 59, second], [4, 60, third]] as const) w.ask(id, account, task)
+  await w.host()
+  assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, 10999])
+  assert.deepEqual(w.log.filter(line => line.startsWith('Request')).sort(), ['Request on #10153: confirmed.',
+    'Request on #10238: confirmed.', 'Request on #10238: lost.', 'Request on #10376: lost.'])
+})
+
+test('an unchanged pass publishes nothing and leaves the revision alone', async t => {
+  const w = setup(t)
+  w.ask(1, 57)
+  await w.host([() => {}])
+  const before = text(w.remote), { revision } = w.queue(), count = w.writes()
+  const texts: string[] = []
+  await w.host([1, 2, 3].map(() => () => { texts.push(text(w.remote)) }))
+  assert.equal(w.writes(), count)
+  assert.equal(new Set(texts).size, 1)
+  assert.equal(text(w.remote), before)
+  assert.equal(w.queue().revision, revision)
+})
+
+test('a host that dies at any point continues from the desk and decides nothing twice', async t => {
+  for (const point of ['after the decision', 'before publishing', 'after publishing']) {
+    const w = setup(t)
+    w.ask(1, 57)
+    assert.equal(w.child(point).signal, 'SIGKILL', point)
+    await w.host()
+    assert.deepEqual(w.claims().map(({ issue, generation }) => [issue, generation]), [[first.issue, '1']], point)
+    // Without its reading position the host asks the desk again and gets the same answer.
+    rmSync(join(w.lead, 'host.json'))
+    const before = w.claims()
+    await w.host()
+    assert.deepEqual(w.claims(), before, point)
+  }
+})
+
+test('an earlier decision is published even while comments cannot be read, and only a confirmed write counts', async t => {
+  const w = setup(t)
+  w.ask(1, 57)
+  assert.equal(w.child('after the decision').signal, 'SIGKILL')
+  assert.deepEqual(w.queue().claims, [])
+  const hub = github(w.remote)
+  await w.host([], { github: { ...hub, publish() {} } })
+  assert(w.log.includes('Pass not finished. Publication not confirmed.'))
+  assert.deepEqual(load(join(w.lead, 'host.json')).published, [])
+  await w.host([], { hooks: { read(path) { if (path.startsWith('issues/comments?')) throw new Refused(502, path) } } })
+  assert.equal(w.claims().length, 1)
+})
+
+test('a lost publish reply and an update by the lead in between never lose a claim or the update', async t => {
+  const w = setup(t)
+  let lost = 1, edit = 1
+  w.ask(1, 57)
+  await w.host([() => {}, () => {}], { hooks: {
+    written() { if (w.claims().length && lost-- > 0) throw new Refused(0, queuePath) },
+  } })
+  assert.equal(w.claims().length, 1)
+  w.ask(2, 58, second)
+  await w.host([() => {}, () => {}], { hooks: {
+    write() { if (w.log.at(-1)!.includes('confirmed') && edit-- > 0) w.queue({ note: 'by the lead' }) },
+  } })
+  assert.equal(edit, 0)
+  assert.equal(w.claims().length, 2)
+  assert.equal(w.queue().note, 'by the lead')
+})
+
+test('comments are data: only an exact, unchanged line from its author counts, and its text goes nowhere', async t => {
+  const w = setup(t), line = w.ask(1, 57).body, hostile = '$(touch hacked) `id` ../../x'
+  rmSync(join(w.remote, 'lines/1.json'))
+  w.ask(2, 57, first, { body: line + '\n' + hostile })
+  w.ask(3, 57, first, { body: hostile })
+  w.ask(4, 57, first, { user: { id: 57, type: 'Bot' } })
+  w.ask(5, 57, first, { updated_at: '2099-01-01T00:00:00Z' })
+  w.ask(6, 57, second, { body: line })
+  w.ask(9, 57, first, { body: line.replace(/base \w{40}/, 'base ' + 'e'.repeat(40)) })
+  await w.host()
+  assert.deepEqual(w.claims(), [])
+  // Only the exact line on the wrong ticket reaches the desk.
+  assert.deepEqual(w.log.filter(text => text.startsWith('Request')), ['Request on #10238: not accepted. Not a pickup request for this ticket.'])
+  assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), [6])
+  assert(!w.log.join('\n').includes('touch'))
+  assert(!readFileSync(join(w.lead, 'host.json'), 'utf8').includes('touch'))
+  // Changed or deleted after the host listed it and before the desk reads it.
+  for (const [id, change] of [[7, { body: hostile, updated_at: '2100-01-01T00:00:00Z' }], [8, undefined]] as const) {
+    const v = setup(t), row = v.ask(id, 57)
+    await v.host([], { hooks: { read(path) {
+      if (path !== 'issues/comments/' + id) return
+      if (change) writeFileSync(join(v.remote, 'lines', id + '.json'), JSON.stringify({ ...row, ...change }))
+      else rmSync(join(v.remote, 'lines', id + '.json'), { force: true })
+    } } })
+    assert.deepEqual(v.claims(), [])
+    assert.match(v.log.find(text => text.startsWith('Request'))!, change ? /not accepted/ : /the comment is gone/)
+    await v.host()
+    assert.deepEqual(load(join(v.lead, 'host.json')).waiting, [])
+  }
+})
+
+test('a flood from one account or on one ticket leaves others their turn and every pass bounded', async t => {
+  const row = (id: number, issue: number, account: number, pass = 0, failed = 0) => ({ id, issue, account, pass, failed })
+  const limits = { perPass: 4, perAccount: 2 }, ids = (rows: { id: number }[]) => rows.map(({ id }) => id)
+  const flood = Array.from({ length: 300 }, (_, i) => row(i + 1, 7, 57))
+  assert.deepEqual(ids(turns([...flood, row(900, 8, 58)], limits)), [1, 900, 2])
+  // Many accounts crowd one ticket. Another ticket still gets its turn in the same pass.
+  assert.deepEqual(ids(turns([...flood.map(r => ({ ...r, account: r.id })), row(900, 8, 9000)], limits)), [1, 900, 2, 3])
+  // The ticket that waited longest is first. A refused request lets the next one on its ticket go ahead.
+  assert.deepEqual(ids(turns([row(1, 7, 1, 5), row(2, 8, 2, 4), row(3, 9, 3, 3)], { perPass: 2, perAccount: 2 })), [3, 2])
+  assert.deepEqual(ids(turns([row(1, 7, 1, 5, 1), row(2, 7, 2)], limits)), [2, 1])
+
+  const w = setup(t), reads: number[] = []
+  for (let id = 1; id <= 250; id++) w.ask(id, 57, first, { body: w.ask(id, 57).body.replace(/scope \w{64}/, 'scope ' + 'e'.repeat(64)) })
+  w.ask(900, 58, second)
+  let count = 0
+  await w.host([() => { reads.push(count); count = 0 }], { hooks: { read() { count++ } } })
+  assert.deepEqual(w.claims().map(r => r.issue), [second.issue])
+  assert.equal(w.log.filter(line => line.startsWith('Request')).length, 5)
+  assert(reads[0] < 80, String(reads))
+  // At least a minute between passes, and fewer than 3000 reads in an hour.
+  assert(w.waits.every(ms => ms >= 60_000))
+  const s = setup(t)
+  for (const [id, task] of [[1, first], [2, second], [3, third]] as const) s.ask(id, id + 56, task)
+  await s.host([() => {}, () => {}, () => {}], { limits: { reads: 14 } })
+  assert(s.log.includes('Read limit of this pass reached. The rest waits for the next one.'))
+  assert.equal(s.claims().length, 3)
+})
+
+test('a return is recorded only for the exact draft, and nothing releases its files', async t => {
+  const w = setup(t), d = donate(w, 'a', 57)
+  await w.host([() => d.request(), () => d.deliver(701, { files: [{ filename: 'V1.md', status: 'added' }] }), () => {
+    assert.match(w.log.at(-1)!, /Return on #10238: not accepted/)
+    w.pull(d.pulled.map(pr => ({ ...pr, files: first.files.map(filename => ({ filename, status: 'added' })) })))
+  }, () => {}, () => {}])
+  assert.match(w.log.findLast(line => line.startsWith('Return'))!, /checked\. Its files stay held/)
+  const op = readdirSync(w.lead).find(name => name.endsWith('.return.json'))!.slice(0, 64)
+  assert.equal(w.desk().lookup(op)!.status, 'returned')
+  assert.equal(w.claims().length, 1)
+})
+
+test('a second host, another desk, a missing claim, a moved V1 or a paused queue stops the run and keeps the claims', async t => {
+  const w = setup(t)
+  w.ask(1, 57)
+  await w.host([async () => { await assert.rejects(w.host(), /Another host already uses this folder/) }])
+  const claims = w.claims()
+  const stops = async (change: () => void, reason: RegExp, undo: () => void) => {
+    change()
+    const before = w.claims(), end = await w.host()
+    assert.equal(end.person, true)
+    assert.match(end.reason, reason)
+    assert.deepEqual(w.claims(), before)
+    undo()
+  }
+  const restore = () => { w.queue({ claims, mode: 'pickup' }) }
+  await stops(() => w.queue({ claims: [...claims, { ...claims[0], issue: 99, op: 'e'.repeat(64), packetDigest: 'f'.repeat(64) }] }), /does not know/, restore)
+  await stops(() => w.queue({ claims: [] }), /missing from the queue/, restore)
+  await stops(() => w.queue({ mode: 'planning' }), /not open for pickup/, restore)
+  await stops(() => writeFileSync(join(w.remote, 'base'), 'f'.repeat(40)), /V1 moved/, () => writeFileSync(join(w.remote, 'base'), w.common.BASE))
+  // An empty desk in place of the real one.
+  const kept = readFileSync(join(w.lead, 'location.json'))
+  await stops(() => writeFileSync(join(w.lead, 'location.json'), JSON.stringify(createDesk(join(w.home, 'other.sqlite'), '1241902373'))),
+    /does not know/, () => writeFileSync(join(w.lead, 'location.json'), kept))
+  assert.equal((await w.host()).person, false)
+  // A file in another format is never rewritten.
+  writeFileSync(join(w.remote, 'queue.json'), JSON.stringify(w.queue()))
+  const other = text(w.remote)
+  assert.match((await w.host()).reason, /another format/)
+  assert.equal(text(w.remote), other)
+})
+
+test('a failing GitHub makes the host wait longer and then call a person', async t => {
+  const w = setup(t)
+  const end = await w.host(Array(20).fill(() => {}), { limits: { minutes: 1440 }, hooks: { read(path) { if (path.startsWith('git/ref')) throw new Refused(503, path) } } })
+  assert.deepEqual(end, { person: true, reason: 'Ten passes failed in a row.' })
+  assert.deepEqual(w.waits.map(ms => ms / 60_000), [2, 4, 8, 15, 15, 15, 15, 15, 15])
+  // A refused request is tried again after 2, 4 and 8 passes, not in each one.
+  const r = setup(t)
+  r.ask(1, 57)
+  r.queue({ holds: [String(first.issue)] })
+  await r.host(Array(15).fill(() => {}))
+  assert.equal(r.log.filter(line => line.startsWith('Request')).length, 4)
+  let now = Date.now()
+  const limit = await w.host([], { limits: { minutes: 3 }, clock: () => now, stopping: () => false, sleep: async ms => { now += ms } })
+  assert.deepEqual(limit, { person: false, reason: 'The time limit is reached.' })
+})
+
+test('the host can write one file on one branch and nothing else', () => {
+  const calls: { args: string[], input?: string }[] = []
+  const hub = connect((args, input) => { calls.push({ args, input }); return '{}' })
+  hub.get('issues/1 --method DELETE')
+  const extra = ['v1', 'contents/V1.md', { branch: 'v1' }]
+  ;(hub.publish as (...values: unknown[]) => void)('bmV3', 'a'.repeat(40), ...extra)
+  assert.deepEqual(Object.keys(hub), ['get', 'publish'])
+  const start = ['api', '--hostname', 'github.com', '--method']
+  assert.deepEqual(calls[0], { args: [...start, 'GET', 'repos/aiur-team/aiur/issues/1 --method DELETE'], input: undefined })
+  assert.deepEqual(calls[1].args, [...start, 'PUT', 'repos/aiur-team/aiur/' + queuePath, '--input', '-'])
+  assert.deepEqual(JSON.parse(calls[1].input!), { message: 'docs: update Donate claims from the desk [skip netlify]',
+    branch: 'handoff/v1-lead', sha: 'a'.repeat(40), content: 'bmV3' })
+  const failing = connect(() => { throw Object.assign(Error('secret'), { stderr: 'gh: Not Found (HTTP 404)' }) })
+  assert.throws(() => failing.get('issues/2'), { status: 404, path: 'issues/2', message: 'GitHub refused a call (404).' })
+})
