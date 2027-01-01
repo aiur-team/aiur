@@ -64,6 +64,10 @@ const fixtures: Record<string, string[]> = {
     ...writerPacket, ...standalonePacket, 'components/group-scheduler/examples/pickup.mts',
     '.github/ci/package.json', '.github/ci/package-lock.json',
   ],
+  // It runs the Telemetry test with the read recorder and compares the exact files that this test opens.
+  'group-scheduler/examples/local-check.test.mts': [
+    'components/group-scheduler/examples/check-reads.mts', 'components/group-telemetry/examples/invocations.test.mts',
+  ],
   'group-skills/features.test.mts': ['.agents/skills/aiur-tdd/SKILL.md', '.agents/skills/aiur-typescript/SKILL.md'],
   'group-build-order/features.test.mts': [design + 'graph.json'],
   'group-delivery/features.test.mts': ['scripts/test-components.mts'],
