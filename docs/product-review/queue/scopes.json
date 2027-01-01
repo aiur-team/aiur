@@ -370,5 +370,62 @@
       "9117": 9484,
       "10492": 10503
     }
+  },
+  "10540": {
+    "files": [
+      "components/group-workflow/examples/chosen-input.mts",
+      "components/group-workflow/examples/chosen-input.test.mts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9130": 9542,
+      "9131": 9550,
+      "9295": 9729,
+      "9296": 9749
+    }
+  },
+  "10541": {
+    "files": [
+      "components/group-tickets/examples/served-evidence.mts",
+      "components/group-tickets/examples/served-evidence.test.mts"
+    ],
+    "needs": {
+      "9094": 9897,
+      "9276": 9746,
+      "9277": 9759
+    }
+  },
+  "10542": {
+    "files": [
+      "components/group-intake/examples/repair-pickup.mts",
+      "components/group-intake/examples/repair-pickup.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9088": 9450,
+      "9090": 9477,
+      "9091": 9925,
+      "9094": 9897
+    }
+  },
+  "10543": {
+    "files": [
+      "scripts/packages/cases/composer-outcomes.handoff.test.mjs"
+    ],
+    "needs": {
+      "9091": 9925,
+      "9286": 9672
+    },
+    "ownerAction": "An installed handoff under scripts needs a maintainer. Use the existing package checker."
+  },
+  "10544": {
+    "files": [
+      "docs/api.json"
+    ],
+    "needs": {
+      "9272": 9669
+    },
+    "ownerAction": "A maintainer regenerates the public index at the chosen revision before a site pin."
   }
 }

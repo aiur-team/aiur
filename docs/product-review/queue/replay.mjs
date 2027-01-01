@@ -135,7 +135,7 @@ const donations=Object.fromEntries(rows.map(r=>{
   if(!spec) reasons.push('Awaiting exact return files')
   if(spec){
     assert(Array.isArray(spec.files) && spec.files.length>0 && new Set(spec.files).size===spec.files.length)
-    for(const path of spec.files) assert((spec.ownerAction && r.n===10526 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10153 && ['checks/donate.test.mjs','checks/donate-pickup.test.mjs','scripts/test-components.mts','scripts/ci/plan.mts','scripts/ci/plan.test.mts'].includes(path)) || (spec.ownerAction && ['docs/spec/volunteer-agents.md','docs/formal/BO-22.mts','docs/formal/BO-40.mts','docs/formal/Donate.mts'].includes(path)) || (spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts|mjs)$/.test(path),path)
+    for(const path of spec.files) assert((spec.ownerAction && r.n===10544 && path==='docs/api.json') || (spec.ownerAction && r.n===10526 && path==='scripts/ci/plan.test.mts') || (spec.ownerAction && r.n===10153 && ['checks/donate.test.mjs','checks/donate-pickup.test.mjs','scripts/test-components.mts','scripts/ci/plan.mts','scripts/ci/plan.test.mts'].includes(path)) || (spec.ownerAction && ['docs/spec/volunteer-agents.md','docs/formal/BO-22.mts','docs/formal/BO-40.mts','docs/formal/Donate.mts'].includes(path)) || (spec.ownerAction && /^scripts\/packages\/cases\/[\w-]+\.handoff\.test\.mjs$/.test(path)) || /^components\/(?:[\w-]+\/)+[\w-]+(?:\.test)?\.(?:md|ts|mts|mjs)$/.test(path),path)
   }
   const proof=deliveryMap(r.originalNeeds,records,all,src.followUpLandings,spec?.needs)
   if (!r.offered) reasons.push('Offer paused')

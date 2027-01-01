@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.37",
+  "revision": "2027-01-01.38",
   "base": "bdb2cff3ef34416932e1690e056acdb07836710b",
-  "taken": "2027-01-01 06:33:57 UTC",
+  "taken": "2027-01-01 06:37:36 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 95,
+    "queued": 100,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,6 +29,8 @@
     "10291",
     "10521",
     "10526",
+    "10543",
+    "10540",
     "10447",
     "10488",
     "10538",
@@ -60,6 +62,9 @@
     "10523",
     "10528",
     "10531",
+    "10541",
+    "10542",
+    "10544",
     "10458",
     "10459",
     "10376",
@@ -125,6 +130,7 @@
     "10404",
     "10291",
     "10521",
+    "10526",
     "10447",
     "10488",
     "10538",
@@ -147,6 +153,7 @@
     "10415",
     "10153",
     "10501",
+    "10544",
     "10376",
     "10374",
     "10235",
@@ -286,7 +293,12 @@
     "10526": 1,
     "10528": 2,
     "10531": 2,
-    "10538": 1
+    "10538": 1,
+    "10540": 1,
+    "10541": 2,
+    "10542": 2,
+    "10543": 1,
+    "10544": 2
   },
   "waves": [
     [
@@ -338,6 +350,11 @@
       "10526",
       "10528",
       "10531",
+      "10540",
+      "10541",
+      "10542",
+      "10543",
+      "10544",
       "9318",
       "9321",
       "9349",
@@ -1251,7 +1268,7 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Hosted check for #10537 timed out with 158 component files finished. Cost the same checks in parallel within the existing limit. No workflow changes yet.",
+      "outcome": "Independent cost estimate posted. Confirm equal coverage, runner minutes and worst shard before making any change. Keep #10526’s files clear.",
       "holds": [
         "assessment · Cloud C"
       ],
@@ -1951,7 +1968,7 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Draft parts A and B under review. Finish the shared desk integration and show a lost reply after confirmation can recover.",
+      "outcome": "#10533 fixed earlier guidance. Recheck the current order at decision, interrupted desk returns and a moving draft before trial credit.",
       "holds": [
         "PR #10533",
         "active · Cloud B"
@@ -2265,8 +2282,10 @@
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
-      "outcome": "Resume ea98a6f4 with the one selected test-list entry. Require a fresh three-file reservation after #10537 closed without a merge. No change to selection.",
-      "holds": [],
+      "outcome": "Generation 2 covers the saved implementation and one selected list entry after #10537 closed. Show both current stores stay guarded through synchronous display.",
+      "holds": [
+        "active · Cloud lead"
+      ],
       "files": [
         "components/group-runner/examples/recover-report.mts",
         "components/group-runner/examples/recover-report.test.mts",
@@ -2327,7 +2346,7 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "C is tracing the behavior now. Protect a confirmed checkout across unrelated landings when the agreement permits. Require a fresh page to start. Keep the trial on one base.",
+      "outcome": "The first matrix found changes to direct callers and imported inputs. Work out the shared response to incomplete coverage before changing the fixed-base behavior.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10494, #10456",
@@ -2335,6 +2354,95 @@
       ],
       "files": [],
       "needs": {}
+    },
+    "10540": {
+      "question": "Do two identical approved displays prove the next writer read the same version of the chosen input?",
+      "offered": true,
+      "title": "Workflow · Prove the next writer consumed the specific design the creator chose",
+      "scope": "Approved design input",
+      "outcome": "Read the current choice, verify its exact bytes and have the next local writer consume them once. Recover a lost receipt. Leave operator verification open.",
+      "holds": [],
+      "files": [
+        "components/group-workflow/examples/chosen-input.mts",
+        "components/group-workflow/examples/chosen-input.test.mts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9130": 9542,
+        "9131": 9550,
+        "9295": 9729,
+        "9296": 9749
+      }
+    },
+    "10541": {
+      "question": "Can the first and last observation agree while the user saw another build during the check?",
+      "offered": true,
+      "title": "Tickets · Measure the served build across a user check before crediting delivery",
+      "scope": "Served evidence reader",
+      "outcome": "Build a callable reader from current deployment, exposure and a user check. Reject a mid-probe switch even when both endpoints match.",
+      "holds": [],
+      "files": [
+        "components/group-tickets/examples/served-evidence.mts",
+        "components/group-tickets/examples/served-evidence.test.mts"
+      ],
+      "needs": {
+        "9094": 9897,
+        "9276": 9746,
+        "9277": 9759
+      }
+    },
+    "10542": {
+      "question": "Does an open tracker row still justify a new repair claim after the promised behavior has returned?",
+      "offered": true,
+      "title": "Intake · Recheck that a shared repair is still needed when the worker claims it",
+      "scope": "Repair pickup",
+      "outcome": "Recheck the shared repair at claim time. Two reports still produce one lease and restored behavior no longer starts a repair.",
+      "holds": [],
+      "files": [
+        "components/group-intake/examples/repair-pickup.mts",
+        "components/group-intake/examples/repair-pickup.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9088": 9450,
+        "9090": 9477,
+        "9091": 9925,
+        "9094": 9897
+      }
+    },
+    "10543": {
+      "question": "Does a confirmed message survive a crash before Intake has taken responsibility for it?",
+      "offered": true,
+      "title": "Factory · Recover one creator message into Intake after either reply is lost",
+      "scope": "Installed composer to Intake",
+      "outcome": "Recover the same accepted creator message into three outcomes after either response is lost. Preserve a newer unsent edit.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/composer-outcomes.handoff.test.mjs"
+      ],
+      "needs": {
+        "9091": 9925,
+        "9286": 9672
+      },
+      "ownerAction": "An installed handoff under scripts needs a maintainer. Use the existing package checker."
+    },
+    "10544": {
+      "question": "Which current declarations and links are missing from the stored reference?",
+      "offered": true,
+      "title": "Documentation · Rebuild the V1 API reference on the revision selected for publication",
+      "scope": "API publication",
+      "outcome": "Use the selected release revision. Rebuild the API index once before the next website pin and check representative source links.",
+      "holds": [
+        "owner · site maintainer"
+      ],
+      "files": [
+        "docs/api.json"
+      ],
+      "needs": {
+        "9272": 9669
+      },
+      "ownerAction": "A maintainer regenerates the public index at the chosen revision before a site pin."
     }
   }
 }
