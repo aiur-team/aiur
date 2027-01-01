@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import type { Observation } from '../observe.ts'
+import { observe, type Observation } from '../observe.ts'
 import type { Page, Ports } from '../sweep.ts'
 import { assessHook, sharedSweep, type HookCheck } from '../recovery.ts'
 
@@ -45,6 +45,33 @@ test('only observed absence through grace is stale, and an exact hook must cover
   assert.equal(delivery({ edit: hook, hook }), 'unknown')
   assert.equal(delivery({ firstSeenMs: 31 }), 'unknown')
   assert.equal(delivery({ edit: { ...edit, objectId: '' } }), 'unknown')
+})
+
+test('either source can lack the review head of one edit, and a conflict is never confirmed', () => {
+  const pull = { ...target, kind: 'pullRequest' } as const, first = { head: 'H1' }, older = '2026-06-24T12:00:00Z'
+  const facts = { ...edit, ...pull, objectId: '9', draft: false, open: true, review: 'APPROVED' }
+  function delivery(swept: Partial<Observation>, hooked: Partial<Observation> | null, nowMs = policy.nowMs) {
+    const found = hooked && { ...facts, ...hooked, source: 'hook' as const }
+    return assessHook(pull, { ...sample, ...pull, activity: { edit: { ...facts, ...swept }, firstSeenMs: 10, hook: found } },
+      { ...policy, nowMs }).delivery
+  }
+  for (const [swept, hooked] of [[{}, {}], [first, {}], [{}, first], [first, first]]) {
+    assert.equal(delivery(swept, hooked), 'confirmed')
+    assert.equal(delivery(swept, null), 'stale')
+    assert.equal(delivery(swept, hooked, 36), 'unknown')
+    for (const conflict of [{ review: 'CHANGES_REQUESTED' }, { normalizedHash: 'other' }, { version: older }, { objectId: '10' },
+      { draft: true }, { open: false }, { deleted: true }, { deleted: true, version: older }]) {
+      assert.equal(delivery({ ...swept, ...conflict }, hooked), 'unknown', JSON.stringify([swept, hooked, conflict]))
+      assert.equal(delivery(swept, { ...hooked, ...conflict }), 'unknown', JSON.stringify([swept, hooked, conflict]))
+    }
+    // Storage can count an older deletion as a repeat. It is still another edit.
+    assert.equal(delivery({ ...swept, deleted: true }, { ...hooked, deleted: true, version: older }), 'unknown')
+  }
+  assert.equal(delivery(first, { head: 'H2' }), 'unknown')
+  assert.equal(delivery({ head: 'H2' }, first), 'unknown')
+  // Confirmed delivery does not fill in the saved edit. Storage still asks for the head.
+  const stored = observe({ ...facts, ...first, source: 'hook' }, () => facts)
+  assert.equal(typeof stored === 'object' && stored.action, 'refresh')
 })
 
 test('expired or mismatched evidence cannot describe another watch', () => {

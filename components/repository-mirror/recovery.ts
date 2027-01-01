@@ -34,7 +34,9 @@ function delivery(check: HookCheck, graceMs: number): Delivery {
   if (typeof expected === 'string') return 'unknown'
   if (hook !== null) {
     if (!hook || !same(check, hook) || hook.source !== 'hook') return 'unknown'
-    const actual = observe(hook, () => hook.objectId === edit.objectId ? edit : null)
+    // Storage rereads when only the hook has the head. That does not make the delivery another edit.
+    const swept = { ...edit, head: edit.head ?? hook.head }
+    const actual = observe(hook, () => hook.objectId === edit.objectId ? swept : null)
     if (typeof actual === 'string') return 'unknown'
     return actual.eventId === expected.eventId && actual.action === 'duplicate' && edit.normalizedHash === hook.normalizedHash
       ? 'confirmed' : 'unknown'
