@@ -92,6 +92,6 @@ A checked return frees the donor for the next independent ticket. It does not fr
 
 - It refuses to read more than about 3000 times an hour. Many open PRs make each request slower.
 - Many accounts together can slow down everyone. They cannot get two writers for one file.
-- A refused request is tried again after a growing wait, up to half an hour. `blocked` means that other work holds its files. `refresh queue` means that the queue now names another ticket for this donor, who can return the request and run `next` again.
-- A request waits while its ticket has 100 or more comments since then, because the desk cannot rule out that its donor took it back.
+- A refused request is tried again after a growing wait, up to half an hour. `blocked` means that other work holds its files. `refresh queue` means that no ticket can start now, that another one comes first for this donor, or that the page or the desk changed during the check. Waiting is enough unless `next` names another ticket. Then the donor returns the request and asks for that one.
+- A request waits while its ticket has 100 or more comments since then, because the desk cannot rule out that its donor took it back. On such a ticket the donor’s own `return --post` posts nothing either. It prints the line, and the donor posts it by hand.
 - Two copies of the desk on two machines cannot see each other. The host stops when the queue names a pickup that its desk does not know.

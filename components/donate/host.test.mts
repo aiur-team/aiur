@@ -138,7 +138,7 @@ function setup(t: TestContext) {
 }
 type World = ReturnType<typeof setup>
 
-/** Internal work takes its last step to the same desk: the Scheduler's reservation under the lock that donors use. */
+/** Internal work takes its last step to the same desk: the Scheduler's reservation under the lock that donors use. The answer ends it. */
 async function internal(w: World, workKey: string, scopes: string[]) {
   const lead = openLead(w.lead, { get: path => github(w.remote).get(path), head: () => w.common.BASE }), desk = w.desk(), op = 'internal-' + workKey
   const assignment = await reserveSelected({ action: 'acquire', repoId: w.location.repoId, workKey, holder: 'maintainer', op, scopes, base: w.common.BASE,
@@ -146,7 +146,7 @@ async function internal(w: World, workKey: string, scopes: string[]) {
   { desk, exclusive: lead.exclusive, async queue() { return w.queue() } }, () => undefined)
   assert(typeof assignment === 'object', String(assignment))
   assert(desk.acknowledge(assignment))
-  return assignment
+  return () => assert(desk.returnEvidence(assignment, 'e'.repeat(64)) && desk.release(assignment, 'e'.repeat(64)))
 }
 
 /** One donor in one checkout, as the Donate guide describes it. */
@@ -350,12 +350,11 @@ test('a slow pass decides and publishes nothing after the end', async t => {
     const w = setup(t)
     let now = start
     w.ask(1, 57)
-    const before = w.claims()
     const end = await w.host([() => {}], { clock: () => now, bounds: { ...agreed, minutes: 10 }, hooks: { read(path) { if (path.startsWith(when)) now = late } },
       log: line => { w.log.push(line); if (line.includes(when)) now = late } })
     assert.match(end.reason, /^The time limit is reached\. 0 of 2/)
     assert.equal(openDesk(w.location, () => late).snapshot().outstanding.length, held, when)
-    assert.deepEqual(w.claims(), before, when)
+    assert.deepEqual(w.claims(), [], when)
   }
 })
 
@@ -436,7 +435,7 @@ test('a request made while the host is stopped waits, and the same request is co
 test('two donors and internal work compete for files, and unrelated work continues', async t => {
   const w = setup(t)
   // The internal caller uses the same lock and tells nobody. The page shows its work all the same.
-  const assignment = await internal(w, '10999', third.files)
+  const free = await internal(w, '10999', third.files)
   for (const [id, account, task] of [[1, 57, first], [2, 58, first], [3, 59, second]] as const) w.ask(id, account, task)
   const line = w.ask(4, 60, third)
   await w.host()
@@ -445,8 +444,7 @@ test('two donors and internal work compete for files, and unrelated work continu
     'Request on #10238: blocked.', 'Request on #10238: confirmed.', 'Request on #10376: blocked.'])
   // Blocked decides nothing. The same request is confirmed once the internal work has ended, and nobody has to ask again.
   assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), [2, 4])
-  w.desk().returnEvidence(assignment, 'e'.repeat(64))
-  assert(w.desk().release(assignment, 'e'.repeat(64)))
+  free()
   await w.host([() => {}, () => {}, () => {}])
   assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, third.issue])
   assert.equal(w.claims().find(row => row.issue === third.issue)!.op, operationFor(60, readRequest(line.body)!))
@@ -465,6 +463,46 @@ test('a second pickup follows internal work that started between two tickets, wi
   assert.deepEqual(seen, [first.issue, third.issue])
   assert.equal(end.reason, 'Every agreed pickup has ended. 2 of 2 agreed drafts are verified.')
   assert.deepEqual(w.claims().map(row => row.issue), [second.issue, first.issue, third.issue])
+})
+
+test('return lines by other accounts for a live pickup never fill the list', async t => {
+  for (const bounds of [agreed, {}]) {
+    const w = setup(t), op = operationFor(57, readRequest(w.ask(1, 57, first, at(1)).body)!)
+    await w.host([() => {}], { clock, bounds })
+    assert.equal(w.claims()[0].op, op)
+    // The pickup is public, so anyone can name it.
+    const body = formatReturn({ issue: first.issue, op })
+    for (let id = 2; id < 602; id++) w.ask(id, 1000 + id, first, { body, ...at(id) })
+    w.ask(700, 57, first, { body, ...at(700) })
+    await w.resume(Array(9).fill(() => {}), { clock })
+    assert.deepEqual(load(join(w.lead, 'host.json')).waiting, [])
+    assert(w.log.includes('Return on #10238: checked, without work. Its files stay held.'))
+  }
+})
+
+test('an older return of the same pickup ends with the newer one, but only if the desk accepts that', async t => {
+  for (const accepted of [true, false]) {
+    const w = setup(t), d = donate(w, 'a', 57), head = 'c'.repeat(40)
+    const end = await w.host([() => d.request(), () => {
+      d.deliver(701)
+      // The donor names a newer head before the host reads either line. It exists only in the first case.
+      if (accepted) w.pull(d.pulled.map((pr: any) => ({ ...pr, head: { ...pr.head, sha: head } })))
+      w.ask(99_000, 57, first, { body: formatReturn({ issue: first.issue, op: w.claims()[0].op, work: { pr: 701, head } }) })
+    }], { bounds: { agreed: { account: 57, tickets: 1 } } })
+    assert.equal(end.reason, 'Every agreed pickup has ended. 1 of 1 agreed drafts are verified.' + (accepted ? '' : ' Still without a final answer: #10238.'))
+    assert.deepEqual(load(join(w.lead, 'host.json')).waiting.map((row: { id: number }) => row.id), accepted ? [] : [99_000])
+  }
+})
+
+test('lost is a final answer and holds no file', async t => {
+  const w = setup(t), ask = w.ask(1, 57), request = readRequest(ask.body)!, op = operationFor(57, request)
+  // Someone tried exactly this operation at the desk before, with a generation that was not there yet.
+  assert.equal(w.desk().reserve({ action: 'acquire', repoId: w.location.repoId, workKey: String(first.issue), holder: 'github-57', op, scopes: first.files,
+    base: w.common.BASE, packetDigest: request.packet, expectedGeneration: '1', ttlMs: 72 * 3_600_000 }), 'lost')
+  await internal(w, String(first.issue), first.files).then(free => free())
+  await w.host([() => {}, () => {}, () => {}])
+  assert.deepEqual(w.log.filter(line => line.startsWith('Request')), ['Request on #10238: lost.'])
+  assert.deepEqual([load(join(w.lead, 'host.json')).waiting, w.desk().snapshot().outstanding], [[], []])
 })
 
 test('a request for another ticket than the next one waits, holds no file and is named at the end', async t => {
@@ -496,13 +534,22 @@ test('work without a ticket stops the run only while a free ticket needs one of 
   assert.equal(w.desk().snapshot().outstanding.length, held)
   assert.deepEqual([text(w.remote), w.writes()], [before, count])
 
-  // What the desk decided before is still published first.
-  const v = setup(t)
-  v.ask(1, 57)
-  assert.equal(v.child('after the decision').signal, 'SIGKILL')
-  await internal(v, 'review-10', third.files)
-  assert.equal((await v.host()).person, true)
-  assert.deepEqual(v.claims().map(row => row.issue), [first.issue])
+  // With a queue hold on that ticket the same trial goes on.
+  const { donations } = w.queue()
+  w.queue({ donations: { ...donations, [third.issue]: { ...donations[third.issue], holds: ['A review needs these files'] } } })
+  assert.deepEqual(await w.resume([() => {}]), { person: false, reason: 'Stopped by a person. The trial is still open.' })
+
+  // What the desk decided before is still published first. A ticket that waits for it is not free, so only the third one stops the run.
+  for (const [task, person] of [[second, false], [third, true]] as const) {
+    const v = setup(t), rows = v.queue().donations
+    rows[second.issue].files = [...first.files, ...second.files]
+    v.queue({ donations: rows })
+    v.ask(1, 57)
+    assert.equal(v.child('after the decision').signal, 'SIGKILL')
+    await internal(v, 'review-10', task.files)
+    assert.equal((await v.host([() => {}])).person, person)
+    assert.deepEqual(v.claims().map(row => row.issue), [first.issue])
+  }
 })
 
 test('a return that reaches the host after its request was withdrawn or refused ends too', async t => {
@@ -515,21 +562,17 @@ test('a return that reaches the host after its request was withdrawn or refused 
     w.ask(2, 57, first, { body: formatReturn({ issue: first.issue, op }) })
   } } })
   assert.deepEqual(w.log.filter(line => /^Re(quest|turn)/.test(line)), ['Request on #10238: withdrawn.', 'Return on #10238: no such pickup.'])
-  assert.deepEqual(load(join(w.lead, 'host.json')).waiting, [])
-  assert.deepEqual(w.desk().snapshot().outstanding, [])
+  assert.deepEqual([load(join(w.lead, 'host.json')).waiting, w.desk().snapshot().outstanding], [[], []])
 })
 
 test('an unchanged pass publishes nothing and leaves the revision alone', async t => {
   const w = setup(t)
   w.ask(1, 57)
   await w.host([() => {}])
-  const before = text(w.remote), { revision } = w.queue(), count = w.writes()
-  const texts: string[] = []
-  await w.host([1, 2, 3].map(() => () => { texts.push(text(w.remote)) }))
-  assert.equal(w.writes(), count)
-  assert.equal(new Set(texts).size, 1)
-  assert.equal(text(w.remote), before)
-  assert.equal(w.queue().revision, revision)
+  const before = text(w.remote), count = w.writes()
+  // The whole text stays the same, and so does its revision.
+  await w.host([1, 2, 3].map(() => () => assert.equal(text(w.remote), before)))
+  assert.deepEqual([text(w.remote), w.writes()], [before, count])
 })
 
 test('a host that dies at any point continues from the desk and decides nothing twice', async t => {
@@ -552,8 +595,7 @@ test('an earlier decision is published even while comments cannot be read, and o
   w.ask(1, 57)
   assert.equal(w.child('after the decision').signal, 'SIGKILL')
   assert.deepEqual(w.queue().claims, [])
-  const hub = github(w.remote)
-  await w.host([], { github: { ...hub, publish() {} } })
+  await w.host([], { github: { ...github(w.remote), publish() {} } })
   assert(w.log.includes('Pass not finished. Publication not confirmed.'))
   assert.deepEqual(load(join(w.lead, 'host.json')).published, [])
   await w.host([], { hooks: { read(path) { if (path.startsWith('issues/comments?')) throw new Refused(502, path) } } })
@@ -711,8 +753,7 @@ test('a comment that was read but not handed on survives a restart, and no text 
 })
 
 test('a second version in the same second, a deletion and a later edit are settled by a fresh read', async t => {
-  const w = setup(t), now = at(1)
-  const line = w.ask(1, 57, first, now).body
+  const w = setup(t), now = at(1), line = w.ask(1, 57, first, now).body
   w.ask(1, 57, first, { body: 'Draft', ...now })
   await w.host([() => w.ask(1, 57, first, { body: line, ...now })], { clock })
   await w.host([], { clock })

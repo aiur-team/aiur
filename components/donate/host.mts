@@ -263,8 +263,9 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   using comments = openReader(dir, get, new Date(clock() - 7 * 24 * 60 * minute).toISOString(), (id, row) => {
     if (position.waiting.length >= 500) return false
     const rest = position.waiting.filter(other => other.id !== id), line = read(row)
-    // Nobody else can fill the list of this trial. Work that the desk already knows still comes back.
-    const found = line && agreed && line.account !== agreed.account && !(line.kind === 'return' && desk.lookup(line.op)) ? undefined : line
+    // Nobody else can fill the list of this trial. A pickup is public, so its return counts only from the account that holds it.
+    const holder = line?.kind === 'return' ? desk.lookup(line.op)?.assignment.holder : undefined
+    const found = line && (holder ? holder === 'github-' + line.account : !agreed || line.account === agreed.account) ? line : undefined
     if (line && !found) log((line.kind === 'request' ? 'Request' : 'Return') + ' on #' + line.issue + ': outside this trial.')
     // A changed comment loses its place. The desk would refuse it as well.
     if (found || rest.length < position.waiting.length) {
@@ -402,6 +403,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (row.kind === 'return') {
         const text = await handback(row)
         done()
+        // The desk never goes back to an older return, so that one would stay open.
+        position.waiting = position.waiting.filter(({ kind, op, id }) => kind === 'request' || op !== row.op || id > row.id)
         log(label + text)
       } else {
         const result = await take(row)
