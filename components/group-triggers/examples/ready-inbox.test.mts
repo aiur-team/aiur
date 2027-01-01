@@ -12,8 +12,8 @@ import { advance, type Step } from '../../group-workflow/graph.ts'
 import { reviewRound, type ReviewInput } from '../../group-workflow/round.ts'
 import type { Observation } from '../../repository-mirror/observe.ts'
 import { checkpointSweep, type Page } from '../../repository-mirror/sweep.ts'
-import type { ReviewSnapshot } from '../review.ts'
-import { openInbox } from './feedback-inbox.mts'
+import { mayDispatchReview, type ReviewSnapshot } from '../review.ts'
+import { openInbox, reconcileFindings } from './feedback-inbox.mts'
 import { receiveReady, reconcileReady, type ReadyHost, type ReadyInbox } from './ready-inbox.mts'
 
 const scope = { repoId: '7', scope: 'game', visibility: 'private' }
@@ -23,8 +23,8 @@ const ready = (objectId: string, head = 'H1', minute = 1, more: Partial<Observat
 const P8 = ready('8'), P9 = ready('9', 'H1', 2)
 
 /** Complete facts of one ticket with a ready pull request in its first round. */
-function facts(ref: string, id: string, head = 'H1'): ReviewSnapshot {
-  const project = { repoId: '7', scope: 'game', ref, generation: 'one' }, pull = { id, head, base: 'B' }
+function facts(ref: string, id: string, head = 'H1', base = 'B', generation = 'one'): ReviewSnapshot {
+  const project = { repoId: '7', scope: 'game', ref, generation }, pull = { id, head, base }
   const writer = { ...project, actor: 'writer', claimGeneration: '5', actions: ['requestReview'] as const, expiresAtMs: 90 }
   const ticket: ReviewSnapshot['ticket'] = {
     ...project, revision: '1', atMs: 10, attempt: 'W1', publishedHead: head, wait: { id: 'park', attempt: 'W1', claimGeneration: '5' },
@@ -54,6 +54,20 @@ function facts(ref: string, id: string, head = 'H1'): ReviewSnapshot {
   return { enabled: true, complete: true, ticket, writer, review, reviewer: { actor: 'reader', role: 'review', readOnly: true, expiresAtMs: 80, handoff: round.handoff } }
 }
 
+/** The first review found F1, and the writer fixed it on H2. */
+function secondRound({ reviewer }: ReviewSnapshot, attempt: string) {
+  const view = facts('43', '9', 'H2'), finding = { id: 'F1', revision: 'F1-1' }, { approved } = view.review!
+  const review: ReviewInput = { ...view.review!, approved: { ...approved, change: 'fixed work', target: { ...approved.target, round: 2 } }, previous: [{
+    handoff: reviewer!.handoff, change: 'work', attempt, stop: { attempt, confirmed: true }, report: { attempt, complete: true, findings: [finding] },
+    observed: [{ ...finding, publication: 'posted', comment: 'c1', thread: 't1' }],
+    answers: [{ ...finding, head: 'H2', outcome: 'fixed', commit: 'fix', test: 'green' }],
+  }] }
+  review.current = structuredClone(review.approved)
+  const round = reviewRound(review)
+  assert.ok(round.status === 'ready', JSON.stringify(round))
+  return { ...view, review, reviewer: { ...view.reviewer!, handoff: round.handoff } }
+}
+
 /** `views` is what the owners say about each pull request. `booked` belongs to the destination. */
 type State = ReadyInbox & { views: Map<string, ReviewSnapshot>, booked: { pull: string, receipt: { key: string, attempt: string } }[] }
 function initial(): State {
@@ -67,7 +81,7 @@ function initial(): State {
 function open(root: string, more: Partial<ReadyHost<State>> = {}) {
   const inbox = openInbox(join(root, 'host.sqlite'), initial()), mirror = new DatabaseSync(join(root, 'mirror.sqlite'))
   const host: ReadyHost<State> = {
-    facts: ({ views }, pull) => views.get(pull)!,
+    facts: ({ views }, { repoId, objectId }) => views.get(repoId === '7' ? objectId : repoId + '/' + objectId)!,
     admit: async ({ key, work }, recheck) => inbox.change(state => {
       if (!recheck(state)) return 'refused'
       const receipt = { key, attempt: 'review-' + (state.booked.length + 1) }
@@ -159,6 +173,8 @@ test('after a lost reply the next process finds the first receipt, and a booking
   next.edit('8', ({ review }) => { review!.ready = false })
   next.host.lookup = async () => { throw Error('offline') }
   assert.deepEqual(await next.pass(), ['8 pending', '9 recovered review-1'])
+  next.inbox.change(({ views }) => views.clear())
+  assert.equal((await next.pass())[0], '8 pending')
 })
 
 const gaps: [string, string, (view: ReviewSnapshot) => void][] = [
@@ -201,12 +217,88 @@ test('facts that change before the booking refuse it, and the next pass tries ag
   ]
   for (const [name, edit, undo] of edits) {
     run.host.admit = (order, recheck) => { run.inbox.change(edit); return admit(order, recheck) }
-    await run.pass()
-    assert.deepEqual(run.booked(), [], name)
+    assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 held'], []], name)
     run.inbox.change(undo)
   }
+  // A newer event is saved first, and the facts do not know it yet.
+  run.host.admit = (order, recheck) => { receiveReady(run.inbox, 'later', ready('9', 'H1', 3, { draft: true })); return admit(order, recheck) }
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 held'], []])
+  receiveReady(run.inbox, 'last', ready('9', 'H1', 4))
   run.host.admit = admit
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 superseded', '9 superseded', '9 accepted review-1'], ['9']])
+})
+
+test('after a refusal another base or a reopened ticket still gets its review, and a booking in doubt blocks both', async t => {
+  const changes: [string, () => ReviewSnapshot][] = [['another base', () => facts('43', '9', 'H1', 'C')], ['a reopened ticket', () => facts('43', '9', 'H1', 'B', 'two')]]
+  for (const [name, view] of changes) {
+    for (const [answer, status] of [['refused', '9 accepted review-1'], [null, '9 pending']] as const) {
+      const run = start(t)(), { admit } = run.host
+      await run.sweep(page)
+      run.host.admit = async () => answer
+      await run.pass()
+      run.host.admit = admit
+      run.inbox.change(({ views }) => views.set('9', view()))
+      assert.deepEqual([await run.pass(), run.booked()], [['8 held', status], answer ? ['9'] : []], name)
+    }
+  }
+})
+
+test('a review is found again after its reply was lost and a new head arrived, so the second round can start', async t => {
+  const run = start(t)(), { admit } = run.host
+  await run.sweep(page)
+  run.host.admit = async (order, recheck) => { await admit(order, recheck); return null }
+  await run.pass()
+  run.host.admit = admit
+  const [first] = run.inbox.read().booked
+  run.inbox.change(({ views }) => views.set('9', secondRound(views.get('9')!, first.receipt.attempt)))
+  assert.deepEqual(await run.sweep([ready('9', 'H2', 3)]), done)
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 superseded', '9 accepted review-2'], ['9', '9']])
+  assert.deepEqual(run.inbox.read().ledger.receipts.get(first.receipt.key)!.receipt, first.receipt)
+  assert.deepEqual((await run.pass()).at(-1), '9 recovered review-2')
+})
+
+test('the same number in another repository is another pull request', async t => {
+  const run = start(t)()
+  await run.sweep(page)
+  const other = facts('43', '9')
+  run.inbox.change(({ views }) => views.set('8/9', { ...other, complete: false }))
+  assert.equal(receiveReady(run.inbox, 'other', { ...P9, repoId: '8' }), true)
+  assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 accepted review-1', '9 incomplete'], ['9']])
+})
+
+test('a repair in the same file and ledger stays a repair, and its booking in doubt says nothing about a review', async t => {
+  const run = start(t)(), { inbox } = run, sent: string[] = []
+  const F1: Observation = { ...scope, kind: 'comment', objectId: 'F1', version: at(1), normalizedHash: 'F1', head: 'H1', source: 'sweep' }
+  const route = async (id: string, change: Observation) => change.kind === 'pullRequest' ? receiveReady(inbox, id, change) : inbox.receive(id, change)
+  assert.deepEqual(await run.sweep([F1, P8, P9], route), done)
+  const repairs = (admit: ReadyHost<State>['admit']) => reconcileFindings(inbox, {
+    admit, lookup: run.host.lookup, delivery: () => undefined,
+    enqueue: (_, id, __, allowed) => { if (allowed) sent.push(id); return 'unknown' },
+    facts({ views }, id) {
+      const view = views.get('8')!, { ticket, writer } = view, [pr] = ticket.evidence.prs
+      const finding = { revision: id, head: 'H1', base: 'B', contribution: 'work', step: 'make', actionable: true, handled: false }
+      return { ...view, writer: { ...writer!, actions: ['repair'] }, ticket: Object.assign(ticket, { evidence: { ...ticket.evidence, prs: [{ ...pr, state: 'review', finding }] } }) }
+    },
+  })
+  assert.deepEqual((await repairs(async () => null)).map(({ status }) => status), ['pending'])
   assert.deepEqual([await run.pass(), run.booked()], [['8 held', '9 accepted review-1'], ['9']])
+  const { ledger, findings, ready } = inbox.read()
+  assert.deepEqual([[...ledger.receipts.values()].map(({ work, receipt }) => [work.kind, receipt?.attempt]), findings.size, ready.size, sent],
+    [[['repair', undefined], ['review', 'review-1']], 1, 2, []])
+})
+
+test('a booked review may start only while the facts still allow it', async t => {
+  const run = start(t)()
+  await run.sweep(page)
+  const [, { signal, receipt }] = await reconcileReady(run.inbox, run.host)
+  const may = () => { const { views, ledger } = run.inbox.read(); return mayDispatchReview(signal!, receipt!, views.get('9')!, ledger) }
+  assert.equal(may(), true)
+  run.edit('9', ({ review }) => { review!.ready = false })
+  assert.deepEqual([may(), await run.pass()], [false, ['8 held', '9 held']])
+  // Ready again at the same head: the same review, and not a second one.
+  run.edit('9', ({ review }) => { review!.ready = true })
+  await run.sweep([ready('9', 'H1', 4)])
+  assert.deepEqual([may(), (await run.pass()).at(-1), run.booked()], [true, '9 recovered review-1', ['9']])
 })
 
 test('an event that is a draft, closed, deleted or without a head starts nothing', async t => {
