@@ -171,10 +171,13 @@ test('a list or a file list with a part missing withholds the page, before and a
     ['issue', w => issues(w, rows => { rows[0] = { ...rows[0], revision: '' } })],
     ['issue', w => issues(w, rows => { rows[0] = { ...rows[0], needs: [{ number: 9168 } as Issue['needs'][number]] } })],
     ['issue', w => issues(w, rows => rows.push(rows[0]))],
+    ['issue', w => issues(w, rows => { rows[0] = { ...rows[0], needs: [rows[0].needs[0], rows[0].needs[0]] } })],
+    ['issue', w => issues(w, rows => { rows[0] = { ...rows[0], needs: [...rows[0].needs, { number: 9168, open: true }] } })],
     ['pull', w => { w.inputs.pulls.complete = false }],
     ['pull', w => { w.inputs.pulls.rows = null as never }],
     ['pull', w => pulls(w, rows => { rows[0] = { ...rows[0], changed: 3 } })],
     ['pull', w => pulls(w, rows => { rows[0] = { ...rows[0], head: '' } })],
+    ['pull', w => pulls(w, rows => { rows[0] = { ...rows[0], files: [...modified('x.ts'), { filename: 'x.ts', status: 'renamed', previous_filename: 'y.ts' }] } })],
     ['pull', w => pulls(w, rows => { rows[1] = { ...rows[1], files: [{ filename: 'z.ts', status: 'renamed' }] } })],
     ['pull', w => pulls(w, rows => { rows[1] = { ...rows[1], files: [{ filename: '', status: 'added' }] } })],
   ]
@@ -184,6 +187,29 @@ test('a list or a file list with a part missing withholds the page, before and a
     assert.deepEqual(await w.run(), ['withheld', ['incomplete ' + kind + ' list'], 0, 0], read + String(damage))
     assert.equal(w.calls.inputs, read)
   }
+})
+
+test('a file row that is listed twice hides another file, so the page is withheld', async t => {
+  const files = (w: World, ...names: string[]) => pulls(w, rows => { rows[0] = { ...rows[0], files: modified(...names) } })
+  const offers = async (...names: string[]) => { const w = project(t); files(w, ...names); return (await w.host.build(await observePlanning(w.host))).selected.includes(10452) }
+  // Both lists have the two files that GitHub counts. The damaged one offers the ticket whose file is taken.
+  assert.deepEqual([await offers('a.ts', 'b.ts'), await offers('a.ts', 'a.ts')], [false, true])
+  for (const read of [1, 2]) {
+    const w = project(t)
+    files(w, 'a.ts', 'b.ts')
+    // Damage in the first read stays, so both reads are the same.
+    w.on['inputs ' + read] = () => files(w, 'a.ts', 'a.ts')
+    assert.deepEqual(await w.run(), ['withheld', ['incomplete pull list'], 0, 0])
+  }
+})
+
+test('two pull requests may share a file, and a new file may take the old name of a moved one', async t => {
+  const w = project(t)
+  pulls(w, rows => {
+    rows[0] = { ...rows[0], files: [{ filename: 'y.ts', status: 'renamed', previous_filename: 'x.ts' }, { filename: 'x.ts', status: 'added' }] }
+    rows[1] = { ...rows[1], files: modified('x.ts') }
+  })
+  assert.deepEqual(await w.run(), ['published', [], 1, 1])
 })
 
 test('pickup or an unknown mode stops before the build', async t => {

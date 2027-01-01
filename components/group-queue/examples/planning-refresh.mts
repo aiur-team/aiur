@@ -8,9 +8,9 @@ import { isDeepStrictEqual as same } from 'node:util'
 
 /** The V1 commit, the commit of the branch that holds the page, and the mode of the page there. */
 export type Heads = { base: string, branch: string, mode: string }
-/** `revision` changes with everything that the page takes from this issue. `needs` has all its blockers, also the closed ones. */
+/** `revision` changes with everything that the page takes from this issue. `needs` has all its blockers once, also the closed ones. */
 export type Issue = { number: number, revision: string, needs: readonly { number: number, open: boolean }[] }
-/** An open pull request into V1, with its files as GitHub names them. `changed` is the number of files that GitHub reports for it. */
+/** An open pull request into V1, with each file once, as GitHub names it. `changed` is the number of files that GitHub reports for it. */
 export type Pull = { number: number, head: string, changed: number, files: readonly { filename: string, status: string, previous_filename?: string }[] }
 /** `complete` is true only if every page of the list was read. */
 type Listing<T> = { complete: boolean, rows: readonly T[] }
@@ -66,12 +66,16 @@ function index<T extends { number: number }>(list: Listing<T>, valid: (row: T) =
 }
 const sorted = (rows: readonly unknown[][]) => rows.map(row => JSON.stringify(row)).sort()
 
+/** A row that is listed twice can hide a missing one, also if the count is right. */
+const once = (keys: readonly unknown[]) => new Set(keys).size === keys.length
+
 const lists = ({ issues, pulls }: Inputs) => ({
-  issue: index(issues, ({ revision, needs }) => named(revision) && Array.isArray(needs) && needs.every(need => numbered(need?.number) && typeof need.open === 'boolean'),
+  issue: index(issues, ({ revision, needs }) => named(revision) && Array.isArray(needs) && needs.every(need => numbered(need?.number) && typeof need.open === 'boolean') &&
+    once(needs.map(need => need.number)),
     ({ revision, needs }) => [revision, sorted(needs.map(need => [need.number, need.open]))]),
   // A moved file also occupies its old name, so a rename without one is incomplete.
   pull: index(pulls, ({ head, changed, files }) => named(head) && Array.isArray(files) && files.length === changed &&
-    files.every(file => named(file?.filename) && named(file.status) && (file.status !== 'renamed' || named(file.previous_filename))),
+    files.every(file => named(file?.filename) && named(file.status) && (file.status !== 'renamed' || named(file.previous_filename))) && once(files.map(file => file.filename)),
   ({ head, files }) => [head, sorted(files.map(file => [file.filename, file.status, file.previous_filename ?? null]))]),
 })
 
