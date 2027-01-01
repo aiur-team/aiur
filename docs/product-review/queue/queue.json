@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.51",
+  "revision": "2027-01-01.52",
   "base": "11883eb50e0876f14d9e094dcbc41549945a7dad",
-  "taken": "2027-01-01 07:48:20 UTC",
+  "taken": "2027-01-01 07:49:48 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -125,7 +125,6 @@
     "10414",
     "10291",
     "10553",
-    "10557",
     "10566",
     "10447",
     "10538",
@@ -2121,10 +2120,8 @@
       "offered": true,
       "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
       "scope": "Donor listener",
-      "outcome": "Recheck the two listener files using #10565. Missing window evidence waits. A settled source can reach the ordinary queue. Confirm the transition of the existing checkout first.",
-      "holds": [
-        "active · Cloud G"
-      ],
+      "outcome": "Connect the existing listener tick to landed #10565. Wait on ambiguous usage. A complete source can check the ordinary queue.",
+      "holds": [],
       "files": [
         "components/donate/examples/listener.mts",
         "components/donate/examples/listener.test.mts"
