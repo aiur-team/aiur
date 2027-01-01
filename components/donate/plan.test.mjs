@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { offers, eligible, expiry, nextOffer, policy } from './plan.mjs'
+import { entry } from './test-services.mjs'
 
 const user = { id:57 }
 const [task] = offers({work:[{issue:9061,caller:'local'}]})
@@ -61,32 +62,47 @@ test('approval stops at 15 minutes or ten minutes before reset, whichever is soo
   }
 })
 
-test('live labels rank eligible offers, recent comments nudge selection and overlapping work is skipped', async () => {
+function board(rows) {
+  const order = rows.map(([task])=>String(task.issue))
+  return { project:'aiur',queue:'aiur/v1',revision:'r2',base:'a'.repeat(40),mode:'pickup',
+    priorities:Object.fromEntries(rows.map(([task,n])=>[task.issue,n])),order,holds:[],dependencies:{},conflicts:[],claims:[],
+    donations:Object.fromEntries(rows.map(([task])=>entry(task))) }
+}
+
+const other = ref => ({number:20,head:{ref,sha:'a'.repeat(40)}})
+
+test('live labels match the queue, recent comments nudge selection and overlapping work is skipped', async () => {
   const [first,second] = offers().filter(t => t.needs.length === 0)
   const open = (t,priority) => ({...item, number:t.issue,title:t.title, assignees:[],
     labels:[{name:'donate:open'},{name:'priority:'+priority}]})
   const a = open(first,3), b = open(second,1)
-  const query = (page,prs=[],blocked=[]) => nextOffer(user,path=>{
-    if (path==='issues?state=open&labels=donate%3Aopen&per_page=100') return page
+  const ranked=board([[second,1],[first,3]])
+  const query = (page,prs=[],blocked=[],snapshot=ranked) => nextOffer(user,path=>{
+    const row = page.find(t=>path==='issues/'+t.number)
+    if (row) return row
+    if (/^issues\/\d+$/.test(path)) return {...item,number:0,state:'closed',labels:[{name:'priority:'+(path.endsWith('/'+b.number) ? 1 : 3)}]}
     if (path.startsWith('pulls?')) return prs
+    if (path.startsWith('pulls/20/files?')) return [{filename:'an/independent/file'}]
+    if (path === 'pulls/20') return prs[0]
     if (path.includes('/dependencies/blocked_by?')) return blocked
     throw Error('Unexpected request')
-  })
+  },policy,snapshot)
   assert.equal((await query([a,b])).task.issue,second.issue)
-  assert.equal((await query([b,open(first,1)])).task.issue,first.issue)
-  assert.equal((await query([a,b],[{head:{ref:'donate/'+b.number}}])).task.issue,first.issue)
-  assert.equal(await query([{...item,number:999999}]),undefined)
+  assert.equal((await query([b,open(first,1)],[],[],board([[first,1],[second,1]]))).task.issue,first.issue)
+  assert.equal((await query([a,b],[other('donate/'+b.number)])).task.issue,first.issue)
+  assert.equal(await query([]),undefined)
   assert.equal(await query([a,b],[],[{state:'open'}]),undefined)
   assert.equal(await query([{...a,assignees:[{id:9}]}]),undefined)
   assert.equal(await query([open(first,0)]),undefined)
-  await assert.rejects(query(Array(100).fill(a)), /Incomplete/)
   await assert.rejects(query([a],Array(100).fill({})), /Incomplete/)
   const current = async page => nextOffer(user,path=>{
-    if (path.startsWith('issues?')) return page
+    const row = page.find(t=>path==='issues/'+t.number)
+    if (row) return row
+    if (path==='issues/'+a.number) return {...a,state:'closed'}
     if (path.startsWith('issues/'+b.number+'/comments?')) return [
       {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}]
     return []
-  })
+  },policy,ranked)
   assert.equal((await current([a,b])).task.issue,a.number)
   assert.equal((await current([b])).recent,true)
 })
@@ -97,11 +113,14 @@ test('next skips unaccepted prerequisites locally and still checks live blockers
   const viable=tasks.filter(t=>!t.needs.length)
   const calls=[]
   const result=await nextOffer(user,async path=>{
-    if(path.startsWith('issues?')) return rows
-    if(path.startsWith('pulls?')) return [{head:{ref:'donate/'+viable[0].issue}}]
+    const row=rows.find(t=>path==='issues/'+t.number)
+    if(row) return row
+    if(path.startsWith('pulls?')) return [other('donate/'+viable[0].issue)]
+    if(path.startsWith('pulls/20/files?')) return [{filename:'an/independent/file'}]
+    if(path==='pulls/20') return other('donate/'+viable[0].issue)
     calls.push(path)
     return calls.length===1 ? [{state:'open'}] : []
-  },{...policy,accepted:{}})
+  },{...policy,accepted:{}},board(tasks.map(t=>[t,1])))
   assert.equal(result.task.issue,viable[2].issue)
   assert.deepEqual(calls,viable.slice(1,3).map(t=>'issues/'+t.issue+'/dependencies/blocked_by?per_page=100'))
 })

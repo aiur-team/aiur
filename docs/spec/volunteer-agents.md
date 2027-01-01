@@ -17,8 +17,8 @@ Donate helps a person put spare subscription capacity toward a project they choo
 ### Project controls
 
 1. Record eligible families in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json). Aiur accepts the latest Codex Astra, Claude Fable or Claude Opus. Compare fresh local session evidence with the current vendor catalog. An old release, alias alone, missing evidence, substituted model or changed session stops the attempt. Never silently switch models.
-2. Select reviewed issue numbers and callers in [donate-scopes.json](../research/2026-12-15-aiur-v1-component-review/implementation/launch/donate-scopes.json). Use the [approved files](https://github.com/aiur-team/aiur/blob/v1/components/donate/README.md#approved-files) for that caller. The graph supplies paths and prerequisites. Candidate status alone grants no work.
-3. On GitHub, keep the issue open and unlocked, with `donate:open` and one `priority:N` label (1–99, smallest first). Remove the release label to pause. GitHub determines availability and priority. Use saved build order to break ties. Never embed a first task on the website.
+2. Put every open ticket in the published Build Queue. Each entry names one bounded result, its [exact files](https://github.com/aiur-team/aiur/blob/v1/components/donate/README.md#describe-a-ticket), its proven prerequisites, its holds and any final step that stays with the owner. A missing or unreadable field makes that ticket wait. An original ticket keeps the files and prerequisites of its reviewed packet. Repository and agent rules, CI, and the Donate and Work Claims components cannot be named, except for example guides. An entry alone grants no work.
+3. On GitHub, keep the issue open and unlocked, with `donate:open` and one `priority:N` label (1–99, smallest first). Remove the release label to pause, or add a hold to the queue entry. Follow the published Build Queue, which ranks the whole V1 order. An outdated queue offers nothing. A label that disagrees with it holds that ticket. Never embed a first task on the website.
 4. Skip holds, unresolved blockers, unconfirmed prerequisites, conflicting labels, competing open PRs and assignments to anyone else. An unassigned issue or sole assignment to the signed-in donor is eligible. An incomplete authoritative list cannot establish availability. Check again before editing and publication.
 
 ### Donor controls
@@ -27,18 +27,22 @@ Before using GitHub, reading local session metadata or checking out code, verify
 
 | Action | Effect |
 | --- | --- |
-| `list`, `next` | Show saved candidates offline or find current work on GitHub. Neither claims work. Prefer another eligible issue if a matching courtesy note is less than 15 minutes old. |
+| `list`, `next` | Show the whole Build Queue with every reason to wait, or find current work on GitHub. Neither claims work. `next` skips held, blocked and occupied work and continues with the next independent ticket. Prefer another eligible issue if a matching courtesy note is less than 15 minutes old. |
 | `models`, `model`, `check ISSUE` | Inspect the release catalog, check the current native session or validate the selected issue, base, account, scope and model. Show the proposed public note. |
 | `preview`, `reminder` | Read the same donor-supplied usage JSON on standard input. Show estimates or emit one optional calendar reminder. No GitHub write, worker or schedule installation. |
-| `start ISSUE --spare-only [--announce]` | With fresh usage and active setup authorization, bind one clean `donate/ISSUE` branch to the account, model, session, upstream base, issue revision, limits and deadline. The optional flag needs separate public-comment consent. |
-| `verify ISSUE`, `ready ISSUE` | Recheck live eligibility, local session, files, time and fresh usage before edit batches, tests, commit and publication. Require one clean commit with exactly the approved regular files before initial sharing. |
+| `request ISSUE [PR] [--post]` | Prepare one pickup for this checkout and print its public line. Post it only with the flag. A request reserves nothing. |
+| `start ISSUE --spare-only [--announce]` | With a confirmed pickup, fresh usage and active setup authorization, bind one clean `donate/ISSUE` branch to the account, model, session, upstream base, issue revision, limits and deadline. The optional flag needs separate public-comment consent. |
+| `verify ISSUE`, `ready ISSUE` | Recheck the pickup, live eligibility, local session, files, time and fresh usage before edit batches, tests, commit and publication. Require one clean commit with exactly the approved regular files before initial sharing. |
 | `review ISSUE PR` | Read feedback on the donor’s existing PR. No model or usage check, write or authorization. |
 | `revise ISSUE PR --spare-only` | On the clean, unapproved head of that same fork PR, bind one follow-up to the active authorization, fresh readings and current review evidence. No new start comment. |
-| `stop` | Remove local permission and stop working. Already published GitHub content remains public. |
+| `return ISSUE [PR] [--post]` | Close the pickup in this checkout for good and state the exact PR head, or that no work is left. The files stay occupied until the lead checks it. |
+| `stop` | Remove local permission and stop working. Keep the pickup. Already published GitHub content remains public. |
 
 Run these actions through `node components/donate/donate.mjs`. The skill guides the existing worker. The helper launches no agent. The initial prompt can itself consume allowance. Competing clients and in-flight calls can cross a protected balance between checkpoints. If a guaranteed floor, independent model attestation or an enforced cost ceiling is required, stop at preview.
 
 **Courtesy, before the first edit.** When authorized at setup, post a short issue comment with the exact verified model ID from this session. Include no provider account or quota details. Avoid duplicate notes. If posting fails or its outcome is unknown, inspect the issue and never retry automatically. A recent start is a reason to prefer another task. A comment cannot reserve work, authorize an action or lock out other donors. No successful post or receipt is required.
+
+**One writer.** The lead's single Work Claims desk decides every pickup, for donors and internal work. It binds the account that GitHub reports, the exact scope and base, and one checkout. The published queue shows the decision. Overlapping files have one winner and independent work proceeds. Expiry stops the donor and frees nothing. Only a checked return lets the next person in. The desk cannot fence a push to a fork, so check the pickup again when a draft arrives.
 
 ### Standing authorization
 

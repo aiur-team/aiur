@@ -1,5 +1,6 @@
 import { allowedPaths } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/allowed-paths.mjs'
 import { recentStarts } from './notice.mjs'
+import { pickupQueue } from './queue.ts'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -21,7 +22,7 @@ export function requireThat(ok, message) {
   if (!ok) throw new Error(message)
 }
 
-/** List reviewed scopes and their file limits in build order, independent of current GitHub availability. */
+/** List the scopes reviewed for the first quarter, in build order. This record offers nothing. The queue does. */
 export function offers(project = policy) {
   const order = read(join(plan, 'launch/order.json')).flatMap(block => block.tickets)
   const { tickets } = read(join(plan, 'graph.json'))
@@ -39,15 +40,60 @@ export function offers(project = policy) {
   }).sort((a,b) => a.rank - b.rank)
 }
 
-function released(item, task) {
-  if (!item || item.number !== task.issue || item.state !== 'open' || item.pull_request ||
-      item.title !== task.title || item.locked !== false || !Array.isArray(item.assignees)) return false
-  const labels = item.labels.map(l => l.name.toLowerCase())
-  return labels.includes('donate:open') && !labels.some(l =>
-    /^(?:human:|needs-triage|agent:|(?:.*:)?(?:paused?|blocked|hold|on-hold)|model:)/.test(l))
+/** Find the reviewed packet of an original ticket. A follow-up has none. */
+function packet(issue) {
+  const { tickets } = read(join(plan,'graph.json'))
+  const { issues } = read(join(plan,'tracker.json'))
+  const known = new Set(Object.values(issues))
+  const ticket = tickets.find(t => issues[t.id] === issue)
+  return { known, original:ticket && { files:new Set(allowedPaths(ticket)), needs:ticket.depends_on.map(id=>issues[id]) } }
 }
 
-function priority(item) {
+/**
+ * Read every queued ticket as one bounded unit. Nothing is listed or invited by hand here.
+ * An original ticket keeps its reviewed files and prerequisites, whatever the queue says.
+ */
+export function units(page) {
+  const queue = pickupQueue(page)
+  function find(issue, own) {
+    const unit = queue.find(issue,own)
+    if (!unit?.task) return unit
+    const { known, original } = packet(issue)
+    if (original && !unit.task.files.every(f=>original.files.has(f))) unit.waits.push('Files outside its reviewed packet')
+    const needs = [...new Set([...unit.task.needs,...original?.needs ?? []])]
+    const brief = original ? issue : needs.findLast(n=>known.has(n))
+    return {...unit,task:{...unit.task,needs,brief}}
+  }
+  return {...queue,find}
+}
+
+/**
+ * Require a free ticket in the queue and the same priority on GitHub.
+ * @param own - The caller's confirmed operation, if any.
+ */
+export async function free(queue, issue, get, own) {
+  const unit = queue.find(issue,own)
+  requireThat(unit, 'This ticket is not in the Build Queue.')
+  requireThat(!unit.waits.length && unit.task, 'Waiting in the Build Queue. ' + unit.waits.join('. ') + '.')
+  requireThat(priority(await get('issues/'+issue)) === unit.priority, 'The ticket and the Build Queue have different priorities.')
+  return unit
+}
+
+/** Name the first live fact on GitHub that holds this ticket. */
+function unreleased(item, task) {
+  if (!item || item.number !== task.issue || item.pull_request || !Array.isArray(item.assignees)) return 'cannot be read'
+  if (item.state !== 'open') return 'is closed'
+  if (item.title !== task.title) return 'has another title than the queue'
+  if (item.locked !== false) return 'is locked'
+  const labels = item.labels.map(l => l.name.toLowerCase())
+  const hold = labels.find(l => /^(?:human:|needs-triage|agent:|(?:.*:)?(?:paused?|blocked|hold|on-hold)|model:)/.test(l))
+  if (hold) return 'has the label ' + hold
+  if (!labels.includes('donate:open')) return 'is not open to donors'
+}
+const released = (item, task) => !unreleased(item, task)
+
+/** Read the only valid live GitHub priority. @internal */
+export function priority(item) {
   const tags = item.labels.filter(l => l.name.startsWith('priority:'))
   if (tags.length !== 1 || !/^priority:[1-9]\d?$/.test(tags[0].name)) return
   return Number(tags[0].name.slice(9))
@@ -56,44 +102,71 @@ function priority(item) {
 async function pending(get, currentPR) {
   const prs = await get('pulls?state=open&base=v1&per_page=100')
   requireThat(Array.isArray(prs) && prs.length < 100, 'Incomplete pull request coverage.')
-  return task => prs.some(p => !(currentPR && p.number===currentPR) && (p.head.ref === 'donate/' + task.issue ||
-    new RegExp('(?:#|/issues/)' + task.issue + '(?![0-9])').test(p.title + '\n' + p.body)))
+  const others = prs.filter(p=>!currentPR || p.number!==currentPR)
+  const files = new Set()
+  let checked = false
+  return async task => {
+    if (others.some(p=>p.head.ref==='donate/'+task.issue ||
+        new RegExp('(?:#|/issues/)'+task.issue+'(?![0-9])').test(p.title+'\n'+p.body))) return true
+    if (!checked) for (const pr of others) {
+      requireThat(Number.isSafeInteger(pr.number) && pr.number > 0 && !!pr.head.sha, 'Incomplete pull request identity.')
+      const page = await get('pulls/'+pr.number+'/files?per_page=100')
+      requireThat(Array.isArray(page) && page.length > 0 && page.length < 100 &&
+        page.every(f=>typeof f.filename==='string' && f.filename &&
+          (f.status!=='renamed' || f.previous_filename)), 'Incomplete pull request files.')
+      for (const file of page) {
+        files.add(file.filename)
+        if (file.previous_filename) files.add(file.previous_filename)
+      }
+      const latest = await get('pulls/'+pr.number)
+      requireThat(latest.head?.sha===pr.head.sha, 'Pull request changed during pickup.')
+    }
+    checked = true
+    return task.files.some(f=>files.has(f))
+  }
 }
 
 async function unblocked(task, get, project) {
   // A long gated queue must not cost a live lookup per unaccepted prerequisite.
-  if (!task.needs.every(n => Number.isSafeInteger(project.accepted?.[n]) && project.accepted[n] > 0)) return false
+  const proofs = {...task.proofs,...project.accepted}
+  if (!task.needs.every(n => Number.isSafeInteger(proofs[n]) && proofs[n] > 0)) return false
   const blocked = await get('issues/' + task.issue + '/dependencies/blocked_by?per_page=100')
   if (!Array.isArray(blocked) || blocked.length >= 100 || !blocked.every(b => b.state === 'closed')) return false
   for (const n of task.needs) {
-    const proof = project.accepted[n]
-    const [pr, prior] = await Promise.all([get('pulls/' + proof),get('issues/' + n)])
+    const [pr, prior] = await Promise.all([get('pulls/' + proofs[n]),get('issues/' + n)])
     if (!pr.merged || pr.base.ref !== 'v1' || prior.state !== 'closed' || prior.state_reason !== 'completed') return false
   }
   return true
 }
 
 /**
- * Find eligible work by priority and build rank, preferring issues without recent starts.
+ * Take the first ticket in queue order that nothing holds. The same rule applies to every queued ticket.
+ * @param skipped - Receives each ticket that only somebody's current work or GitHub holds. A reason names the latter.
  * @returns A candidate for a live recheck, or undefined if none is available.
  */
-export async function nextOffer(user, get, project = policy) {
+export async function nextOffer(user, get, project, page, skipped = []) {
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
-  const page = await get('issues?state=open&labels=donate%3Aopen&per_page=100')
-  requireThat(Array.isArray(page) && page.length < 100, 'Incomplete offer list. Check GitHub.')
-  const tasks = offers(project)
-  const available = tasks.map(task => ({task, item:page.find(i => i.number === task.issue)}))
-    .filter(({item,task}) => released(item,task) && priority(item) && !item.assignees.some(a=>a.id!==user.id))
-    .sort((a,b) => priority(a.item)-priority(b.item) || a.task.rank-b.task.rank)
-  if (!available.length) return
+  const queue = units(page)
   const overlaps = await pending(get)
   let fallback
-  for (const {task,item} of available) {
-    if (overlaps(task) || !await unblocked(task,get,project)) continue
+  for (const issue of queue.issues) {
+    const standing = queue.find(issue)
+    if (standing.busy) skipped.push({issue})
+    if (standing.waits.length) continue
+    const item = await get('issues/'+issue)
+    const { task } = standing
+    const skip = reason => { skipped.push({issue,reason}) }
+    // One outdated ticket holds only itself. Another free ticket can still go ahead.
+    const reason = unreleased(item,task)
+    if (reason) { skip(reason); continue }
+    if (priority(item) !== standing.priority) { skip('has another priority there than in the queue'); continue }
+    if (item.assignees.some(a=>a.id!==user.id) || await overlaps(task)) { skip(); continue }
+    if (!await unblocked(task,get,project)) { skip('has an open blocker or an unproven prerequisite'); continue }
+    const result = {...standing,revision:queue.revision}
     // Prefer an equally available issue without a recent start. A comment alone
     // must never let a stranger reserve a whole project or deny others access.
-    if (item.comments === 0 || !(await recentStarts(task,get))?.length) return {task}
-    fallback ??= {task,recent:true}
+    if (item.comments === 0 || !(await recentStarts(task,get))?.length) return result
+    fallback ??= {...result,recent:true}
   }
   return fallback
 }
@@ -111,7 +184,7 @@ export async function eligible(task, user, get, project = policy, currentPR) {
   requireThat(!item.assignees.some(a=>a.id!==user.id), 'This issue is already assigned elsewhere. Try next.')
   requireThat(await unblocked(task,get,project), 'Open upstream issue or unconfirmed prerequisite delivery.')
   const overlaps = await pending(get,currentPR)
-  requireThat(!overlaps(task), 'Check overlapping V1 pull requests with the owner before starting.')
+  requireThat(!await overlaps(task), 'Check overlapping V1 pull requests with the owner before starting.')
   requireThat(typeof item.updated_at === 'string' && Number.isFinite(Date.parse(item.updated_at)), 'Issue update time missing.')
   // Posting our own comment changes updated_at. Bind the reviewed issue text and
   // labels instead. The live title, blockers and PRs are checked above.
