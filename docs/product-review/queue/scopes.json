@@ -288,17 +288,6 @@
       "10531": 10572
     }
   },
-  "10584": {
-    "files": [
-      "components/group-tickets/src/acceptance.ts",
-      "components/group-tickets/src/acceptance.test.ts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9094": 9897,
-      "10366": 10402
-    }
-  },
   "10586": {
     "files": [
       "components/spend-limits/test/dispatch.test.ts"
@@ -416,21 +405,6 @@
       "9172": 9701
     }
   },
-  "10607": {
-    "files": [
-      "components/review-policy/findings.ts",
-      "components/review-policy/findings.test.ts"
-    ],
-    "needs": {
-      "9100": 9460,
-      "9101": 9885,
-      "9102": 9885,
-      "9103": 9900,
-      "9113": 9459,
-      "9114": 9878,
-      "9115": 9893
-    }
-  },
   "10608": {
     "files": [
       "scripts/packages/cases/interrupted-turn.handoff.test.mjs"
@@ -466,6 +440,56 @@
       "9287": 9695,
       "9288": 9939,
       "10560": 10579
+    }
+  },
+  "10615": {
+    "files": [
+      "components/repository-mirror/recovery.ts",
+      "components/repository-mirror/test/recovery.test.ts"
+    ],
+    "needs": {
+      "9124": 9526,
+      "9125": 9543,
+      "9126": 9926,
+      "9129": 9647,
+      "10378": 10395,
+      "10379": 10397,
+      "10566": 10571,
+      "10596": 10606
+    }
+  },
+  "10616": {
+    "files": [
+      "components/group-scheduler/examples/local-check.mts",
+      "components/group-scheduler/examples/check-reads.mts",
+      "components/group-scheduler/examples/local-check.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    }
+  },
+  "10617": {
+    "files": [
+      "scripts/packages/cases/session-recovery.handoff.test.mjs"
+    ],
+    "needs": {
+      "9063": 9497
+    },
+    "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
+  },
+  "10618": {
+    "files": [
+      "components/group-workflow/examples/chosen-play.test.mts"
+    ],
+    "needs": {
+      "9094": 9897,
+      "9130": 9542,
+      "9131": 9550,
+      "10366": 10402,
+      "10540": 10549,
+      "10541": 10577
     }
   }
 }

@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.74",
-  "base": "58e8f2d2f965db1b4b18246f965d1e913ab96d00",
-  "taken": "2027-01-01 09:32:16 UTC",
+  "revision": "2027-01-01.75",
+  "base": "5d85265fe084adec88823a115c6b92b15c6a33cd",
+  "taken": "2027-01-01 09:38:01 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 101,
+    "queued": 103,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -30,10 +30,11 @@
     "10580",
     "10593",
     "10603",
-    "10607",
     "10608",
     "10609",
     "10613",
+    "10616",
+    "10617",
     "10447",
     "10488",
     "10406",
@@ -63,11 +64,12 @@
     "10561",
     "10567",
     "10583",
-    "10584",
     "10586",
     "10588",
     "10598",
     "10599",
+    "10615",
+    "10618",
     "10458",
     "10459",
     "10376",
@@ -133,7 +135,6 @@
     "10580",
     "10593",
     "10603",
-    "10607",
     "10608",
     "10609",
     "10447",
@@ -164,7 +165,6 @@
     "10559",
     "10561",
     "10583",
-    "10584",
     "10586",
     "10376",
     "10374",
@@ -296,7 +296,6 @@
     "10574": 1,
     "10580": 1,
     "10583": 2,
-    "10584": 2,
     "10586": 2,
     "10588": 2,
     "10593": 1,
@@ -306,10 +305,13 @@
     "10601": 1,
     "10602": 1,
     "10603": 1,
-    "10607": 1,
     "10608": 1,
     "10609": 1,
-    "10613": 1
+    "10613": 1,
+    "10615": 2,
+    "10616": 1,
+    "10617": 1,
+    "10618": 2
   },
   "waves": [
     [
@@ -356,17 +358,19 @@
       "10574",
       "10580",
       "10583",
-      "10584",
       "10586",
       "10588",
       "10593",
       "10598",
       "10599",
       "10603",
-      "10607",
       "10608",
       "10609",
       "10613",
+      "10615",
+      "10616",
+      "10617",
+      "10618",
       "9318",
       "9321",
       "9349",
@@ -1597,10 +1601,10 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "Generation 4 on 58e8f2d2 for six paths from preserved e80891c3. Verify accepted corrections and the repeat notice separately.",
+      "outcome": "Generation 4 through 11:29 from e80891c3 with the preserved history. Keep notices separate and return local evidence.",
       "holds": [
         "PR #10439",
-        "reserved · cloud-v1-claude"
+        "active · cloud-v1-claude"
       ],
       "files": [
         "components/group-intake/examples/OUTCOMES.md",
@@ -1680,7 +1684,7 @@
       "offered": true,
       "title": "Runner · recover one in-flight open when a replacement arrives before its reply",
       "scope": "Runner open",
-      "outcome": "Generation 1 through 11:12 UTC. Verify the late reply without another open. Separate the post-restart evidence that needs an additional owner.",
+      "outcome": "Returned locally at 43366294. Confirm the independent review and publication handoff. Keep #10406 off these files. #10617 checks the installed case.",
       "holds": [
         "active · cloud-v1-claude"
       ],
@@ -2033,7 +2037,7 @@
       "offered": true,
       "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
       "scope": "Worker availability",
-      "outcome": "The second reader found a rival that starts and ends between observations and a repair reusing a previous operation. Recheck both on #10594.",
+      "outcome": "Check the two lost starts on #10594 at ba0f072a. Keep observed starts counted until covered.",
       "holds": [
         "PR #10594",
         "active · Cloud C"
@@ -2145,7 +2149,7 @@
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
-      "outcome": "Keep the store receiver during recovery on #10592 and verify it through the installed nine-package review.",
+      "outcome": "#10592 is stopped at 3846a471. E has supplied the four-path repair packet. Keep class-based receivers intact.",
       "holds": [
         "PR #10592",
         "review · Cloud E"
@@ -2172,10 +2176,10 @@
       "offered": true,
       "title": "Scheduler · Keep the full project preparation and contributor pickup on one desk in a regression test",
       "scope": "End-to-end selection",
-      "outcome": "Verify timeout cleanup and the next decision on #10605 at 6d5e45e0. Return the stopped checkout.",
+      "outcome": "Stopped at 6d5e45e0 on #10605. Verify both orders, timeout and clean restart on V1 after landing.",
       "holds": [
         "PR #10605",
-        "active · Cloud lead"
+        "review · Cloud lead"
       ],
       "files": [
         "components/group-scheduler/examples/contributor.test.mts"
@@ -2191,9 +2195,10 @@
       "offered": true,
       "title": "Triggers · Recover a missed choice change in the right Inbox after a scheduled check",
       "scope": "Request check and Inbox",
-      "outcome": "Join Request changes, revisions and waits to their actual Inbox readers. Recover the right actionable link after a missed day or lost reply.",
+      "outcome": "Stopped at 6d3d3a5a on #10614. Verify audit, coordinator, handler and responder views from the same readings.",
       "holds": [
-        "active · Cloud E"
+        "PR #10614",
+        "review · Cloud E"
       ],
       "files": [
         "components/group-triggers/examples/request-source.mts",
@@ -2207,26 +2212,6 @@
         "9195": 9662,
         "9196": 9682,
         "10531": 10572
-      }
-    },
-    "10584": {
-      "question": "Can the same observation receipt prove a pass and then open a repair as a later failure?",
-      "offered": true,
-      "title": "Tickets · Keep a contradictory copy of an earned check from opening a repair",
-      "scope": "Delivery receipt identity",
-      "outcome": "Returned clean on #10612. Check conflicting copies of one earned receipt. Preserve the open delivery.",
-      "holds": [
-        "PR #10612",
-        "review · Cloud D"
-      ],
-      "files": [
-        "components/group-tickets/src/acceptance.ts",
-        "components/group-tickets/src/acceptance.test.ts"
-      ],
-      "needs": {
-        "9092": 9453,
-        "9094": 9897,
-        "10366": 10402
       }
     },
     "10586": {
@@ -2415,30 +2400,6 @@
         "9172": 9701
       }
     },
-    "10607": {
-      "question": "If the same PR and head are evaluated for two different assigned tickets, can a downstream reader distinguish the two results?",
-      "offered": true,
-      "title": "Review Policy · Report the exact ticket evaluated for the reviewed revision",
-      "scope": "Review identity",
-      "outcome": "Returned clean on #10611. Verify the evaluated repository and ticket without changing policy decisions.",
-      "holds": [
-        "PR #10611",
-        "review · Cloud A"
-      ],
-      "files": [
-        "components/review-policy/findings.ts",
-        "components/review-policy/findings.test.ts"
-      ],
-      "needs": {
-        "9100": 9460,
-        "9101": 9885,
-        "9102": 9885,
-        "9103": 9900,
-        "9113": 9459,
-        "9114": 9878,
-        "9115": 9893
-      }
-    },
     "10608": {
       "question": "Does an exit of zero on the original turn become evidence of success after the follow-up was sent but never observed?",
       "offered": true,
@@ -2497,6 +2458,80 @@
         "9288": 9939,
         "10560": 10579
       }
+    },
+    "10615": {
+      "question": "If one observation adds a review head, did delivery fail or did the two sources see the same edit at different levels of detail?",
+      "offered": true,
+      "title": "Repository Mirror · Confirm one observed edit when only the hook includes its review head",
+      "scope": "Hook confirmation",
+      "outcome": "Confirm equivalent sparse and complete delivery samples in either order while preserving contradictory evidence and the storage reread.",
+      "holds": [],
+      "files": [
+        "components/repository-mirror/recovery.ts",
+        "components/repository-mirror/test/recovery.test.ts"
+      ],
+      "needs": {
+        "9124": 9526,
+        "9125": 9543,
+        "9126": 9926,
+        "9129": 9647,
+        "10378": 10395,
+        "10379": 10397,
+        "10566": 10571,
+        "10596": 10606
+      }
+    },
+    "10616": {
+      "question": "Can a passing test justify continuing after a landing if a package manifest, dynamic read or directory listing is missing from its evidence?",
+      "offered": true,
+      "title": "Project checks · Record which project inputs a supported local check actually used",
+      "scope": "Local check evidence",
+      "outcome": "Let the project check command produce local evidence about checkout, command and supported inputs. Make incomplete coverage explicit for the Scheduler.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/local-check.mts",
+        "components/group-scheduler/examples/check-reads.mts",
+        "components/group-scheduler/examples/local-check.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      }
+    },
+    "10617": {
+      "question": "Can the survivor recover the same known session or clearly show an uncertain outcome without sending a duplicate turn?",
+      "offered": true,
+      "title": "Runner · Reopen an accepted session from two installed processes after the opener disappears",
+      "scope": "Competing opens",
+      "outcome": "Drive two installed Runner consumers against one disposable store. Count opens, replies and sends when one caller vanishes before its reply.",
+      "holds": [],
+      "files": [
+        "scripts/packages/cases/session-recovery.handoff.test.mjs"
+      ],
+      "needs": {
+        "9063": 9497
+      },
+      "ownerAction": "A package maintainer writes this case. Any worker can independently compare the evidence within existing terms."
+    },
+    "10618": {
+      "question": "Can a correct choice receipt and a steady served file hide the wrong jump when a player tries it?",
+      "offered": true,
+      "title": "Game delivery · Play the selected jump from a fresh read before crediting the build",
+      "scope": "Chosen game behavior",
+      "outcome": "Feed one approved design to a disposable game. Reopen the served file, play it twice and withhold credit when the builder silently substitutes the default.",
+      "holds": [],
+      "files": [
+        "components/group-workflow/examples/chosen-play.test.mts"
+      ],
+      "needs": {
+        "9094": 9897,
+        "9130": 9542,
+        "9131": 9550,
+        "10366": 10402,
+        "10540": 10549,
+        "10541": 10577
+      }
     }
   },
   "claims": [
@@ -2521,17 +2556,6 @@
         "components/dashboard/src/build-links.ts"
       ],
       "packetDigest": "5e43919dbbdd9ffb27968be3a1d1eb728dd71da7f30e293bbc0b3e4e88566420"
-    },
-    {
-      "issue": 10583,
-      "op": "a59783f269592f7e411c746386b85277f969935fa540b3a4ba12cae07a0b490c",
-      "generation": "1",
-      "expiresAtMs": 1798800452322,
-      "files": [
-        "components/group-triggers/examples/request-source.mts",
-        "components/group-triggers/examples/request-source.test.mts"
-      ],
-      "packetDigest": "5cdae7250c0b7d31c5624b21416034ebdfb0be2547c699ba0ccfcf27b9126b61"
     },
     {
       "issue": 10553,
@@ -2588,16 +2612,6 @@
         "components/dashboard/examples/build/commands.mts"
       ],
       "packetDigest": "837bec457911749932358927f639c5bca282674d95556f8c03bb33eb4af4c7dc"
-    },
-    {
-      "issue": 10580,
-      "op": "fd14eb1af7f4d625f6a85e707a49875c90fd4e18595f626fc2b39f5bad5e0cea",
-      "generation": "2",
-      "expiresAtMs": 1798802256928,
-      "files": [
-        "components/group-scheduler/examples/contributor.test.mts"
-      ],
-      "packetDigest": "9ab54ee1e69ad3f600c44749875da14bddd1f0a0b7be4ee09f41791474a843a9"
     },
     {
       "issue": 10586,
