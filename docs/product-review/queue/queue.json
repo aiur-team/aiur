@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.30",
+  "revision": "2027-01-01.31",
   "base": "be224c688d003862a71d5282e2c0e26bfcc6fd6a",
-  "taken": "2027-01-01 06:02:19 UTC",
+  "taken": "2027-01-01 06:08:12 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 97,
+    "queued": 99,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,6 +29,8 @@
     "10291",
     "10521",
     "10522",
+    "10526",
+    "10527",
     "10447",
     "10488",
     "10493",
@@ -49,7 +51,6 @@
     "10405",
     "10415",
     "10153",
-    "10496",
     "10500",
     "10501",
     "10506",
@@ -59,6 +60,7 @@
     "10510",
     "10511",
     "10523",
+    "10528",
     "10458",
     "10459",
     "10376",
@@ -114,7 +116,6 @@
   ],
   "holds": [
     "10456",
-    "10494",
     "10487",
     "10417",
     "10406",
@@ -126,6 +127,8 @@
     "10437",
     "10404",
     "10291",
+    "10521",
+    "10522",
     "10447",
     "10488",
     "10493",
@@ -145,7 +148,7 @@
     "10238",
     "10405",
     "10415",
-    "10496",
+    "10153",
     "10376",
     "10374",
     "10235",
@@ -164,6 +167,7 @@
     "10262",
     "10332",
     "10452",
+    "10513",
     "9179",
     "9202",
     "9419",
@@ -269,7 +273,6 @@
     "10488": 1,
     "10493": 1,
     "10494": 1,
-    "10496": 2,
     "10497": 3,
     "10498": 3,
     "10500": 2,
@@ -287,7 +290,10 @@
     "10522": 1,
     "10523": 2,
     "10524": 1,
-    "10525": 3
+    "10525": 3,
+    "10526": 1,
+    "10527": 1,
+    "10528": 2
   },
   "waves": [
     [
@@ -323,7 +329,6 @@
       "10460",
       "10487",
       "10494",
-      "10496",
       "10497",
       "10498",
       "10500",
@@ -341,6 +346,9 @@
       "10522",
       "10523",
       "10525",
+      "10526",
+      "10527",
+      "10528",
       "9318",
       "9321",
       "9349",
@@ -1261,7 +1269,9 @@
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
       "outcome": "Run the pickup tests in their own check. Compare identical test names and coverage in full and focused selections. Measure hosted stage times. Stop on a missing or weakened gate.",
-      "holds": [],
+      "holds": [
+        "active · Cloud C"
+      ],
       "files": [
         "checks/donate.test.mjs",
         "checks/donate-pickup.test.mjs",
@@ -1281,7 +1291,7 @@
       "offered": true,
       "title": "Tickets · resume deferred work on the exact release, date, merge or answer",
       "scope": "Ticket deferrals",
-      "outcome": "Check the reader on a missed release and confirm the interval in the guide. The single-pass example still needs a real caller.",
+      "outcome": "Single-hold pass reviewed on #10485. Owner decision pending. Still needs a real caller and missed-pass reporting.",
       "holds": [
         "Awaiting exact return files",
         "PR #10485",
@@ -1548,7 +1558,7 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "Incorporate the completed comparisons. Follow the Intake question in #10470 and the Usage regression in #10491. Keep field claims separate.",
+      "outcome": "Reconcile the completed comparisons, #10470 for Intake and #10513 for Usage. Keep model and field results separate.",
       "holds": [
         "assessment · lead"
       ],
@@ -1605,9 +1615,9 @@
       "offered": true,
       "title": "Request · surface an explicit request to review again after a missed notice",
       "scope": "Review request",
-      "outcome": "Also document paging across changes in WAITS.md. Update the existing review guide for the landed #10503 partial list. Demonstrate the difference between the retained good rows here and the unavailable Inbox view. No new service.",
+      "outcome": "The author reader and #10520 guides landed. Verify installed recovery with two callers and the late answer regression before closing.",
       "holds": [
-        "review · Cloud lead"
+        "assessment · lead"
       ],
       "files": [
         "components/request/examples/REVIEWS.md",
@@ -1725,7 +1735,7 @@
       "offered": true,
       "title": "Runner · recheck the original admission before reporting a saved session result",
       "scope": "Runner recovery",
-      "outcome": "The reader landed in #10442. The host must hold the attempt stable until display. Verify this in a real caller.",
+      "outcome": "The reader and simulated guard landed in #10442 and #10516. Check the real delegate caller in #10526 and keep the operator integration open.",
       "holds": [
         "Awaiting exact return files",
         "assessment · host owner"
@@ -1740,7 +1750,7 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "Carry the two uncovered interruptions into #10461. The review evidence is on the ticket. Preserve the original repair owner.",
+      "outcome": "#10515 covers a lost booking. Verify readback with #10527 and the lost wake under #10461. Keep delivery distinct from a saved message.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -1960,10 +1970,8 @@
       "offered": true,
       "title": "Donate · Let a worker withdraw an unanswered request and safely pick up the next ticket",
       "scope": "Contributor adapter",
-      "outcome": "Withdraw a stale request before the next pickup. Use landed #10490 and #10499 to compare both real callers on one desk through restart. No extra ranking or claim store.",
-      "holds": [
-        "active · Cloud B"
-      ],
+      "outcome": "Resume the parked adapter with its original writer. Verify the return race and both callers against one live desk. Keep public pickup paused.",
+      "holds": [],
       "files": [
         "components/donate/plan.mjs",
         "components/donate/plan.test.mjs",
@@ -1984,28 +1992,6 @@
         "9172": 9701
       },
       "ownerAction": "Maintainer adapter. Use the landed Work Claims read from #10499."
-    },
-    "10496": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10496#issuecomment-8274205581"
-      ],
-      "question": "Do the planner and closure check agree for an open and a closed ticket when the evidence contradicts itself?",
-      "offered": true,
-      "title": "Tickets · Reconcile a no-change report that also lists a merged PR",
-      "scope": "Ticket completion",
-      "outcome": "Reconcile a no-change report with a linked merge before close or delivery. Compare the decision to the existing closure check.",
-      "holds": [
-        "review · Cloud lead"
-      ],
-      "files": [
-        "components/group-tickets/src/decide.ts",
-        "components/group-tickets/src/decide.test.ts"
-      ],
-      "needs": {
-        "9092": 9453,
-        "9093": 9897,
-        "9094": 9897
-      }
     },
     "10497": {
       "question": "Can a mirrored replay put release before return even when one recorder assigned a definite order?",
@@ -2047,7 +2033,7 @@
       "offered": true,
       "title": "Ticket Details · Preserve the first visible line before loading older history",
       "scope": "First page stability",
-      "outcome": "Offer the existing scoped history anchor before the first page-back. Preserve eligibility checks and retest with a burst of new lines.",
+      "outcome": "A fresh complete window may anchor its own eligible row, never one carried from the prior grant or attempt. Retest after an append.",
       "holds": [],
       "files": [
         "components/ticket-details/src/controller.ts",
@@ -2215,7 +2201,9 @@
       "title": "Usage verification · Preserve partial coverage when the retained ticket has no other gap",
       "scope": "Usage model",
       "outcome": "Reconcile the BO-22 model with retained totals after compaction. Run all 144 ticket cases and a wrong version that trusts only the visible row.",
-      "holds": [],
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "docs/formal/BO-22.mts"
       ],
@@ -2247,7 +2235,9 @@
       "title": "Triggers · Let a later finding reach the host when an older one stays held",
       "scope": "Feedback handoff",
       "outcome": "Durably receive F2 on H1 without sending a stale repair. Show an eligible F3 on H2 survives restart and reaches the intended worker once.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/group-triggers/examples/feedback-inbox.mts",
         "components/group-triggers/examples/feedback-inbox.test.mts"
@@ -2267,7 +2257,10 @@
       "title": "Quota Monitor · Share one window freshness rule with local callers",
       "scope": "Quota window status",
       "outcome": "Extract the existing Quota Monitor classification. Show the local helper and the granted reader agree at 299999, 300000 and 300001 ms.",
-      "holds": [],
+      "holds": [
+        "PR #10529",
+        "review · Cloud lead"
+      ],
       "files": [
         "components/group-quota/windows.ts",
         "components/group-quota/windows.test.ts"
@@ -2330,6 +2323,59 @@
         "9144": 9659
       },
       "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
+    },
+    "10526": {
+      "question": "Can a verified result be displayed for a retired session between the final read and the actual consumer?",
+      "offered": true,
+      "title": "Runner · Keep the recovered attempt current until its caller displays the report",
+      "scope": "Recovered report",
+      "outcome": "Use the real recover-only delegate and guard both stores through display. Try retirement during observation and release on exceptions.",
+      "holds": [],
+      "files": [
+        "components/group-runner/examples/recover-report.mts",
+        "components/group-runner/examples/recover-report.test.mts"
+      ],
+      "needs": {
+        "9063": 9497,
+        "10504": 10516
+      }
+    },
+    "10527": {
+      "question": "Can a terminal writer or an earlier receipt hide an unconfirmed later wake on the same attempt?",
+      "offered": true,
+      "title": "Message Delivery · Keep a missed repair visible beside a recovered writer",
+      "scope": "Repair readback",
+      "outcome": "Show a consumed first finding and an unconfirmed second repair beside recovered writer status. Keep missed, absent and conflicting evidence distinct.",
+      "holds": [],
+      "files": [
+        "components/message-delivery/examples/repair-readback.mts",
+        "components/message-delivery/examples/repair-readback.test.mts"
+      ],
+      "needs": {
+        "9063": 9497,
+        "9253": 9902
+      }
+    },
+    "10528": {
+      "question": "Does a whole project joining after the first read look empty, unavailable, or like another project’s workers?",
+      "offered": true,
+      "title": "Dashboard · Show an unread newly visible project as missing in Fleet",
+      "scope": "Fleet dashboard handoff",
+      "outcome": "Join the real Fleet readers to both Dashboard slots. A project that appears mid-read shows one missing gateway and no false empty state.",
+      "holds": [],
+      "files": [
+        "components/dashboard/build-fleet.test.ts"
+      ],
+      "needs": {
+        "9207": 9733,
+        "9208": 9748,
+        "9209": 9747,
+        "9244": 9671,
+        "9245": 9671,
+        "9280": 9681,
+        "9281": 9681,
+        "10495": 10518
+      }
     }
   }
 }

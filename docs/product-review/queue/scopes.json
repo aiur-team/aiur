@@ -176,17 +176,6 @@
     },
     "ownerAction": "Maintainer adapter. Use the landed Work Claims read from #10499."
   },
-  "10496": {
-    "files": [
-      "components/group-tickets/src/decide.ts",
-      "components/group-tickets/src/decide.test.ts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9093": 9897,
-      "9094": 9897
-    }
-  },
   "10497": {
     "files": [
       "components/group-telemetry/examples/invocations.mts",
@@ -387,5 +376,40 @@
       "9144": 9659
     },
     "ownerAction": "Maintainer updates this independent model. No allowance or runtime action."
+  },
+  "10526": {
+    "files": [
+      "components/group-runner/examples/recover-report.mts",
+      "components/group-runner/examples/recover-report.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "10504": 10516
+    }
+  },
+  "10527": {
+    "files": [
+      "components/message-delivery/examples/repair-readback.mts",
+      "components/message-delivery/examples/repair-readback.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "9253": 9902
+    }
+  },
+  "10528": {
+    "files": [
+      "components/dashboard/build-fleet.test.ts"
+    ],
+    "needs": {
+      "9207": 9733,
+      "9208": 9748,
+      "9209": 9747,
+      "9244": 9671,
+      "9245": 9671,
+      "9280": 9681,
+      "9281": 9681,
+      "10495": 10518
+    }
   }
 }
