@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isDeepStrictEqual as same } from 'node:util'
-import { type Batch, type Job, planTeam } from './maintainers.mts'
+import { type Batch, consume, type Job, planTeam } from './maintainers.mts'
 import type { QueuePage } from './queue.mts'
 import { prepareTeam, type Host, type Step } from './team.mts'
 
@@ -87,12 +87,10 @@ export function projectHost(catalog: Catalog, host: ProjectHost) {
    * budgets and limits. The offers are from the start of the pass, so they never contain that use and it counts once, as in the caller's plan.
    */
   const plan = (batch: Batch, wanted: readonly Choice[], skip: ReadonlySet<number>) => {
-    const working = (rows: readonly Choice[]) => batch.offers.filter(row => rows.some(job => job.worker === row.optionId))
-    const used = working([...chosen.values()].filter(job => !wanted.includes(job))).map(({ budget, limits = [] }) => new Set([budget, ...limits.map(({ id }) => id)]))
-    const left = (id: string, count: number | null) => count === null ? null : Math.max(0, count - used.filter(ids => ids.has(id)).length)
+    const left = [...chosen.values()].filter(job => !wanted.includes(job)).reduce((offers, { worker }) => consume(offers, worker), batch.offers)
     return planTeam({
       ...batch, newWork: wanted.filter(job => job.operation === 'code').length,
-      offers: working(wanted).map(row => ({ ...row, slots: left(row.budget, row.slots), limits: row.limits?.map(limit => ({ ...limit, remaining: left(limit.id, limit.remaining) })) })),
+      offers: left.filter(row => wanted.some(job => job.worker === row.optionId)),
       jobs: batch.jobs.map(job => ({ ...job, workers: skip.has(job.number) ? [] : wanted.find(row => row.number === job.number)?.workers ?? job.workers })),
     }, catalog, host.now()).choices
   }

@@ -156,8 +156,11 @@ export function fitStandalone(batch: Batch, atMs: number): Choice | string {
   return { ...job, worker: choice.optionId, gateway: choice.gateway, sample: choice.sampleId, base: batch.revision }
 }
 
-// One assignment per existing session. Consume shared limits across all of its aliases.
-function consume(offers: Host[], worker: string, debits: string[]) {
+/**
+ * One assignment per existing session. Consume shared limits across all of its aliases.
+ * Without the debits of a `place` answer this takes all that the worker's offer names. They are the same here, because no task has a parent grant.
+ */
+export function consume(offers: Host[], worker: string, debits = offers.filter(h => h.optionId === worker).flatMap(h => [h.budget, ...(h.limits ?? []).map(l => l.id)])) {
   const after = (id: string, n: number | null) => n === null || !debits.includes(id) ? n : Math.max(0, n - 1)
   return offers.filter(h => h.optionId !== worker).map(h => ({
     ...h, slots: after(h.budget, h.slots),
