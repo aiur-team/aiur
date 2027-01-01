@@ -2,7 +2,7 @@
 // Recovery, the saved records, the delegate example and SQLite are real. The launch, the worker's owner, the observer and the display are fixtures.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -95,7 +95,7 @@ async function lostCaller(t: TestContext, { files = 2, journal = 'WAL' } = {}) {
     for (const guard of guards) guard.close()
     return screen.map(({ report, saved }) => ({ report, current: saved === before }))
   }
-  return { read, weaker, write, saved, receipt, observation, file: (index: number) => open(paths[index]), launches: () => launches, report: { kind: 'verified', attempt, digest } }
+  return { read, weaker, write, saved, receipt, observation, file: (index: number) => open(paths[index]), dir, paths, snapshot, launches: () => launches, report: { kind: 'verified', attempt, digest } }
 }
 
 for (const layout of [{ files: 2, journal: 'WAL' }, { files: 2, journal: 'DELETE' }, { files: 1, journal: 'WAL' }, { files: 1, journal: 'DELETE' }]) {
@@ -156,4 +156,25 @@ test('an uncertain source, a busy file or lost access withholds the report, and 
   free()
   // Reading again is safe. Nothing was started or saved by any read.
   assert.deepEqual([await job.read(), await job.read(), job.saved(), job.launches()], [stable, stable, before, 1])
+})
+
+test('a reader that cannot write the files gets no lock, so it withholds the report', async t => {
+  for (const layout of [{ files: 2 }, { files: 1 }, { files: 2, journal: 'DELETE' }]) {
+    for (const point of ['observe', 'display'] as const) {
+      const job = await lostCaller(t, layout), root = process.geteuid!() === 0
+      chmodSync(job.dir, 0o755)
+      chmodSync(join(job.snapshot, 'report.txt'), 0o644)
+      for (const name of readdirSync(job.dir)) if (name.includes('.db')) chmodSync(join(job.dir, name), 0o444)
+      // Root can write every file. The writer keeps the connections that it opened before.
+      if (root) process.seteuid!(65534)
+      try { assert.deepEqual(await job.read({ [point]() { job.write('retire session') } }), []) }
+      finally { if (root) process.seteuid!(0) }
+    }
+  }
+})
+
+test('a store that moved while the owner answered is not created again', async t => {
+  const job = await lostCaller(t), [path] = job.paths
+  assert.deepEqual(await job.read({ asked() { renameSync(path, path + '.moved') } }), [])
+  assert.equal(existsSync(path), false)
 })
