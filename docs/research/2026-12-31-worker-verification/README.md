@@ -26,7 +26,7 @@ The two Runner cases in `attempt.test.ts` are ordinary tests. No Runner proof is
 
 SHA-256 at the subject revision. After a change to one of these files, run its driver again and update the row. A changed rule needs a new model first.
 
-**Checked again on 1 January 2027** at [`2eb81228`](https://github.com/aiur-team/aiur/tree/2eb81228d7edc3103e63363f571d8153a76bcc58). All seven files have the same SHA-256. The packed Work Claims archive has the same bytes as at `b6b1c27a`, and both Lean tables have the same bytes as before the drivers changed. The models, comparisons and faulty copies are unchanged. Only the two driver scripts and these pages differ.
+**Checked again on 1 January 2027** at [`2eb81228`](https://github.com/aiur-team/aiur/tree/2eb81228d7edc3103e63363f571d8153a76bcc58). All seven files have the same SHA-256. The packed Work Claims archive has the same bytes as at `b6b1c27a`, and both Lean tables have the same bytes as before the drivers changed. The models, comparisons and faulty copies are unchanged. Only the two driver scripts, the exit code of the Tests replay and these pages differ.
 
 | Rule | Input | SHA-256 |
 | --- | --- | --- |
@@ -54,8 +54,8 @@ The companions show how each faulty copy goes wrong: [Tests](TESTS.md#why-each-c
 ## What it found
 
 - **Shipped code** · No defect shown.
-- **Existing checks** · Three gaps. The earlier comparison and the direct tests missed a version of `assess` that recognises only adjacent repeats. The Runner tests passed without its open transaction check. Without its attempt ID check, the only failure was a type error in one packaged example. Three new cases cover them.
-- **These drivers** · Eight faults, all fixed before this version. They could hide an early failure, accept an empty replay, skip shards, count a crash as a caught fault, or run with a faulty copy missing. Later readings found that both counted theorems without checking names, that one Work Claims shard run twice could replace another, and that the Work Claims driver failed on a relative output folder.
+- **Existing checks** · Three gaps. The earlier comparison and the direct tests missed a version of `assess` that recognises only adjacent repeats. The Runner tests passed without its open transaction check. Without its attempt ID check, the only failure was a type error in one packaged example. Three new cases cover them. Two faulty copies, missing-order-ignored and conflict-in-scope-only, still pass every direct `assess` test. Only the replays in this study and the 25 December study catch them, and neither is a required check.
+- **These drivers** · Nine faults, all fixed before this version. They could hide an early failure, accept an empty replay, skip shards, count a crash as a caught fault, or run with a faulty copy missing. Later readings found that both counted theorems without checking names, that one Work Claims shard run twice could replace another, that the Work Claims driver failed on a relative output folder, and that a faulty Tests copy that crashed after its first differences counted as caught.
 
 ## What it cost
 

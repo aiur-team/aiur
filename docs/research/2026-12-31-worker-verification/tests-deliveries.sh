@@ -57,13 +57,13 @@ weaken adjacent-only history_keeps_each_once 'match seen.find? fun p => decide (
   'absurd (claim ok.scope [ok, red, ok] [ok, red, ok] (by decide)).1 (by decide)'
 [ "$(sort -u "$out/refuted" | wc -l)" = 3 ] || { echo 'not all three weaker rules'; exit 1; }
 
-# The replay must finish, report differences and exit with 1. A crash or a kill is never a detected fault.
+# The replay must finish, report differences and exit with 3. A crash or a kill, at any point, is never a detected fault.
 fault() { # name old new
   mkdir -p "$out/$1/$(dirname "$assess")"
   node "$old/replace.mts" "$components/$assess" "$out/$1/$assess" "$2" "$3"
   local code=0
   node "$here/tests-deliveries.mts" "$out/$1/$assess" "$out/table" > "$out/$1.replay" 2>&1 || code=$?
-  [ "$code" = 1 ] || { echo "$1 was not caught, exit $code"; exit 1; }
+  [ "$code" = 3 ] || { echo "$1 was not caught, exit $code"; exit 1; }
   grep -E '^exhaustive: 191042 comparisons, [1-9][0-9]* differences$' "$out/$1.replay" | sed "s/^/caught $1 · /" | tee -a "$out/caught" | grep . || { cat "$out/$1.replay"; exit 1; }
 }
 same="if (!isDeepStrictEqual(prior, row)) return 'invalid_evidence'"

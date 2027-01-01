@@ -65,4 +65,5 @@ for (let i = 0; i < 100_000; i++) {
   same(sorted(run(deck, again)), sorted(answer), { batch, again })
 }
 console.log('sampled: 100000 shuffles with repeats, ' + accepted + ' accepted batches, ' + (differences - before) + ' differences')
-if (differences) { console.log(first.slice(0, 1500)); process.exitCode = 1 }
+// Node ends a crash with 1, so a difference needs its own code.
+if (differences) { console.log(first.slice(0, 1500)); process.exitCode = 3 }

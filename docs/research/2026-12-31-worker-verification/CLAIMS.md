@@ -15,6 +15,8 @@ The TypeScript is compared with a proved model on a small fixed domain. It is no
 **Limits**
 - Expiry counts from the latest time the store *saved*. If nobody contacts the store after the end and its clock then steps back, the former holder can still write. No successor exists at that point.
 - The model covers the decision inside `commitEffect`, not its wrapper: a write that throws or returns a promise, a destination that changes the answer, or one without `transactEffect`. The replay uses only a well-behaved destination.
+- No theorem says that a release or a transfer ends a generation. That is read from `choose` in the model. Only the replay catches a release that changes nothing. A seen end needs no such step, because it is part of the definition `Over`.
+- The replay never has two live claims at once, because both works want the same file. A package that refuses every second live claim gives 0 differences. The component test `cross-ticket publication scope is all or nothing` catches it.
 - Child grants are not modeled. The replay omits `place`, a changed digest under a used key, the overflow limit and malformed input.
 - The replay uses an in-memory transaction. No database, GitHub destination or crash is tested.
 

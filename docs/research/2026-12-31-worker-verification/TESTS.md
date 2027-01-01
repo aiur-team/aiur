@@ -6,10 +6,12 @@
 
 | Kind | What it says | Limit |
 | --- | --- | --- |
-| Lean, lists of any length | The verdict depends only on which observations arrived. Accepted history holds each one exactly once, in order of arrival. | The model, not the code. One required case, trusted producers and order. |
-| Bounded replay | 191,042 batches of up to four deliveries match in verdict and history. 153,120 of them are refused batches. | Two chosen decks of 20 and 12 observations. |
+| Lean, lists of any length | The verdict depends only on which observations arrived. Accepted history holds each one for the case exactly once and nothing else. No theorem states its order. | The model, not the code. One required case, trusted producers and order. |
+| Bounded replay | 191,042 batches of up to four deliveries match in verdict and history, including the order of arrival. 153,120 of them are refused batches. | Two chosen decks of 20 and 12 observations. |
 | Sample | 100,000 seeded shuffles with repeats give the same verdict and the same history contents as the original batch. | The code is compared with itself. |
 | Faults | For each of 3 weaker rules, Lean proves the named theorem false. The replay catches 8 faulty copies. | Chosen faults. |
+
+**"Counts once" rests on two results.** `redelivery_counts_once` says only that a repeat leaves the verdict unchanged. That the repeat is not kept a second time comes from `history_keeps_each_once` together with the replay.
 
 **An exact repeat means an equal row.** The source refuses the whole batch if two rows with one ID differ at all. The model is less strict in three cases, so its acceptance does not carry over to them:
 
@@ -37,6 +39,8 @@ For the weaker rules, Lean gets an explicit batch and proves the theorem false f
 ## Limits of the comparison
 
 The earlier comparison missed a version that recognises only adjacent repeats. The direct test in `assess.test.ts` now covers that case. Malformed order values, an empty selection, several required cases and deliveries across separate calls are outside the model.
+
+**Order is compared across producers.** A later pass from one producer can override an earlier failure from another. The code and the model both do this, and the study does not judge whether it is right.
 
 **The driver reads `assess.ts` from this checkout, not an installed package.** The same comparison ran once by hand on a package built from this revision and installed offline in an empty project. It matched on all 191,042 batches. The driver does not repeat that step.
 
