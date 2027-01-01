@@ -69,14 +69,15 @@ function setup(t: TestContext, target = gate, shared?: string) {
   const now = { grant: 'grant-1' as string | undefined, served: {} as Partial<Design>, link: undefined as object | undefined }
   const file = ({ version, option }: Design) => path(version + '-' + option)
 
-  function ask(revision: number, change: Partial<Design> = {}) {
-    const designs = rounds[revision - 1].map(({ id: option }): Design => {
+  /** `list` turns the one record for each option into the records of this round. */
+  function ask(revision: number, change: Partial<Design> = {}, list = (designs: Design[]) => designs) {
+    const designs = list(rounds[revision - 1].map(({ id: option }): Design => {
       const text = `<title>round ${revision} ${option}</title>`
       const design = { option, service: 'design', accountRef: 'studio', artifactId: 'designs/' + option, version: 'v' + revision,
         format: 'text/html', sourceRef: `studio-${option}-${revision}`, bytes: text.length, digest: sha(text), ...change }
       writeFileSync(file(design), text)
       return design
-    })
+    }))
     records.set(revision, designs)
     const evidenceHash = evidenceOf(designs)
     assert.equal(typeof request.open(requests, { request_id: 'mock', key: 'ask-' + revision, revision, evidenceHash, question: 'Which one?',
@@ -94,8 +95,8 @@ function setup(t: TestContext, target = gate, shared?: string) {
     return saved.command_id
   }
   /** Ask, answer and point the gate at this round. */
-  function decide(revision: number, review: Review, change?: Partial<Design>) {
-    const link = ask(revision, change)
+  function decide(revision: number, review: Review, change?: Partial<Design>, list?: (designs: Design[]) => Design[]) {
+    const link = ask(revision, change, list)
     now.link = link
     return answer(link, review)
   }
@@ -116,8 +117,13 @@ function setup(t: TestContext, target = gate, shared?: string) {
     return await handOver(target, on, { ...writer, ...change }, db)
   }
   const built = () => existsSync(join(place, 'built')) ? readFileSync(join(place, 'built'), 'utf8').trim().split('\n') : []
+  /** Every handoff that the host saved. */
+  const sent = () => {
+    using db = new DatabaseSync(join(place, 'host.db'))
+    return db.prepare('SELECT count(*) AS n FROM handoffs').get()!.n
+  }
   const lose: Writer['take'] = async (order, path) => { calls.push('take'); return child(place, { order, path }, true) }
-  return { dir, ask, answer, decide, run, built, calls, now, records, file, host, writer, lose }
+  return { dir, ask, answer, decide, run, built, sent, calls, now, records, file, host, writer, lose }
 }
 
 type Env = ReturnType<typeof setup>
@@ -214,6 +220,76 @@ test('a wrong record, a missing grant or replaced bytes hold', async t => {
   await holds(env, 'unavailable')
   writeFileSync(path, good)
   assert.equal((await env.run()).kind, 'consumed')
+})
+
+/** The creator approves only 'two'. The host has one record of it for each number, and the answer does not say which one is meant. */
+function versions(env: Env, tiles: readonly number[], revision = 1, change: Partial<Design> = {}) {
+  return env.decide(revision, both('two'), {}, ([one, two]) => [one, ...tiles.map((n): Design => {
+    const text = `Jump ${n} tiles`, design = { ...two, version: `${revision}.${n}`, bytes: text.length, digest: sha(text), ...change }
+    writeFileSync(env.file(design), text)
+    return design
+  })])
+}
+
+test('two different records for the chosen option hold in both orders, until a new round has one', async t => {
+  const reached: string[] = []
+  for (const tiles of [[2, 3], [3, 2], [2, 2, 3], [2, 3, 2]]) {
+    const env = setup(t)
+    versions(env, tiles)
+    // Request and the gate show one clear approval. Only the records of the host are ambiguous, and the evidence hash covers both.
+    const card = request.read(env.host.reader.requests, 'mock')
+    assert.ok(typeof card === 'object' && card.evidenceHash === evidenceOf(env.records.get(1)!))
+    assert.equal(card.reviewCommand?.review.primary, 'two')
+    assert.deepEqual(readGateReview(gate, env.host.reader), { step: 'build', review: { request_id: 'mock', revision: 1, verdict: 'approved' } })
+    for (let i = 0; i < 2; i++) {
+      const result = await env.run()
+      reached.push('receipt' in result ? tiles + ' built ' + result.receipt.output : tiles + ' ' + result.reason)
+    }
+    assert.deepEqual([env.calls, env.built(), env.sent(), existsSync(join(env.dir, 'writer.db'))], [[], [], 0, false], reached.join())
+
+    // A corrected round is approved. Its reply is lost, and every retry finds the same order.
+    const command_id = versions(env, [3], 2)
+    assert.deepEqual(await env.run({ take: env.lose }), held('unresolved'))
+    const order = orderOf(env, 2, command_id), first = await env.run()
+    assert.deepEqual(first, { kind: 'consumed', order, receipt: { key: keyOf(order), digest: sha('Jump 3 tiles'), bytes: 12, output: 'Built from Jump 3 tiles' } })
+    assert.deepEqual(await env.run(), first)
+    assert.deepEqual([env.calls, env.built(), env.sent()], [['take', 'find'], ['two2'], 1])
+  }
+  assert.deepEqual(reached, ['2,3', '3,2', '2,2,3', '2,3,2'].flatMap(tiles => [tiles + ' ambiguous', tiles + ' ambiguous']))
+})
+
+test('any different field of a second record makes the choice ambiguous, and an exact copy does not', async t => {
+  for (const change of [{ version: 'v2' }, { accountRef: 'other' }, { service: 'other' }, { artifactId: 'other' }, { format: 'image/png' }, { sourceRef: 'other' }, { bytes: 1 }, { digest: sha('other') }]) {
+    const env = setup(t)
+    env.decide(1, both('two'), {}, ([one, two]) => [{ ...two, ...change }, one, two])
+    await holds(env, 'ambiguous')
+  }
+  // Every field is the same, so both records are one file and one key. Nothing is left to choose.
+  const env = setup(t), order = orderOf(env, 1, env.decide(1, both('two'), {}, ([one, two]) => [one, two, { ...two }]))
+  const result = await env.run()
+  assert.ok('receipt' in result)
+  assert.deepEqual([result.order, result.receipt.key, env.calls], [order, keyOf(order), ['take']])
+})
+
+test('only the chosen option must be clear, and the records must be the approved ones first', async t => {
+  const second = ([one, two]: Design[]) => [one, { ...one, version: 'v2' }, two]
+  const other = setup(t), ambiguous = setup(t), liked = setup(t)
+  other.decide(1, both('two'), {}, second)
+  assert.equal((await other.run()).kind, 'consumed')
+  assert.deepEqual(other.built(), ['two1'])
+  // Likes alone still choose nothing.
+  liked.decide(1, both(), {}, second)
+  await holds(liked, 'no primary')
+  ambiguous.decide(1, both('one'), {}, second)
+  await holds(ambiguous, 'ambiguous')
+  // Neither a dropped nor an added record can repair or spoil the round that the creator approved.
+  const [one, copy, two] = ambiguous.records.get(1)!
+  for (const designs of [[one, two], [copy, two], [copy, one, two]]) {
+    ambiguous.records.set(1, designs)
+    await holds(ambiguous, 'version')
+  }
+  other.records.set(1, [...other.records.get(1)!, { ...two, version: 'v2' }])
+  await holds(other, 'version')
 })
 
 test('a record with a wrong length holds although its digest fits', async t => {
