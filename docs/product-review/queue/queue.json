@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.106",
-  "base": "93d4111695f1377b88c85979799b53cd243b5bfc",
-  "taken": "2027-01-01 12:49:01 UTC",
+  "revision": "2027-01-01.107",
+  "base": "e560759ca2b8f2ebe87ca38515ed69b78c67c73f",
+  "taken": "2027-01-01 12:53:17 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 91,
+    "queued": 89,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -30,7 +30,6 @@
     "10689",
     "10698",
     "10697",
-    "10700",
     "10708",
     "10447",
     "10461",
@@ -55,7 +54,6 @@
     "10295",
     "10238",
     "10296",
-    "10415",
     "10153",
     "10544",
     "10559",
@@ -123,7 +121,7 @@
     "10689",
     "10698",
     "10697",
-    "10700",
+    "10708",
     "10447",
     "10461",
     "10488",
@@ -141,19 +139,19 @@
     "9906",
     "10371",
     "10372",
-    "10374",
     "10233",
     "10431",
     "10295",
     "10238",
     "10296",
-    "10415",
     "10153",
     "10544",
     "10559",
     "10634",
     "10696",
     "10701",
+    "10707",
+    "10709",
     "10376",
     "10235",
     "10237",
@@ -253,7 +251,6 @@
     "10412": 1,
     "10413": 1,
     "10414": 1,
-    "10415": 2,
     "10431": 2,
     "10433": 1,
     "10437": 1,
@@ -281,7 +278,6 @@
     "10696": 2,
     "10697": 1,
     "10698": 1,
-    "10700": 1,
     "10701": 2,
     "10707": 2,
     "10708": 1,
@@ -306,7 +302,6 @@
       "10406",
       "10412",
       "10413",
-      "10415",
       "10431",
       "10433",
       "10447",
@@ -328,7 +323,6 @@
       "10696",
       "10697",
       "10698",
-      "10700",
       "10701",
       "10707",
       "10708",
@@ -477,10 +471,6 @@
     [
       "10380",
       "10461"
-    ],
-    [
-      "10405",
-      "10415"
     ],
     [
       "10413",
@@ -639,7 +629,6 @@
       10708
     ],
     "10488": [
-      10700,
       10659
     ],
     "10494": [
@@ -1496,17 +1485,26 @@
       "needs": {}
     },
     "10374": {
-      "question": "Which persisted event distinguishes a requested pause from the actual suspension of this attempt after restart?",
+      "question": "Which event proves the same turn was suspended when a later turn reuses its counter?",
       "offered": true,
       "title": "Runner · distinguish an acknowledged turn pause from a ticket hold or cancellation",
       "scope": "Runner pause",
-      "outcome": "Reconcile B’s frozen five-file draft at f39a5dec. Check a late session ID and an undone turn with guides. No real pause or provider.",
-      "holds": [
-        "Awaiting exact return files",
-        "reserved · Cloud B"
+      "outcome": "Take over the stopped draft once. Check one exact turn after a refused send with saved guides. No real receiver or client.",
+      "holds": [],
+      "files": [
+        "components/group-runner/src/pause.ts",
+        "components/group-runner/src/pause.test.ts",
+        "components/group-runner/package.json",
+        "components/group-runner/examples/README.md",
+        "scripts/packages/cases/turn-pause.handoff.test.mjs"
       ],
-      "files": [],
-      "needs": {}
+      "needs": {
+        "9062": 9483,
+        "9063": 9497,
+        "10417": 10622,
+        "10633": 10662
+      },
+      "ownerAction": "A project writer handles the installed test and Runner package entry. Owner review required for the changed paths."
     },
     "10376": {
       "question": "On an authorized browser replay, which view restores the same project, selected ticket and reading position after a direct link and Back?",
@@ -1556,6 +1554,7 @@
       "outcome": "Compare installed report history in #10696 and host placement in #10710. Separate actual behavior from the bounded model.",
       "holds": [
         "Waiting for #10696, #10710",
+        "Check #10415 handback",
         "assessment · lead"
       ],
       "files": [
@@ -1660,37 +1659,6 @@
       ],
       "files": [],
       "needs": {}
-    },
-    "10415": {
-      "question": "Do the proof and ordinary test cases both distinguish the same ordered list of checks from the same names in a different order?",
-      "offered": true,
-      "title": "Verify · retain the Tests and Work Claims proofs and guard against missed regressions",
-      "scope": "Proof replay",
-      "outcome": "Landed in 93d41116. Reconcile the stopped checkout and rerun verification on trusted V1 before any handback.",
-      "holds": [
-        "assessment · lead"
-      ],
-      "files": [
-        "components/group-testing/src/assess.test.ts",
-        "components/group-runner/src/attempt.test.ts",
-        "docs/research/2026-12-31-worker-verification/README.md",
-        "docs/research/2026-12-31-worker-verification/TESTS.md",
-        "docs/research/2026-12-31-worker-verification/TestsDeliveries.lean",
-        "docs/research/2026-12-31-worker-verification/tests-deliveries.mts",
-        "docs/research/2026-12-31-worker-verification/tests-deliveries.sh",
-        "docs/research/2026-12-31-worker-verification/CLAIMS.md",
-        "docs/research/2026-12-31-worker-verification/claims-fence.lean",
-        "docs/research/2026-12-31-worker-verification/claims-explore.lean",
-        "docs/research/2026-12-31-worker-verification/claims-replay.mjs",
-        "docs/research/2026-12-31-worker-verification/claims-mutate.mjs",
-        "docs/research/2026-12-31-worker-verification/claims-run.sh"
-      ],
-      "needs": {
-        "9063": 9497,
-        "9071": 9874,
-        "9340": 9446
-      },
-      "ownerAction": "Use the retained study only. Publish the proof and two regression tests after independent review of all thirteen files. No changes to the components or required checks."
     },
     "10431": {
       "reports": [
@@ -1861,11 +1829,10 @@
       "offered": true,
       "title": "Scheduler · Select work from the current Build Queue for every worker",
       "scope": "Shared Scheduler",
-      "outcome": "Keep the host comparison paired with #10456. #10700 isolates the project plan debit. After #10659 compare the two real discovery callers.",
+      "outcome": "Shared capacity accounting landed in e560759c. Compare the two discovery callers after #10659 with the host review in #10456 still held.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10700, #10659",
-        "PR #10706",
+        "Waiting for #10659",
         "assessment · integration"
       ],
       "files": [],
@@ -2166,6 +2133,7 @@
       "scope": "Uncertain queue admissions",
       "outcome": "Recheck admission counts through a final bounded empty read on full and short pages. Record the open gap on unavailable evidence. Through 14:41 UTC.",
       "holds": [
+        "PR #10714",
         "active · proof-p1b"
       ],
       "files": [
@@ -2238,30 +2206,6 @@
         "10633": 10662
       }
     },
-    "10700": {
-      "question": "Can a worker with a shared budget also named as a limit be charged twice, or unknown capacity turn into zero without changing the selected workers?",
-      "offered": true,
-      "title": "Scheduler · Reuse the shared budget calculation during the reservation recheck",
-      "scope": "One Scheduler debit",
-      "outcome": "PR #10706 at 64edfe2d is stopped. No parent grant in this comparison. Verify remaining capacities after landing.",
-      "holds": [
-        "PR #10706",
-        "review · project owner"
-      ],
-      "files": [
-        "components/group-scheduler/examples/maintainers.mts",
-        "components/group-scheduler/examples/project-queue.mts",
-        "components/group-scheduler/examples/project-queue.test.mts"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701,
-        "10553": 10594,
-        "10603": 10628,
-        "10671": 10676
-      }
-    },
     "10701": {
       "question": "On reconnect, can a missing receipt on one child trigger another admission or erase a verified outcome on the other?",
       "offered": true,
@@ -2286,8 +2230,10 @@
       "offered": true,
       "title": "Request · Show the same approved options in a saved review and a Build ticket",
       "scope": "Approved review choices",
-      "outcome": "Expose the approved choices once through the Request widget. Let Dashboard read them and preserve its existing labels. Keep feedback separate from approval.",
-      "holds": [],
+      "outcome": "Expose the approved selection once through the Request widget and display it in Dashboard. C reads. Through 14:49 UTC.",
+      "holds": [
+        "active · cloud-g"
+      ],
       "files": [
         "components/request/request-widget/review.ts",
         "components/request/request-service/review.test.ts",
@@ -2307,8 +2253,10 @@
       "offered": true,
       "title": "Triggers · Hold a third repair finding until the same writer reads the second",
       "scope": "Third repair finding",
-      "outcome": "Reopen after the second reservation. Keep the third finding held until the second is read, then let it reach the same active writer once.",
-      "holds": [],
+      "outcome": "Installed third-finding case. H checks both event orders and when the same writer read the earlier notice. Through 14:49 UTC.",
+      "holds": [
+        "active · cloud-d"
+      ],
       "files": [
         "scripts/packages/cases/review-cycle.handoff.test.mjs"
       ],
@@ -2327,8 +2275,10 @@
       "offered": true,
       "title": "Dashboard · Keep the open tab and reading position when refreshing a saved ticket",
       "scope": "Saved ticket position",
-      "outcome": "Retain the tab and reading mark across a manual refresh of the same saved ticket. Keep the existing reset on a lost live subscription or changed opening.",
-      "holds": [],
+      "outcome": "Keep the tab and reading mark on a saved ticket refresh. I checks lost live subscriptions and changed viewers. Through 14:49 UTC.",
+      "holds": [
+        "active · cloud-e"
+      ],
       "files": [
         "components/dashboard/src/build-ticket.ts",
         "components/dashboard/build-ticket-saved-reading.test.ts"
@@ -2383,28 +2333,6 @@
         "components/documentation-site/test/public-site.spec.ts"
       ],
       "packetDigest": "99072c42582d01303677b910ffa5406c91e15c407d75c39473855ba95524dd0d"
-    },
-    {
-      "issue": 10415,
-      "op": "55773f00316436279572018e673fc39809c233903b59c42ef5b048d0d2b16ca3",
-      "generation": "1",
-      "expiresAtMs": 1798808929225,
-      "files": [
-        "components/group-runner/src/attempt.test.ts",
-        "components/group-testing/src/assess.test.ts",
-        "docs/research/2026-12-31-worker-verification/CLAIMS.md",
-        "docs/research/2026-12-31-worker-verification/README.md",
-        "docs/research/2026-12-31-worker-verification/TESTS.md",
-        "docs/research/2026-12-31-worker-verification/TestsDeliveries.lean",
-        "docs/research/2026-12-31-worker-verification/claims-explore.lean",
-        "docs/research/2026-12-31-worker-verification/claims-fence.lean",
-        "docs/research/2026-12-31-worker-verification/claims-mutate.mjs",
-        "docs/research/2026-12-31-worker-verification/claims-replay.mjs",
-        "docs/research/2026-12-31-worker-verification/claims-run.sh",
-        "docs/research/2026-12-31-worker-verification/tests-deliveries.mts",
-        "docs/research/2026-12-31-worker-verification/tests-deliveries.sh"
-      ],
-      "packetDigest": "1bbc2700a2cef9c854c0207f2520d9135757b7f1c54061a8c4bf977346cdd08b"
     },
     {
       "issue": 10674,
@@ -2488,6 +2416,40 @@
         "components/merge-queue/src/admission-holds.ts"
       ],
       "packetDigest": "aee84e1b3d4639b98038f208a5dae5ae49513f3ffbcee5c2f02d7c854ab799c1"
+    },
+    {
+      "issue": 10708,
+      "op": "d5bf48a9c5ea47d7efa60bc5e819acadcc7407e341502e51ce321c626bce3faf",
+      "generation": "1",
+      "expiresAtMs": 1798814980658,
+      "files": [
+        "scripts/packages/cases/review-cycle.handoff.test.mjs"
+      ],
+      "packetDigest": "7726f02828857381feb6a911ab06a61e8de2837a4c93a63cb63ff623de4fd0e8"
+    },
+    {
+      "issue": 10707,
+      "op": "8ca01d21fcef11d4e35e84d94b9cff70ddc9b4399c4aaf17d1a8dc37a2310f6b",
+      "generation": "1",
+      "expiresAtMs": 1798814981029,
+      "files": [
+        "components/dashboard/build-ticket-request.test.ts",
+        "components/dashboard/src/build-ticket-request.ts",
+        "components/request/request-service/review.test.ts",
+        "components/request/request-widget/review.ts"
+      ],
+      "packetDigest": "ed0d5cea0f7713647c3f6c1546ad3bb309d1ab72368e637f9b79c77f64863f56"
+    },
+    {
+      "issue": 10709,
+      "op": "c4d1da7528dbde03a0287ca9e04dcdcfad4a1d6b54590d52d100cefe37c26806",
+      "generation": "1",
+      "expiresAtMs": 1798814981276,
+      "files": [
+        "components/dashboard/build-ticket-saved-reading.test.ts",
+        "components/dashboard/src/build-ticket.ts"
+      ],
+      "packetDigest": "1fffa2137182c92b3ad92d244e93f8961bf017b08a9b6251f5d97e18241edd6a"
     }
   ]
 }

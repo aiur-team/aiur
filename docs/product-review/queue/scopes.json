@@ -24,6 +24,22 @@
       "9093": 9897
     }
   },
+  "10374": {
+    "files": [
+      "components/group-runner/src/pause.ts",
+      "components/group-runner/src/pause.test.ts",
+      "components/group-runner/package.json",
+      "components/group-runner/examples/README.md",
+      "scripts/packages/cases/turn-pause.handoff.test.mjs"
+    ],
+    "needs": {
+      "9062": 9483,
+      "9063": 9497,
+      "10417": 10622,
+      "10633": 10662
+    },
+    "ownerAction": "A project writer handles the installed test and Runner package entry. Owner review required for the changed paths."
+  },
   "10376": {
     "files": [
       "components/dashboard/examples/NAVIGATION.md"
@@ -68,29 +84,6 @@
       "10607": 10611
     },
     "ownerAction": "A project worker takes the stopped draft once. Keep the Integration note scoped to the two settlement reports. The parent stays open for the installed caller and mixed readers."
-  },
-  "10415": {
-    "files": [
-      "components/group-testing/src/assess.test.ts",
-      "components/group-runner/src/attempt.test.ts",
-      "docs/research/2026-12-31-worker-verification/README.md",
-      "docs/research/2026-12-31-worker-verification/TESTS.md",
-      "docs/research/2026-12-31-worker-verification/TestsDeliveries.lean",
-      "docs/research/2026-12-31-worker-verification/tests-deliveries.mts",
-      "docs/research/2026-12-31-worker-verification/tests-deliveries.sh",
-      "docs/research/2026-12-31-worker-verification/CLAIMS.md",
-      "docs/research/2026-12-31-worker-verification/claims-fence.lean",
-      "docs/research/2026-12-31-worker-verification/claims-explore.lean",
-      "docs/research/2026-12-31-worker-verification/claims-replay.mjs",
-      "docs/research/2026-12-31-worker-verification/claims-mutate.mjs",
-      "docs/research/2026-12-31-worker-verification/claims-run.sh"
-    ],
-    "needs": {
-      "9063": 9497,
-      "9071": 9874,
-      "9340": 9446
-    },
-    "ownerAction": "Use the retained study only. Publish the proof and two regression tests after independent review of all thirteen files. No changes to the components or required checks."
   },
   "10456": {
     "files": [
@@ -315,21 +308,6 @@
     "needs": {
       "9063": 9497,
       "10633": 10662
-    }
-  },
-  "10700": {
-    "files": [
-      "components/group-scheduler/examples/maintainers.mts",
-      "components/group-scheduler/examples/project-queue.mts",
-      "components/group-scheduler/examples/project-queue.test.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701,
-      "10553": 10594,
-      "10603": 10628,
-      "10671": 10676
     }
   },
   "10701": {
