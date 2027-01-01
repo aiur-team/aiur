@@ -55,9 +55,17 @@ test('a complete record names the checkout, the revision, the selection, the com
   assert.deepEqual(clean, { ran: true, checkout: root, command: commandOf(check), work: workDigest({ 'work.ts': ordinary['work.ts'] }), gaps: [], state: 'complete',
     reads: ['case.test.ts', 'data.json', 'package.json', 'work.ts'], revision: { base, head: base, tree: git('rev-parse', 'HEAD^{tree}'), clean: true }, selection: ['case.test.ts'] })
   // Unusual names are ordinary files, for an import and for a require.
-  const names = { '100%.json': '[1]', 'a%20b.json': '[2]', 'c d.mjs': 'export const ok = true' }
-  const odd = await project(t, { ...names, ...body("import { createRequire } from 'node:module'\nconst load = createRequire(import.meta.url)\nassert.deepEqual([load('./100%.json'), load('./a%20b.json'), (await import('./c%20d.mjs?again')).ok], [[1], [2], true])\n") }).record()
+  const names = { '100%.json': '[1]', 'a%20b.json': '[2]', 'a%2fb.json': '[3]', 'a%ff.json': '[4]', 'c d.mjs': 'export const ok = true' }
+  const odd = await project(t, { ...names, ...body("import { createRequire } from 'node:module'\nconst load = createRequire(import.meta.url)\nassert.deepEqual([...['100%', 'a%20b', 'a%2fb', 'a%ff'].map(name => load('./' + name + '.json')[0]), (await import('./c%20d.mjs?again')).ok], [1, 2, 3, 4, true])\n") }).record()
   assert.deepEqual([odd.gaps, odd.reads], [[], [...Object.keys(names), 'case.test.ts', 'package.json', 'work.ts'].sort()])
+  // A manifest that the check looks up is a read too.
+  const sub = { 'sub/package.json': '{}', 'sub/a.mjs': '' }
+  const looked = await project(t, { ...sub, ...body("import { findPackageJSON } from 'node:module'\nassert.ok(findPackageJSON('./sub/a.mjs', import.meta.url))\n") }).record()
+  assert.deepEqual([looked.gaps, looked.reads], [[], ['case.test.ts', 'package.json', 'sub/a.mjs', 'sub/package.json', 'work.ts']])
+  // A branch name is resolved once, and only the full commit is saved.
+  git('branch', 'start')
+  assert.deepEqual((await record({ base: 'start' })).revision, clean.revision)
+  await assert.rejects(record({ base: 'missing' }))
   // An assigned file may change, and then the record is about the new text.
   write('work.ts', 'export const value = 1 // better\n')
   const edited = await record()
@@ -77,14 +85,14 @@ test('everything that the record cannot account for is a gap, although every tes
     [body("fs.readdirSync('.')\n"), /^folder \.$/],
     [body("fs.existsSync('later.json')\n"), /^absent later\.json$/],
     [body("fs.readFileSync(process.execPath)\n"), /^outside the checkout: /],
-    [body("import { spawnSync } from 'node:child_process'\nspawnSync(process.execPath, ['-e', ''])\n"), /^program node$/],
-    [body("import { Worker } from 'node:worker_threads'\nawait new Worker('', { eval: true }).terminate()\n"), /^worker thread$/],
+    [body("import { spawnSync } from 'node:child_process'\ntry { spawnSync(process.execPath, ['-e', '']) } catch {}\n"), /^program node$/],
+    [body("import { Worker } from 'node:worker_threads'\ntry { await new Worker('', { eval: true }).terminate() } catch {}\n"), /^worker thread$/],
     [body("await fetch('http://127.0.0.1:59999').catch(() => {})\n"), /^network$/],
     [body("import { DatabaseSync } from 'node:sqlite'\nnew DatabaseSync(':memory:').exec(\"ATTACH ':memory:' AS more\")\n"), /^attached database$/],
     [body("import { DatabaseSync } from 'node:sqlite'\ntry { new DatabaseSync('other.txt').exec('SELECT 1') } catch {}\n"), /^undeclared other\.txt$/],
-    [body("import { execFile } from 'node:child_process'\nimport { promisify } from 'node:util'\nawait promisify(execFile)(process.execPath, ['-e', ''])\n"), /^program node$/],
+    [body("import { execFile } from 'node:child_process'\nimport { promisify } from 'node:util'\ntry { await promisify(execFile)(process.execPath, ['-e', '']) } catch {}\n"), /^program node$/],
     [body("import { promisify } from 'node:util'\nassert.equal(await promisify(fs.exists)('other.txt'), true)\n"), /^undeclared other\.txt$/],
-    [body("import { ChildProcess } from 'node:child_process'\nnew ChildProcess().spawn({ file: process.execPath, args: ['node', '-e', ''] })\n"), /^program node$/],
+    [body("import { ChildProcess } from 'node:child_process'\ntry { new ChildProcess().spawn({ file: process.execPath, args: ['node', '-e', ''] }) } catch {}\n"), /^program node$/],
     [body("await import('./later.mjs').catch(() => {})\n"), /^absent later\.mjs$/],
     [body("import { createRequire } from 'node:module'\ntry { createRequire(import.meta.url).resolve('./later.cjs') } catch {}\n"), /^absent later\.cjs$/],
     [body("import { createRequire } from 'node:module'\ncreateRequire(import.meta.url)('./data')\n"), /^short module name data$/],
@@ -93,6 +101,9 @@ test('everything that the record cannot account for is a gap, although every tes
     [body("process.setSourceMapsEnabled(true)\n"), /^source maps$/],
     [body("import module from 'node:module'\nmodule.setSourceMapsSupport(true)\n"), /^source maps$/],
     [body("try { fs.unlinkSync('later.json') } catch {}\n"), /^absent later\.json$/],
+    [body("import dns from 'node:dns'\nawait dns.promises.lookup('localhost').catch(() => {})\n"), /^network$/],
+    [body("try { fs.utimesSync('later.json', 1, 1) } catch {}\n"), /^absent later\.json$/],
+    [body("process.chdir('.')\n"), /^folder \.$/],
     // The edit is taken back, but the file was another one while the test read it.
     [body("const text = fs.readFileSync('data.json')\nfs.writeFileSync('data.json', '[2]')\nfs.writeFileSync('data.json', text)\n"), /^changed during the check data\.json$/],
     [body("fs.writeFileSync('work.ts', 'export const value = 2')\n"), /^the checkout changed during the check$/],
@@ -114,6 +125,20 @@ test('everything that the record cannot account for is a gap, although every tes
   const fresh = project(t, body("const text = fs.readFileSync('new.json')\nfs.writeFileSync('new.json', '[2]')\nfs.writeFileSync('new.json', text)\n"))
   fresh.write('new.json', '[1]')
   assert.deepEqual((await fresh.record({ files: ['work.ts', 'new.json'] })).gaps, ['changed during the check new.json'])
+  // A loader gets a thread of its own, where nothing is watched. Node refuses it, so it reads nothing and writes nothing.
+  const loader = { 'loader.mjs': "import fs from 'node:fs'\nfs.writeFileSync('ran.txt', fs.readFileSync('other.txt'))\n" }
+  const threaded = await project(t, { ...loader, ...body("import { register } from 'node:module'\ntry { register('./loader.mjs', import.meta.url) } catch {}\n") }).record()
+  assert.deepEqual([threaded.state, threaded.gaps], ['incomplete', ['loader thread']])
+  // A start that the recorder does not know by name fails all the same.
+  const unknown = await project(t, body("const { WASI } = process.getBuiltinModule('node:wasi')\nnew WASI({ version: 'preview1' })\n")).record()
+  assert.equal(unknown.state, 'failed')
+  // A link inside the project decides which file is read.
+  const linkedData = project(t, body("fs.readFileSync('link.json')\nawait import('./link.mjs')\n"))
+  linkedData.write('real.mjs', '')
+  for (const [to, from] of [['data.json', 'link.json'], ['real.mjs', 'link.mjs']]) symlinkSync(to, join(linkedData.root, from))
+  linkedData.git('add', '.')
+  linkedData.git('commit', '-qm', 'links')
+  assert.deepEqual((await linkedData.record({ base: 'HEAD' })).gaps, ['link link.json', 'link link.mjs'])
   // The record names the real file behind a link, so the chosen name was never read.
   const linked = project(t, { 'case.test.ts': null, 'real.test.ts': start + passing })
   symlinkSync('real.test.ts', join(linked.root, 'case.test.ts'))

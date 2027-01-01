@@ -62,8 +62,10 @@ const stampsOf = (root: string, files: readonly string[]) => new Map([...files, 
   .map(path => [path, lstatSync(join(root, path), { bigint: true, throwIfNoEntry: false })?.ctimeNs]))
 
 /** Everything that Git can tell about this checkout, also edits that nobody committed. */
-function stateOf(root: string, base: string) {
+function stateOf(root: string, asked: string) {
   const list = (...args: string[]) => git(root, ...args).split('\0').filter(Boolean)
+  // A branch moves, and a short name can become unclear. Only the full commit is compared and saved.
+  const base = git(root, 'rev-parse', '--verify', '--end-of-options', asked + '^{commit}').trim()
   const changed = [...new Set([...list('diff', '--name-only', '--no-renames', '-z', base), ...list('ls-files', '--others', '--exclude-standard', '-z')])].sort()
   const digests = changed.map(path => {
     const found = lstatSync(join(root, path), { throwIfNoEntry: false })
@@ -93,7 +95,9 @@ async function runFile(root: string, file: string, limitMs: number): Promise<Run
   try {
     if (scratch.startsWith(root + sep)) return { reads: [], gaps: ['the scratch folder is inside the checkout'] }
     writeFileSync(log, '')
-    const child = spawn(process.execPath, ['--import', recorder, '--test-reporter=tap', join(root, file)], { cwd: root, timeout: limitMs, killSignal: 'SIGKILL',
+    // Node itself refuses programs, threads, native code and WASI. So an unseen start ends in an error, never in a complete record.
+    const limits = ['--permission', '--allow-fs-read=*', '--allow-fs-write=*']
+    const child = spawn(process.execPath, [...limits, '--import', recorder, '--test-reporter=tap', join(root, file)], { cwd: root, timeout: limitMs, killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'ignore'], env: { HOME: scratch, TMPDIR: scratch, AIUR_CHECK_READS: log, AIUR_CHECK_ROOT: root, AIUR_CHECK_SCRATCH: scratch } })
     let output = ''
     child.stdout.setEncoding('utf8').on('data', (text: string) => { if (output.length < maxOutput) output += text })
@@ -124,7 +128,7 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
   root: string, base: string, files: readonly string[], workDigest: (work: Work) => string, declared: (work: Work, root: string) => Declared, limitMs?: number
 }): Promise<Checks> {
   const checkout = realpathSync(root), command = commandOf(check)
-  const stamps = stampsOf(checkout, files), before = stateOf(checkout, base), work = readWork(checkout, files), isDeclared = declared(work, checkout)
+  const stamps = stampsOf(checkout, files), before = stateOf(checkout, base), { base: start } = before.revision, work = readWork(checkout, files), isDeclared = declared(work, checkout)
   const reads = new Set<string>(), gaps = new Set<string>()
   if (!check.files.length) gaps.add('no test selected')
   for (const path of before.changed) if (!files.includes(path)) gaps.add('another changed file ' + path)
@@ -144,7 +148,7 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
   // An edit that somebody took back meanwhile still leaves another stamp.
   const after = stampsOf(checkout, files)
   for (const path of reads) if (stamps.get(path) !== after.get(path)) gaps.add('changed during the check ' + path)
-  if (!isDeepStrictEqual(before, stateOf(checkout, base)) || !isDeepStrictEqual(work, readWork(checkout, files)) || command !== commandOf(check)) gaps.add('the checkout changed during the check')
+  if (!isDeepStrictEqual(before, stateOf(checkout, start)) || !isDeepStrictEqual(work, readWork(checkout, files)) || command !== commandOf(check)) gaps.add('the checkout changed during the check')
   return { ran: true, checkout, command, work: workDigest(work), reads: [...reads].sort(), gaps: [...gaps].sort(),
     state: failed ? 'failed' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection: [...check.files] }
 }
@@ -152,7 +156,7 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
 /** Say on purpose that no check has run. Name everything earlier that nobody can account for. */
 export const notYet = (unaccounted: string[] = []): Checks => ({ ran: false, unaccounted, state: 'none' })
 
-/** Keep the record private and whole. Delete the old one before a new check, so that an interrupted run leaves none. */
+/** Keep the record private and whole. Delete the old one before a new check, so that an interrupted run does not leave an earlier answer. */
 export function saveChecks(file: string, checks: Checks) {
   const draft = file + '.tmp'
   rmSync(draft, { force: true })
