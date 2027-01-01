@@ -142,7 +142,7 @@ test('200 settled records before one missing receipt: empty pages stay incomplet
   const { pages, keys, last } = walk(w.view('S1'))
   assert.deepEqual([pages.length, keys, last.complete, last.seen, last.examined], [5, ['late'], true, 201, 1])
   assert.deepEqual(pages.slice(0, 4).map(page => page.complete), [false, false, false, false])
-  for (const visit of [1, 7, 200, 201, 500]) assert.deepEqual(walk(w.view('S1'), { visit, rows: 1 }).keys, ['late'])
+  for (const visit of [1, 7, 200, 201, 202, 500]) assert.deepEqual(walk(w.view('S1'), { visit, rows: 1 }).keys, ['late'])
 })
 
 test('the row limit stops before the next hold and loses none', async t => {
@@ -154,7 +154,7 @@ test('the row limit stops before the next hold and loses none', async t => {
   for (const rows of [1, 2, 3, 4, 9]) for (const visit of [1, 2, 3, 9]) {
     const { pages, keys, last } = walk(w.view('S'), { visit, rows })
     assert.deepEqual(keys, ['a', 'b', 'c', 'd'])
-    assert.ok(pages.every(page => page.holds.length <= rows && page.examined <= visit && page.examined > 0))
+    assert.ok(pages.every((page, i) => page.holds.length <= rows && page.examined <= visit && (page.examined > 0 || i === pages.length - 1)))
     assert.deepEqual([last.complete, last.seen], [true, 5])
   }
   // Records without a hold can still follow the last one that fits.
@@ -170,9 +170,9 @@ test('a late observation never mixes into a pinned pass. The next pass shows it'
   await w.resume(intent => intent.key === 'open' ? entry('E2')(intent) : undefined)
   await w.send('new', [3], lost)
   w.pin('S2')
-  // The old snapshot is finished as it was.
-  const second = admissionHolds(view, one, first.next)
-  assert.deepEqual([second.holds.map(hold => hold.key), second.complete], [['open'], true])
+  // The old snapshot is finished as it was. The last read finds nothing behind it.
+  const second = admissionHolds(view, one, first.next), end = admissionHolds(view, one, second.next)
+  assert.deepEqual([second.holds.map(hold => hold.key), second.complete, end.holds, end.complete], [['open'], false, [], true])
   // The fresh receipt ends its own gap only.
   assert.deepEqual(walk(w.view('S2')).keys, ['new'])
   // A cursor of the old view does not fit the new one, and a dropped snapshot is no empty list.
@@ -231,11 +231,10 @@ test('missing, cut or damaged input is never a complete answer', async t => {
   assert.deepEqual(gap(fake([], { size: 9 }), cut.next), ['records missing', 0, true])
   assert.deepEqual(gap(fake([], { size: 1 })), ['records missing', 0, true])
   for (const read of [() => undefined, () => { throw Error('busy') }, () => 'rows' as never, () => null as never]) assert.deepEqual(gap(fake([], { read })), ['unreadable', 0, true])
-  // More than asked for, one record twice, the page before, and more than the snapshot has.
+  // More than asked for, one record twice, and the page before.
   assert.deepEqual(gap(fake(rows), undefined, { visit: 1, rows: 1 }), ['unreadable', 0, true])
   assert.deepEqual(gap(fake([b, b])), ['unreadable', 0, true])
   assert.deepEqual(gap(fake(rows, { size: 9 }), cut.next), ['unreadable', 0, true])
-  assert.deepEqual(gap(fake(rows, { size: 1 })), ['unreadable', 0, true])
   // One record is too large for the host. A smaller page still reaches what is before it.
   const large = w.view('S'), read = large.read
   large.read = (after, max) => after === 'a' || max > 1 ? undefined : read(after, max)
@@ -274,6 +273,76 @@ test('missing, cut or damaged input is never a complete answer', async t => {
   }
 })
 
+/** A snapshot of uncertain records that says this size, whatever it really has. */
+function sized(n: number, size: number | undefined) {
+  const w = { reads: [] as number[], asked: [] as number[] }
+  const rows = Array.from({ length: n }, (_, i) => ['k' + i, { observation: { kind: 'uncertain', intent: { key: 'k' + i, provider: 'native', generation: 1, ...target, base: 'B', policyRev: 'P', members: [{ pr: i + 1, head: 'h' }] } } }] as const)
+  const view = fake([], { size, read(after, max) {
+    const at = after === undefined ? 0 : Number(after.slice(1)) + 1, page = rows.slice(at, at + max)
+    w.reads.push(page.length)
+    w.asked.push(max)
+    return page as never
+  } })
+  return { ...w, view, keys: rows.map(([key]) => key) }
+}
+
+test('a size that is one too small never completes, also where a page ends exactly there', () => {
+  // 5 records, size 4, 2 per call: the second page is full and reaches the size. The third read finds the fifth record.
+  const five = sized(5, 4), { pages, keys } = walk(five.view, { visit: 2, rows: 9 })
+  assert.deepEqual(pages.map(({ seen, complete, gap }) => [seen, complete, gap]), [[2, false, undefined], [4, false, undefined], [5, false, 'more records than size']])
+  assert.deepEqual([keys, five.reads], [five.keys, [2, 2, 1]])
+  // The same cursor at the end finds it again.
+  assert.deepEqual(admissionHolds(five.view, { visit: 2, rows: 9 }, pages[1].next), pages[2])
+  for (const n of [1, 2, 3, 4, 5, 6]) for (const visit of [1, 2, n - 1, n, n + 1].filter(Boolean)) {
+    const short = sized(n, n - 1), { last, pages } = walk(short.view, { visit, rows: 9 })
+    assert.deepEqual([last.complete, last.gap, last.next], [false, 'more records than size', undefined], n + ' records, ' + visit + ' per call')
+    assert.ok(pages.every(page => !page.complete))
+    // The row limit loses no hold before the size is passed.
+    const narrow = walk(short.view, { visit, rows: 1 })
+    assert.deepEqual([narrow.keys.slice(0, n - 1), narrow.last.gap], [short.keys.slice(0, n - 1), 'more records than size'])
+  }
+})
+
+test('limit: a host that returns a short page before the end and a size that is too small', () => {
+  // Both are against the contract of the view. Nothing in one read shows the fifth record.
+  const five = sized(5, 4), { read } = five.view
+  const { last, keys } = walk({ ...five.view, read: (after, max) => read(after, Math.min(max, 2)) }, { visit: 3, rows: 9 })
+  assert.deepEqual([last.complete, last.seen, keys.length], [true, 4, 4])
+  // With the right size the same short pages lose nothing. Without a size they are never complete.
+  for (const size of [5, undefined]) {
+    const open = walk({ ...five.view, size, read: (after, max) => read(after, Math.min(max, 2)) }, { visit: 3, rows: 9 })
+    assert.deepEqual([open.keys, open.last.complete], [five.keys, size === 5])
+  }
+})
+
+test('the exact size completes, after one more bounded read if the last page was full', () => {
+  for (const [n, visit, reads] of [[4, 2, [2, 2, 0]], [5, 2, [2, 2, 1]], [3, 1, [1, 1, 1, 0]], [3, 3, [3, 0]], [3, 4, [3]], [0, 1, [0]]] as const) {
+    const exact = sized(n, n), { pages, keys, last } = walk(exact.view, { visit, rows: 9 })
+    assert.deepEqual([keys, last.complete, last.seen, last.next, last.gap], [exact.keys, true, n, undefined, undefined])
+    // One read per call, never for more than the limit.
+    assert.deepEqual([exact.reads, exact.asked], [reads, reads.map(() => visit)])
+    assert.equal(pages.length, reads.length)
+  }
+  // The row limit is reached on the last record, in a full page and in a short one.
+  for (const [visit, calls] of [[3, 2], [4, 1]]) {
+    const { pages, keys } = walk(sized(3, 3).view, { visit, rows: 3 })
+    assert.deepEqual([pages.length, keys.length, pages.at(-1)!.complete], [calls, 3, true])
+  }
+  // The cursor at the end can be repeated.
+  const exact = sized(2, 2), { next } = admissionHolds(exact.view, { visit: 2, rows: 9 }), end = admissionHolds(exact.view, { visit: 2, rows: 9 }, next)
+  assert.deepEqual(end, { snapshot: 'S', holds: [], examined: 0, seen: 2, complete: true })
+  assert.deepEqual(admissionHolds(exact.view, { visit: 2, rows: 9 }, next), end)
+})
+
+test('a size that is too large, and one of zero with a record, stay open', () => {
+  for (const visit of [1, 2, 3, 4, 5]) {
+    const { last, keys } = walk(sized(4, 5).view, { visit, rows: 9 })
+    assert.deepEqual([keys.length, last.complete, last.gap], [4, false, 'records missing'])
+  }
+  const { last, keys } = walk(sized(1, 0).view, limits)
+  assert.deepEqual([keys, last.complete, last.gap], [['k0'], false, 'more records than size'])
+})
+
 test('without a known size the holds are listed, and the answer is never complete', async t => {
   const w = setup(t)
   await w.send('a', [1], entry('E1'))
@@ -300,8 +369,8 @@ test('limits and cursors that do not fit are refused before anything is read', a
     assert.equal(admissionHolds(w.view('S'), bounds).gap, 'invalid request')
   for (const patch of [{ id: ' ' }, { target: { repo: '', branch: 'main' } }, { target: { repo: 'o/r', branch: '' } }]) assert.equal(admissionHolds(w.view('S', patch), one).gap, 'invalid request')
   const edit = (at: number, value: unknown) => JSON.stringify(Object.assign([...place], { [at]: value }))
-  // At the end and past it. The last page gives no cursor, so nobody was given these.
-  for (const cursor of ['', '{}', 'null', '[]', 'x', edit(4, 3), edit(4, 9), edit(4, 0), edit(4, 1.5), edit(5, ''), edit(3, 0), edit(6, 'more')]) assert.equal(admissionHolds(w.view('S'), one, cursor).gap, 'invalid request', cursor)
+  // No cursor of this function, and a place past the end.
+  for (const cursor of ['', '{}', 'null', '[]', 'x', edit(4, 4), edit(4, 9), edit(4, 0), edit(4, 1.5), edit(5, ''), edit(3, 0), edit(6, 'more')]) assert.equal(admissionHolds(w.view('S'), one, cursor).gap, 'invalid request', cursor)
   for (const cursor of [edit(0, 'T'), edit(1, 'o/other'), edit(2, 'next'), edit(3, 4), edit(3, null)]) assert.equal(admissionHolds(w.view('S'), one, cursor).gap, 'snapshot changed', cursor)
   assert.equal(w.calls.read, 0)
   // A key that the snapshot does not have.

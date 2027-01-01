@@ -12,11 +12,12 @@ export type HoldView = {
   id: string, target: Target
   /**
    * All records of this snapshot, the finished ones too. Leave it out if it is unknown. Then no page is ever complete.
-   * If it is too small, a page that ends exactly there is wrongly `complete`. For example, 5 records with size 4, 2 per call.
+   * It must come from the same snapshot. A record beyond it leaves the list open.
    */
   size?: number
   /**
    * Read at most `max` records that follow this key, or the first ones without a key. Never read the rest to answer.
+   * Fewer than `max` must mean that none follow. With `size` records seen, the list then ends without another read.
    * Return undefined if the snapshot is gone, the key is not in it or a record cannot be returned. Never leave one out.
    */
   read(after: string | undefined, max: number): readonly (readonly [key: string, row: Pick<Saved, 'observation'>])[] | undefined
@@ -42,13 +43,14 @@ export type AdmissionHold = {
  * It says nothing about landings. `examined` counts this page, and `seen` all pages up to this one.
  */
 export type HoldPage = { snapshot: string, holds: AdmissionHold[], examined: number, seen: number, complete: boolean
-  /** Pass it on unchanged for the next page. The same one returns the same page again. */
+  /** Pass it on unchanged for the next page, which can be empty: after a full page, one more read shows that nothing follows. The same one returns the same page again. */
   next?: string
   /**
    * Why the list stays incomplete. Only `size unknown` can come with `next`. After `snapshot changed`, start again without a cursor.
    * The holds before a `damaged record` are listed, and nothing behind it is. `seen` gives its place: the record after that many.
+   * With `more records than size`, the size or the snapshot is wrong. What was read up to there is listed.
    */
-  gap?: 'invalid request' | 'snapshot changed' | 'unreadable' | 'records missing' | 'damaged record' | 'size unknown'
+  gap?: 'invalid request' | 'snapshot changed' | 'unreadable' | 'records missing' | 'damaged record' | 'size unknown' | 'more records than size'
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
@@ -60,7 +62,7 @@ type Place = { id: string, repo: string, branch: string, size: number | null, se
 function decode(cursor: string): Place | undefined {
   try {
     const [id, repo, branch, size, seen, after, ...more] = JSON.parse(cursor)
-    if ([id, repo, branch, after].every(text) && !more.length && count(seen, 1) && (size === null || (count(size, 1) && seen < size)))
+    if ([id, repo, branch, after].every(text) && !more.length && count(seen, 1) && (size === null || (count(size, 1) && seen <= size)))
       return { id, repo, branch, size, seen, after }
   } catch { /* Not one of these cursors. */ }
 }
@@ -103,9 +105,8 @@ export function admissionHolds(view: HoldView, { visit, rows }: { visit: number,
   if (view.id !== id) return stop('snapshot changed')
   if (!Array.isArray(page)) return stop('unreadable')
   const keys = new Set(page.map(item => item?.[0]))
-  // More than asked for, a repeated record or more than the snapshot has: this is not the page that follows.
-  if (page.length > visit || keys.size < page.length || (place && keys.has(place.after)) || (known !== null && start + page.length > known))
-    return stop('unreadable')
+  // More than asked for or a repeated record: this is not the page that follows.
+  if (page.length > visit || keys.size < page.length || (place && keys.has(place.after))) return stop('unreadable')
 
   let last = place?.after
   for (const item of page) {
@@ -116,7 +117,10 @@ export function admissionHolds(view: HoldView, { visit, rows }: { visit: number,
     last = item[0]
     examined++
   }
-  const seen = start + examined, complete = seen === known
+  const seen = start + examined
+  if (known !== null && seen >= known && start + page.length > known) return stop('more records than size')
+  // A full page can hide a record behind it, also where the size says that it is the last one.
+  const complete = seen === known && page.length < visit
   if (!examined && !complete) return stop(known === null ? 'size unknown' : 'records missing')
   return { snapshot: id, holds, examined, seen, complete, ...(!complete && { next: JSON.stringify([id, repo, branch, known, seen, last]) }),
     ...(known === null && { gap: 'size unknown' as const }) }
