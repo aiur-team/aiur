@@ -14,7 +14,10 @@ export type FiledRaise = RaiseRequest & { original: string, report: Pick<Pickup,
 export type QueueItem = { work: string, scope: string, ref: string, generation: string }
 
 type Transaction = Parameters<Parameters<RaiseWriter['transact']>[1]>[0]
-/** The writer of `raiseRepair`. Its lock also covers the records of Intake, Tracker and Tickets. Undefined means that a read failed. */
+/**
+ * The writer of `raiseRepair`. Its lock also covers the records of Intake, Tracker and Tickets. Undefined means that a read failed.
+ * Return the answer of the run that was committed. If there is none, or the commit is not certain, throw.
+ */
 export type FiledWriter = {
   transact(queue: string, decide: (tx: Omit<Transaction, 'review'> & {
     /** `access` is the right of this actor in Intake now. */
@@ -23,15 +26,18 @@ export type FiledWriter = {
     items(project: string): readonly QueueItem[] | undefined
     /** The explicit decisions about this item and its policy. `atOpen` belongs to this item and this repair, never to the original ticket. */
     decision(work: string, key: string): Pick<RaiseReview, 'atOpen' | 'explicit' | 'policy' | 'maxPlaces' | 'reason'> | undefined
-  }) => RaiseResult): RaiseResult
+  }) => FiledResult): FiledResult
 }
 
 type Why = Exclude<Repair['state'], 'open'> | Exclude<ReturnType<typeof checkPickup>, 'ready'> |
   'other repair' | 'not filed' | 'being merged' | 'not in the queue' | 'more than one item' | 'other generation'
-/** `withheld`: nothing was saved, and the one increase is still there. Ask again when `why` has changed. */
+/** `withheld`: the last run saved nothing, and the one increase was still there. Ask again when `why` has changed. */
 export type FiledResult = { outcome: RaiseResult } | { outcome: 'withheld', why: Why }
 
-/** Is an approved merge of this ticket into another one under way? Its work will count there. */
+/**
+ * Has Tracker begun to copy this ticket into another one, with no edit of either since? Then the work is about to count there.
+ * This cannot see a merge that had nothing to copy, or that nobody continues one, or that a new claim stops it. Whoever approved it has to finish it, or edit one of the two tickets.
+ */
 function merging(tickets: Records['tickets'], ref: string, revision: string) {
   return [...tickets.values()].some(({ open, copied, revision: now }) => {
     if (!open || copied?.revision !== now) return false
@@ -44,7 +50,10 @@ function merging(tickets: Records['tickets'], ref: string, revision: string) {
 /** Follow the repair from its promise to one queue item, or say what is missing. */
 function locate({ project, queue, key, actor, original, report }: FiledRaise, tx: Parameters<Parameters<FiledWriter['transact']>[1]>[0]): RaiseReview | Why {
   const records = tx.records(project), head = tx.read(queue), grant = tx.grant(project, key)
-  if (!records?.complete.ledger || !records.complete.tracker || !head || !grant) return 'unavailable'
+  if (!records || records.access === 'unknown') return 'unavailable'
+  // The right for the queue is not the right for Intake, and every later reason says something about the work.
+  if (records.access !== 'publish') return 'denied'
+  if (!records.complete.ledger || !records.complete.tracker || !head || !grant) return 'unavailable'
   const { ledger, tickets, keys, complete, access } = records, promise = records.repairs.get(original)
   if (promise?.history.original.scope !== project) return 'not filed'
   if (!promise.checks) return 'unavailable'
@@ -61,7 +70,7 @@ function locate({ project, queue, key, actor, original, report }: FiledRaise, tx
   const status = checkPickup({ ...report, project, actor, grant, ticket: ref, generation, revision }, { project, actor, grant, access, complete: complete.ledger, ledger,
     link: other ? { ...other, project, workKey: report.workKey, ticket: linked, complete: complete.tracker } : null })
   // With complete records only a missing link is left.
-  if (status === 'unavailable' && access !== 'unknown') return 'not filed'
+  if (status === 'unavailable') return 'not filed'
   if (status !== 'ready') return status
   if (merging(tickets, ref, revision)) return 'being merged'
 
@@ -79,19 +88,27 @@ function locate({ project, queue, key, actor, original, report }: FiledRaise, tx
  */
 export function raiseFiledRepair(request: FiledRaise, writer: FiledWriter): FiledResult {
   const { project, queue, key, actor } = request
-  let why: Why | undefined
+  let answer: FiledResult | undefined
   const outcome = raiseRepair({ project, queue, key, actor }, {
-    transact: (_, decide) => writer.transact(queue, tx => decide({
-      get actor() { return tx.actor }, nextRevision: tx.nextRevision,
-      allowed: id => tx.allowed(id), read: id => tx.read(id), receipt: id => tx.receipt(id), priorities: (scope, works) => tx.priorities?.(scope, works),
-      grant: (scope, id) => tx.grant(scope, id), effect: (scope, id) => tx.effect(scope, id), saveRaise: (...args) => tx.saveRaise(...args),
-      review() {
-        const found = locate(request, tx)
-        if (typeof found !== 'string') return found
-        why = found
-      },
-    })),
+    transact(_, decide) {
+      // A reason leaves a run only with its answer. After a rollback or a throw there is none, and nobody knows what was saved since.
+      answer = writer.transact(queue, tx => {
+        let why: Why | undefined
+        const outcome = decide({
+          get actor() { return tx.actor }, nextRevision: tx.nextRevision,
+          allowed: id => tx.allowed(id), read: id => tx.read(id), receipt: id => tx.receipt(id), priorities: (scope, works) => tx.priorities?.(scope, works),
+          grant: (scope, id) => tx.grant(scope, id), effect: (scope, id) => tx.effect(scope, id), saveRaise: (...args) => tx.saveRaise(...args),
+          review() {
+            const found = locate(request, tx)
+            if (typeof found !== 'string') return found
+            why = found
+          },
+        })
+        // A right that ended during the decision hides the reason too.
+        return why && outcome === 'unavailable' ? { outcome: 'withheld', why } : { outcome }
+      })
+      return answer.outcome === 'withheld' ? 'unavailable' : answer.outcome
+    },
   })
-  // A right that ended during the decision hides the reason too.
-  return why && outcome === 'unavailable' ? { outcome: 'withheld', why } : { outcome }
+  return answer ?? { outcome }
 }

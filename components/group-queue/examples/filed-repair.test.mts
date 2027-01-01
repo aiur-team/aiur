@@ -26,7 +26,9 @@ type Raise = Parameters<Parameters<RaiseWriter['transact']>[1]>[0]
 type Priority = { project: string, work: string, generation: string, decision: string, setter: string }
 /** All that the host saves, in one row. */
 type Saved = Omit<Records, 'claims' | 'tickets' | 'keys'> & {
-  tracker: IntakeState<RepositoryState>, count: number, access: Record<string, 'publish' | 'history' | 'denied' | 'unknown'>
+  tracker: IntakeState<RepositoryState>, count: number
+  /** The right of each login in Intake, and apart from it the one for the queue and its repairs. */
+  access: Record<string, 'publish' | 'history' | 'denied' | 'unknown'>, rights: Record<string, boolean>
   queue: NonNullable<ReturnType<Edit['read']>>, items: QueueItem[], rows: Record<string, Priority>, edits: Map<string, QueueReceipt>
   /** The last explicit decision on each item, and what it was when a repair was filed there. */
   explicit: Record<string, string>, opened: Map<string, string>, policy: RaiseReview['policy'], effects: Map<string, ReturnType<Raise['effect']>>
@@ -69,7 +71,7 @@ function host(t: TestContext) {
   }
   const works = ['A', 'door', 'B'], original = { ...step, end, at: 7, observedMs: 20, receipt: 'first' }
   put({
-    count: 1, access: { ann: 'publish', mia: 'publish', tim: 'publish' }, complete: { ledger: true, tracker: true }, ledger: { messages: new Map(), outcomes: new Map() },
+    count: 1, access: { mia: 'publish', tim: 'publish' }, rights: { ann: true, mia: true, tim: true }, complete: { ledger: true, tracker: true }, ledger: { messages: new Map(), outcomes: new Map() },
     tracker: { tickets: new Map([['T1', { generation: '1', revision: 'r1', open: false, needs: ['the door opens'], consumers: ['O1'], applied: [], rows: [] }]]),
       keys: new Map([[JSON.stringify([project, 'door']), 'T1']]), effects: new Map(), notices: new Map(), claims: { leases: new Map(), receipts: new Map() } },
     repairs: new Map([['door', { checks: none, history: { original, failures: [failed('mia', 8, 50), failed('tim', 8, 51)], restored: [], reserved: [] },
@@ -123,7 +125,7 @@ function host(t: TestContext) {
   const open = (key: string, work: string) => change(({ opened, explicit }) => { opened.set(key + work, explicit[work]) })
 
   const common = (saved: Saved, actor: string) => ({
-    actor, nextRevision: 'q' + (saved.edits.size + 1), allowed: (queue: string) => queue === 'main' && saved.access[actor] !== 'denied', read: () => saved.queue,
+    actor, nextRevision: 'q' + (saved.edits.size + 1), allowed: (queue: string) => queue === 'main' && saved.rights[actor], read: () => saved.queue,
     receipt: (id: string) => saved.edits.get(id), priorities: (_: string, works: readonly string[]) => works.map(work => saved.rows[work]),
   })
   function write(saved: Saved, [id, next, receipt]: Parameters<Edit['save']>) {
@@ -141,13 +143,13 @@ function host(t: TestContext) {
   }
   let looks = 0, ends = false
   const shared = (saved: Saved, actor: string): Parameters<Parameters<FiledWriter['transact']>[1]>[0] => ({
-    ...common(saved, actor), grant: () => saved.access[actor] === 'denied' ? undefined : 'g1', effect: (_, key) => saved.effects.get(key) ?? null,
+    ...common(saved, actor), grant: () => saved.rights[actor] ? 'g1' : undefined, effect: (_, key) => saved.effects.get(key) ?? null,
     saveRaise(effect, edit) { if (edit) write(saved, edit); saved.effects.set(effect.key, effect) },
     records() {
-      const access = saved.access[actor]
       looks++
-      if (ends) saved.access[actor] = 'denied'
-      return { ...saved.tracker, ledger: saved.ledger, complete: saved.complete, repairs: saved.repairs, access }
+      if (ends) saved.rights[actor] = false
+      if (!saved.ledger) return
+      return { ...saved.tracker, ledger: saved.ledger, complete: saved.complete, repairs: saved.repairs, access: saved.access[actor] }
     },
     items: () => saved.items,
     decision(work, key) {
@@ -157,9 +159,15 @@ function host(t: TestContext) {
   })
   return {
     read, change, enqueue, ticket, report, cover, file, open, move, tracker, looks: () => looks, endDuring() { ends = true }, order: () => read().queue.order,
-    raise(request: FiledRaise, lost = false) {
-      lose = lost
-      return raiseFiledRepair(request, { transact: (_, decide) => change(saved => decide(shared(saved, request.actor))) })
+    /** With `first` the host runs the decision on those facts and rolls back. Then comes `between`, and the decision runs again. With `lost` that is saved without a reply. */
+    raise(request: FiledRaise, { lost = false, first, between }: { lost?: boolean, first?: (saved: Saved) => void, between?: () => void } = {}) {
+      return raiseFiledRepair(request, { transact(_, decide) {
+        const run = (saved: Saved) => decide(shared(saved, request.actor))
+        if (first) assert.throws(() => change(saved => { first(saved); run(saved); throw Error('rolled back') }), /rolled back/)
+        between?.()
+        lose = lost
+        return change(run)
+      } })
     },
     /** Control: the caller before this example. It takes the item that somebody names. */
     raiseItem: (key: string, work: string, generation: string) => raiseRepair({ project, queue: 'main', actor: 'mia', key }, {
@@ -193,7 +201,7 @@ test('control: the item of the original ticket moves the wrong work and spends t
 test('two reports from two logins raise the filed ticket once, also after a lost reply, and the original stays closed', async t => {
   for (const attached of [false, true]) {
     const w = await filed(t, attached), { tickets } = w.read().tracker, after = ['A', 'door', w.work, 'B']
-    assert.deepEqual(w.raise(w.request(), true), { outcome: 'unavailable' })
+    assert.deepEqual(w.raise(w.request(), { lost: true }), { outcome: 'unavailable' })
     w.restart()
     const once = w.read()
     assert.deepEqual(once.queue.order, after)
@@ -219,6 +227,7 @@ const itemOf = (saved: Saved, { ref }: World) => saved.items.find(item => item.r
 const reportOf = (saved: Saved, { reports }: World) => saved.ledger.outcomes.get(reports[0].ref)!.versions.at(-1)!
 /** One thing that is missing, unsettled or contradictory, and the reason. */
 const changes: [string, (saved: Saved, w: World) => void, string][] = [
+  ['the records could not be read', saved => { saved.ledger = undefined! }, 'unavailable'],
   ['Intake was not read completely', saved => { saved.complete.ledger = false }, 'unavailable'],
   ['Tracker was not read completely', saved => { saved.complete.tracker = false }, 'unavailable'],
   ['the right in Intake is unknown', saved => { saved.access.mia = 'unknown' }, 'unavailable'],
@@ -331,7 +340,14 @@ test('while the filed ticket is merged into another one nothing is raised, and a
   assert.equal(await transferContext(transfer, { ...shelf, close: async () => { throw Error('stopped') } }), 'interrupted')
   const copied = w.read()
   assert.deepEqual(w.raise(w.request()), withheld('being merged'))
-  // A merge that can no longer finish as approved, or that is about another ticket, holds nothing up.
+  // A claim stops the merge, and nothing here shows that. An edit of one ticket ends the wait.
+  const claimed = structuredClone(copied)
+  claimed.tracker.claims.leases.set(w.ref, { holder: 'ben', generation: '1', expiresAtMs: 1000, scopes: [], children: new Map() })
+  w.change(saved => { Object.assign(saved, claimed) })
+  assert.equal(await transferContext(transfer, shelf), 'source is owned')
+  assert.deepEqual(w.raise(w.request()), withheld('being merged'))
+  w.change(saved => { Object.assign(saved, copied) })
+  // After an edit or the end of the survivor, or for a merge of another ticket, nothing waits.
   const over: ((from: IntakeTicket, to: IntakeTicket) => void)[] = [from => { from.revision += ' edited' }, (_, to) => { to.revision += ' edited' }, (_, to) => { to.open = false },
     (_, to) => { to.copied!.transfer = to.copied!.transfer.replace(JSON.stringify(w.ref), '"T1"') }]
   for (const edit of over) {
@@ -345,11 +361,53 @@ test('while the filed ticket is merged into another one nothing is raised, and a
   for (const i of [0, 1]) assert.deepEqual(w.raise(w.request(i)), withheld('pending'))
   assert.equal((await w.cover(w.reports[0].ref, 1, survivor)).kind, 'covered')
   assert.deepEqual([w.raise(w.request()), w.order()], [applied, ['A', 'door', 'B', work, w.work]])
+
+  // Raised just before its merge, the repair has had its increase. The survivor stays where it is.
+  const early = await filed(t), other = await early.ticket('hinge'), at = (ref: string) => ({ ref, revision: early.read().tracker.tickets.get(ref)!.revision })
+  early.open(early.key, early.enqueue(other))
+  assert.deepEqual(early.raise(early.request()), applied)
+  const order = early.order()
+  assert.equal(await transferContext({ source: at(early.ref), survivor: { ...at(other), claim: null } }, early.tracker.shelf(project)), 'closed')
+  assert.equal((await early.cover(early.reports[0].ref, 1, other)).kind, 'covered')
+  assert.deepEqual([early.raise(early.request()), early.order()], [applied, order])
+})
+
+test('a login that may not publish in Intake hears the same answer, whatever is true of the work', async t => {
+  const w = await filed(t), good = w.read(), states: ((saved: Saved) => void)[] = [() => {}, prove, saved => { promise(saved).links.complete = false }, saved => { saved.repairs.clear() },
+    saved => { saved.tracker.tickets.delete(w.ref) }, saved => { saved.items = [] }, saved => { saved.complete.tracker = false }]
+  for (const [access, why] of [['history', 'denied'], ['denied', 'denied'], ['unknown', 'unavailable']] as const) for (const apply of states) {
+    w.change(saved => { Object.assign(saved, structuredClone(good)); saved.access.mia = access; apply(saved) })
+    const before = w.read()
+    assert.deepEqual(w.raise(w.request()), withheld(why), access)
+    assert.deepEqual(w.read(), before)
+  }
+})
+
+test('a reason comes only from a run that was saved and answered', async t => {
+  const w = await filed(t), before = w.read(), lacks = (saved: Saved) => { ticketOf(saved, w).consumers = [] }
+  w.change(lacks)
+  assert.deepEqual(w.raise(w.request(), { first: saved => { Object.assign(saved, structuredClone(before)) } }), withheld('pending'))
+  // Without a reply the caller cannot know that nothing was saved.
+  assert.deepEqual(w.raise(w.request(), { lost: true }), { outcome: 'unavailable' })
+  assert.deepEqual([w.order(), w.read().effects.size], [before.queue.order, 0])
+  w.change(saved => { Object.assign(saved, before) })
+  // The first run finds a gap. The second one saves the increase, and its reply is lost.
+  assert.deepEqual(w.raise(w.request(), { lost: true, first: lacks }), { outcome: 'unavailable' })
+  assert.deepEqual([w.order(), w.raise(w.request())], [['A', 'door', w.work, 'B'], applied])
+
+  // The last run finds the ticket, but not who set its priority. The reason of the first run does not explain that.
+  w.change(saved => { Object.assign(saved, structuredClone(before)); saved.rows[w.work].setter = '' })
+  assert.deepEqual(w.raise(w.request(), { first: lacks }), { outcome: 'unavailable' })
+
+  // Tim gets the increase after Mia's first run, and her second one cannot begin.
+  w.change(saved => { Object.assign(saved, structuredClone(before)) })
+  assert.deepEqual(w.raise(w.request(), { first: lacks, between() { assert.deepEqual(w.raise(w.request(1)), applied); throw Error('busy') } }), { outcome: 'unavailable' })
+  assert.deepEqual([w.order(), w.raise(w.request())], [['A', 'door', w.work, 'B'], applied])
 })
 
 test('a login without the right learns nothing, not even the reason', async t => {
   const w = await filed(t)
-  w.change(saved => { saved.access.mia = 'denied' })
+  w.change(saved => { saved.rights.mia = false })
   const before = w.read()
   assert.deepEqual([w.raise(w.request()), w.looks()], [{ outcome: 'denied' }, 0])
   assert.deepEqual(w.read(), before)
