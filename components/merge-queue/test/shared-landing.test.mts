@@ -1,0 +1,445 @@
+// Two requests can report one squash. The provider and target history are simulated. The saved record is serialized on every use.
+// Nothing is sent to GitHub, and nothing is merged.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { deserialize, serialize } from 'node:v8'
+import type { ReviewRequest } from '../src/enqueue.ts'
+import type { LandingRead, Mapping, Submission } from '../src/observe-landing.ts'
+import { resumeQueue, type QueueHost, type QueueLine, type QueueRecord, type QueueStore } from '../src/resume.ts'
+
+type Read = LandingRead | undefined
+type Members = Submission['members']
+const check = { name: 'test', producer: 'ci' }, target = { repo: 'o/r', branch: 'main' }
+
+function ask(key: string, prs: readonly number[], { base = 'M', generation = 1, head = '' } = {}): ReviewRequest {
+  const scope = { ...target, base, policyRev: 'P' }
+  return { key, provider: 'native', generation, authorized: true, paused: false, authorityRef: 'grant', proofRefs: ['approval', 'checks'],
+    mode: 'automatic', method: 'squash', admission: { ...scope, current: true, protected: true, required: [check], writers: ['native'],
+      enforced: true, actor: 'operator', principals: [], allowAuthorMerge: false, members: prs.map(pr => {
+        const revision = { ...scope, pr, head: head || 'h' + pr }
+        return { pr, head: revision.head, author: 'writer', internal: true, draft: false, carried: [],
+          review: { ...revision, approved: true, independentHuman: true }, checks: [{ ...revision, ...check, result: 'success' }] }
+      }) } }
+}
+
+/** One durable record, one provider, and the exact requests that it accepted. `observe` gives each open request its own read. */
+function queue() {
+  let saved = serialize({ operations: new Map() } satisfies QueueRecord)
+  const store: QueueStore = { transact(decide) {
+    const record = deserialize(saved) as QueueRecord, result = decide(record)
+    saved = serialize(record)
+    return result
+  } }
+  const sent: string[] = [], reads: string[] = [], plans = new Map<string, Submission>()
+  const live = new Map<string, ReviewRequest>()
+  async function observe(read: (key: string) => Read | Promise<Read>, next: ReviewRequest[] = []) {
+    for (const request of next) live.set(request.key, request)
+    const host: QueueHost = {
+      provider: 'native', atomic: true, async lookup() { return undefined },
+      async enqueue(intent, allowed) {
+        if (!allowed(live.get(intent.key)!)) return { intent, kind: 'refused', complete: true }
+        sent.push(intent.key)
+        return { intent, kind: 'queued', entry: 'E-' + intent.key, complete: true }
+      },
+      async landing(plan) { plans.set(plan.key, plan); reads.push(plan.key); return read(plan.key) },
+    }
+    return resumeQueue(store, host, next)
+  }
+  async function start(...requests: ReviewRequest[]) {
+    await observe(() => undefined, requests)
+    await observe(() => undefined)
+    reads.length = 0
+  }
+  return { store, observe, start, sent, reads, plan: (key: string) => plans.get(key)!, record: () => deserialize(saved) as QueueRecord }
+}
+
+const history = (commit: string, base = 'M') => ({ ...target, path: [{ parent: base, commit, tree: 'tree-' + commit }], tip: commit })
+/** Protected evidence that `plan` delivered `members` as `commit`. */
+function row(plan: Submission, commit = 'S', members: Members = plan.members, entries = members.map((_, i) => i ? plan.entry + '-' + i : plan.entry!)): Mapping {
+  const route = { kind: 'group', sha: 'group-' + entries.join(), entries } as const
+  return { test: { request: plan, members, tree: 'tree-' + commit, route, result: 'success', authorized: true },
+    association: { ...target, base: plan.base, commit, members, route } }
+}
+const landed = (...mappings: Mapping[]): LandingRead => ({ history: history(mappings[0].association.commit), mappings })
+function joined(admissions: Submission[], commit = 'S'): LandingRead {
+  const members = admissions.flatMap(a => a.members), entries = admissions.map(a => a.entry!)
+  return { ...landed(...admissions.map(a => row(a, commit, members, entries))), admissions }
+}
+function exited(request: Submission, commit = 'X'): LandingRead {
+  return { history: history(commit), mappings: [], exit: { request, tip: commit, complete: true, active: [], open: true,
+    removedWithoutLanding: true, reason: 'removed' } }
+}
+const states = (lines: QueueLine[]) => lines.map(({ key, state }) => key + ' ' + state)
+
+test('one squash never credits two independent requests, in any order of separate or combined reads', async () => {
+  for (const heads of [{}, { head: 'same' }]) {
+    const cases: [string, ((q: ReturnType<typeof queue>) => (key: string) => Read)[]][] = [
+      ['one round', [q => key => landed(row(q.plan(key)))]],
+      ['8 first', [q => key => key === '8' ? landed(row(q.plan('8'))) : undefined, q => key => key === '40' ? landed(row(q.plan('40'))) : undefined]],
+      ['40 first', [q => key => key === '40' ? landed(row(q.plan('40'))) : undefined, q => key => key === '8' ? landed(row(q.plan('8'))) : undefined]],
+      ['both rows', [q => () => landed(row(q.plan('8')), row(q.plan('40')))]],
+      ['both rows, one reader', [q => key => key === '40' ? landed(row(q.plan('40')), row(q.plan('8'))) : undefined]],
+      ['single rows called a group', [q => () => ({ ...landed(row(q.plan('8')), row(q.plan('40'))), admissions: [q.plan('8'), q.plan('40')] })]],
+    ]
+    for (const [name, rounds] of cases) {
+      const q = queue()
+      await q.start(ask('8', [8], heads), ask('40', [40], heads))
+      for (const round of rounds) await q.observe(round(q))
+      const lines = await q.observe(() => undefined)
+      assert.deepEqual(states(lines), ['8 contested', '40 contested'], name)
+    }
+  }
+})
+
+test('a receipt that was already reported stays in the record, and a replay of the same evidence changes nothing', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  const only = (key: string) => (reader: string) => reader === key ? landed(row(q.plan(key))) : undefined
+  assert.deepEqual(states(await q.observe(only('8'))), ['8 landed', '40 queued'])
+  const receipt = q.record().operations.get('8')!.settlement
+  const lines = await q.observe(only('40'))
+  const claims = [{ commit: 'S', keys: ['40'], members: [{ pr: 40, head: 'h40' }] }, { commit: 'S', keys: ['8'], members: [{ pr: 8, head: 'h8' }] }]
+  assert.deepEqual(lines, [
+    { key: '8', members: [{ pr: 8, head: 'h8' }], entry: 'E-8', state: 'contested', contest: { claims, receipt: 'landed' } },
+    { key: '40', members: [{ pr: 40, head: 'h40' }], entry: 'E-40', state: 'contested', contest: { claims } },
+  ])
+  assert.deepEqual(q.record().operations.get('8')!.settlement, receipt)
+  const saved = q.record()
+  assert.deepEqual(await q.observe(only('40')), lines)
+  assert.deepEqual(q.record(), saved)
+  // Neither pull request can be sent again. Other work continues.
+  const next = await q.observe(() => undefined, [ask('8b', [8]), ask('40b', [40]), ask('5', [5])])
+  assert.deepEqual(states(next), ['8 contested', '40 contested', '5 queued', '8b blocked', '40b blocked'])
+  assert.deepEqual(q.sent, ['8', '40', '5'])
+})
+
+test('a claim for a request outside this record also withholds credit, whichever reader found it', async () => {
+  for (const reader of ['8', '7']) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('7', [7]))
+    const foreign = { ...q.plan('8'), key: '40', entry: 'E-40', members: [{ pr: 40, head: 'h40' }] }
+    await q.observe(key => key === reader ? landed(row(foreign)) : undefined)
+    assert.deepEqual(states(await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)), ['8 contested', '7 queued'])
+  }
+})
+
+test('a real batch credits each proven member once, and its parts agree with it in any order', async () => {
+  type Step = (q: ReturnType<typeof queue>) => Read
+  const batch: Record<string, Step> = {
+    part: q => landed(row(q.plan('pair'), 'S', q.plan('pair').members.slice(0, 1))),
+    rest: q => landed(row(q.plan('pair'), 'S', q.plan('pair').members.slice(1))),
+    whole: q => landed(row(q.plan('pair'))),
+  }
+  for (const [order, state] of [['part whole', 'landed'], ['whole part', 'landed'], ['part', 'partial'], ['part part', 'partial'],
+    ['part rest', 'contested'], ['rest part', 'contested'], ['part rest whole', 'landed'], ['rest whole part', 'landed']]) {
+    const q = queue()
+    await q.start(ask('pair', [1, 2]))
+    let lines: QueueLine[] = []
+    for (const step of order.split(' ')) lines = await q.observe(() => batch[step](q))
+    assert.deepEqual(states(lines), ['pair ' + state], order)
+  }
+  // Separate admissions of one native group. A single report for a member is part of that group.
+  const group: Record<string, (q: ReturnType<typeof queue>) => (key: string) => Read> = {
+    one: q => key => key === 'one' ? landed(row(q.plan('one'))) : undefined,
+    two: q => key => key === 'two' ? landed(row(q.plan('two'))) : undefined,
+    both: q => () => joined([q.plan('one'), q.plan('two')]),
+    rival: q => key => key === 'rival' ? landed(row(q.plan('rival'))) : undefined,
+  }
+  for (const [order, state] of [['both', 'landed'], ['one both', 'landed'], ['one two', 'contested'], ['one two both', 'landed'],
+    ['two both one', 'landed'], ['both rival', 'contested'], ['rival both', 'contested'], ['one rival both', 'contested']]) {
+    const q = queue()
+    await q.start(ask('one', [1]), ask('two', [2]), ask('rival', [3]))
+    let lines: QueueLine[] = []
+    for (const step of order.split(' ')) lines = await q.observe(group[step](q))
+    assert.deepEqual(states(lines), ['one ' + state, 'two ' + state, 'rival ' + (order.includes('rival') ? 'contested' : 'queued')], order)
+  }
+})
+
+test('a second commit for one admission is contested together with its group, in both orders', async () => {
+  for (const order of [['group', 'again'], ['again', 'group']]) {
+    const q = queue()
+    await q.start(ask('one', [1]), ask('two', [2]))
+    let lines: QueueLine[] = []
+    for (const step of order) lines = await q.observe(key => step === 'group' ? joined([q.plan('one'), q.plan('two')])
+      : key === 'two' ? landed(row(q.plan('two'), 'T')) : undefined)
+    // A finished landing is not read again. Another request can still deliver the contradiction.
+    if (order[0] === 'group') {
+      assert.deepEqual(states(lines), ['one landed', 'two landed'])
+      const late = ask('late', [3])
+      await q.observe(() => undefined, [late])
+      lines = await q.observe(() => landed(row(q.plan('two'), 'T')))
+    }
+    assert.deepEqual(states(lines).slice(0, 2), ['one contested', 'two contested'], order.join())
+  }
+})
+
+test('a landing for an admission that already left is contested, while a later admission and unrelated work continue', async () => {
+  for (const landsBefore of [true, false]) {
+    const q = queue(), next = { base: 'X', generation: 2 }
+    await q.start(ask('old', [1]), ask('by', [5]))
+    await q.observe(key => exited(q.plan(key)))
+    const again = ask('again', [1], next)
+    if (landsBefore) {
+      await q.observe(() => undefined, [again])
+      await q.observe(() => undefined)
+      const lines = await q.observe(key => key === 'again' ? { history: history('Y', 'X'), mappings: [row(q.plan('again'), 'Y')] } : undefined)
+      assert.deepEqual(states(lines), ['old left', 'by left', 'again landed'])
+    }
+    // Another request on the old base reads that the first admission landed after all.
+    await q.observe(() => undefined, [ask('reader', [6], landsBefore ? { generation: 2 } : {})])
+    const lines = await q.observe(key => key === 'reader' ? landed(row(q.plan('old'))) : undefined)
+    const [old] = lines
+    assert.deepEqual([old.state, old.commit, old.followUp], ['contested', undefined, undefined])
+    assert.deepEqual(old.contest, { receipt: 'left', claims: [{ commit: 'S', keys: ['old'], members: [{ pr: 1, head: 'h1' }] }],
+      exit: { key: JSON.stringify(['o/r', 'main', 'native', 1, 'old', 'E-old']), reason: 'removed' } })
+    assert.deepEqual(states(lines).slice(1), ['by left', ...(landsBefore ? ['again landed'] : []), 'reader queued'])
+    await q.observe(key => key === 'reader' ? exited(q.plan('reader')) : undefined)
+    const after = await q.observe(() => undefined, [ask('third', [1], next), ask('other', [7], next)])
+    assert.deepEqual(states(after).slice(-2), ['other queued', 'third blocked'])
+  }
+})
+
+test('two admissions of the same pull request cannot both use one squash', async () => {
+  const q = queue()
+  await q.start(ask('old', [1]))
+  await q.observe(key => exited(q.plan(key)))
+  await q.observe(() => undefined, [ask('again', [1])])
+  const lines = await q.observe(() => landed(row(q.plan('old')), row(q.plan('again'))))
+  assert.deepEqual(states(lines), ['old contested', 'again contested'])
+})
+
+test('finished history is never read from the host again, and one saved before claims existed still conflicts', async () => {
+  const q = queue()
+  await q.start(...Array.from({ length: 20 }, (_, i) => ask('cold' + i, [100 + i])))
+  await q.observe(key => landed(row(q.plan(key), 'S-' + key)))
+  q.reads.length = 0
+  await q.observe(() => undefined, [ask('new', [1])])
+  const lines = await q.observe(() => landed(row(q.plan('new'), 'S-cold3')))
+  assert.deepEqual(q.reads, ['new'])
+  assert.deepEqual(states(lines).filter(line => !line.endsWith('landed')), ['cold3 contested', 'new contested'])
+
+  const { operations } = q.record()
+  const old: QueueRecord = { operations: new Map([...operations].map(([key, { claims: _, ...rest }]) => [key, rest])) }
+  const cold = { ...old.operations.get('cold4')! }
+  const shared = { ...cold, settlement: { ...cold.settlement!, commit: 'S-cold3' } } as typeof cold
+  old.operations.set('cold4', shared)
+  old.operations.delete('new')
+  const store: QueueStore = { transact: decide => decide(old) }
+  const quiet: QueueHost = { provider: 'native', atomic: true, enqueue: async () => undefined, lookup: async () => undefined, landing: async () => undefined }
+  // Two old receipts on one commit may be a batch. Nothing recorded says otherwise.
+  assert.ok((await resumeQueue(store, quiet, [])).every(({ state }) => state === 'landed'))
+  old.operations.set('new', { ...operations.get('new')!, claims: undefined })
+  const upgraded = await resumeQueue(store, { ...quiet, landing: async () => landed(row(q.plan('new'), 'S-cold3')) }, [])
+  assert.deepEqual(states(upgraded).filter(line => !line.endsWith('landed')), ['cold3 contested', 'cold4 contested', 'new contested'])
+})
+
+test('evidence for a changed admission is no claim, so it cannot contest an exact one', async () => {
+  for (const changedRow of ['own', 'group', 'neighbor']) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('9', [9]), ask('40', [40]))
+    const changed = (key: string) => ({ ...q.plan(key), proofRefs: ['replaced'] })
+    await q.observe(key => key !== '8' ? undefined
+      : changedRow === 'group' ? joined([changed('9'), q.plan('8')]) : landed(row(changed(changedRow === 'own' ? '8' : '9'))))
+    const lines = await q.observe(key => key === '40' ? landed(row(q.plan('40'))) : undefined)
+    assert.deepEqual(states(lines), ['8 queued', '9 queued', '40 landed'], changedRow)
+  }
+})
+
+test('a group with a request outside this record still claims its commit, in both orders', async () => {
+  for (const order of [['8', '40'], ['40', '8']]) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    const missing = { ...q.plan('8'), key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }
+    let lines: QueueLine[] = []
+    for (const turn of order) lines = await q.observe(key => key !== turn ? undefined
+      : key === '8' ? joined([missing, q.plan('8')]) : landed(row(q.plan('40'))))
+    assert.deepEqual(states(lines), ['8 contested', '40 contested'], order.join())
+  }
+})
+
+test('a claim for a request whose reply is still missing is kept until that request is recovered', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  const exact = q.plan('40'), store = q.store
+  // The provider accepted 40, but this record has not seen its entry yet.
+  store.transact(({ operations }) => {
+    const row = operations.get('40')!
+    operations.set('40', { ...row, observation: { kind: 'uncertain', intent: row.observation.intent } })
+  })
+  await q.observe(() => landed(row(exact)))
+  assert.deepEqual(states(await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)), ['8 contested', '40 uncertain'])
+})
+
+test('a read that never returns delays credit, but every earlier claim is already saved', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  const asked = Promise.withResolvers<void>()
+  void q.observe(key => {
+    if (key === '8') return landed(row(q.plan('8')))
+    asked.resolve()
+    return new Promise<Read>(() => {})
+  })
+  await asked.promise
+  assert.equal(q.record().operations.get('8')!.settlement?.kind, undefined)
+  assert.equal(q.record().operations.get('8')!.associatedAt, 'S')
+  const lines = await q.observe(key => key === '40' ? landed(row(q.plan('40'))) : undefined)
+  assert.deepEqual(states(lines), ['8 contested', '40 contested'])
+})
+
+/** Start a pass that reads 8 and then waits for 40 forever. Return once the answer for 8 has been handled. */
+async function interrupted(q: ReturnType<typeof queue>, read: (key: string) => Read) {
+  const asked = Promise.withResolvers<void>()
+  void q.observe(key => {
+    if (key === '8') return read(key)
+    asked.resolve()
+    return new Promise<Read>(() => {})
+  })
+  await asked.promise
+}
+
+test('an interrupted pass keeps a verified exit, so a later landing for it is contested in either order', async () => {
+  for (const firstRead of ['exit', 'landing']) for (const stopped of [true, false]) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    const exit = () => exited(q.plan('8')), landing = () => landed(row(q.plan('8')))
+    const [first, second] = firstRead === 'exit' ? [exit, landing] : [landing, exit]
+    if (stopped) await interrupted(q, first)
+    else await q.observe(key => key === '8' ? first() : undefined)
+    // 8 is finished in the completed pass. Then only another reader can still report its landing.
+    const lines = await q.observe(key => key === '8' || (!stopped && firstRead === 'exit') ? second() : undefined)
+    if (!stopped && firstRead === 'landing') {
+      assert.deepEqual(states(lines), ['8 landed', '40 queued'])
+      continue
+    }
+    const [line] = lines
+    assert.deepEqual([line.state, line.commit, line.followUp, line.contest?.exit?.reason],
+      ['contested', undefined, undefined, 'removed'], [firstRead, stopped].join())
+    assert.deepEqual(line.contest?.claims, [{ commit: 'S', keys: ['8'], members: [{ pr: 8, head: 'h8' }] }])
+    assert.deepEqual(states(await q.observe(() => undefined, [ask('retry', [8]), ask('5', [5])])),
+      ['8 contested', '40 queued', '5 queued', 'retry blocked'])
+  }
+})
+
+test('a saved exit changes nothing until a pass completes, and then needs no second read', async () => {
+  for (const next of ['missing', 'same exit', 'no result']) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    await interrupted(q, () => exited(q.plan('8')))
+    const saved = q.record().operations.get('8')!
+    assert.deepEqual([saved.settlement, saved.departure?.followUp.reason], [undefined, 'removed'])
+    // Another writer cannot take the pull request yet.
+    const blocked = await resumeQueue({ transact: q.store.transact }, { provider: 'other', atomic: true, enqueue: async () => undefined,
+      lookup: async () => undefined, landing: async () => undefined }, [])
+    assert.deepEqual(states(blocked), ['8 queued', '40 queued'])
+    assert.equal(blocked[0].followUp, undefined)
+    const lines = await q.observe(key => key !== '8' || next === 'missing' ? undefined
+      : next === 'same exit' ? exited(q.plan('8')) : { history: history('X'), mappings: [] }, [ask('again', [8])])
+    assert.deepEqual(states(lines), ['8 left', '40 queued', 'again queued'], next)
+    assert.equal(lines[0].followUp?.reason, 'removed')
+    await q.observe(() => undefined)
+    assert.deepEqual(states(await q.observe(key => key === 'again' ? landed(row(q.plan('again'), 'T')) : undefined)),
+      ['8 left', '40 queued', 'again landed'])
+  }
+})
+
+test('an association found after a saved exit keeps the request reserved', async () => {
+  const held = queue()
+  await held.start(ask('8', [8]), ask('40', [40]))
+  await interrupted(held, () => exited(held.plan('8')))
+  const seen = row(held.plan('8'))
+  seen.test.result = 'cancelled'
+  assert.deepEqual(states(await held.observe(key => key === '40' ? landed(seen) : undefined)), ['8 queued', '40 queued'])
+  assert.deepEqual(states(await held.observe(() => undefined, [ask('again', [8])])), ['8 queued', '40 queued', 'again blocked'])
+})
+
+test('an exit with evidence for a changed group is not saved', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  for (const admissions of [[q.plan('8'), { ...q.plan('40'), proofRefs: ['replaced'] }], [q.plan('40')]]) {
+    await interrupted(q, () => ({ ...exited(q.plan('8')), admissions }))
+    assert.equal(q.record().operations.get('8')!.departure, undefined)
+    assert.deepEqual(states(await q.observe(() => undefined)), ['8 queued', '40 queued'])
+  }
+})
+
+type Queue = ReturnType<typeof queue>
+type Step = { by: string, read: () => Read }
+const orders = <T,>(items: T[]): T[][] => items.length < 2 ? [items]
+  : items.flatMap((item, i) => orders(items.toSpliced(i, 1)).map(rest => [item, ...rest]))
+
+/**
+ * Deliver each step through an observer that began before any of them, so a finished request can still receive a late report.
+ * A stopped observer handles its step, then waits for the last request and never ends.
+ */
+async function deliver(q: Queue, steps: Step[], stopped: boolean) {
+  const turns = steps.map(({ by, read }) => {
+    const asked = Promise.withResolvers<void>(), answer = Promise.withResolvers<Read>(), reached = Promise.withResolvers<void>()
+    const pass = q.observe(key => {
+      if (key === by) { asked.resolve(); return answer.promise }
+      if (key !== 'last' || !stopped) return
+      reached.resolve()
+      return new Promise<Read>(() => {})
+    })
+    return { asked: asked.promise, answer: () => answer.resolve(read()), done: stopped ? reached.promise : pass }
+  })
+  for (const turn of turns) await turn.asked
+  for (const turn of turns) { turn.answer(); await turn.done }
+}
+
+test('a verified exit and a full landing of the same admission are contested in every order, with or without earlier evidence', async () => {
+  const single = (q: Queue) => {
+    const seen = row(q.plan('8'))
+    seen.test.result = 'cancelled'
+    return { early: { by: '8', read: () => landed(seen) }, exit: { by: '8', read: () => exited(q.plan('8')) }, landing: { by: '8', read: () => landed(row(q.plan('8'))) } }
+  }
+  const partial = (q: Queue) => ({ ...single(q), early: { by: '8', read: () => landed(row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))) } })
+  const group = (q: Queue) => {
+    const both = joined([q.plan('8'), q.plan('two')])
+    return { early: { by: '8', read: () => ({ ...both, admissions: undefined, mappings: both.mappings.slice(0, 1) }) },
+      exit: { by: 'two', read: () => exited(q.plan('two')) }, landing: { by: '8', read: () => both } }
+  }
+  for (const [name, prs, steps] of [['single', [8], single], ['partial', [8, 9], partial], ['joined', [8], group]] as const)
+    for (const stopped of [false, true]) {
+      const clear = ['early', 'landing'] as const, all = ['early', 'exit', 'landing'] as const
+      const results: QueueLine['contest'][] = []
+      for (const order of [...orders([...all]), ...orders(['exit', 'landing'] as (typeof all)[number][]), ...orders([...clear])]) {
+        const q = queue(), label = [name, stopped, ...order].join()
+        await q.start(ask('8', prs), ask('two', [2]), ask('last', [40]))
+        const step = steps(q)
+        await deliver(q, order.map(kind => step[kind]), stopped)
+        const ends = name === 'joined' ? ['8', 'two'] : ['8']
+        // Without an exit nothing contradicts the landing. An interrupted pass needs to read it once more.
+        const lines = (await q.observe(key => stopped && !order.some(kind => kind === 'exit') && key === '8' ? step.landing.read() : undefined,
+          [ask('retry', [8]), ask('other', [50])]))
+        const found = lines.filter(({ key }) => ends.includes(key))
+        assert.deepEqual(found.map(({ key }) => key), ends, label)
+        if (!order.some(kind => kind === 'exit')) {
+          assert.ok(found.every(({ state, commit }) => state === 'landed' && commit === 'S'), label)
+          continue
+        }
+        assert.ok(found.every(({ state, commit, followUp }) => state === 'contested' && !commit && !followUp), label + JSON.stringify(found))
+        assert.equal(found.at(-1)!.contest!.exit!.reason, 'removed', label)
+        assert.deepEqual(states(lines).slice(-2), ['other queued', 'retry blocked'], label)
+        assert.deepEqual(q.sent, ['8', 'two', 'last', 'other'], label)
+        if (order.length === 3) results.push({ ...found.at(-1)!.contest!, receipt: undefined })
+      }
+      for (const contest of results) assert.deepEqual(contest, results[0], name)
+    }
+})
+
+test('an exit with only an association or a partial result grants nothing', async () => {
+  for (const part of [false, true]) for (const exitFirst of [false, true]) for (const stopped of [false, true]) {
+    const q = queue()
+    await q.start(ask('8', [8, 9]), ask('last', [40]))
+    const seen = row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))
+    if (!part) seen.test.result = 'cancelled'
+    const steps = [{ by: '8', read: () => landed(seen) }, { by: '8', read: () => exited(q.plan('8')) }]
+    await deliver(q, exitFirst ? steps.reverse() : steps, stopped)
+    const [line] = await q.observe(() => undefined), label = [part, exitFirst, stopped].join()
+    // A completed pass had already ended this request before the association was seen. It is no landing evidence.
+    const left = !part && exitFirst && !stopped
+    assert.deepEqual([line.state, line.commit, line.followUp?.reason], [part ? 'contested' : left ? 'left' : 'queued', undefined, left ? 'removed' : undefined], label)
+    const lines = await q.observe(() => undefined, [ask('again', [8])])
+    assert.equal(lines.at(-1)!.state, left ? 'queued' : 'blocked', label)
+  }
+})

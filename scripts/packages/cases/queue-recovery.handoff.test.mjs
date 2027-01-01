@@ -229,11 +229,13 @@ function checkNext(record, base) {
   return edited
 }
 
-test('SIZE-15, OPS-17 and LAND-02 recover each lost reply, recheck after landing and reconcile a verified exit', async t => {
+test('SIZE-15, OPS-17 and LAND-02 recover each lost reply, recheck after landing, reconcile a verified exit and hold a shared squash', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'landing-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const lost of ['8', '9']) await recover(join(dir, lost), lost)
   await recoverExit(join(dir, 'exit'))
+  await shareSquash(dir)
+  await interruptExit(join(dir, 'interrupted'))
 })
 
 async function recoverExit(file) {
@@ -277,4 +279,74 @@ async function recoverExit(file) {
   assert.deepEqual(admitted.map(r => r.state), ['left', 'queued'])
   assert.deepEqual(admitted[0], left)
   assert.deepEqual(provider.sends, ['8', 'again'])
+}
+
+// One squash reported for two requests closes no further ticket, and the first receipt stays visible.
+async function shareSquash(dir) {
+  for (const together of [true, false]) {
+    const file = join(dir, 'shared-' + together)
+    initialize(file, { operations: new Map() })
+    const provider = { entries: new Map(), sends: [], reads: [], current: second }
+    async function resume(readers, next = []) {
+      const store = client(file, provider)
+      return resumeQueue(store, { ...store, async landing(request) {
+        if (!readers.includes(request.key)) return
+        const { base, members } = request, commit = 'S', tree = 'tested'
+        const route = { kind: 'group', sha: 'group-' + request.key, entries: [request.entry] }
+        return { history: { repo, branch, tip: commit, path: [{ parent: base, commit, tree }] },
+          mappings: [{ test: { request, members, tree, route, authorized: true, result: 'success' },
+            association: { repo, branch, base, commit, route, members } }] }
+      } }, next)
+    }
+    const tickets = new Map()
+    function close(lines) {
+      for (const { key, state } of lines) {
+        const { observation, settlement } = client(file, provider).transact(({ operations }) => operations.get(key))
+        if (!tickets.has(key)) tickets.set(key, tracker(observation))
+        if (state === 'landed') tickets.get(key).settle(settlement)
+      }
+      return [...tickets.values()].map(ticket => ticket.writes())
+    }
+    assert.deepEqual((await resume([], [plan(first), plan(second)])).map(r => r.state), ['queued', 'queued'])
+    if (!together) assert.deepEqual(close(await resume(['8'])), [1, 0])
+    const lines = await resume(['8', '9'])
+    assert.deepEqual(lines.map(r => [r.state, r.commit, r.contest.receipt]),
+      [['contested', undefined, together ? undefined : 'landed'], ['contested', undefined, undefined]])
+    assert.deepEqual(close(lines), [together ? 0 : 1, 0])
+    assert.deepEqual(await resume(['8', '9']), lines)
+    assert.deepEqual(provider.sends, ['8', '9'])
+  }
+}
+
+// An observer stops after it saved an exit. The landing that the next one reads closes no ticket.
+async function interruptExit(file) {
+  initialize(file, { operations: new Map() })
+  const provider = { entries: new Map(), sends: [], reads: [], current: second }
+  function resume(landing, next = []) {
+    const store = client(file, provider)
+    return resumeQueue(store, { ...store, landing }, next)
+  }
+  await resume(async () => undefined, [plan(first), plan(second)])
+  const waiting = Promise.withResolvers()
+  void resume(async request => {
+    if (request.key === '8') return { history: { repo, branch, tip: 'X', path: [{ parent: first.base, commit: 'X', tree: 'other' }] }, mappings: [],
+      exit: { request, tip: 'X', complete: true, active: [], open: true, removedWithoutLanding: true, reason: 'removed' } }
+    waiting.resolve()
+    return new Promise(() => {})
+  })
+  await waiting.promise
+  const [line] = await resume(async request => {
+    if (request.key !== '8') return
+    const { base, members } = request, commit = 'S', tree = 'tested', route = { kind: 'group', sha: 'group', entries: [request.entry] }
+    return { history: { repo, branch, tip: commit, path: [{ parent: base, commit, tree }] },
+      mappings: [{ test: { request, members, tree, route, authorized: true, result: 'success' },
+        association: { repo, branch, base, commit, route, members } }] }
+  })
+  assert.deepEqual([line.state, line.commit, line.followUp, line.contest.exit.reason], ['contested', undefined, undefined, 'removed'])
+  const saved = client(file, provider).transact(({ operations }) => operations.get('8'))
+  const ticket = tracker(saved.observation)
+  // The record holds no landing that a caller could pass on by mistake.
+  assert.notEqual(saved.settlement?.kind, 'landed')
+  if (line.state === 'landed') ticket.settle(saved.settlement)
+  assert.equal(ticket.writes(), 0)
 }
