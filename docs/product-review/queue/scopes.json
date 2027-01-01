@@ -271,18 +271,6 @@
       "9172": 9701
     }
   },
-  "10598": {
-    "files": [
-      "docs/formal/BO-10.mts",
-      "docs/formal/BO-10/verify.mts",
-      "components/pr-evidence-check/test/attempt-comparison.test.ts"
-    ],
-    "needs": {
-      "9096": 9876,
-      "9098": 9890
-    },
-    "ownerAction": "Model changes need a project worker. The same independent comparison is available within existing contributor terms."
-  },
   "10599": {
     "files": [
       "components/group-workflow/examples/chosen-input.test.mts"
@@ -350,21 +338,6 @@
       "9069": 9445,
       "9168": 9700,
       "9172": 9701
-    }
-  },
-  "10609": {
-    "files": [
-      "components/group-triggers/examples/queue-refresh.mts",
-      "components/group-triggers/examples/queue-refresh.test.mts"
-    ],
-    "needs": {
-      "9124": 9526,
-      "9125": 9543,
-      "9126": 9926,
-      "9127": 9539,
-      "9128": 9548,
-      "9129": 9647,
-      "10378": 10395
     }
   },
   "10613": {

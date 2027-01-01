@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.79",
-  "base": "de371bfde79b4f11d59859304d7b82ad61d475db",
-  "taken": "2027-01-01 10:00:21 UTC",
+  "revision": "2027-01-01.80",
+  "base": "e73dee60f44277612b83588514c8c10d1d483624",
+  "taken": "2027-01-01 10:07:00 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 101,
+    "queued": 99,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,7 +28,6 @@
     "10553",
     "10593",
     "10603",
-    "10609",
     "10613",
     "10616",
     "10617",
@@ -64,7 +63,6 @@
     "10567",
     "10586",
     "10588",
-    "10598",
     "10599",
     "10615",
     "10618",
@@ -131,7 +129,6 @@
     "10553",
     "10593",
     "10603",
-    "10609",
     "10613",
     "10616",
     "10617",
@@ -164,10 +161,11 @@
     "10567",
     "10586",
     "10588",
-    "10598",
     "10599",
     "10615",
     "10618",
+    "10458",
+    "10459",
     "10376",
     "10374",
     "10235",
@@ -297,13 +295,11 @@
     "10586": 2,
     "10588": 2,
     "10593": 1,
-    "10598": 2,
     "10599": 2,
     "10600": 1,
     "10601": 1,
     "10602": 1,
     "10603": 1,
-    "10609": 1,
     "10613": 1,
     "10615": 2,
     "10616": 1,
@@ -357,10 +353,8 @@
       "10586",
       "10588",
       "10593",
-      "10598",
       "10599",
       "10603",
-      "10609",
       "10613",
       "10615",
       "10616",
@@ -696,7 +690,7 @@
       10600,
       10601,
       10602,
-      10609
+      10626
     ],
     "10600": [
       10593
@@ -1811,8 +1805,10 @@
       "offered": true,
       "title": "Build Order · Show which work is ready after a prerequisite changes",
       "scope": "Build Order test",
-      "outcome": "Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold.",
-      "holds": [],
+      "outcome": "Generation 1 through 12:00 UTC. Confirm readiness and blocking inputs against the original owner examples in a single offline test.",
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "components/group-build-order/test/ready-work.test.ts"
       ],
@@ -1825,8 +1821,10 @@
       "offered": true,
       "title": "Tickets · Explain why a blocked change can still have useful work",
       "scope": "Ticket example",
-      "outcome": "Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file.",
-      "holds": [],
+      "outcome": "Generation 1 through 12:00 UTC. Exercise next actions in a single Tickets example using the original owner.",
+      "holds": [
+        "active · Cloud J"
+      ],
       "files": [
         "components/group-tickets/examples/NEXT.md"
       ],
@@ -2000,10 +1998,10 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "#10593 is the shared decision. #10600 and #10601 then proceed together. #10602 follows #10600. #10609 is a parallel trigger for refreshing the page.",
+      "outcome": "#10593 sets the shared decision. #10600 and #10601 can then proceed together, followed by #10602 after #10600. The trigger in #10609 passed 15 landed cases. Check freshness with #10626.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10494, #10456, #10593, #10600, #10601, #10602, #10609",
+        "Waiting for #10494, #10456, #10593, #10600, #10601, #10602, #10626",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2182,27 +2180,6 @@
         "9172": 9701
       }
     },
-    "10598": {
-      "question": "At the same head, does a queued retry with PR number zero count as a known foreign pull request?",
-      "offered": true,
-      "title": "Verify · Align BO-10 with the PR evidence reader when a retry has no usable order or PR number",
-      "scope": "PR evidence model",
-      "outcome": "Confirm the 80 comparisons on #10623 when landed.",
-      "holds": [
-        "PR #10623",
-        "review · Cloud H"
-      ],
-      "files": [
-        "docs/formal/BO-10.mts",
-        "docs/formal/BO-10/verify.mts",
-        "components/pr-evidence-check/test/attempt-comparison.test.ts"
-      ],
-      "needs": {
-        "9096": 9876,
-        "9098": 9890
-      },
-      "ownerAction": "Model changes need a project worker. The same independent comparison is available within existing contributor terms."
-    },
     "10599": {
       "question": "Can two callers produce the same final receipt even though the design was built twice?",
       "offered": true,
@@ -2210,6 +2187,7 @@
       "scope": "Chosen input race",
       "outcome": "Generation 1 through 11:39. Count independent entries while the chosen input writer is held. Local test only.",
       "holds": [
+        "PR #10631",
         "active · cloud-request"
       ],
       "files": [
@@ -2314,30 +2292,6 @@
         "9069": 9445,
         "9168": 9700,
         "9172": 9701
-      }
-    },
-    "10609": {
-      "question": "If two landings arrive while the first refresh is waiting on an answer, can the second head go unobserved after restart?",
-      "offered": true,
-      "title": "Triggers · Request one current queue refresh after repository changes and recover missed events",
-      "scope": "Queue refresh request",
-      "outcome": "Verify a change during refresh and confirm coverage on #10627.",
-      "holds": [
-        "PR #10627",
-        "review · Cloud D"
-      ],
-      "files": [
-        "components/group-triggers/examples/queue-refresh.mts",
-        "components/group-triggers/examples/queue-refresh.test.mts"
-      ],
-      "needs": {
-        "9124": 9526,
-        "9125": 9543,
-        "9126": 9926,
-        "9127": 9539,
-        "9128": 9548,
-        "9129": 9647,
-        "10378": 10395
       }
     },
     "10613": {
@@ -2622,6 +2576,26 @@
         "components/documentation-site/test/public-site.spec.ts"
       ],
       "packetDigest": "3f8520ce67dd3dd785bee5dbf4f62ae3c24cecc9310502ab6ad34a7ed2c3aa99"
+    },
+    {
+      "issue": 10458,
+      "op": "46b61b687a042b9edc595405ee9d4cddea179f84df1498403fef3f330e5226a9",
+      "generation": "1",
+      "expiresAtMs": 1798804839273,
+      "files": [
+        "components/group-build-order/test/ready-work.test.ts"
+      ],
+      "packetDigest": "38828f532fe9df1c72a0eaf339204af2930ecbb956b6b892980bce64387f822b"
+    },
+    {
+      "issue": 10459,
+      "op": "69d008c34cb684ec104876ba9ed9be50ae08633f048cb4cf0ce71c121739f18b",
+      "generation": "1",
+      "expiresAtMs": 1798804839537,
+      "files": [
+        "components/group-tickets/examples/NEXT.md"
+      ],
+      "packetDigest": "9df45e01034d283f5863d40bbca4cee0d2bee012fd1fe004d53621909c1e6b23"
     }
   ]
 }
