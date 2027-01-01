@@ -120,9 +120,10 @@ export async function submitIntake(input: Submission, desk: Desk): Promise<Resul
     if (!corrects) return tellHolder(ref, own, ref, from && JSON.stringify([from, change]))
     if (!changed || !asked.revised) return tellHolder(ref, key, corrects.ref)
     // This change reached a correction that somebody may already make. One person can have both tickets and then hears once.
-    // The merged ticket names a correction for good, so its worker has one duty there. After a close, another worker of the survivor has one of their own.
-    const before = JSON.stringify([corrects.ref, change]), moved = !!from && !await both(ref)
-    const first = await tellHolder(ref, key, corrects.ref, before), second = await tellHolder(ref, moved ? own : before, ref, moved ? before : key)
+    // The merged ticket names a correction for good, so its worker has one duty there. After a close, the worker of the survivor has one of their own.
+    // That one names the notice that this person most likely got: the one for the merged ticket if they have it, too. If it went to somebody else, they hear.
+    const before = JSON.stringify([corrects.ref, change]), first = await tellHolder(ref, key, corrects.ref, before)
+    const second = await tellHolder(ref, from ? own : before, ref, from && !await both(ref) ? before : key)
     return first.notice === 'not confirmed' ? first : { ...first, ...second }
   }
   /** Does one person have the merged ticket and this one? */

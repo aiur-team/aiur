@@ -432,11 +432,15 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
   await lookBack()
   for (let i = 0; ; i++) {
     const grant = desk.grant(actor, project)
-    const next = enter<Coverage | { kind: 'step', step: SavedStep, revised: Submission['revised'] } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
+    const next = enter<Coverage | { kind: 'step', step: SavedStep, revised: Submission['revised'], from?: string } | { kind: 'view', outcome: Outcome, sides: Outcome[] }>(store, project, true, (ledger, now) => {
       const halt = stop(ledger, now)
       if (halt) return halt
       const step = ledger.outcomes.get(ref)!.versions.at(-1)!.steps[i]
-      if (step) return { kind: 'step', step, revised: revision(ref, ledger.outcomes.get(ref)!.versions, version - 1, step) }
+      if (step) {
+        // The last linked correction of this step, in this version or an earlier one. Its worker gets the next change, too.
+        const { versions } = ledger.outcomes.get(ref)!, last = versions.findLast(({ steps }) => steps.some(({ workKey, corrects }) => corrects && workKey === step.workKey))
+        return { kind: 'step', step, revised: revision(ref, versions, version - 1, step), from: last?.steps.find(({ workKey }) => workKey === step.workKey)!.corrects!.ref }
+      }
       const outcome = show(ledger, ref, now), against = new Set(outcome.steps.flatMap(({ disputed }) => disputed ?? []))
       return { kind: 'view', outcome, sides: [...against].map(name => show(ledger, name, now)) }
     })
@@ -452,7 +456,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       return ready.length < outcome.steps.length ? { kind: 'pending', outcome, ready } : { kind: 'covered', outcome }
     }
     if (next.kind !== 'step') return next
-    const { tracker, ...seen } = watch(desk.tracker), { revised } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
+    const { tracker, ...seen } = watch(desk.tracker), { revised, from } = next, { workKey, needs, turn } = next.step, { create, extend } = desk.tracker
     /** Save that a request goes out, so a lost host leaves a visible gap. Then send it at once. */
     const send = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A) => {
       const marked = enter(store, project, true, (ledger, now) => {
@@ -477,7 +481,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
     while (revised && result.kind === 'held' && result.why === 'finished without this') {
       // The ticket is finished and stays so. The change gets one linked correction, which every wording of it shares.
       // If that one was closed as a duplicate and its survivor is finished without the change, the survivor gets one in turn.
-      const done = await finishedTicket({ workKey, ...(prior && { corrects: prior }) }, bound), corrects = done && { ref: done, command: revised.command, revision: String(revised.version) }
+      const done = prior || !from ? await finishedTicket({ workKey, ...(prior && { corrects: prior }) }, bound) : from, corrects = done && { ref: done, command: revised.command, revision: String(revised.version) }
       if (!corrects || passed.has(corrects.ref)) break
       passed.add(corrects.ref)
       if (enter(store, project, true, (ledger, now) => { const step = live(ledger, now, i); return !!step && !!Object.assign(step, { corrects }) }) !== true) break
