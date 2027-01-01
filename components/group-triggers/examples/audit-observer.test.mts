@@ -1,5 +1,5 @@
 // A timer tells Incident Alerts about its own check, and a later reader only finds the notice. Nobody looked at the quiet days until the observer does.
-// Real: runCheck, auditChecks, the empty Requests source, followStream, commitNotice and one SQLite file. Simulated: the clock, the logins, the page service and the stops.
+// Real: runCheck, auditChecks, the Requests source, followStream, commitNotice and one SQLite file. Simulated: the clock, the logins, the one Request and its route, the page service and the stops.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,6 +9,9 @@ import test, { type TestContext } from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { followStream, type CoverageState, type CoverageStore } from '../../incident-alerts/src/coverage.ts'
 import { commitNotice, type Delivery, type Notice } from '../../incident-alerts/src/notices.ts'
+import { request, type Project } from '../../request/request-service/open.ts'
+import { request as answers } from '../../request/request-service/respond.ts'
+import type { FollowUp } from '../../request/request-service/waits.ts'
 import { auditChecks, runCheck, type AuditState, type AuditStore, type CheckedWindow, type Reading } from '../audit.ts'
 import { windowStart } from '../plan.ts'
 import { observeChecks, type Place } from './audit-observer.mts'
@@ -17,11 +20,21 @@ import { readRequestSource, type RequestHost } from './request-source.mts'
 const HOUR = 3_600_000, DAY = 24 * HOUR, MONDAY = Date.UTC(2026, 8, 7), project = 'game', check = 'open requests'
 const days = 102, missed = 50, stream = { project, origin: 'triggers', topic: check }, place = JSON.stringify(Object.values(stream))
 const ask = { project, check, maxPages: 2 }
+/** The one open Request of the creator and its reminder route, or its answer. */
+type Waits = FollowUp['route'] | 'answered'
+type Incident = (window: CheckedWindow) => ReturnType<Parameters<typeof followStream>[2]>
+/** Each list of findings is its own incident, so the same list never pages twice. Bad checks of one kind join the open incident. An empty list is none. */
+const incident: Incident = ({ key, result, runs, windowUtcMs }) => {
+  const last = runs.at(-1), changed = result === 'changed'
+  if (result === 'unchanged' || result === 'unmonitored' || (changed && !last?.found)) return null
+  return { kind: 'failure', resource: changed ? check + ' ' + last!.evidence : check, code: changed ? 'findings-changed' : 'check-' + result, run: new Date(windowUtcMs).toISOString(),
+    owner: 'operator', nextAction: changed ? 'Read the findings' : 'Run the check', evidenceRef: key }
+}
 type Login = { access: 'read' | 'write' | 'denied', independent: boolean }
 
 /** One process. Only the file and the receipts of the page service are left after a restart. */
 class Host {
-  ms: number; sent: Notice[]; db: DatabaseSync; lose = ''; after = () => {}
+  ms: number; sent: Notice[]; db: DatabaseSync; lose = ''; limit = 100; after = () => {}
   logins: Record<string, Login> = { timer: { access: 'write', independent: false }, 'watch-1': { access: 'read', independent: true }, 'watch-2': { access: 'read', independent: true } }
   constructor(file: string, ms: number, sent: Notice[]) {
     this.ms = ms
@@ -52,30 +65,34 @@ class Host {
       return answer
     } }
   }
-  /** The real source over a project without any request, or without the right to read it. */
-  requests(allowed = true): Reading {
-    const host: RequestHost = { transact: (project, actor, read) => read({ project, actor, nowMs: this.ms, requests: { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] },
-      routes: new Map(), signer: undefined, followUps: new Map(), allowed: () => allowed }) }
-    return readRequestSource({ project, actor: 'coordinator', parts: ['changes'] }, host).reading
+  /** The real source over a project with at most one Request, or without the right to read it. */
+  requests(allowed = true, waits?: Waits): Reading {
+    const requests: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }, followUps = new Map<string, FollowUp>()
+    if (waits) {
+      const opened = request.open({ project, transact: (_, run) => run(requests, 'author', MONDAY) }, { request_id: 'mock', revision: 1, key: 'mock', question: 'Is the mock fine?', options: ['approve', 'revise'],
+        evidenceHash: 'mock', responder: { user: 'creator' }, blocking: true, requiredEffect: { step: 'build', reason: 'Wait for the mock' } })
+      assert.ok(typeof opened === 'object', String(opened))
+      if (waits !== 'answered') followUps.set(opened.receipt, { kind: 'routine', route: waits, remindAtMs: null })
+      else assert.equal(typeof answers.respond({ project, transact: (_, run) => run(requests, { kind: 'user', id: 'creator' }) }, { request_id: 'mock', revision: 1, choice: 'approve', key: 'answer' }), 'object')
+    }
+    const host: RequestHost = { transact: (project, actor, read) => read({ project, actor, nowMs: this.ms, requests, routes: new Map(), signer: undefined, followUps, allowed: () => allowed }) }
+    return readRequestSource({ project, actor: 'creator', parts: ['requests'] }, host).reading
   }
-  async run(day: number, login = 'timer', allowed = true) {
+  async run(day: number, login = 'timer', allowed = true, waits?: Waits) {
     this.ms = MONDAY + day * DAY + HOUR
-    const answer = await runCheck({ project, check, windowUtcMs: windowStart('daily', this.ms), run: login }, this.store(login), async () => [this.requests(allowed)])
+    const answer = await runCheck({ project, check, windowUtcMs: windowStart('daily', this.ms), run: login }, this.store(login), async () => [this.requests(allowed, waits)])
     return 'receipt' in answer ? answer.receipt.result : answer.kind
   }
   /** As AUDIT.md says under "Tell it once": Incident Alerts keeps the place, the notice and its receipt. */
-  async tell(login: string) {
+  async tell(login: string, map = incident) {
     const rows = new Map<string, CheckedWindow>(), store: CoverageStore = { transact: decide => this.alerts(state => decide(state, () => this.right(login).access !== 'denied')) }
     const answer = await followStream(stream, { read: ({ after, limit }) => {
       const page = auditChecks({ project, check, after: after?.sequence ?? 0, limit }, this.store(login))
       assert.ok(page.kind === 'audit')
       for (const row of page.windows) rows.set(row.key, row)
       return { streamGeneration: 'first', through: (after?.sequence ?? 0) + page.windows.length, events: page.windows.map(({ key }) => ({ eventId: key, ref: key })) }
-    } }, ref => {
-      const { result, windowUtcMs } = rows.get(ref)!
-      if (result === 'unchanged' || result === 'unmonitored') return null
-      return { kind: 'failure', resource: check, code: 'check-' + result, run: new Date(windowUtcMs).toISOString(), owner: 'operator', nextAction: 'Run the check', evidenceRef: ref }
-    }, store)
+    } }, ref => map(rows.get(ref)!), store, undefined, this.limit)
+    if (this.lose === 'host') throw Error('host stopped')
     const find = async ({ noticeKey }: Notice) => this.sent.some(notice => notice.noticeKey === noticeKey) ? { noticeKey, receipt: 'page ' + noticeKey } : null
     const delivery: Delivery = { allowed: () => this.right(login).access !== 'denied', lookup: find, send: async notice => {
       this.sent.push(notice)
@@ -142,6 +159,53 @@ test('the replay refuses an observer that trusts the alerts, and a reader that s
   // A found notice counts here as a look at everything before it.
   await fails(tell, host => ({ kind: host.notices().every(([, status]) => status === 'confirmed') ? 'covered' : 'manual', next: host.cursor()!, windows: [] }), /watch-1/)
   await fails(async () => {}, observe, /check-missed/)
+})
+
+/** Codex's six days and then a list that comes back, with any mapping of a window to an incident. */
+async function findings(t: TestContext, map: Incident) {
+  const restart = start(t), day = (limit = 3) => Object.assign(restart(), { limit }), told = (host: Host) => host.sent.map(({ code }) => code)
+  const timer = day(), results = ['changed', 'incomplete', 'missed', 'changed', 'unchanged', 'changed'], wanted = ['findings-changed', 'check-incomplete', 'check-missed', 'findings-changed']
+  // The route of the one Request is lost on Monday and back on Thursday. On Saturday the creator answered.
+  assert.deepEqual([await timer.run(0, 'timer', true, 'unreachable'), await timer.run(1, 'timer', false, 'unreachable'), await timer.run(3, 'timer', true, 'reachable'),
+    await timer.run(4, 'timer', true, 'reachable'), await timer.run(5, 'timer', true, 'answered')], results.filter(result => result !== 'missed'))
+  timer.ms = MONDAY + 5 * DAY + 7 * HOUR
+  // The first host saves one page of notices and stops before it sends. The second goes on and loses the reply of each send. The third finds the receipts.
+  timer.lose = 'host'
+  timer.after = () => { timer.after = () => { throw Error('reply lost') } }
+  await assert.rejects(timer.tell('timer', map), /host stopped/)
+  assert.deepEqual([timer.notices(), timer.cursor(), timer.sent], [wanted.slice(0, 3).map(code => [code, 'saved']), 3, []])
+  const second = day()
+  second.lose = 'page'
+  assert.equal(await second.tell('watch-1', map), 'end')
+  const third = day()
+  assert.equal(await third.tell('watch-2', map), 'end')
+  assert.deepEqual([third.notices(), told(third)], [wanted.map(code => [code, 'confirmed']), wanted], 'six days')
+  // The cursor of the alerts is at the end, and the observer still gets both pages with all six days, also again.
+  const pages = { ...ask, limit: 3 }
+  for (const login of ['watch-1', 'watch-2', 'watch-1']) {
+    const host = day(), first = observeChecks({ ...pages, maxPages: 1 }, host.store(login)), again = observeChecks({ ...pages, maxPages: 1 }, host.store(login)), rest = observeChecks({ ...pages, maxPages: 1 }, host.store(login), first)
+    assert.deepEqual([first, [...first.windows, ...rest.windows].map(({ result }) => result), rest.next, host.cursor()], [again, results, 6, 6])
+  }
+  // The same two lists come back. They join their incidents, while another missed day joins its own.
+  const later = day()
+  assert.deepEqual([await later.run(6, 'timer', true, 'unreachable'), await later.run(8, 'timer', true, 'reachable'), await later.run(9, 'timer', true, 'answered')], ['changed', 'changed', 'changed'])
+  later.ms += 6 * HOUR
+  // Nobody independent looked at the last days yet, so the empty one is unmonitored.
+  assert.equal(observeChecks(ask, later.store('timer')).windows.at(-1)!.result, 'unmonitored')
+  assert.equal(await later.tell('timer', map), 'end')
+  assert.deepEqual([await day().tell('watch-1', map), told(later), later.cursor()], ['end', wanted, 10], 'repeated list')
+}
+
+test('two different lists of findings around a missed day give two notices, and a list that comes back gives none', async t => {
+  await findings(t, incident)
+})
+
+test('the findings refuse one incident for all changes, one for each day and one for an empty list', async t => {
+  const fails = (map: Incident, message: RegExp) => assert.rejects(findings(t, map), error => error instanceof assert.AssertionError && message.test(error.message))
+  const also = (change: (window: CheckedWindow) => object): Incident => window => { const found = incident(window); return found && window.result === 'changed' ? { ...found, ...change(window) } : found }
+  await fails(also(() => ({ resource: check })), /six days/)
+  await fails(also(({ windowUtcMs }) => ({ resource: check + ' ' + windowUtcMs })), /repeated list/)
+  await fails(window => incident(window) ?? (window.runs.at(-1)?.found === 0 && window.result === 'changed' ? incident({ ...window, runs: [{ ...window.runs.at(-1)!, found: 1 }] }) : null), /six days/)
 })
 
 test('a partial pass names its next position, and a new process continues there or starts again', async t => {
