@@ -322,19 +322,6 @@
     },
     "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
   },
-  "10566": {
-    "files": [
-      "components/group-triggers/examples/ready-inbox.mts",
-      "components/group-triggers/examples/ready-inbox.test.mts"
-    ],
-    "needs": {
-      "9125": 9543,
-      "9126": 9926,
-      "9129": 9647,
-      "10378": 10395,
-      "10379": 10397
-    }
-  },
   "10567": {
     "files": [
       "scripts/packages/cases/setup.test.mjs"

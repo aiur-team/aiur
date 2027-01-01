@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.52",
-  "base": "11883eb50e0876f14d9e094dcbc41549945a7dad",
-  "taken": "2027-01-01 07:49:48 UTC",
+  "revision": "2027-01-01.53",
+  "base": "22b76978f3fe8ee341d030adba99c5492b6dc283",
+  "taken": "2027-01-01 07:56:37 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 94,
+    "queued": 93,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -30,7 +30,6 @@
     "10291",
     "10553",
     "10557",
-    "10566",
     "10447",
     "10538",
     "9064",
@@ -125,7 +124,7 @@
     "10414",
     "10291",
     "10553",
-    "10566",
+    "10557",
     "10447",
     "10538",
     "9064",
@@ -151,6 +150,7 @@
     "10544",
     "10555",
     "10558",
+    "10559",
     "10376",
     "10374",
     "10235",
@@ -286,7 +286,6 @@
     "10560": 2,
     "10561": 2,
     "10562": 2,
-    "10566": 1,
     "10567": 2
   },
   "waves": [
@@ -341,7 +340,6 @@
       "10560",
       "10561",
       "10562",
-      "10566",
       "10567",
       "9318",
       "9321",
@@ -1707,10 +1705,9 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Recheck the exact conditional publish, account and restart limits on #10534 and the offline run with #10533. No trial start.",
+      "outcome": "The bounded host landed in #10534. Finish the outstanding offline checks. Keep live pickup off until the independent trial requirements are met.",
       "holds": [
-        "PR #10534",
-        "active · Cloud A"
+        "waiting · Cloud A"
       ],
       "files": [
         "components/donate/host.mts",
@@ -1951,10 +1948,10 @@
       "offered": true,
       "title": "Build Queue · Preserve which ticket an offline editor moved through lost replies",
       "scope": "Offline priority edit",
-      "outcome": "Recreate the editor after a lost reply. Refreshing the host revision must keep the saved ticket with its pending edit. See #10570.",
+      "outcome": "Review the saved ticket on a full restart in #10570. Keep checking that an edit for one ticket cannot be returned as another.",
       "holds": [
         "PR #10570",
-        "active · Cloud H"
+        "review · Cloud H"
       ],
       "files": [
         "components/group-queue/test/editor-intent-replay.test.ts"
@@ -1975,7 +1972,8 @@
       "scope": "Blocking answer coverage",
       "outcome": "Reject unmatched saved choices in revision work. Preserve intact answers and mark every page partial until the latest evidence is usable.",
       "holds": [
-        "active · Cloud E"
+        "PR #10572",
+        "review · Cloud E"
       ],
       "files": [
         "components/request/request-service/open.ts",
@@ -2121,7 +2119,9 @@
       "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
       "scope": "Donor listener",
       "outcome": "Connect the existing listener tick to landed #10565. Wait on ambiguous usage. A complete source can check the ordinary queue.",
-      "holds": [],
+      "holds": [
+        "active · Cloud G"
+      ],
       "files": [
         "components/donate/examples/listener.mts",
         "components/donate/examples/listener.test.mts"
@@ -2170,7 +2170,9 @@
       "title": "Dashboard · Distinguish unavailable ticket history from a verified empty transcript",
       "scope": "History coverage",
       "outcome": "Display an empty transcript only on confirmed complete history. Restore the usable page after missing or withdrawn rows.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/dashboard/src/build-ticket-views.ts",
         "components/dashboard/build-ticket-map.test.ts"
@@ -2246,31 +2248,6 @@
         "9154": 9678
       },
       "ownerAction": "The formal model is outside the contributor helper’s file scope. A project worker owns the model edit. Any independent reader may compare the saved traces within approved scope."
-    },
-    "10566": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10566#issuecomment-8276162039"
-      ],
-      "question": "Can a withdrawn review prevent an unrelated eligible PR later in the same sweep from being admitted after a restart?",
-      "offered": true,
-      "title": "Triggers · Keep an eligible review moving when an earlier ready event waits",
-      "scope": "Review catch-up",
-      "outcome": "Save each ready observation before acknowledging it. Reopen and recover the second eligible PR while the first remains held.",
-      "holds": [
-        "PR #10571",
-        "review · PC-Aiurv1"
-      ],
-      "files": [
-        "components/group-triggers/examples/ready-inbox.mts",
-        "components/group-triggers/examples/ready-inbox.test.mts"
-      ],
-      "needs": {
-        "9125": 9543,
-        "9126": 9926,
-        "9129": 9647,
-        "10378": 10395,
-        "10379": 10397
-      }
     },
     "10567": {
       "reports": [
