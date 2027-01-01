@@ -40,9 +40,14 @@ function ask({ journal, grantUntilMs }: Facts, atMs: number, promise: Promised) 
 const item = ({ outcome, workKey }: Promised, answer: object) =>
   ({ id: JSON.stringify([outcome, workKey]), digest: createHash('sha256').update(JSON.stringify(answer)).digest('hex'), by: 'tickets' })
 
+function covered({ journal }: Facts, atMs: number, { workKey }: Promised) {
+  const steps = journal.evidence.steps.filter(({ id }) => id === workKey)
+  return steps.length > 0 && decide({ ...journal, atMs, evidence: { ...journal.evidence, steps } }).coverage.complete
+}
 /**
  * What a host must do: a known open promise is an item, also when its outcome is unresolved. A gap in its evidence makes the whole source unread.
- * The answer names only its first reason, so a gap can hide behind it. The coverage of `decide` still shows that gap. A list without an open promise needs no evidence.
+ * The answer names only its first reason, so a gap can hide behind it. `decide` shows most of these gaps for the promise's own step. A pull without a head, or a blank
+ * branch, progress or published head, can still hide behind `attempt` or `claim`. The promise stays listed then. A list without an open promise needs no evidence.
  */
 const honest: Convert = (facts, atMs) => {
   if (!facts.listed || facts.journal.evidence.granted !== true || atMs >= facts.grantUntilMs) return null
@@ -50,7 +55,7 @@ const honest: Convert = (facts, atMs) => {
   for (const promise of facts.journal.promises) {
     if (promise.status === 'withdrawn' || promise.status === 'replaced') continue
     const answer = ask(facts, atMs, promise)
-    if (answer.status === 'withheld' || facts.journal.report === null || !decide({ ...facts.journal, atMs }).coverage.complete) return null
+    if (answer.status === 'withheld' || facts.journal.report === null || !covered(facts, atMs, promise)) return null
     if (answer.status === 'unresolved' && ['stale', 'coverage'].includes(answer.reason)) return null
     found.push(item(promise, answer))
   }
@@ -123,6 +128,8 @@ const cases: [name: string, change: (facts: Facts) => void, answer: Want, result
   ['a pull without a head', evidence({ prs: [{ ...pull, head: '' }] }), 'unresolved', 'incomplete'],
   ['a missing part behind a claim that is not clear', evidence({ complete: false, competingOffer: true }), 'unresolved', 'incomplete'],
   ['unread prerequisites behind a stop that nobody confirmed', facts => { evidence({ steps: [{ id: 'paint', prerequisiteCoverage: 'unavailable', prerequisites: [] }] })(facts); report({ stop: null })(facts) }, 'unresolved', 'incomplete'],
+  ['a missing step behind a stop that nobody confirmed', facts => { evidence({ steps: [] })(facts); report({ stop: null })(facts) }, 'unresolved', 'incomplete'],
+  ['unread prerequisites of another step', evidence({ steps: [{ id: 'paint', prerequisiteCoverage: 'complete', prerequisites: [] }, { id: 'sound', prerequisiteCoverage: 'unavailable', prerequisites: [] }] }), 'interrupted', 'changed', 1],
   ['an owner that could not be read', evidence({ owner: 'unknown' }), 'unresolved', 'incomplete'],
   ['nothing open, and evidence that nobody needs is missing', facts => { evidence({ complete: false })(facts); status('withdrawn')(facts) }, 'withheld', 'unchanged', 0],
 ]
