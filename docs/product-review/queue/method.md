@@ -1,0 +1,23 @@
+# How the queue was built
+
+[Queue](README.md) · [Machine-readable queue](queue.json) · [Inputs](sources.json) · [Owner decisions](work.txt) · [Potential overlaps](conflicts.json) · [Checker](replay.mjs)
+
+This snapshot joins three sources. GitHub records open issues, labels, native blockers, assignee counts and PR revisions. The [original order](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) and [landing evidence](../rank/README.md) account for all 285 original tasks. A lead decision for each open ticket describes the next result, team role, hold or current work and any outstanding integration inputs. The issue and its newest comments remain the authority for scope.
+
+**Priority** comes from an existing GitHub priority when present. The lead sets the remainder. P1 doubles down on the first real run, rejoining interrupted work, one writer per scope and proving the consumer path. P2 covers integration, verification and regressions. P3 covers supporting tools and site work. P4 includes deferred clients, fleet acceptance, older maintenance and several original downstream tickets whose existing priority is retained. The same priority can span waves. Original rank is shown separately.
+
+**Build Order** calculates dependency waves, checks cycles and returns pairs that need coordination. The plan adds integration prerequisites to the remaining original edges. Those additions refer to the next acceptance outcome. They do not modify the original graph, authorize launch or stop independent research. The [January plan](https://github.com/aiur-team/aiur/issues/10291) and [caller audit](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-30-readiness/FACTORY.md) distinguish a deployed result from a passing local check.
+
+**Build Queue** checks a complete proposed order and reads it back from a pinned local snapshot. The coverage reader compares it to a separately enumerated set of open GitHub tickets. The rehearsal deliberately drops every row, one at a time, and requires exactly the right omission each time. It also tests an incomplete page and an old queue revision. There is no historical idle-time claim. The snapshot uses the observation moment as the start of eligibility for its coverage comparison only.
+
+**Limit.** Available means eligible to request an independent maintainer check. There is no worker dispatch or grant in these files. Holds include in-progress checks, decisions and work already being handled elsewhere. Queue positions describe current decisions on open work. GitHub priority labels on unrelated tickets have not been rewritten. An unseen draft or private checkout still requires reconciliation.
+
+## Reproduce without changing anything
+
+Use a trusted V1 checkout at the `base` revision in [sources.json](sources.json) and Node 24. Keep a separate reviewed copy of this handoff folder with its sibling [rank](../rank) folder. From the V1 root, point the command to that copy.
+
+```sh
+node /path/to/handoff/docs/product-review/queue/replay.mjs
+```
+
+The command checks the checkout revision, reconstructs the queue and compares both generated outputs byte for byte. Its inputs are local. It does not fetch fresh GitHub state. A new or closed issue, moved PR, hold or changed owner requires a new snapshot and a live check before work. A separate [six-step allocation](start.mjs) shows the initial parallel research split for [#10456](https://github.com/aiur-team/aiur/issues/10456).
