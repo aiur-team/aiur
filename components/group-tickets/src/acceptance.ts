@@ -136,6 +136,16 @@ function agreement(step: OutcomeStep, { agreements }: PromiseSet) {
   return first && !rest.length && testable(first.end) && count(first.agreedMs) ? first : undefined
 }
 
+/**
+ * The facts in each reading of a step that are about its promise. Readings that disagree prove nothing for the step, and each one still says
+ * something about its run and its revision. One from before the agreement, or about something else, says nothing.
+ */
+const readings = (step: OutcomeStep, { end, agreedMs }: Agreement, evidence: readonly Evidence[]) => evidence.flatMap(row => {
+  if (key(row) !== key(step) || !count(row.observedMs) || row.observedMs < agreedMs) return []
+  const verdict = judge(end, row.facts)
+  return verdict.met !== null || verdict.reason === 'no evidence' ? [row.facts] : []
+})
+
 /** The verdict on the one piece of evidence for a step. The same facts of the same time count once. Fields that a host adds beside them mean nothing. */
 function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: readonly Evidence[]): { verdict: Verdict, observedMs?: number, facts?: Facts } {
   const [first, ...rest] = evidence.filter(row => key(row) === key(step))
@@ -147,27 +157,28 @@ function assess(step: OutcomeStep, { end, agreedMs }: Agreement, evidence: reado
 }
 
 const placed = (...names: string[]) => JSON.stringify(names)
+const placeOf = (facts?: Facts) => facts?.kind === 'live' ? facts.serving ?? facts.exposure ?? facts.use : null
 /**
- * The targets and runs that these facts describe in two ways. A target has one revision, build and list of changes, and one switch for each audience.
- * In one place, one receipt names one run, as `clash` in repair.ts says. Its revision is the one of the target. Its start time is not known here.
+ * The targets, revisions and runs that these facts describe in two ways. One revision of a target has one build, one list of changes and one switch for each
+ * audience. In one place, one receipt names one run, as `clash` in repair.ts says. Its start time is not known here.
+ * `all` has every reading, because a second reading cannot take back the first one. Only the `present` ones, one for each step, must be from one revision.
  */
-function contradicted(readings: readonly Facts[]) {
+function contradicted(all: readonly Facts[], present: readonly Facts[]) {
   const known = new Map<string, unknown>(), found = new Set<string>()
-  for (const facts of readings) {
-    if (facts.kind !== 'live') continue
-    const { serving, exposure, use } = facts, present = serving ?? exposure ?? use
-    if (!present) continue
-    const { target } = present
-    const say = (field: string, value: unknown, about = placed(target)) => {
-      const name = placed(about, field)
-      if (!known.has(name)) known.set(name, value)
-      else if (!same(known.get(name), value)) found.add(about)
-    }
-    say('at', present.at)
-    if (serving ?? use) say('build', (serving ?? use)!.build)
-    if (serving) say('changes', new Set(serving.changes))
-    if (exposure) say(`switch ${exposure.cohort}`, exposure.enabled)
-    if (use) say('run', [use.check, use.passed], placed(target, use.cohort, use.receipt))
+  const say = (about: string, field: string, value: unknown) => {
+    const name = placed(about, field)
+    if (!known.has(name)) known.set(name, value)
+    else if (!same(known.get(name), value)) found.add(about)
+  }
+  for (const facts of present) { const place = placeOf(facts); if (place) say(placed(place.target), 'at', place.at) }
+  for (const facts of all) {
+    const place = placeOf(facts)
+    if (facts.kind !== 'live' || !place) continue
+    const { serving, exposure, use } = facts, revision = placed(place.target, String(place.at))
+    if (serving ?? use) say(revision, 'build', (serving ?? use)!.build)
+    if (serving) say(revision, 'changes', new Set(serving.changes))
+    if (exposure) say(revision, `switch ${exposure.cohort}`, exposure.enabled)
+    if (use) say(placed(use.target, use.cohort, use.receipt), 'run', [use.check, use.passed, use.at])
   }
   return found
 }
@@ -191,6 +202,7 @@ function usable(ticket: Ticket, set: PromiseSet) {
  * Compare every active step of one ticket with its agreed end. Call it in the transaction of `closeIfCurrent` and use `accepted` there.
  * Live steps on one target must also describe one state of it. If they differ, none of them is met or earned. Two steps can use one run
  * only for the same check and result. If one receipt of a target and audience names two, only the steps with that receipt are in doubt.
+ * Readings of one step that disagree prove nothing for it. Each still counts in these two comparisons, so reading a dispute again does not end it.
  * It closes nothing. After a committed closure keep the saved value, because later facts belong to `checkEarned`.
  * @returns True only if all active steps are met. False names a step that is known to be unmet. Null means that something is missing,
  * also for a list that is incomplete or has no active step.
@@ -199,10 +211,10 @@ export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly E
   if (!usable(ticket, set)) return { accepted: null, steps: [] }
   const found = new Map(set.steps.flatMap(row => {
     const agreed = row.status === 'active' ? agreement(row, set) : undefined
-    return agreed ? [[key(row), { end: agreed.end, ...assess(row, agreed, evidence) }] as const] : []
+    return agreed ? [[key(row), { end: agreed.end, all: readings(row, agreed, evidence), ...assess(row, agreed, evidence) }] as const] : []
   }))
   // Facts that do not match their own step say nothing here. An incomplete read still counts.
-  const split = contradicted([...found.values()].flatMap(({ verdict, facts }) => facts && (verdict.met !== null || verdict.reason === 'no evidence') ? [facts] : []))
+  const split = contradicted([...found.values()].flatMap(({ all }) => all), [...found.values()].flatMap(({ verdict, facts }) => facts && (verdict.met !== null || verdict.reason === 'no evidence') ? [facts] : []))
   const steps = set.steps.flatMap((row): StepResult[] => {
     if (row.status === 'replaced' || row.status === 'withdrawn') return []
     const step = identity(row), judged = found.get(key(row))
@@ -210,7 +222,7 @@ export function acceptance(ticket: Ticket, set: PromiseSet, evidence: readonly E
     if (!judged) return [{ ...step, ...unknown('no agreed end') }]
     const { end, verdict, observedMs, facts } = judged, use = facts?.kind === 'live' ? facts.use : null
     if (verdict.met === null) return [{ ...step, met: null, reason: verdict.reason }]
-    if (end.kind === 'live' && (split.has(placed(end.target)) || (use && split.has(placed(use.target, use.cohort, use.receipt))))) return [{ ...step, ...unknown('conflicting evidence') }]
+    if (end.kind === 'live' && (split.has(placed(end.target)) || split.has(placed(end.target, String(placeOf(facts)?.at))) || (use && split.has(placed(use.target, use.cohort, use.receipt))))) return [{ ...step, ...unknown('conflicting evidence') }]
     if (!verdict.met) return [{ ...step, met: false, reason: verdict.reason }]
     if (end.kind !== 'live') return [{ ...step, met: true }]
     return [{ ...step, met: true, earned: { ...step, end: { ...end }, at: verdict.at!, observedMs: observedMs!, receipt: verdict.receipt! } }]
