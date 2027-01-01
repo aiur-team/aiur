@@ -94,7 +94,7 @@ function setup(t: TestContext, rule: Rule = 'intent') {
     const disk = (db: DatabaseSync, about?: string): QueueReplica => ({
       actor, allowed: () => true,
       read: () => { const saved = row(db); return saved && JSON.parse(saved.state) },
-      save: (_, state) => { db.prepare('REPLACE INTO outbox VALUES (?, ?, ?)').run(id, JSON.stringify(state), about ?? null) },
+      save: (_, state) => { db.prepare('REPLACE INTO outbox VALUES (?, ?, ?)').run(id, JSON.stringify(state), state.pending ? about ?? null : null) },
     })
     file(name, db => {
       db.exec('CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, state TEXT NOT NULL, about TEXT) STRICT')
@@ -198,6 +198,11 @@ test('a device that starts again after the lost reply still knows the ticket of 
   assert.deepEqual(laptop.send(), JSON.parse(String(sql('SELECT receipt FROM edits')[0].receipt)))
   assert.deepEqual(saved(), before)
   assert.equal(laptop.send(), undefined)
+
+  // It keeps the ticket that is saved there, and never the one that the host knows.
+  const other = interrupted(t)
+  other.laptop.draft('C')
+  assert.equal(other.device('laptop').send(), 'conflict')
 })
 
 test('a stop at any step keeps the order, its receipt and its ticket together, and the retry finishes', t => {
