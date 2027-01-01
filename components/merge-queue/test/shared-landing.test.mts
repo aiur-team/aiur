@@ -708,3 +708,27 @@ test('a record from before the named members were kept still shows its contest',
     assert.deepEqual([lines[0].contest!.associatedAt, lines[0].contest!.reserved], ['S', q.plan('8').members])
   }
 })
+
+test('an older record that kept an integration commit without members holds every pull request of its request', async () => {
+  const change = { pr: 99, head: 'h99' }, route = { kind: 'integration', change } as const
+  // `own` is a read of 8 itself, which replaces the saved result. `other` is a report through 40.
+  for (const order of [['exit'], ...orders(['exit', 'other']), ...orders(['exit', 'own']), ...orders(['exit', 'own', 'other'])]) for (const commit of ['S', 'T']) {
+    const q = queue()
+    await q.start(ask('8', [1, 2]), ask('40', [40]))
+    const plan = q.plan('8'), integration = row(plan), seen = row(plan, commit, plan.members.slice(0, 1))
+    Object.assign(integration.test, { route, result: 'pending' })
+    Object.assign(integration.association, { route, members: [change] })
+    seen.test.result = 'cancelled'
+    await q.observe(key => key === '8' ? landed(integration) : undefined)
+    q.store.transact(({ operations }) => {
+      const old = operations.get('8')!
+      assert.deepEqual(old.settlement?.kind === 'uncertain' && old.settlement.observed, { commit: 'S', members: [] })
+      delete old.associated
+      delete old.associatedAt
+    })
+    for (const step of order) await q.observe(key => key !== (step === 'other' ? '40' : '8') ? undefined : step === 'exit' ? exited(plan) : landed(seen))
+    const lines = await q.observe(() => undefined, [ask('two', [2], { head: 'new' })]), label = [commit, ...order].join()
+    assert.deepEqual(states(lines), ['8 contested', '40 queued', 'two blocked'], label)
+    assert.deepEqual([lines[0].contest!.associatedAt, lines[0].contest!.reserved], ['S', plan.members], label)
+  }
+})

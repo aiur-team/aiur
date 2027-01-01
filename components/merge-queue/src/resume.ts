@@ -65,13 +65,22 @@ function claimsOf(key: string, row: Operation): readonly Claim[] {
   return receipt && 'commit' in receipt ? [{ commit: receipt.commit, keys: [key], members: receipt.verifiedMembers }] : []
 }
 
+// An older record does not say which members a commit names, so it names them all. It kept an integration commit only in its uncertain result.
+function associationsOf(row: Operation): readonly Association[] {
+  const { members } = row.observation.intent, result = resolution(row)
+  const saved = row.associated ?? (row.associatedAt ? [{ commit: row.associatedAt, members }] : [])
+  if (result?.kind !== 'uncertain' || !result.observed || result.observed.members.length) return saved
+  const carried = { commit: result.observed.commit, members }
+  return saved.some(old => same(old, carried)) ? saved : [...saved, carried]
+}
+
 /**
  * Find each commit that names this work although nothing accounts for it. After an exit, another admission of the same heads on the same base can,
  * unless it left too or any report says that it landed as another commit.
  */
 function unexplained(operations: QueueRecord['operations'], row: Operation) {
-  const { intent } = row.observation, { associatedAt: first } = row
-  const seen = (row.associated ?? (first ? [{ commit: first, members: intent.members }] : [])).toSorted((a, b) => a.commit < b.commit ? -1 : 1)
+  const { intent } = row.observation
+  const seen = associationsOf(row).toSorted((a, b) => a.commit < b.commit ? -1 : 1)
   if (!seen.length || resolution(row)?.kind !== 'left') return seen
   const others = [...operations.values()].filter(other => other.observation.kind !== 'refused' && !other.departure &&
     resolution(other)?.kind !== 'left' && targetOf(other.observation.intent) === targetOf(intent) && other.observation.intent.base === intent.base)
@@ -209,7 +218,7 @@ function rememberMembership(operations: QueueRecord['operations'], original: Sub
       same(association.members, [test.route.change]) && same(test.request, submission({ intent, entry: entry ?? test.request?.entry })))
     const members = intent.members.filter(a => carried || seen.members.some(b => same(a, b)))
     if (!members.length) continue
-    const saved = row.associated ?? (row.associatedAt ? [{ commit: row.associatedAt, members: intent.members }] : [])
+    const saved = associationsOf(row)
     row.associatedAt ??= seen.commit
     if (!saved.some(old => same(old, { commit: seen.commit, members }))) row.associated = [...saved, { commit: seen.commit, members }]
   }
