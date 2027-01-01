@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.35",
-  "base": "32adc15bb19c9798a1210f015520cd6ade187416",
-  "taken": "2027-01-01 06:28:22 UTC",
+  "revision": "2027-01-01.36",
+  "base": "bdb2cff3ef34416932e1690e056acdb07836710b",
+  "taken": "2027-01-01 06:32:49 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 96,
+    "queued": 95,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,6 +28,7 @@
     "10404",
     "10291",
     "10521",
+    "10526",
     "10447",
     "10488",
     "10538",
@@ -35,7 +36,6 @@
     "10414",
     "9064",
     "10524",
-    "10526",
     "10461",
     "10380",
     "9254",
@@ -46,10 +46,10 @@
     "10233",
     "10431",
     "10238",
+    "10296",
     "10405",
     "10415",
     "10153",
-    "10500",
     "10501",
     "10506",
     "10507",
@@ -68,7 +68,6 @@
     "10295",
     "10237",
     "10234",
-    "10296",
     "10470",
     "10236",
     "10239",
@@ -126,6 +125,7 @@
     "10404",
     "10291",
     "10521",
+    "10526",
     "10447",
     "10488",
     "10538",
@@ -133,7 +133,6 @@
     "10414",
     "9064",
     "10524",
-    "10526",
     "10461",
     "10380",
     "9254",
@@ -144,17 +143,17 @@
     "10233",
     "10431",
     "10238",
+    "10296",
     "10405",
     "10415",
     "10153",
-    "10500",
+    "10501",
     "10376",
     "10374",
     "10235",
     "10295",
     "10237",
     "10234",
-    "10296",
     "10470",
     "10236",
     "10239",
@@ -166,6 +165,7 @@
     "10262",
     "10332",
     "10452",
+    "10525",
     "9179",
     "9202",
     "9419",
@@ -272,7 +272,6 @@
     "10494": 1,
     "10497": 3,
     "10498": 3,
-    "10500": 2,
     "10501": 2,
     "10506": 2,
     "10507": 2,
@@ -299,6 +298,7 @@
       "10238",
       "10262",
       "10291",
+      "10296",
       "10332",
       "10371",
       "10372",
@@ -325,7 +325,6 @@
       "10494",
       "10497",
       "10498",
-      "10500",
       "10501",
       "10506",
       "10507",
@@ -337,6 +336,7 @@
       "10521",
       "10523",
       "10525",
+      "10526",
       "10528",
       "10531",
       "9318",
@@ -352,7 +352,6 @@
       "10235",
       "10237",
       "10295",
-      "10296",
       "10374",
       "10376",
       "10414",
@@ -361,7 +360,6 @@
       "10488",
       "10493",
       "10524",
-      "10526",
       "10538",
       "9064",
       "9319",
@@ -647,9 +645,6 @@
     "10295": [
       10501
     ],
-    "10296": [
-      10500
-    ],
     "10374": [
       10417
     ],
@@ -678,9 +673,6 @@
     ],
     "10524": [
       10494
-    ],
-    "10526": [
-      10153
     ],
     "10538": [
       10494,
@@ -1260,10 +1252,10 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Run the pickup tests in their own check. Compare identical test names and coverage in full and focused selections. Measure hosted stage times. Stop on a missing or weakened gate.",
+      "outcome": "Hosted check for #10537 timed out with 158 component files finished. Cost the same checks in parallel within the existing limit. No workflow changes yet.",
       "holds": [
         "PR #10537",
-        "review · Cloud C"
+        "assessment · Cloud C"
       ],
       "files": [
         "checks/donate.test.mjs",
@@ -1435,11 +1427,10 @@
       "offered": true,
       "title": "Ticket Details · preserve the reader’s place on a busy ticket",
       "scope": "OGM ticket drawer",
-      "outcome": "The separate OGM loading indicator is fixed. Compare the 53 px jump before paging after #10500. Recheck history changes, withdrawal, an append burst and rollback.",
+      "outcome": "Install the bdb2cff3e controller and compare the 53 px jump before paging on two readers. Include append burst, changed history, withdrawal and rollback.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10500",
-        "waiting · NUC - GM"
+        "field · NUC - GM"
       ],
       "files": [],
       "needs": {}
@@ -1560,7 +1551,7 @@
       "offered": true,
       "title": "Verify · rank the 48 groups and measure a small independent proof pilot",
       "scope": "Proof inventory",
-      "outcome": "Reconcile the completed comparisons, #10470 for Intake and #10513 for Usage. Keep model and field results separate.",
+      "outcome": "#10530, #10535 and #10529 landed. Close the gaps to actual callers under #10470 and #10524. Test the smaller quota window independently under #10525.",
       "holds": [
         "assessment · lead"
       ],
@@ -2020,28 +2011,6 @@
         "9186": 9677
       }
     },
-    "10500": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10500#issuecomment-8274230362"
-      ],
-      "question": "Does an append keep the same permitted first row before paging while a withdrawn first row disappears immediately?",
-      "offered": true,
-      "title": "Ticket Details · Preserve the first visible line before loading older history",
-      "scope": "First page stability",
-      "outcome": "A fresh complete window may anchor its own eligible row, never one carried from the prior grant or attempt. Retest after an append.",
-      "holds": [
-        "PR #10539",
-        "review · Cloud E"
-      ],
-      "files": [
-        "components/ticket-details/src/controller.ts",
-        "components/ticket-details/src/controller.test.ts"
-      ],
-      "needs": {
-        "9283": 9664,
-        "9284": 9694
-      }
-    },
     "10501": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10501#issuecomment-8274268005"
@@ -2051,7 +2020,9 @@
       "title": "Dashboard · Display a whole creator review without inferring approval from one choice",
       "scope": "Creator verdict",
       "outcome": "Show the complete review through Request’s existing projection. Keep a pending verdict and a deliberately empty selection distinct after reload.",
-      "holds": [],
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/dashboard/src/build-ticket-request.ts",
         "components/dashboard/build-ticket-request.test.ts"
@@ -2277,7 +2248,9 @@
       "title": "Donate verification · Require fresh readings for both weekly and short windows",
       "scope": "Donate model",
       "outcome": "Model an unknown or stale short window alongside a fresh weekly window. Challenge it with a weaker rule which skips one pool.",
-      "holds": [],
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "docs/formal/Donate.mts"
       ],
@@ -2294,11 +2267,9 @@
       "offered": true,
       "title": "Runner · Keep the recovered attempt current until its caller displays the report",
       "scope": "Recovered report",
-      "outcome": "Park ea98a6f4. Add only the new selected test expectation after #10153 lands and releases its files, with a fresh three-file claim.",
+      "outcome": "Carry saved ea98a6f4 forward with the one test-list entry. Require a fresh three-file reservation after the open file hold clears. No change to test selection.",
       "holds": [
-        "Waiting for #10153",
-        "PR #10537",
-        "waiting · Cloud lead"
+        "PR #10537"
       ],
       "files": [
         "components/group-runner/examples/recover-report.mts",

@@ -189,16 +189,6 @@
       "9186": 9677
     }
   },
-  "10500": {
-    "files": [
-      "components/ticket-details/src/controller.ts",
-      "components/ticket-details/src/controller.test.ts"
-    ],
-    "needs": {
-      "9283": 9664,
-      "9284": 9694
-    }
-  },
   "10501": {
     "files": [
       "components/dashboard/src/build-ticket-request.ts",
