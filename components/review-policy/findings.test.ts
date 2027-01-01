@@ -147,5 +147,8 @@ test('the evaluated ticket changes no reason, receipt or mode, and incomplete ev
   // Ticket 42 has an exception on this pull request. The fact names the ticket that was really used.
   const exception = land({ ticket: '42', approvals: [], attestedHead: 'h', handoffHead: 'h' })
   assert.deepEqual([exception.evaluated.ticket, exception.receipt.decision.mode, exception.reasons], ['42', 'off', []])
+  // The policy compares the exact text, so the fact is not tidied up either.
+  const padded = land({ ticket: ' 42 ' })
+  assert.deepEqual([padded.evaluated.ticket, padded.receipt.decision.mode], [' 42 ', 'required'])
   assert.deepEqual(reviewForLanding({ ...input, ticket: '11' }, scope), { kind: 'incompleteEvidence' })
 })
