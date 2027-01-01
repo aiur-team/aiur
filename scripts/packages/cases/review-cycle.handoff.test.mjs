@@ -329,15 +329,16 @@ async function stopsOf(root, d) {
   return stops
 }
 
-// The saved events and the ledger of the hooks change in one transaction.
-const readyStore = d => ({
-  read: () => ({ ready: d.get('ready', new Map()), ledger: d.get('ledger', noLedger()) }),
-  change: edit => d.change('ready', new Map(), ready => {
-    const ledger = d.get('ledger', noLedger()), reply = edit({ ready, ledger })
-    d.save('ledger', ledger)
+// The saved events and the ledger of the hooks change in one transaction. Its methods need their own object.
+class ReadyStore {
+  constructor(d) { this.d = d }
+  read() { return { ready: this.d.get('ready', new Map()), ledger: this.d.get('ledger', noLedger()) } }
+  change(edit) { return this.d.change('ready', new Map(), ready => {
+    const ledger = this.d.get('ledger', noLedger()), reply = edit({ ready, ledger })
+    this.d.save('ledger', ledger)
     return reply
-  }),
-})
+  }) }
+}
 
 // PR 8 is at this head and PR 9 stays at H1.
 async function sweepReady(root, head, round, acknowledge = () => true) {
@@ -350,11 +351,11 @@ async function sweepReady(root, head, round, acknowledge = () => true) {
   return (await checkpointSweep(scope, mirror, {
     async read() { return { next: null, until: at(round), items: [item('8', head, round), item('9', 'H1', 1)] } },
     async reread() { assert.fail('no disputed revisions') },
-    deliver: async (id, change) => receiveReady(readyStore(d), id, change, repeats) && acknowledge(id),
+    deliver: async (id, change) => receiveReady(new ReadyStore(d), id, change, repeats) && acknowledge(id),
   }, 1)).undelivered
 }
 
-const reconcile = (root, options = {}) => restart(root, options, (d, { admit, lookup }, store = readyStore(d)) => reconcileReady(store, {
+const reconcile = (root, options = {}) => restart(root, options, (d, { admit, lookup }, store = new ReadyStore(d)) => reconcileReady(store, {
   facts: (_, { objectId }) => d.get('view/' + { 8: '42', 9: '43' }[objectId]), lookup,
   admit: (order, recheck, signal) => admit(order, signal, () => recheck(store.read())),
 }))
@@ -455,14 +456,13 @@ test('a lost ready event, two findings and a lost writer converge on one new rev
   assert.deepEqual([[...d.get('ready').values()].map(({ objectId }) => objectId), d.get('admissions', [])], [['8', '9'], []])
   assert.deepEqual(statuses(await reconcile(root, { drop: true })), ['8 held', '9 pending'])
   // The saved events and the ledger stay whole if one of them cannot be saved.
-  const saved = readyStore(d).read()
+  const saved = new ReadyStore(d).read()
   for (const damage of [s => { s.ledger.receipts.clear(); s.ready.set('bad', () => {}) }, s => { s.ready.clear(); s.ledger.receipts.set('bad', () => {}) }])
-    assert.throws(() => readyStore(d).change(damage))
-  assert.deepEqual(readyStore(d).read(), saved)
-  assert.equal(receiveReady(readyStore(d), ...[...saved.ready][0], () => false), false)
+    assert.throws(() => new ReadyStore(d).change(damage))
+  assert.deepEqual(new ReadyStore(d).read(), saved)
+  assert.equal(receiveReady(new ReadyStore(d), ...[...saved.ready][0], () => false), false)
   const lines = await reconcile(root), [, { signal, receipt: alongside }] = lines
-  assert.deepEqual(statuses(lines), ['8 held', '9 recovered'])
-  assert.deepEqual(await reconcile(root), lines)
+  assert.deepEqual([statuses(lines), await reconcile(root)], [['8 held', '9 recovered'], lines])
   assert.deepEqual(d.get('admissions').map(({ key, attempt, ref }) => [{ key, attempt }, ref]), [[alongside, '43']])
   assert.deepEqual(intentFor(d, alongside.key).signal, signal)
   assert.deepEqual(['43', '42'].map(ref => mayDispatchReview(signal, alongside, d.get('view/' + ref), d.get('ledger'))), [true, false])

@@ -87,11 +87,11 @@ function inDoubt({ ledger, ready }: ReadyInbox, id: string) {
     s.pull.id === objectId && s.pull.head === head && ledger.receipts.get(key)?.receipt === null).map(({ key }) => key)
 }
 
-async function settled<S extends ReadyInbox>(id: string, { read, change }: ReadyStore<S>, host: ReadyHost<S>) {
-  for (const key of inDoubt(read(), id)) {
+async function settled<S extends ReadyInbox>(id: string, inbox: ReadyStore<S>, host: ReadyHost<S>) {
+  for (const key of inDoubt(inbox.read(), id)) {
     const found = await host.lookup(key).catch(() => null)
     if (found?.key !== key || !found.attempt?.trim()) return false
-    change(({ ledger }) => { ledger.receipts.get(key)!.receipt ??= { key, attempt: found.attempt } })
+    inbox.change(({ ledger }) => { ledger.receipts.get(key)!.receipt ??= { key, attempt: found.attempt } })
   }
   return true
 }
