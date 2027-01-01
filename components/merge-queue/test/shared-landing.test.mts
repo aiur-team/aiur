@@ -348,8 +348,8 @@ test('an association found after a saved exit keeps the request reserved', async
   await interrupted(held, () => exited(held.plan('8')))
   const seen = row(held.plan('8'))
   seen.test.result = 'cancelled'
-  assert.deepEqual(states(await held.observe(key => key === '40' ? landed(seen) : undefined)), ['8 queued', '40 queued'])
-  assert.deepEqual(states(await held.observe(() => undefined, [ask('again', [8])])), ['8 queued', '40 queued', 'again blocked'])
+  assert.deepEqual(states(await held.observe(key => key === '40' ? landed(seen) : undefined)), ['8 contested', '40 queued'])
+  assert.deepEqual(states(await held.observe(() => undefined, [ask('again', [8])])), ['8 contested', '40 queued', 'again blocked'])
 })
 
 test('an exit with evidence for a changed group is not saved', async () => {
@@ -427,19 +427,124 @@ test('a verified exit and a full landing of the same admission are contested in 
     }
 })
 
-test('an exit with only an association or a partial result grants nothing', async () => {
+test('a verified exit and an association or partial result surface together, in both orders and across a restart', async () => {
   for (const part of [false, true]) for (const exitFirst of [false, true]) for (const stopped of [false, true]) {
     const q = queue()
     await q.start(ask('8', [8, 9]), ask('last', [40]))
-    const seen = row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))
+    const members = q.plan('8').members.slice(0, 1), seen = row(q.plan('8'), 'S', members)
     if (!part) seen.test.result = 'cancelled'
     const steps = [{ by: '8', read: () => landed(seen) }, { by: '8', read: () => exited(q.plan('8')) }]
     await deliver(q, exitFirst ? steps.reverse() : steps, stopped)
     const [line] = await q.observe(() => undefined), label = [part, exitFirst, stopped].join()
-    // A completed pass had already ended this request before the association was seen. It is no landing evidence.
-    const left = !part && exitFirst && !stopped
-    assert.deepEqual([line.state, line.commit, line.followUp?.reason], [part ? 'contested' : left ? 'left' : 'queued', undefined, left ? 'removed' : undefined], label)
-    const lines = await q.observe(() => undefined, [ask('again', [8])])
-    assert.equal(lines.at(-1)!.state, left ? 'queued' : 'blocked', label)
+    assert.deepEqual([line.state, line.commit, line.followUp], ['contested', undefined, undefined], label)
+    // The association names a commit even where no evidence could earn credit.
+    const receipt = stopped ? undefined : exitFirst ? 'left' : part ? 'partial' : undefined
+    assert.deepEqual(line.contest, { claims: part ? [{ commit: 'S', keys: ['8'], members }] : [], ...(!part && { associatedAt: 'S' }),
+      ...(receipt && { receipt }), exit: { key: JSON.stringify(['o/r', 'main', 'native', 1, '8', 'E-8']), reason: 'removed' } }, label)
+    assert.deepEqual(states(await q.observe(() => undefined, [ask('again', [8]), ask('5', [5])])), ['8 contested', 'last queued', '5 queued', 'again blocked'], label)
   }
+})
+
+test('an absence, a refusal or an exit for another admission contradicts nothing', async () => {
+  for (const control of ['absent', 'incomplete', 'still active', 'another admission', 'refused']) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    const seen = row(q.plan('8')), other = exited(q.plan('40')).exit!
+    seen.test.result = 'cancelled'
+    await q.observe(key => key === '8' ? landed(seen) : undefined)
+    if (control === 'refused') {
+      // The reply for 8 is missing here, and the provider then says that it refused 8.
+      const queued = q.record().operations.get('8')!
+      const put = (observation: typeof queued.observation) => q.store.transact(({ operations }) => {
+        operations.set('8', { ...operations.get('8')!, observation })
+      })
+      put({ kind: 'uncertain', intent: queued.observation.intent })
+      const lines = await resumeQueue(q.store, { provider: 'native', atomic: true, enqueue: async () => undefined, landing: async () => undefined,
+        async lookup(intent) { return { intent, kind: 'refused', complete: true } } }, [])
+      assert.deepEqual(states(lines), ['8 uncertain', '40 queued'])
+      put(queued.observation)
+    } else await q.observe(key => {
+      if (key !== '8') return
+      const read = exited(q.plan('8'))
+      if (control === 'absent') return { ...read, exit: undefined }
+      if (control === 'another admission') return { ...read, exit: other }
+      return { ...read, exit: { ...read.exit!, ...(control === 'incomplete' ? { complete: false } : { active: ['E-8'] }) } }
+    })
+    assert.equal(q.record().operations.get('8')!.departure, undefined, control)
+    assert.deepEqual(states(await q.observe(() => undefined)), ['8 queued', '40 queued'], control)
+    assert.deepEqual(states(await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)), ['8 landed', '40 queued'], control)
+  }
+})
+
+test('the association of a later admission does not contest the earlier exit of the same pull request', async () => {
+  const q = queue()
+  await q.start(ask('old', [1]), ask('40', [40]))
+  await q.observe(key => key === 'old' ? exited(q.plan('old')) : undefined)
+  await q.observe(() => undefined, [ask('again', [1])])
+  await q.observe(() => undefined)
+  const seen = row(q.plan('again'))
+  seen.test.result = 'cancelled'
+  assert.deepEqual(states(await q.observe(key => key === '40' ? landed(seen) : undefined)), ['old left', '40 queued', 'again queued'])
+  assert.deepEqual(states(await q.observe(key => key === 'again' ? landed(row(q.plan('again'))) : undefined)), ['old left', '40 queued', 'again landed'])
+})
+
+test('only another admission that can be the named commit explains it, in both orders', async () => {
+  const named = (plan: Submission, commit = 'S') => { const seen = row(plan, commit); seen.test.result = 'cancelled'; return landed(seen) }
+  type Turn = (q: Queue) => unknown
+  const reads = (by: string, read: (q: Queue) => Read): Turn => q => q.observe(key => key === by ? read(q) : undefined)
+  // `old` left, and its pull request came back as `again`. Then these reports arrive in either order.
+  const found = reads('40', q => named(q.plan('old'))), lands = (base?: string) => reads('again', q => ({ ...landed(row(q.plan('again'), 'T')), history: history('T', base) }))
+  const cases: [string, Parameters<typeof ask>[2], Turn[], string[]][] = [
+    ['the same commit', {}, [found, reads('again', q => landed(row(q.plan('again'))))], ['old left', '40 queued', 'again landed', 'next queued']],
+    // Its commit has another parent than the approval of `old`, so the two are different deliveries.
+    ['a newer base', { base: 'N' }, [found], ['old contested', '40 queued', 'again queued', 'next blocked']],
+    ['a newer base that landed', { base: 'N' }, [found, lands('N')], ['old contested', '40 queued', 'again landed', 'next blocked']],
+    ['another commit', {}, [found, lands()], ['old contested', '40 queued', 'again landed', 'next blocked']],
+    ['another head', { head: 'new' }, [found], ['old contested', '40 queued', 'again queued', 'next blocked']],
+    ['it left too', {}, [found, reads('again', q => exited(q.plan('again')))], ['old contested', '40 queued', 'again contested', 'next blocked']],
+  ]
+  for (const [name, change, turns, expected] of cases) for (const order of orders(turns)) {
+    const q = queue()
+    await q.start(ask('old', [1]), ask('40', [40]))
+    await reads('old', q => exited(q.plan('old')))(q)
+    await q.observe(() => undefined, [ask('again', [1], change)])
+    await q.observe(() => undefined)
+    for (const turn of order) await turn(q)
+    const lines = await q.observe(() => undefined, [ask('next', [1], { head: 'next' }), ask('5', [5])])
+    assert.deepEqual(states(lines).filter(line => line !== '5 queued').sort(), [...expected].sort(), name)
+    assert.ok(states(lines).includes('5 queued'), name)
+    const old = lines.find(({ key }) => key === 'old')!
+    if (old.contest) assert.deepEqual([old.contest.associatedAt, old.contest.claims, old.contest.receipt], ['S', [], 'left'], name)
+    const saved = q.record()
+    await q.observe(() => undefined)
+    assert.deepEqual(q.record(), saved)
+  }
+  // A refused admission explains nothing, and one for another branch neither.
+  const replace = (change: object, branch = 'main'): Turn => q => q.store.transact(({ operations }) => {
+    const again = operations.get('again')!, { observation } = again
+    operations.set('again', { ...again, observation: { ...observation, ...change, intent: { ...observation.intent, branch } } as typeof observation })
+  })
+  // Two members left together and one is back. That explains only a commit that names nothing else.
+  for (const [prs, members, turns, expected] of [[[1], [0], [replace({ kind: 'refused' })], 'contested'], [[1], [0], [replace({}, 'release')], 'contested'], [[1], [0], [], 'left'], [[1, 2], [0], [], 'left'], [[1, 2], [0, 1], [], 'contested'], [[1, 2], [1], [], 'contested']] as const) {
+    const q = queue()
+    await q.start(ask('old', prs), ask('40', [40]))
+    await reads('old', q => exited(q.plan('old')))(q)
+    await q.observe(() => undefined, [ask('again', [1])])
+    await q.observe(() => undefined)
+    for (const turn of turns) await turn(q)
+    const plan = q.plan('old'), seen = row(plan, 'S', members.map(i => plan.members[i]))
+    seen.test.result = 'cancelled'
+    assert.equal((await q.observe(key => key === '40' ? landed(seen) : undefined))[0].state, expected, [prs, members].join(' of '))
+  }
+})
+
+test('a record from before the named members were kept still shows its contest', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  const seen = row(q.plan('8'))
+  seen.test.result = 'cancelled'
+  await q.observe(key => key === '8' ? landed(seen) : undefined)
+  q.store.transact(({ operations }) => { delete operations.get('8')!.associated })
+  const [line] = await q.observe(key => key === '8' ? exited(q.plan('8')) : undefined)
+  assert.deepEqual([line.state, line.contest?.associatedAt], ['contested', 'S'])
 })

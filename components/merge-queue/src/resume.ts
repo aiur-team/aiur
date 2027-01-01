@@ -7,8 +7,11 @@ type Queued = Extract<Observation, { kind: 'queued' }>
 type Resolution = ReturnType<typeof confirmLanding>
 type Departure = Extract<Resolution, { kind: 'left' }>
 type Claim = { commit: string, keys: readonly string[], members: Submission['members'] }
+type Association = { commit: string, members: Submission['members'] }
+type Contest = { claims: readonly Claim[], associatedAt?: string }
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
+  associated?: readonly Association[] // Each commit that names this work, and the members that it names. Older records have only `associatedAt`.
   claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued.
   departure?: Departure // A verified exit that awaits the end of its pass, or that contradicts a reported landing.
 }
@@ -28,12 +31,13 @@ export type QueueHost = Pick<ProtectedQueue, 'provider' | 'atomic' | 'enqueue' |
  * A verified departure identifies one follow-up. Only a complete landing resolves every member.
  * `contested` gives no credit, even where `contest.receipt` was reported earlier. Its evidence needs a person,
  * who also checks what already used that receipt. The pull requests stay reserved.
+ * `contest.associatedAt` is a commit that names this work without landing evidence. `contest.claims` can then be empty.
  */
 export type QueueLine = {
   key: string, members: Submission['members'], entry?: string
   state: Awaited<ReturnType<typeof enqueueReviewed>>['kind'] | Resolution['kind'] | 'contested'
   commit?: string, reason?: string, followUp?: Departure['followUp']
-  contest?: { claims: readonly Claim[], receipt?: 'landed' | 'partial' | 'left', exit?: Departure['followUp'] }
+  contest?: Contest & { receipt?: 'landed' | 'partial' | 'left', exit?: Departure['followUp'] }
 }
 
 function submission({ intent, entry }: Queued): Submission {
@@ -60,6 +64,22 @@ function claimsOf(key: string, row: Operation): readonly Claim[] {
 }
 
 /**
+ * Find a commit that names this work although nothing accounts for it. After an exit, another admission of the same heads on the same base can,
+ * unless it left too or landed as another commit.
+ */
+function unexplained(operations: QueueRecord['operations'], row: Operation) {
+  const { intent } = row.observation, { associatedAt: first } = row
+  const seen = row.associated ?? (first ? [{ commit: first, members: intent.members }] : [])
+  if (!seen.length || resolution(row)?.kind !== 'left') return seen[0]?.commit
+  const others = [...operations.values()].filter(other => other.observation.kind !== 'refused' && !other.departure &&
+    resolution(other)?.kind !== 'left' && targetOf(other.observation.intent) === targetOf(intent) && other.observation.intent.base === intent.base)
+  return seen.find(({ commit, members }) => !members.every(m => others.some(other => {
+    const result = resolution(other)
+    return other.observation.intent.members.some(a => same(a, m)) && !(result && 'commit' in result && result.commit !== commit)
+  })))?.commit
+}
+
+/**
  * Derive every contradiction from the saved claims, so the order in which they arrived cannot matter.
  * Uses the record only. A finished landing is never read from the host again.
  */
@@ -71,26 +91,31 @@ function contests(operations: QueueRecord['operations']) {
     claims.push({ claim, old: !row.claims })
     commits.set(id, claims)
   }
-  const found = new Map<string, readonly Claim[]>()
+  const found = new Map<string, Contest>()
   for (const [key, row] of operations) {
     const own = claimsOf(key, row).filter(claim => claim.keys.includes(key))
-    if (!own.length) continue
+    const exited = row.departure || resolution(row)?.kind === 'left', associatedAt = unexplained(operations, row)
+    if (!own.length) {
+      if (exited && associatedAt) found.set(key, { claims: [], associatedAt })
+      continue
+    }
     const places = [...new Set(own.map(claim => claim.commit))], allies = new Set(own.flatMap(claim => claim.keys))
     const shared = places.flatMap(commit => commits.get(at(row, commit))!)
     const rival = shared.some(({ claim, old }) => !(old && !row.claims) && claim.keys.some(other => !allies.has(other)))
     const parts = own.filter(claim => claim.keys.length === 1)
     const split = !parts.some(claim => same(claim.members, row.observation.intent.members)) &&
       parts.some(claim => !same(claim.members, parts[0].members))
-    if (rival || split || places.length > 1 || row.departure || resolution(row)?.kind === 'left') {
+    if (rival || split || places.length > 1 || exited) {
       const evidence = shared.map(({ claim }) => claim)
-      found.set(key, evidence.filter((claim, i) => evidence.findIndex(other => same(other, claim)) === i)
-        .sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
+      const claims = evidence.filter((claim, i) => evidence.findIndex(other => same(other, claim)) === i)
+        .sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)
+      found.set(key, { claims, ...(associatedAt && !places.includes(associatedAt) && { associatedAt }) })
     }
   }
   // A group lands together. Doubt about one admission is doubt about the others.
-  for (const claims of [...found.values()]) for (const claim of claims) for (const key of claim.keys) {
+  for (const { claims } of [...found.values()]) for (const claim of claims) for (const key of claim.keys) {
     const row = operations.get(key)
-    if (row && !found.has(key) && claimsOf(key, row).some(own => same(own, claim))) found.set(key, claims)
+    if (row && !found.has(key) && claimsOf(key, row).some(own => same(own, claim))) found.set(key, { claims })
   }
   return found
 }
@@ -167,10 +192,14 @@ function rememberMembership(operations: QueueRecord['operations'], original: Sub
   if (!seen) return
   for (const row of operations.values()) {
     const { intent, kind } = row.observation
-    if (kind === 'refused' || row.associatedAt || settled(row)) continue
+    if (kind === 'refused' || resolution(row)?.kind === 'landed') continue
     if (intent.provider !== original.provider || intent.generation !== original.generation ||
         intent.repo !== original.repo || intent.branch !== original.branch || intent.base !== original.base) continue
-    if (intent.members.some(a => seen.members.some(b => same(a, b)))) row.associatedAt = seen.commit
+    const members = intent.members.filter(a => seen.members.some(b => same(a, b)))
+    if (!members.length) continue
+    const saved = row.associated ?? (row.associatedAt ? [{ commit: row.associatedAt, members: intent.members }] : [])
+    row.associatedAt ??= seen.commit
+    if (!saved.some(old => same(old, { commit: seen.commit, members }))) row.associated = [...saved, { commit: seen.commit, members }]
   }
 }
 
@@ -284,13 +313,13 @@ function settle(store: QueueStore, provider: string, seen: readonly Seen[]) {
   })
 }
 
-function line(key: string, row: Operation, claims?: readonly Claim[]): QueueLine {
+function line(key: string, row: Operation, contest?: Contest): QueueLine {
   const { observation } = row, result = resolution(row)
   const { kind: state, intent: { members } } = observation
   const identity = { key, members, ...('entry' in observation && { entry: observation.entry }) }
-  if (claims) {
+  if (contest) {
     const exit = result?.kind === 'left' ? result.followUp : row.departure?.followUp
-    return { ...identity, state: 'contested', contest: { claims,
+    return { ...identity, state: 'contested', contest: { ...contest,
       ...(result && result.kind !== 'uncertain' && { receipt: result.kind }), ...(exit && { exit }) } }
   }
   if (!result || result.kind === 'uncertain') return { ...identity, state }

@@ -337,7 +337,7 @@ test('a target association holds a second submission even before its lost reply 
       }
       if (left) sim.left.add('two')
       const next = await resumeQueue(store(), host, [ask('retry', 'M', [2])])
-      assert.deepEqual(states(next), ['one queued', 'two queued', 'retry blocked'])
+      assert.deepEqual(states(next), ['one queued', left ? 'two contested' : 'two queued', 'retry blocked'])
       const confirmed = await resumeQueue(store(), {
         ...host, async landing(one) { return one.key === 'one' ? receipt(one) : undefined },
       }, [])
@@ -362,9 +362,10 @@ test('a joined landing pins every admission and settles the group together, even
       const incomplete = { ...read, mappings: read.mappings.slice(0, 1),
         admissions: other.startsWith('partial') ? admissions : undefined }
       await resumeQueue(store(), { ...host, async landing({ key }) { return key === 'one' ? incomplete : undefined } }, [])
-      if (other.endsWith('then left')) sim.left.add('two')
+      const left = other.endsWith('then left')
+      if (left) sim.left.add('two')
       const replay = await resumeQueue(store(), host, [ask('retry', 'M', [2])])
-      assert.deepEqual(states(replay), ['one queued', 'two queued', 'retry blocked'], other)
+      assert.deepEqual(states(replay), ['one queued', left ? 'two contested' : 'two queued', 'retry blocked'], other)
       sim.left.clear()
     }
     const lines = await resumeQueue(store(), { ...host, async landing({ key }) {
