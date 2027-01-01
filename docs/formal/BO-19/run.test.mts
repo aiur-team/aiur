@@ -76,8 +76,9 @@ test('BO-19 recovery: a start of C that came too late needs a new admission befo
   assert.equal(run([...late, arriveC], 'a refused start gets new time').state.cStarts, 1)
 })
 
-// Only "gate" and "agent" move A, and B has passed once before they begin. So no group combines a start or verification of A with a retry or
-// a second offer of B. The six paths above do, and components/group-workflow/instance-comparison.test.ts plays twelve paths against the instance.
+// Only "gate" and "agent" move A, and B cannot fail in them. So no group combines a start or verification of A with a retry of B. "gate" combines
+// it with a first and a second offer, for one host and only after the input of B changed. The six paths above add the retry, and
+// components/group-workflow/instance-comparison.test.ts plays twelve paths against the instance.
 test('BO-19 bounded: every reachable state of five groups keeps every promise', () => {
   const all = (['race', 'input', 'repeat', 'gate', 'agent'] as const).map(group => explore(group))
   assert.deepEqual(all.flatMap(({ found }) => [...found]), [])

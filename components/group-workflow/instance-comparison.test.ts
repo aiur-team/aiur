@@ -1,7 +1,7 @@
 // Compare the real instance with the BO-19 reference when step A is saved while a host still works with an older read of step B.
 // Real: resumeStep for every save of A and B, and the run model. Simulated: one store in memory, the runner's answers and the permission.
-// These are twelve chosen cases with one path each, not a search. The five search groups of BO-19 never combine a save of A with a retry or a second
-// offer of B. Nothing here shows a real database, two processes or a live runner.
+// These are twelve chosen cases with one path each, not a search. No search group of BO-19 combines a save of A with a retry of B. Group "gate" combines
+// it with a first and a second offer, for one host and only after the input of B changed. Nothing here shows a real database, two processes or a live runner.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { start, step, type Action, type Host, type State } from '../../docs/formal/BO-19/run.mts'
@@ -18,7 +18,7 @@ type Seen = { answer: string, attempt?: number, attempts: number, debit: number,
 /** The late answer, the answer after a fresh read, and the one after that. */
 type Story = { late: Seen, fresh: Seen, next: Seen }
 
-/** From the rule alone: one save makes every older read of the run stale, and a stale read changes nothing. It asks neither side. */
+/** From the rule alone: after any save of the run, an older read of it can save nothing. A host that tries gets `stale` and changes nothing. This asks neither side. */
 function expect({ need, moment }: Case): Story {
   const made = need === 'first offer' ? 0 : 1, retry = need === 'retry after a saved failure', newest = made + Number(need !== 'second offer of the same key')
   const answer = need === 'first offer' ? 'started' : retry ? 'retried' : 'offered again'
