@@ -8,6 +8,13 @@ const post = '--post'
 const helper = 'node components/donate/donate.mjs '
 // The usage readings of SKILL.md. Every command that leads to work needs a fresh copy.
 const usage = ' < ~/usage.json'
+/** A command that was killed leaves this folder behind. Nothing here can tell that from one that still runs, so only the donor removes it. */
+export const locked = 'aiur-donate-pickup.json.lock'
+/** What the donor reads while the checkout is locked. */
+export const busy = 'Another pickup command of this checkout still runs, or one was interrupted. Do not edit. A confirmed pickup keeps its files.\n' +
+  'Next: wait until it has ended, then run the same command again. ' +
+  'Only the donor decides to clear the lock, after checking that no such command runs any more. An agent asks them first. The donor then runs: ' +
+  helper + 'stop && rmdir "$(git rev-parse --git-path ' + locked + ')"'
 
 /**
  * The donor's side of a shared pickup. Each public line needs the explicit --post flag.
@@ -32,12 +39,10 @@ export function pickups({ git, get, send, user }) {
     writeFileSync(file + '.next', JSON.stringify(value), { mode:0o600, flush:true })
     renameSync(file + '.next', file)
   }
-  /** Two commands in one checkout could each save a different secret. Let only one of them run. */
+  /** One request, return, start or revision at a time in this checkout. Otherwise two could save different secrets, or a session could begin during a return. */
   const alone = run => async (...args) => {
     const lock = file + '.lock'
-    try { mkdirSync(lock) } catch {
-      throw Error('Another pickup command uses this checkout. If none is running, remove aiur-donate-pickup.json.lock from its Git folder.')
-    }
+    try { mkdirSync(lock) } catch { throw Error(busy) }
     try { return await run(...args) } finally { rmdirSync(lock) }
   }
 
@@ -181,6 +186,8 @@ export function pickups({ git, get, send, user }) {
 
   async function giveBack(issue, pr, flag) {
     requireThat(!flag || flag === post, 'Use --post only if the setup allows a public return.')
+    // A session may have begun before this command got the lock. None can begin now.
+    requireThat(!existsSync(session), 'End the local session with stop first.')
     let saved = load()
     requireThat(saved?.issue === issue && saved.account === user.id, 'No pickup of this ticket in this checkout.')
     if (!saved.returned || pr) {
@@ -208,5 +215,5 @@ export function pickups({ git, get, send, user }) {
     if (result.there) console.log('This checkout is finished. Keep it. If the project confirmed it, its files stay held until the lead checks this return.\nNext: in a fresh V1 clone beside this one, and only with spare allowance, run: ' + helper + 'next')
   }
 
-  return { open, available, confirmed, request: alone(request), giveBack: alone(giveBack) }
+  return { alone, open, available, confirmed, request: alone(request), giveBack: alone(giveBack) }
 }
