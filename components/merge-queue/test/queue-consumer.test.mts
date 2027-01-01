@@ -429,6 +429,8 @@ const context: ProbeContext = { provider: 'native', entry: 'E9', generation: 1, 
 const red: FailedBatch = { admission: four, context, failure: F }, calm = async () => ({ ...red, baseHealthy: true })
 type Report = Awaited<ReturnType<typeof resumeProbes>>
 const name = (part: { pr: number }[] | Report['batch']) => part.map(m => m.pr).join('+')
+/** The parts that failed twice in the same way, and who saw it. */
+const sure = ({ confirmed }: Report) => confirmed.map(row => name(row.group) + ' ' + row.by).join(', ')
 /** Every attempt with its end, and what stays open. */
 const told = ({ kind, results, unresolved }: Report) => [kind, results.map(row => name(row.group) + '#' + row.attempt + ' ' + row.result).join(', '), unresolved.map(row => name(row.group) + ': ' + row.reason).join(', ')]
 
@@ -436,14 +438,14 @@ test('a lost probe reply is recovered by key, and two passing halves of a failin
   const store = shared(t), { sim, runner } = lab(prs => !(prs.includes(2) && prs.includes(3))), failed = [group(1, 2, 3, 4)]
   sim.lose = sim.blind = true
   const first = { ...runner, find: async () => undefined }
-  assert.deepEqual(await resumeProbes(store(), first, red, calm, failed, 2), { kind: 'waiting', results: [], unresolved: [group(1, 2), group(3, 4)].map(group => ({ group, reason: 'not finished' })), batch: group(1, 2, 3, 4) })
+  assert.deepEqual(await resumeProbes(store(), first, red, calm, failed, 2), { kind: 'waiting', results: [], unresolved: [group(1, 2), group(3, 4)].map(group => ({ group, reason: 'not finished' })), confirmed: [], batch: group(1, 2, 3, 4) })
   // Nobody can see the result yet. That is no reason for a second start.
   for (let i = 0; i < 2; i++) assert.equal((await resumeProbes(store(), runner, red, calm, failed, 2)).kind, 'waiting')
   assert.deepEqual(sim.started, ['1+2'])
   sim.lose = sim.blind = false
   const report = await resumeProbes(store(), runner, red, calm, failed, 2)
   assert.deepEqual(report, { kind: 'done', results: [{ group: group(1, 2), attempt: 1, result: 'passed' }, { group: group(3, 4), attempt: 1, result: 'passed' }],
-    unresolved: [{ group: group(1, 2, 3, 4), reason: 'interaction' }], batch: group(1, 2, 3, 4) })
+    unresolved: [{ group: group(1, 2, 3, 4), reason: 'interaction' }], confirmed: [], batch: group(1, 2, 3, 4) })
   // Saved results need no runner.
   sim.blind = true
   assert.deepEqual(await resumeProbes(store(), runner, red, calm, failed, 2), report)
@@ -463,10 +465,7 @@ test('a failing half is split further within the budget, and survivors are teste
   const deeper = await resumeProbes(store(), runner, red, calm, all, 6)
   assert.deepEqual(told(deeper), ['done', '1+2#1 passed, 3+4#1 failed, 3+4#2 failed, 3#1 failed, 3#2 failed, 4#1 passed', ''])
   assert.deepEqual([deeper.batch, sim.started], [group(1, 2, 3, 4), ['1+2', '3+4', '3+4 again', '3', '3 again', '4']])
-  // The host already saw 3 and 4 fail twice in the same way, so that half is not confirmed again.
-  const known = lab(prs => !prs.includes(3)), other = shared(t)
-  assert.equal((await resumeProbes(other(), known.runner, red, calm, [...all, group(3, 4)], 5)).kind, 'done')
-  assert.deepEqual(known.sim.started, ['1+2', '3+4', '3', '3 again', '4'])
+  assert.deepEqual(sure(deeper), '3+4 tests, 3 tests')
   // After an earlier landing, 1, 2 and 4 need one combined test on the new base, in the old order.
   const { host, land, sim: queue } = provider()
   queue.base = 'N'
@@ -553,6 +552,80 @@ test('a second end that differs, another failure or an unnamed one leaves the ha
   assert.deepEqual(sim.started, ['1+2'])
 })
 
+test('a part that the host saw fail twice starts no test and takes no place in the limit', async t => {
+  const root = group(1, 2, 3, 4), left = group(1, 2), rows = (store: RecordStore) => store.transact(({ probes }) => [...probes.values()].map(({ probe }) => name(probe.group)))
+  // The last test goes to the other half. If that one fails, it still needs its second test.
+  for (const [cause, end, open] of [[1, 'passed', ''], [3, 'failed', '3+4: not finished, ']] as const) {
+    const store = shared(t), { sim, runner } = lab(prs => !prs.includes(cause)), asked: string[] = []
+    const watched: ProbeRunner = { ...runner, find(key, probe) { asked.push(name(probe.group)); return runner.find(key, probe) } }
+    for (let i = 0; i < 2; i++) {
+      const report = await resumeProbes(store(), watched, red, calm, [root, left], 1)
+      assert.deepEqual([told(report), sure(report)], [['spent', '3+4#1 ' + end, open + '1: not finished, 2: not finished'], '1+2 host'])
+    }
+    // The record and the runner know nothing of the half that the host settled.
+    assert.deepEqual([sim.started, rows(store()), asked.includes('1+2')], [['3+4'], ['3+4'], false])
+  }
+  // A single change that the host confirmed is settled too, and the rest needs only two tests.
+  const { sim, runner } = lab(prs => !prs.includes(1)), single = await resumeProbes(shared(t)(), runner, red, calm, [root, left, group(1)], 2)
+  assert.deepEqual([told(single), sure(single), sim.started], [['done', '3+4#1 passed, 2#1 passed', ''], '1+2 host, 1 host', ['3+4', '2']])
+  // Also behind a part that did not get a test, what the host settled is not open.
+  const idle = lab(() => false)
+  for (const [half, open] of [[left, '3+4: not finished, 1: not finished, 2: not finished'], [group(3, 4), '1+2: not finished, 3: not finished, 4: not finished']] as const) {
+    const none = await resumeProbes(shared(t)(), idle.runner, red, calm, [root, half], 0)
+    assert.deepEqual([told(none), sure(none), idle.sim.started], [['spent', '', open], name(half) + ' host', []])
+  }
+})
+
+test('saved tests of a part that the host confirmed are kept, and one that speaks against the host leaves it open', async t => {
+  const root = group(1, 2, 3, 4), left = group(1, 2), { repo, branch, policyRev } = target
+  type Row = { result?: 'passed' | 'failed', failure?: string }
+  const passed: Row = { result: 'passed' }, failed: Row = { result: 'failed', failure: F }, other: Row = { result: 'failed', failure: 'runner lost' }
+  const cases: [Row[], string, string, string][] = [
+    [[failed], '1+2#1 failed, ', '', '1+2 host'], [[failed, failed], '1+2#1 failed, 1+2#2 failed, ', '', '1+2 host'], [[{ result: 'failed' }], '1+2#1 failed, ', '', '1+2 host'],
+    [[passed], '1+2#1 passed, ', '1+2: contradicted', ''], [[other], '1+2#1 failed, ', '1+2: contradicted', ''],
+    [[failed, passed], '1+2#1 failed, 1+2#2 passed, ', '1+2: contradicted', ''], [[failed, other], '1+2#1 failed, 1+2#2 failed, ', '1+2: contradicted', ''],
+  ]
+  for (const [saved, results, open, by] of cases) {
+    const store = shared(t), { sim, runner } = lab(prs => !prs.includes(1))
+    store().transact(({ probes }) => saved.forEach((row, i) => {
+      const probe: Probe = { repo, branch, base: 'M', policyRev, required: [check], context, batch: root, group: left, ...(i && { attempt: 2 as const }) }
+      probes.set(JSON.stringify(probe), { probe, started: true, ...row })
+    }))
+    const report = await resumeProbes(store(), runner, red, calm, [root, left], saved.length + 1)
+    // The saved tests count, so one is left. A half that is in doubt is not split.
+    assert.deepEqual([told(report), sure(report)], [[open ? 'done' : 'spent', results + '3+4#1 passed', open || '1: not finished, 2: not finished'], by])
+    assert.deepEqual(sim.started, ['3+4'])
+  }
+  // A saved start without an end is still one open test, and nothing else starts beside it.
+  const store = shared(t), { sim, runner } = lab(() => false)
+  sim.lose = true
+  const unseen = { ...runner, find: async () => undefined }
+  for (const list of [[root], [root, left]]) assert.equal((await resumeProbes(store(), unseen, red, calm, list, 9)).kind, 'waiting')
+  assert.deepEqual(sim.started, ['1+2'])
+  sim.lose = false
+  // When its result is found, it agrees with the host, and no second test is needed.
+  assert.equal(sure(await resumeProbes(store(), runner, red, calm, [root, left], 11)), '1+2 host, 3+4 tests, 1 tests, 2 tests, 3 tests, 4 tests')
+  assert.ok(!sim.started.includes('1+2 again'))
+})
+
+test('a saved result that speaks against the host in the middle of a run stops its split', async t => {
+  const root = group(1, 2, 3, 4), left = group(1, 2), { repo, branch, policyRev } = target
+  // The batch is looked at before every test: for 1+2, 3+4, 1 and 1 again. An older client saves a pass for 1+2 at one of these looks.
+  for (const [look, started] of [[2, ['3+4']], [3, ['3+4']], [4, ['3+4', '1']]] as const) {
+    const store = shared(t), { sim, runner } = lab(prs => !prs.includes(1))
+    let looks = 0
+    const report = await resumeProbes(store(), runner, red, async () => {
+      if (++looks === look) store().transact(({ probes }) => {
+        const probe: Probe = { repo, branch, base: 'M', policyRev, required: [check], context, batch: root, group: left }
+        probes.set(JSON.stringify(probe), { probe, started: true, result: 'passed' })
+      })
+      return calm()
+    }, [root, left], 9)
+    assert.deepEqual([told(report), sure(report)], [['done', '1+2#1 passed, 3+4#1 passed', '1+2: contradicted'], ''])
+    assert.deepEqual(sim.started, started)
+  }
+})
+
 test('a receipt from before the second test stays a first result, and a stack is not split', async t => {
   const store = shared(t), { sim, runner } = lab(() => false), { repo, branch, policyRev } = target
   const probe: Probe = { repo, branch, base: 'M', policyRev, required: [check], context, batch: group(1, 2, 3, 4), group: group(1, 2) }
@@ -569,11 +642,11 @@ test('a receipt from before the second test stays a first result, and a stack is
 
 test('clients with different failure lists share one saved budget, and a new recipe does not renew it', async t => {
   const store = shared(t), { sim, runner } = lab(() => false), root = group(1, 2, 3, 4)
-  assert.equal((await resumeProbes(store(), runner, red, calm, [root, group(1, 2)], 4)).kind, 'spent')
-  assert.deepEqual(sim.started, ['1+2', '3+4', '3+4 again', '1'])
-  // The other client knows only the right half as failed. It reads the saved result of the left one, and nothing is left to confirm it.
+  assert.equal((await resumeProbes(store(), runner, red, calm, [root, group(1, 2)], 3)).kind, 'spent')
+  assert.deepEqual(sim.started, ['3+4', '3+4 again', '1'])
+  // The other client knows only the right half as failed. It gets the last test for the left one, and the saved ones agree with its host.
   const other = await resumeProbes(store(), runner, red, calm, [root, group(3, 4)], 4)
-  assert.deepEqual(told(other), ['spent', '1+2#1 failed', '1+2: not finished, 3+4: not finished, 3: not finished, 4: not finished'])
+  assert.deepEqual([told(other), sure(other)], [['spent', '1+2#1 failed, 3+4#1 failed, 3+4#2 failed', '1+2: not finished, 3: not finished, 4: not finished'], '3+4 host'])
   const recipe = { ...red, context: { ...context, recipe: 'ci-2' } }
   assert.equal((await resumeProbes(store(), runner, recipe, async () => ({ ...recipe, baseHealthy: true }), [root], 4)).kind, 'spent')
   // A limit of five adds exactly one test. Twelve are enough for two tests of all six parts.
@@ -594,8 +667,8 @@ test('clients with different failure lists share one saved budget, and a new rec
   // A result that was already there costs nothing.
   const free = lab(() => true), empty = shared(t), found: ProbeRunner = { ...free.runner, find: async (_, probe) => ({ probe, result: 'passed' }) }
   assert.equal((await resumeProbes(empty(), found, red, calm, [root], 2)).kind, 'done')
-  assert.deepEqual([(await resumeProbes(empty(), free.runner, red, calm, [root, group(1, 2)], 4)).kind, free.sim.started], ['done', ['1', '2']])
-  assert.deepEqual([(await resumeProbes(empty(), free.runner, red, calm, [root, group(3, 4)], 4)).kind, free.sim.started], ['done', ['1', '2', '3', '4']])
+  assert.deepEqual([(await resumeProbes(shared(t)(), free.runner, red, calm, [root, group(1, 2)], 3)).kind, free.sim.started], ['done', ['3+4', '1', '2']])
+  assert.deepEqual([(await resumeProbes(shared(t)(), free.runner, red, calm, [root, group(3, 4)], 3)).kind, free.sim.started.slice(3)], ['done', ['1+2', '3', '4']])
 })
 
 test('a batch without a complete context is only observed', async t => {
@@ -616,14 +689,14 @@ test('a changed head, base, order, rule or base health stops the probes and with
     const store = shared(t), { sim, runner } = lab(() => true)
     let reads = 0
     // The change arrives after the first test.
-    assert.deepEqual(await resumeProbes(store(), runner, red, () => ++reads > 1 ? next() : calm(), [group(1, 2, 3, 4)], 2), { kind: 'changed', results: [], unresolved: [{ group: group(1, 2, 3, 4), reason: 'not finished' }], batch: group(1, 2, 3, 4) })
+    assert.deepEqual(await resumeProbes(store(), runner, red, () => ++reads > 1 ? next() : calm(), [group(1, 2, 3, 4)], 2), { kind: 'changed', results: [], unresolved: [{ group: group(1, 2, 3, 4), reason: 'not finished' }], confirmed: [], batch: group(1, 2, 3, 4) })
     assert.deepEqual(sim.started, ['1+2'])
   }
 })
 
 test('an existing result is reused only for identical inputs, and without isolation nothing is started', async t => {
   const store = shared(t), { sim, runner, done } = lab(() => true), failed = [group(1, 2, 3, 4)]
-  assert.deepEqual(await resumeProbes(store(), undefined, red, calm, failed, 2), { kind: 'observe', results: [], unresolved: [{ group: group(1, 2, 3, 4), reason: 'not finished' }], batch: group(1, 2, 3, 4) })
+  assert.deepEqual(await resumeProbes(store(), undefined, red, calm, failed, 2), { kind: 'observe', results: [], unresolved: [{ group: group(1, 2, 3, 4), reason: 'not finished' }], confirmed: [], batch: group(1, 2, 3, 4) })
   // The provider has already tested the first half. The second reply is for another base.
   const probe: Probe = { ...target, base: 'M', required: [check], context, batch: group(1, 2, 3, 4), group: group(1, 2) }, native: ProbeRunner = { ...runner,
     async find(key, wanted) { return wanted.group[0].pr === 1 ? { probe, result: 'passed' } : done.get(key) ?? { probe: { ...wanted, base: 'old' }, result: 'passed' } } }
