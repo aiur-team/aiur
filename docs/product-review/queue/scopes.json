@@ -317,18 +317,6 @@
       "9172": 9701
     }
   },
-  "10554": {
-    "files": [
-      "components/group-triggers/examples/repair-receipts.mts",
-      "components/group-triggers/examples/repair-receipts.test.mts"
-    ],
-    "needs": {
-      "9128": 9548,
-      "9253": 9902,
-      "10521": 10532,
-      "10527": 10536
-    }
-  },
   "10555": {
     "files": [
       "components/dashboard/examples/build/commands.mts",

@@ -11,6 +11,12 @@ Read the existing agreement privately and start the first eligible action it cov
 - **Returning after interruption.** Read your private checkpoint, reconcile requests and drafts against the current queue and resume the first unfinished action. Carry forward time and usage. This guide cannot restart a stopped client.
 - **Real stop.** Respect a stop request, expired agreement, host restriction or reached limit. For a new permission, pause only the affected action. When no authorized work remains, save the reason and the next eligible time or condition.
 
+## Adding several workers
+
+Use one order and the same Work Claims desk. For an authorized project batch, give the lead each worker's available tools, clean V1 revision and proposed packet digest. The lead checks the current files and choices together. Keep local checkout locations private. One confirmed writer per checkout. A worker with an unresolved request keeps that request.
+
+A suggestion about a future ticket or a private experiment leaves the ticket available. An actual reservation or open PR keeps its files held. When returning a draft, report the ticket, PR, revision, checks and whether editing has stopped. Keep the checkout until the handback is confirmed. Then take the first eligible action from the current order. The [two-ticket trial](TRIAL.md) has its own agreed limits.
+
 ## When the last example has a report
 
 Use [every remaining ticket](README.md#every-remaining-ticket) from rank 1. Start by reconciling any work that you already hold. For a new action, check each row against its issue, current work, evidence and your agreement. There is no separate list for a returning worker.

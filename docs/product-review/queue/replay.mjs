@@ -1,4 +1,4 @@
-import { observeCapacity, projectPairs } from './start.mjs'
+import { describeBatch, observeCapacity, projectPairs } from './start.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -33,7 +33,7 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 }
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10556,10509],[10552,10506],[10551,10508],[10549,10540],[10548,10543],[10547,10525],[10546,10501],[10545,10526],[10539,10500],[10537,10153],[10536,10527],[10535,10514],[10534,10456],[10533,10494],[10532,10521],[10530,10513],[10529,10522],[10520,10409],[10519,10496],[10518,10495],[10517,10505],[10516,10504],[10515,10461],[10503,10492],[10502,10491],[10499,10493],[10490,10488],[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const map = new Map([[10563,10554],[10556,10509],[10552,10506],[10551,10508],[10549,10540],[10548,10543],[10547,10525],[10546,10501],[10545,10526],[10539,10500],[10537,10153],[10536,10527],[10535,10514],[10534,10456],[10533,10494],[10532,10521],[10530,10513],[10529,10522],[10520,10409],[10519,10496],[10518,10495],[10517,10505],[10516,10504],[10515,10461],[10503,10492],[10502,10491],[10499,10493],[10490,10488],[10489,10487],[10486,10413],[10485,10233],[10464,10456],[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
 const scopes=JSON.parse(local('scopes.json'))
 const {conflicts,waiting} = projectPairs(JSON.parse(local('conflicts.json')), records)
 const inReview = new Map()
@@ -173,7 +173,9 @@ const md=[
   '',
   '**Shared file pickup paused · '+availability.claimable+' claimable through this page.** '+fmt(availability.nextAction)+' '+next.length+' file scopes have no other recorded hold. Only a confirmed claim can authorize edits.',
   '',
-  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) with one simulated worker per unheld scope, the Scheduler selected **'+capacity.count+'** independent tickets. With the contributor file rules it selected **'+capacity.readable+'**. These counts exclude open PR paths. Actual capacity depends on live claims, worker tools and availability.',
+  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent tickets. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. They exclude open PR paths and assume one available worker per unheld scope.',
+  '',
+  describeBatch(capacity.selected,rows),
   '',
   '**Already working?** A file hold protects the writer. It can coexist with an independent check that needs no held step. Skip covered questions unless changed inputs affect the answer. Save the result privately and start the next eligible action in the same turn. A report cannot release files or change rank.',
   '',

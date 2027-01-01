@@ -42,7 +42,7 @@ export async function observeCapacity(root, page, coveredPaths) {
     observedMs:1, validUntilMs:2, newWork:offers.length,
     issues:keys.map(key => ({...key,open:true,clear:true,pull:null})),
   }
-  if (!jobs.length) return {count:0, readable:0}
+  if (!jobs.length) return {count:0, readable:0, selected:[]}
   const plan = planTeam(batch,[],1)
   assert.equal(plan.problem,undefined)
   const selected = plan.choices.map(choice => choice.number)
@@ -68,7 +68,25 @@ export async function observeCapacity(root, page, coveredPaths) {
   assert.deepEqual(first.choices.map(choice => choice.number),selected.slice(0,1))
   const reversed = planTeam({...batch,jobs:[...jobs].reverse(),issues:[...batch.issues].reverse()},[],1)
   assert.deepEqual(reversed.choices.map(choice => choice.number),selected)
-  return {count:selected.length, readable:eligible.choices.length}
+  return {count:selected.length, readable:eligible.choices.length, selected}
+}
+
+/** Group an existing Scheduler result for display. Do not sort it or choose more work here. */
+export function describeBatch(selected, rows) {
+  const byId = new Map(rows.map(r => [r.n,r]))
+  assert.equal(new Set(selected).size, selected.length)
+  let implementations = 0
+  const priorities = [0,0,0,0]
+  for (const n of selected) {
+    const row = byId.get(n)
+    assert(row?.available && ['code','check'].includes(row.state), 'check selection #' + n)
+    assert([1,2,3,4].includes(row.priority))
+    if (row.state === 'code') implementations++
+    priorities[row.priority-1]++
+  }
+  const split = priorities.map((count,i) => 'P' + (i+1) + ' · ' + count).join(' / ')
+  return '**Selected work** · Implementation ' + implementations + ' · Integration checks ' +
+    (selected.length - implementations) + ' · By priority ' + split
 }
 
 /**

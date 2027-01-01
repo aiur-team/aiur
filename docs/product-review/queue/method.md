@@ -46,6 +46,8 @@ Each V1 PR has a pinned head and changed paths in [the input snapshot](sources.j
 
 If a paired ticket closes while its writer is still in doubt, keep the pair in [the coordination record](conflicts.json). Its open partner waits for handback. The closed issue gets no rank. Remove that pair after the lead verifies the checkout and stopped worker, then rebuild. Never drop an outstanding file hold because a lease elapsed.
 
+The breakdown groups only the first pass's selections by the existing priority and work type in `work.txt`. A check here means an integration check with an exact file scope. Independent observations on held tickets do not count toward capacity. The second pass can choose a different combination from the same queue. Never add the two totals together.
+
 These counts describe a local example with sufficient workers. Actual claims, agreed limits, scope and installed tools can reduce them. Only the live handback path can show successful consecutive pickups.
 
 ## Check the planning page before publishing

@@ -67,6 +67,21 @@ test('a closed partner is held until handback, without a second place in the que
   assert.throws(() => projectPairs([[11,11]],open))
 })
 
+test('the capacity breakdown counts only selected work, including checks and empty batches', async () => {
+  const { describeBatch } = await import('./start.mjs')
+  const rows = [
+    {n:19,available:true,priority:1,state:'code'},
+    {n:20,available:true,priority:2,state:'code'},
+    {n:21,available:true,priority:3,state:'check'},
+    {n:22,available:false,priority:4,state:'code'}
+  ]
+  assert.match(describeBatch([19,21],rows),/Implementation 1 · Integration checks 1 · By priority P1 · 1 \/ P2 · 0 \/ P3 · 1 \/ P4 · 0$/)
+  assert.match(describeBatch([],rows),/Implementation 0 · Integration checks 0/)
+  for (const invalid of [[20,20],[22],[99]]) assert.throws(() => describeBatch(invalid,rows))
+  assert.match(doc,/These counts overlap/)
+  assert.match(read('PICKUP.md'),/One confirmed writer per checkout/)
+})
+
 test('the PR file inventory follows each current V1 head, including renamed paths', () => {
   const current = input.pulls.filter(([,target]) => target === 'v1')
   assert.deepEqual(Object.keys(input.pullFiles).sort(),current.map(([n]) => String(n)).sort())

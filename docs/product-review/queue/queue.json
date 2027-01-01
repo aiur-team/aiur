@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.46",
-  "base": "d54d4c8e6b28682a72546eb2c7ae9da324ff8d62",
-  "taken": "2027-01-01 07:20:52 UTC",
+  "revision": "2027-01-01.47",
+  "base": "0d7b5fb6e2ac0d9c3679e60d8504f4a5397b5a9a",
+  "taken": "2027-01-01 07:29:19 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 99,
+    "queued": 98,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -32,7 +32,6 @@
     "10543",
     "10540",
     "10553",
-    "10554",
     "10557",
     "10447",
     "10538",
@@ -129,10 +128,10 @@
     "10437",
     "10414",
     "10291",
+    "10524",
     "10543",
     "10540",
     "10553",
-    "10554",
     "10557",
     "10447",
     "10538",
@@ -155,6 +154,7 @@
     "10510",
     "10511",
     "10523",
+    "10528",
     "10544",
     "10555",
     "10376",
@@ -291,7 +291,6 @@
     "10543": 1,
     "10544": 2,
     "10553": 1,
-    "10554": 1,
     "10555": 2,
     "10557": 1,
     "10558": 2,
@@ -351,7 +350,6 @@
       "10543",
       "10544",
       "10553",
-      "10554",
       "10555",
       "10557",
       "10558",
@@ -1679,7 +1677,7 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "#10554 owns late, persisted consumption. Keep the real lost wake and field check under #10461.",
+      "outcome": "#10554 landed in #10563. A late read stayed consumed after a restart. Verify the real lost wake and field transfer under #10461.",
       "holds": [
         "Awaiting exact return files",
         "assessment · integration"
@@ -2034,7 +2032,9 @@
       "title": "Donate · Use Quota Monitor for each dated allowance reading",
       "scope": "Pool readings",
       "outcome": "Route the age of each observation through #10529. The shared files from #10533 have been returned. Check both sides of the five-minute boundary.",
-      "holds": [],
+      "holds": [
+        "active · Cloud B"
+      ],
       "files": [
         "components/donate/allowance.mjs",
         "components/donate/allowance.test.mjs",
@@ -2059,7 +2059,9 @@
       "title": "Dashboard · Show an unread newly visible project as missing in Fleet",
       "scope": "Fleet dashboard handoff",
       "outcome": "Join the real Fleet readers to both Dashboard slots. A project that appears mid-read shows one missing gateway and no false empty state.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/dashboard/build-fleet.test.ts"
       ],
@@ -2239,29 +2241,6 @@
         "9172": 9701
       }
     },
-    "10554": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10554#issuecomment-8275570318"
-      ],
-      "question": "After the current view sees a late read, can the same repair reopen when the next observation is empty?",
-      "offered": true,
-      "title": "Triggers · Save a late writer read before deciding which repair is still open",
-      "scope": "Saved repair reads",
-      "outcome": "Save a late read through the existing delivery operation. Reopen SQLite and retain both the missed deadline and actual consumption.",
-      "holds": [
-        "active · PC-Aiurv1"
-      ],
-      "files": [
-        "components/group-triggers/examples/repair-receipts.mts",
-        "components/group-triggers/examples/repair-receipts.test.mts"
-      ],
-      "needs": {
-        "9128": 9548,
-        "9253": 9902,
-        "10521": 10532,
-        "10527": 10536
-      }
-    },
     "10555": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10555#issuecomment-8275570596"
@@ -2287,6 +2266,9 @@
       }
     },
     "10557": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10557#issuecomment-8275770347"
+      ],
       "question": "Can a short reset or another workspace accidentally restart a fully used weekly allowance?",
       "offered": true,
       "title": "Donate · Recheck consent, settled use and the real reset on one local listener tick",
@@ -2310,6 +2292,9 @@
       "ownerAction": "The shared contributor reader reserves changes to Donate itself for a project worker. Outside contributors can verify the listener decision offline."
     },
     "10558": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10558#issuecomment-8275770684"
+      ],
       "question": "Can a new obligation be missed when it keeps the original work key, attempt and recovery answer?",
       "offered": true,
       "title": "Triggers · Report a corrected obligation even when the work key stays the same",
@@ -2329,6 +2314,9 @@
       }
     },
     "10559": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10559#issuecomment-8275770988"
+      ],
       "question": "Can a partial or withdrawn transcript claim there were never any entries?",
       "offered": true,
       "title": "Dashboard · Distinguish unavailable ticket history from a verified empty transcript",
@@ -2348,6 +2336,9 @@
       }
     },
     "10560": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10560#issuecomment-8275771329"
+      ],
       "question": "Can the game editor show the creator’s full review rather than saying a valid saved answer is unavailable?",
       "offered": true,
       "title": "Conversation · Display the full saved creator review beside the game chat",
@@ -2367,6 +2358,9 @@
       }
     },
     "10561": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10561#issuecomment-8275857387"
+      ],
       "question": "Can a one-time browser history failure cause ticket 4 to reopen after the person opened 6 and closed it?",
       "offered": true,
       "title": "Dashboard · Clear a stale ticket link after a temporary history failure",
@@ -2383,6 +2377,9 @@
       }
     },
     "10562": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10562#issuecomment-8275857612"
+      ],
       "question": "Does a stopped, settled run corrected upward after its original window retired affect the next reservation differently from an in-window correction?",
       "offered": true,
       "title": "Verify · Reconcile the Spend Limits model with a correction after a window reset",
