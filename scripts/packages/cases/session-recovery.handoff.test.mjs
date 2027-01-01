@@ -7,14 +7,15 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { chooseProvider } from '@aiur/group-providers/choose'
 import { reserveAttempt } from '@aiur/group-runner/attempt'
 import { fundedWorker } from '@aiur/group-runner/funded'
 import { openSession } from '@aiur/group-runner/session'
 import { sessionStore } from '@aiur/group-runner/store'
 
-// Real: installed Registry and Runner, one SQLite file, separate caller processes and their exits.
-// Simulated: the provider with its counts, which live in this parent, and the host's clock, access and hold.
+// Real: installed Registry and Runner, one SQLite file, competing locks on it, separate caller processes and their exits.
+// Simulated: the provider with its counts and lookup answers, which live in this parent, and the host's clock, access and hold.
 const original = 100
 const grants = ['A', 'B'].map(account => ({ granted: true, operations: ['run'], efforts: ['high'], funding: 'funded',
   route: { id: 'main', host: 'local', provider: 'vendor', transport: 'cli', model: 'release-1', family: 'worker',
@@ -33,6 +34,9 @@ test('a replacement process recovers one accepted session and never opens or sen
   await withHost(changedBinding)
   for (const end of ['late', 'lost', 'exit']) await withHost(host => delayedResult(host, end))
   await withHost(repeatedOpen)
+  await withHost(stoppedBeforeOpening)
+  for (const at of ['begin', 'commit']) await withHost(host => unsavedSession(host, at))
+  for (const loss of ['stopped', 'unsaved']) await withHost(host => guessedOpen(host, loss))
 })
 
 /** The replacement refreshes first. The late reply then names the session, and only the replacement may continue it. */
@@ -196,6 +200,98 @@ async function repeatedOpen(host) {
   assert.deepEqual(host.owner.count(attempt), { opens: 2, sessions: 2, sends: 0, delivered: 0 })
 }
 
+/** What both losses below leave behind. Nothing in it tells whether the provider was ever called. */
+function assertUnnamed({ binding, handle, ...rest }, attempt) {
+  assert.deepEqual([binding.attempt, typeof handle], [attempt, 'string'])
+  assert.deepEqual(rest, { deadlineMs: original, turns: 0, turnOpen: false, retired: false, delivered: [] })
+}
+
+/** A new caller takes the handle and learns nothing. The attempt stays held, without another opening or any send. */
+async function staysUnknown(host, attempt, before, opens, why) {
+  const next = host.caller()
+  assert.deepEqual(await next.run('open', { deadlineMs: 900 }), { kind: 'uncertain', attempt, admitted: false }, why)
+  assert.equal(await next.run('turn', { prompt: 'guess' }), 'no handle', why)
+  const after = host.saved(attempt)
+  assert.notEqual(after.handle, before.handle, why)
+  assert.deepEqual({ ...after, handle: before.handle }, before, why)
+  assert.deepEqual(host.owner.count(attempt), { opens, sessions: opens, sends: 0, delivered: 0 }, why)
+}
+
+async function runsUnrelated(host) {
+  const next = host.caller(), { kind, attempt } = await next.run('open', { job: 'other' })
+  assert.equal(kind, 'ready')
+  assert.equal((await next.run('turn', { prompt: 'unrelated' })).kind, 'done')
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 })
+  return attempt
+}
+
+/** Real exit: the caller kills its own process right after its opening row commits. The simulated provider is never called. */
+async function stoppedBeforeOpening(host) {
+  await assert.rejects(host.caller().run('open', { stop: true }), /caller ended/)
+  const attempt = host.stopped(), before = host.saved(attempt)
+  assertUnnamed(before, attempt)
+  assert.equal(host.owner.calls, 0)
+  await staysUnknown(host, attempt, before, 0, 'real exit, no simulated lookup')
+  assert.notEqual(await runsUnrelated(host), attempt)
+  // Even an owner that names every session it has cannot show that no opening is still on its way.
+  host.owner.lookup = true
+  await staysUnknown(host, attempt, before, 0, 'real exit, the simulated owner knows no session')
+  assert.equal(host.owner.attempts.size, 2)
+}
+
+/** Real lock: another process holds the SQLite file while the ID is saved. The simulated provider has opened, and the caller stays. */
+async function unsavedSession(host, at) {
+  const first = host.caller(), gate = host.owner.hold('open'), opening = first.run('open')
+  const { attempt, session } = await gate.reached(opening), before = host.saved(attempt)
+  assertUnnamed(before, attempt)
+  const unlock = host.lock(at)
+  gate.release()
+  // A busy commit fails after Runner decided to save. A busy begin never gets that far.
+  assert.deepEqual(await opening, { kind: 'busy', decided: at === 'commit', attempt, admitted: true }, at)
+  unlock()
+  assert.deepEqual(host.saved(attempt), before, at)
+  assert.equal(host.owner.calls, 1, at + ' permits no further call')
+  assert.equal(await first.run('turn', { prompt: 'late' }), 'no handle', at)
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 0, delivered: 0 }, at)
+
+  assert.notEqual(await runsUnrelated(host), attempt)
+  // Simulated answers. The adapter of this host refuses a record of another attempt or account before Runner sees an ID.
+  for (const lookup of [false, 'lost', 'other attempt', 'other account']) {
+    host.owner.lookup = lookup
+    await staysUnknown(host, attempt, before, 1, 'real lock on ' + at + ', simulated lookup ' + lookup)
+  }
+  host.owner.lookup = true
+  const next = host.caller(), found = { kind: 'ready', session, attempt, admitted: false }
+  assert.deepEqual(await next.run('open'), found, at)
+  assert.deepEqual(host.saved(attempt).session, session, at)
+  assert.equal((await next.run('turn', { prompt: 'edit' })).kind, 'done', at)
+
+  // The ID is saved now. A later caller needs no lookup and gets no second turn.
+  const { lookups } = host.owner, last = host.caller()
+  assert.deepEqual(await last.run('open'), found, at)
+  assert.deepEqual(await last.run('turn', { prompt: 'again' }), { kind: 'stopped', reason: 'turns' }, at)
+  assert.equal(host.owner.lookups, lookups, at)
+  assert.deepEqual(host.owner.count(attempt), { opens: 1, sessions: 1, sends: 1, delivered: 1 }, at)
+  assert.equal(host.owner.attempts.size, 2, at)
+}
+
+/** Control: opening whenever an ID is missing. The saved rows look alike, so what is harmless once is a second opening next time. */
+async function guessedOpen(host, loss) {
+  const first = host.caller()
+  if (loss === 'stopped') {
+    await assert.rejects(first.run('open', { stop: true }), /caller ended/)
+    const { kind, attempt } = await host.caller().run('open', { forget: true })
+    assert.deepEqual([kind, attempt, host.owner.count(attempt).opens], ['ready', host.stopped(), 1])
+    return
+  }
+  const gate = host.owner.hold('open'), opening = first.run('open'), { attempt } = await gate.reached(opening)
+  const unlock = host.lock('commit')
+  gate.release()
+  assert.equal((await opening).kind, 'busy')
+  unlock()
+  await assert.rejects(host.caller().run('open', { forget: true }), { message: 'opened twice: ' + attempt })
+}
+
 async function caller(dir) {
   const db = new DatabaseSync(join(dir, 'runner.db'), { timeout: 1000 }), sessions = sessionStore(db)
   const facts = () => JSON.parse(readFileSync(join(dir, 'host.json'), 'utf8'))
@@ -207,8 +303,28 @@ async function caller(dir) {
     process.send({ ask: id, op, args })
     return reply.promise
   }
-  async function open({ job = 'build', account = 'A', deadlineMs = original, forget }) {
+  /** The real store. A test can end this process after its first save, or hide a row without an ID from its first read. */
+  function journal({ stop, forget }, seen) {
+    return { transact(key, decide) {
+      let saved
+      seen.decided = false
+      const result = sessions.transact(key, row => {
+        seen.decided = true
+        const answer = decide(forget && !row?.session ? undefined : row)
+        forget = false
+        saved = answer.save
+        return answer
+      })
+      if (stop && saved) {
+        writeFileSync(join(dir, 'stopped'), key)
+        process.kill(process.pid, 'SIGKILL')
+      }
+      return result
+    } }
+  }
+  async function open({ job = 'build', account = 'A', deadlineMs = original, ...fault }) {
     handle = undefined
+    const seen = {}
     const intent = { key: job, intentDigest: 'brief' }, { attempt } = reserveAttempt(intent, db)
     const payload = { inputHash: 'brief', revision: 'main', deadlineMs: original, limitRef: 'hold/' + job }
     const { admitted } = reserveAttempt(intent, db, { attempt, payload })
@@ -220,7 +336,11 @@ async function caller(dir) {
     const { binding, provider } = fundedWorker({ ...scope, preview, operation: 'run', windows: ['week'] }, observe, {
       unsupported: [],
       open: binding => ask('open', attempt, binding),
-      find: attempt => ask('find', attempt),
+      // This host compares the owner's record itself. Runner would save any ID that it gets here.
+      async find(attempt) {
+        const found = await ask('find', attempt)
+        return found?.attempt === attempt && isDeepStrictEqual(found.binding, { ...binding, role: 'writer' }) ? found.session : null
+      },
       async restrict(session, rules, binding) {
         return { ...await ask('restrict', attempt, session, binding), ...rules, report: observe() }
       },
@@ -231,8 +351,11 @@ async function caller(dir) {
     const result = await openSession({ binding: { ...binding, role: 'writer' }, step: 'build', revision: 'main', hosted: false,
       required: [], optional: [], maxGuideBytes: 0, progressIntervalMs: 0, tools: { required: [], permitted: [] },
       limits: { turns: 1, callsPerTurn: 1, deadlineMs, spendCap: '1' } },
-    provider, forget ? { transact: (key, decide) => sessions.transact(key, () => decide(undefined)) } : sessions,
-    () => facts().nowMs, () => facts().access)
+    provider, journal(fault, seen), () => facts().nowMs, () => facts().access).catch(error => {
+      if (error.errcode !== 5) throw error
+      return { kind: 'busy' }
+    })
+    if (result.kind === 'busy') return { kind: 'busy', decided: seen.decided, attempt, admitted }
     if (result.kind === 'ready') handle = result
     const { kind, session, unmet } = result
     return { kind, session, unmet, attempt, admitted }
@@ -257,8 +380,16 @@ function sessionOwner() {
   const broken = Promise.withResolvers()
   broken.promise.catch(() => {})
   const of = (op, attempt) => log.filter(row => row.op === op && row.attempt === attempt)
+  /** True names the session of this attempt, if there is one. Every other answer proves nothing about it. */
+  function lookup(kind, own, attempt) {
+    if (kind === 'lost') return { lost: true }
+    if (kind === 'other attempt') return { value: sessions.find(row => row.attempt !== attempt) }
+    if (kind === 'other account') return { value: { ...own, binding: { ...own.binding, account: 'B' } } }
+    return { value: kind && own ? own : null }
+  }
   const owner = { attempts, lookup: false, broken: broken.promise,
     get calls() { return log.length },
+    get lookups() { return log.filter(row => row.op === 'find').length },
     sent: attempt => of('turn', attempt).map(row => row.detail),
     /** Every send starts a turn here. A result counts once it has gone to a caller that is still there. */
     count: attempt => ({ opens: of('open', attempt).length, sessions: sessions.filter(row => row.attempt === attempt).length,
@@ -278,7 +409,7 @@ function sessionOwner() {
       if (op === 'open' && of('open', attempt).length > 1) return broken.reject(Error('opened twice: ' + attempt))
       if (op === 'turn' && of('turn', attempt).length > 1) return broken.reject(Error('sent twice: ' + attempt))
       const own = sessions.find(row => row.attempt === attempt)
-      if (op === 'find') return answer({ value: owner.lookup ? own.session : null })
+      if (op === 'find') return answer(lookup(owner.lookup, own, attempt))
       if (op === 'restrict') {
         assert.deepEqual([detail, binding], [own.session, own.binding])
         return answer({ value: { session: own.session, role: 'writer', revision: 'main', model: 'release-1', effort: 'high' } })
@@ -343,12 +474,19 @@ async function withHost(exercise) {
     const db = new DatabaseSync(file, { readOnly: true })
     try { return sessionStore(db, 'observe').transact(attempt, result => ({ result })) } finally { db.close() }
   }
+  /** Another connection holds the file. Begin blocks any writer at once. Commit lets it decide and then blocks its commit. */
+  function lock(at) {
+    const other = new DatabaseSync(file)
+    other.exec(at === 'begin' ? 'BEGIN IMMEDIATE' : 'BEGIN')
+    other.prepare('SELECT count(*) FROM sessions').get()
+    return () => other.close()
+  }
   const db = new DatabaseSync(file)
   sessionStore(db, 'create')
   db.close()
   set({})
   try {
-    await exercise({ owner, set, saved, caller() {
+    await exercise({ owner, set, saved, lock, stopped: () => readFileSync(join(dir, 'stopped'), 'utf8'), caller() {
       const next = startCaller(dir, owner)
       callers.push(next)
       return next
