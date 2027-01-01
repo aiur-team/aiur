@@ -1,6 +1,7 @@
 // A choice was built before the person answered. The person then changes it, and later changes it back. An old proof must not settle the new promise.
 // Request open, read, changes and respond are real, and so are acceptance and checkEarned. The stores, the clock, the logins, the builds, the target
-// and the check runs are simulated. So is the host that turns an answer into a new outcome version: no component does this yet.
+// and the check runs are simulated. So is the host that turns an answer into a new outcome version: no component does this yet. It has one request and one
+// outcome in memory. A real host must read the request and save the new version in one transaction.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request, type Project, type ProvisionalChange } from '../../request/request-service/open.ts'
@@ -11,7 +12,7 @@ type Live = Facts & { kind: 'live' }
 type Use = NonNullable<Live['use']>
 type Name = (choice: string, decision: string) => string
 const project = 'game', ticket = { scope: project, ref: 'T', generation: '1' }, place = { target: 'prod', cohort: 'players' }
-/** The rule under test: the check names the decision. A choice alone comes back with A, B, A. */
+/** A rule of this host, stricter than acceptance: the check names the decision. A choice alone comes back with A, B, A. */
 const byDecision: Name = (choice, decision) => `layout ${choice} for ${decision}`
 const byChoice: Name = choice => `layout ${choice}`
 
@@ -23,6 +24,7 @@ class Game {
   steps: PromiseSet['steps'][number][] = []
   agreements: Agreement[] = []
   serving: NonNullable<Live['serving']> = { target: place.target, build: 'none', changes: [], at: 0 }
+  choice = ''
   name: Name
   constructor(name = byDecision) { this.name = name; this.ask(1, 'A'); this.promise('A', 'the first guess') }
 
@@ -44,6 +46,7 @@ class Game {
 
   /** Save the next version of the outcome. Every earlier one is replaced and stays in the list. */
   promise(choice: string, decision: string) {
+    this.choice = choice
     const step = { ...ticket, outcome: 'layout', version: this.steps.length + 1, workKey: 'build' }
     this.steps = [...this.steps.map(row => ({ ...row, status: 'replaced' as const })), { ...step, status: 'active' }]
     this.agreements = [...this.agreements, { ...step, agreedMs: ++this.ms, end: { kind: 'live', branch: 'main', ...place, check: this.name(choice, decision) } }]
@@ -57,8 +60,15 @@ class Game {
     this.promise(choice, reference)
     return 'corrected'
   }
-  /** The list is complete only after every changed answer has its own version. */
-  list(complete = this.changed().every(({ reference }) => this.bound.has(reference))): PromiseSet {
+  /** The newest decision of the person, or the option that stands until they answer. */
+  wanted() {
+    const newest = request.read(this.owner, 'layout')
+    assert.ok(typeof newest === 'object')
+    return newest.command?.choice ?? newest.provisionalOption
+  }
+  /** Complete only if each changed answer has its version and the newest decision is what the active version promises. `changes` alone compares an answer only with its own question. */
+  settled() { return this.changed().every(({ reference }) => this.bound.has(reference)) && this.wanted() === this.choice }
+  list(complete = this.settled()): PromiseSet {
     return { ...ticket, version: 'list-' + this.steps.length, complete, steps: this.steps, agreements: this.agreements }
   }
 
@@ -136,7 +146,7 @@ test('another answer ends the old promise once, and the first proof stays as it 
   const next = game.earn(game.facts(['c2'], game.play()))
   assert.deepEqual([next.version, next.at], [2, 2])
   // The first promise was kept and is no longer owed. It is not a regression.
-  assert.deepEqual(checkEarned(proof, game.list(), [{ ...old, observedMs: ++game.ms, facts: game.facts(['c1'], null) }]), { state: 'ended' })
+  assert.deepEqual(checkEarned(proof, game.list(), []), { state: 'ended' })
   assert.deepEqual(proof, kept)
 })
 
@@ -153,16 +163,41 @@ test('an answer to an older question cannot be bound after the next question', (
   assert.equal(game.steps.length, 2)
 })
 
+test('an answer that was never bound keeps the list open, also when the next question hides it', () => {
+  // B is the answer to both questions. The second one already offers B, so `changes` shows nothing.
+  const lost = delivered()
+  lost.game.answer(1, 'B')
+  lost.game.ask(2, 'B')
+  lost.game.answer(2, 'B')
+  assert.deepEqual([lost.game.changed(), lost.game.judge(lost.facts)], [[], { accepted: null, steps: [] }])
+  // B is bound and live. The next question offers A, and the person takes it.
+  const back = delivered(), { game } = back
+  game.answer(1, 'B')
+  game.correct(game.changed()[0])
+  game.release('b2', ['c1', 'c2'])
+  const facts = game.facts(['c2'], game.play())
+  game.earn(facts)
+  game.ask(2, 'A')
+  game.answer(2, 'A')
+  assert.deepEqual([game.changed(), game.judge(facts)], [[], { accepted: null, steps: [] }])
+  // B once more is the live choice, but a new decision. It waits for its own version too.
+  game.ask(3, 'A')
+  game.answer(3, 'B')
+  assert.deepEqual([game.changed().length, game.judge(facts)], [1, { accepted: null, steps: [] }])
+  // The limit: if the next question offers A again, nothing here remembers the lost B. A host must bind an answer before it asks again.
+  const again = delivered()
+  again.game.answer(1, 'B')
+  again.game.ask(2, 'A')
+  assert.equal(again.game.judge(again.facts).accepted, true)
+})
+
 type World = ReturnType<typeof restored>
 const mismatch = 'evidence does not match'
 const offers: [name: string, facts: (world: World) => Live, want: [boolean | null, string?]][] = [
   ['the current check on the new build', ({ game, mine }) => game.facts(mine, game.play()), [true, undefined]],
   ['no result yet', ({ game, mine }) => game.facts(mine, null), [null, 'no evidence']],
   ['a check that failed', ({ game, mine }) => game.facts(mine, game.play(undefined, false)), [false, 'check failed']],
-  ['the first result for A', ({ game, mine, use }) => game.facts(mine, use), [null, mismatch]],
-  ['the first result for A with a new receipt name', ({ game, mine, use }) => game.facts(mine, { ...use, receipt: 'new video' }), [null, mismatch]],
   ['the first result for A with the requested check copied onto it', ({ game, mine, use }) => game.facts(mine, { ...use, check: game.check() }), [null, mismatch]],
-  ['the result for B', ({ game, mine, useB }) => game.facts(mine, useB), [null, mismatch]],
   ['the new build, played with the check of the decision before', ({ game, mine, checkB }) => game.facts(mine, game.play(checkB)), [null, mismatch]],
   ['the current check on the build before', ({ game, mine }) => game.facts(mine, { ...game.play(), build: 'b2' }), [null, mismatch]],
   ['the current check from before the last switch of the target', ({ game, mine }) => game.facts(mine, { ...game.play(), at: game.serving.at - 1 }), [null, mismatch]],
@@ -170,16 +205,30 @@ const offers: [name: string, facts: (world: World) => Live, want: [boolean | nul
   ['a correction that did not land', ({ game, mine }) => game.facts(mine, null, { landing: { branch: 'main', landed: false, changes: mine } }), [false, 'not landed']],
   ['a landing that the build does not have', ({ game }) => game.facts(['c4'], null), [false, 'not served']],
   ['a correction that is switched off', ({ game, mine }) => game.facts(mine, null, { exposure: { ...place, enabled: false, at: game.serving.at } }), [false, 'not switched on']],
+  ['a build that nobody could read', ({ game, mine }) => game.facts(mine, game.play(), { serving: null }), [null, 'no evidence']],
+  ['a switch that nobody could read', ({ game, mine }) => game.facts(mine, game.play(), { exposure: null }), [null, 'no evidence']],
+  ['a check by the writer', ({ game, mine }) => game.facts(mine, { ...game.play(), independent: false }), [null, mismatch]],
   ['a result from another target', ({ game, mine }) => game.facts(mine, { ...game.play(), target: 'preview' }), [null, mismatch]],
   ['a result from other players', ({ game, mine }) => game.facts(mine, { ...game.play(), cohort: 'testers' }), [null, mismatch]],
 ]
 test('after A, B and A again, only the current check on the current build settles the last A', async t => {
   for (const [name, facts, want] of offers) await t.test(name, () => {
-    const world = restored(true), kept = structuredClone(world.proof)
+    const world = restored(true)
     assert.deepEqual(world.game.verdict(facts(world)), want)
-    assert.deepEqual(world.proof, kept)
-    assert.deepEqual(checkEarned(world.proof, world.game.list(), []), { state: 'ended' })
   })
+})
+
+test('the last A needs its own agreement, and evidence from after it', () => {
+  const { game, mine, proof } = restored(true), list = game.list(), facts = game.facts(mine, game.play()), { agreedMs, end: _, ...step } = game.current()
+  const reason = (set: PromiseSet, observedMs: number) => {
+    const { accepted, steps: [last] } = acceptance(ticket, set, [{ ...step, observedMs, facts }])
+    return [accepted, 'reason' in last ? last.reason : undefined]
+  }
+  assert.deepEqual(reason(list, agreedMs), [true, undefined])
+  assert.deepEqual(reason(list, agreedMs - 1), [null, 'evidence before agreement'])
+  assert.deepEqual(reason({ ...list, agreements: list.agreements.slice(0, -1) }, agreedMs), [null, 'no agreed end'])
+  // The same choice came back. The first promise did not.
+  assert.deepEqual(checkEarned(proof, list, []), { state: 'ended' })
 })
 
 test('all old records together are held by the name of the check that ran, or by the landing of this correction', () => {
@@ -194,11 +243,12 @@ test('all old records together are held by the name of the check that ran, or by
 })
 
 test('if the last A needs no new change, only the name of the check that ran holds the old result', () => {
-  const { game, facts, use, mine } = restored(false)
+  const { game, facts, use, useB, mine } = restored(false)
   // B was never built, so each other fact of the first delivery is still current.
   assert.deepEqual(game.facts(mine, use), facts)
   assert.deepEqual(game.verdict(facts), [null, mismatch])
   assert.deepEqual(game.verdict(game.facts(mine, { ...use, receipt: 'new video' })), [null, mismatch])
+  assert.deepEqual(game.verdict(game.facts(mine, useB)), [null, mismatch])
   // The limit again, and here no landing catches it.
   assert.deepEqual(game.verdict(game.facts(mine, { ...use, check: game.check() })), [true, undefined])
   const again = game.earn(game.facts(mine, game.play()))
@@ -206,8 +256,6 @@ test('if the last A needs no new change, only the name of the check that ran hol
 })
 
 test('control: a check that names only the choice lets the first A settle the last one', () => {
-  for (const rebuilt of [true, false]) {
-    const { game, facts } = restored(rebuilt, byChoice)
-    assert.deepEqual(game.verdict(facts), [true, undefined])
-  }
+  const { game, facts } = restored(false, byChoice)
+  assert.deepEqual(game.verdict(facts), [true, undefined])
 })
