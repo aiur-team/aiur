@@ -81,6 +81,11 @@ export type Saved = {
   deadlineMs?: number
   /** Opaque, immutable ticket attribution saved by the optional usage entry before sending. */
   usageIntent?: { key: string, ticket: string, model: string }
+  /**
+   * Sorted digests of the required guides checked for the last counted turn. A new opening changes `delivered` and keeps these.
+   * An empty list means that the turn needed none. An absent field or another turn means unknown.
+   */
+  turnGuides?: { turn: number, digests: readonly string[] }
 }
 /** Serialize changes per attempt and commit the saved state only after the decision returns. */
 export interface Store {
@@ -302,7 +307,9 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       const now = admittedAt()
       if (typeof now === 'string') return { result: now }
       if (saved.turns >= limits.turns) return { result: 'turns' }
-      return reserve ? { result: saved, save: { ...saved, turns: saved.turns + 1, turnOpen: true } } : { result: saved }
+      if (!reserve) return { result: saved }
+      const turn = saved.turns + 1
+      return { result: saved, save: { ...saved, turns: turn, turnOpen: true, turnGuides: { turn, digests: [...guides.keys()].sort() } } }
     })
     if (!reserve && typeof claim !== 'string' && currentTime() === 'deadline') return 'deadline'
     return claim
@@ -356,20 +363,23 @@ export async function openSession(input: Run, provider: Provider, store: Store, 
       }
       const claim = claimTurn(true)
       if (typeof claim === 'string') return { kind: 'stopped', reason: claim } as const
+      // An undone turn leaves the count and the guides of the turn before it.
+      const undone = ({ turnGuides, ...saved }: Saved): Saved =>
+        ({ ...saved, turns: claim.turns, turnOpen: false, ...(claim.turnGuides && { turnGuides: claim.turnGuides }) })
       const now = currentTime()
       if (now === 'deadline') {
         // The reservation committed but the prompt has not left this process.
         return store.transact(attempt, saved => {
           const result = { kind: 'stopped', reason: 'deadline' } as const
           if (saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1) return { result }
-          return { result, save: { ...saved, turns: claim.turns, turnOpen: false, retired: true } }
+          return { result, save: { ...undone(saved), retired: true } }
         })
       }
       if (denied()) {
         // Nothing left this process either. Undo exactly this turn and keep a retirement that arrived meanwhile.
         return store.transact<typeof uncertain | { kind: 'stopped', reason: 'receiver' }>(attempt, saved =>
           saved?.handle !== handle || !saved.turnOpen || saved.turns !== claim.turns + 1 ? { result: uncertain }
-            : { result: { kind: 'stopped', reason: 'receiver' }, save: { ...saved, turns: claim.turns, turnOpen: false } })
+            : { result: { kind: 'stopped', reason: 'receiver' }, save: undone(saved) })
       }
       // Missed intervals leave one request, carried by a turn that was happening anyway.
       request = undefined
