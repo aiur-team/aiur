@@ -75,17 +75,18 @@ function past(owners: Owners, end: Live, fromMs: number, toMs: number) {
   const history = owners.history(end.target, end.cohort, fromMs, toMs)
   return history && { ...history, states: history.states.map(state => placed(owners, end, state)) }
 }
-/** A saved or broken history can have no list. */
-const states = (history: Observation['history']) => Array.isArray(history?.states) ? history.states : []
+/** What a saved or present answer says about this target. A broken one can have no list. */
+const states = (history: Observation['history'], target: string) => history?.target === target && Array.isArray(history.states) ? history.states : []
 /**
  * One revision of a target names one deployment, and with `revision` one count of it, which has no other revision. Two states that break this say nothing about order.
- * Only a state with the same revision or the same count can contradict this one. A later change with a revision of its own can go on.
+ * With `revision` the present one must not be below another one either. The owner went back then, and nobody knows which number is wrong.
+ * So a later change can go on only with a revision of its own, and with `revision` only above every other one.
  */
 function disputed(now: Named, known: readonly (Named | null)[]) {
   return known.some(row => {
     if (!row?.deployment || !now.deployment) return false
     const counted = row.count !== undefined && now.count !== undefined, here = row.deployment === now.deployment
-    return row.at === now.at ? !here || (counted && row.count !== now.count) : counted && here && row.count === now.count
+    return row.at === now.at ? !here || (counted && row.count !== now.count) : counted && (row.at > now.at || (here && row.count === now.count))
   })
 }
 
@@ -159,6 +160,7 @@ export async function observe(step: OutcomeStep, set: PromiseSet, owners: Owners
  * Compare the newest saved check with what the owners say now, and let `acceptance` decide. Call it in the closing transaction.
  * A change after the last history read is not seen.
  * @returns `seen` is history: what the session got at that time. Only `result` speaks about now. `evidence` can join other steps.
+ * Never take the revision of a failure or a run for `repair` from `seen`, because it can be a disputed one. Only `use` in `evidence` has it.
  */
 export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: DatabaseSync) {
   const agreement = agreed(step, set)
@@ -175,13 +177,13 @@ export function credit(step: OutcomeStep, set: PromiseSet, owners: Owners, db: D
   let observedMs = saved?.observedMs ?? startMs
   const landing = ask(() => owners.landing(end.branch)), controller = ask(() => { const now = owners.controller(end.target); return now && placed(owners, end, now) })
   const exposure = ask(() => { const now = owners.exposure(end.target, end.cohort); return now && placed(owners, end, now) })
-  const known = all.flatMap(({ history }) => states(history))
+  const known = all.flatMap(({ history }) => states(history, end.target))
   let continuity: Continuity = 'no check', seen: (Run & { at: number }) | null = null
   if (saved) {
     const { run, toMs } = saved, during = agree ? before(saved) : 'unknown'
     // Read this last. It also shows a change that came after the reads above.
     const nowMs = owners.nowMs(), later = ask(() => past(owners, end, toMs - 1, nowMs)), since = steady(() => later, end, toMs, nowMs)
-    known.push(...states(later))
+    known.push(...states(later, end.target))
     const now = ask(() => controller && exposure && facts({ ...controller, enabled: exposure.enabled })) ?? 'unknown'
     const parts = [...[during, since].map(part => typeof part === 'string' ? part : facts(part)), now]
     continuity = parts.includes('changed') ? 'changed' : parts.includes('unknown') ? 'unknown' : new Set(parts).size === 1 ? 'steady' : 'changed'

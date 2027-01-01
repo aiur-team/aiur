@@ -157,15 +157,19 @@ Only the owner of the target can. It records one revision of the target for each
 
 | What the host has | What it does |
 | --- | --- |
-| `at` already advances across deployments | Leave `revision` out. The code trusts this promise. It notices one number for two deployments, but not that D2's 8 comes from a new count |
+| `at` already advances across deployments | Leave `revision` out. The code trusts this promise. It notices one number for two deployments only if the saved checks or present reads of this one step show both. It never notices that D2's 8 comes from a new count |
 | Each deployment counts alone | Supply `revision`, and name the `deployment` in `exposure`. Every `at` is then read through it |
 | The owner cannot say a revision | Nothing is compared and no proof is earned, also not the first one |
 | One revision names two deployments or counts, or one count gets two revisions | The same, for as long as the target is there. A later change with a revision of its own and a new check can go on. It does not prove the earlier result |
+| The owner gives a lower revision than one that this step already saved or reads now | The same, until the target has passed the highest one |
 
 - **Never work it out** from the names of deployments, from times or from an offset.
 - **A saved check keeps its revision and its time.** If the owner now says another revision for the same count, that check earns nothing meanwhile. A check from before you had `revision` needs a new run.
-- **Take the `at` of a failure and of a run from `evidence`**, and use `null` for the failure if `use` is missing there. `seen` is history and can have a revision that the code refused.
-- **A plausible wrong number is not seen.** The code finds a missing or repeated one, and a lower one proves and breaks nothing. In this example the owner is simulated. Show the recorded order on a real target before you rely on it.
+- **One number that is too high has a price.** If the owner once records 900 by mistake, no check of this step counts until the target passes 900. The code cannot know which number was wrong, so the owner has to go on above it.
+- **If you add `revision` later**, the earlier checks of the step stay saved with the old numbers. If a new revision is the same as one that they have for another deployment, credit waits for the next change.
+- **Take the `at` of a failure and of a run from `use` in `evidence`.** `seen` is history and can have a revision that the code refused. If `use` is missing, save the failure with `null`. Keep the run with its receipt, but do not pass it to [`repair`](#finish-a-repair) yet, because a run needs a revision. Pass it once `evidence` has one. Otherwise make a new check.
+- **Two steps do not see each other's rows.** Each one compares only its own saved checks and reads.
+- **A plausible wrong number is not seen.** The code finds a missing, repeated or lower one. In this example the owner is simulated. Show the recorded order on a real target before you rely on it.
 
 ## Limits
 

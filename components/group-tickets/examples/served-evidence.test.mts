@@ -735,7 +735,7 @@ test('a revision that the owner cannot say or does not keep apart compares nothi
     w.log[0].at = 7
     w.change({ ...B, deployment: 'D2', at: 7 })
     await w.look(readers)
-    assert.deepEqual(w.now(readers), deployment ? [null, 'evidence does not match', 'steady'] : unproven('unknown'))
+    assert.deepEqual(w.now(readers), unproven(deployment ? 'steady' : 'unknown'))
     assert.deepEqual(w.now(counting(w)), [true, 207, 'steady'])
   }
   // The owner gives both deployments one number. On a first proof no saved row shows that, and the two readers do.
@@ -768,6 +768,9 @@ test('a first proof needs a recorded revision, and a wrong one blocks only what 
   w.change(A)
   await w.look(counting(w, same))
   assert.deepEqual(w.now(counting(w, same)), [true, 202, 'steady'])
+  // Nobody says from which deployment the switch is. An owner that answers for any name does not make up for that.
+  const any = () => 202
+  assert.deepEqual([w.now(counting(w, any)), w.now({ ...counting(w, any), exposure: w.owners.exposure })], [[true, 202, 'steady'], unproven('unknown')])
   // Two counts of one deployment get one number.
   w.change({})
   await w.look(counting(w, () => 202))
@@ -834,4 +837,61 @@ test('without a mapping one revision of two deployments earns nothing until the 
   assert.deepEqual([off8.now(), state()], [unproven('changed'), 'unknown'])
   off8.change(off)
   assert.deepEqual([off8.now(), state()], [[false, 'not switched on', 'changed'], 'regressed'])
+})
+
+test('a revision that goes back earns nothing until the target has passed the highest one', async t => {
+  // D2 gets 50 after 107 was saved, for a check that failed or passed.
+  const back: Revision = (...place) => place[1] === 'D2' ? new Map([[1, 50], [2, 107], [3, 108]]).get(place[2]) ?? null : recorded(...place)
+  for (const passed of [false, true]) {
+    const w = setup(t), readers = counting(w, back), { look } = w
+    w.log[0].at = 7
+    await look({ ...readers, check: async () => ({ ...await w.play(), passed }) })
+    w.change({ ...B, deployment: 'D2', at: 1 })
+    await look(readers)
+    assert.deepEqual([w.now(readers), w.judge(readers).result.accepted], [unproven('steady'), null])
+    // Nor does it break a promise. Equal is not past it.
+    w.change(off)
+    assert.deepEqual(w.now(readers), unproven('changed'))
+    w.change(B)
+    await look(readers)
+    assert.deepEqual(w.now(readers), [true, 108, 'steady'])
+  }
+  // The higher one is only in the later history. Without `revision` the host vouches for its numbers, and a lower one counts as before.
+  const w = setup(t)
+  w.log[0].at = 7
+  await w.look()
+  w.change({ at: 1 })
+  await w.look()
+  assert.deepEqual(w.now(), [true, 1, 'steady'])
+  const seen = setup(t), other = counting(seen, back)
+  seen.log[0] = { ...seen.log[0], deployment: 'D2' }
+  await seen.look(other)
+  seen.change({ deployment: 'D1', at: 7 })
+  seen.change({ ...off, deployment: 'D2', at: 1 })
+  assert.deepEqual(seen.now(other), unproven('changed'))
+})
+
+test('only a history of this target can dispute a revision, also one from before the clock ran back', async t => {
+  const w = setup(t), strange: Owners['history'] = (...range) => { const found = w.owners.history(...range)!; return { ...found, target: 'staging', states: found.states.map(state => ({ ...state, deployment: 'S1' })) } }
+  w.log[0].at = 7
+  await w.look({ history: strange })
+  assert.deepEqual(w.now(), unproven('unknown'))
+  await w.look()
+  assert.deepEqual([w.now(), w.now({ history: strange })], [[true, 7, 'steady'], unproven('unknown')])
+  // The same answer about this target is a contradiction.
+  await w.look({ history: (...range) => ({ ...strange(...range)!, target: 'play' }) })
+  await w.look()
+  assert.deepEqual(w.now(), unproven('steady'))
+
+  for (const mapped of [false, true]) {
+    const back = setup(t), readers = mapped ? counting(back, () => 107) : {}
+    back.log[0].at = 7
+    back.setClock(500)
+    await back.look(readers)
+    back.setClock(100)
+    back.change({ ...B, deployment: 'D2', at: 7 })
+    await back.look(readers)
+    // The row at 500 proves nothing any more, but D1 had this revision.
+    assert.deepEqual(back.now(readers), unproven('steady'))
+  }
 })
