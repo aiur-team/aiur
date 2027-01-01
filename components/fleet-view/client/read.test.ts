@@ -334,3 +334,64 @@ test('the contact reader never asks for hidden peers and never guesses the time'
   assert.equal(await readFleetContacts(request, 'ann', host, never), 'unavailable')
   assert.deepEqual(at.asked, ['A one'])
 })
+
+test('coverage names the project that is partial, and never calls an unexplained gap complete', async () => {
+  const third: FleetSource = { project: 'C', gateway: 'three' }, all = [one, other, third], ask = { ...request, projects: ['A', 'B', 'C', 'hidden'] }
+  const ahead = report({ items: [item('7', { claim: { generation: '5', owner: 'bob', observedMs: 10001 } })] }), idle = report()
+  const host = (budget: string, buildFull: boolean) => report({ capacity: { budget, sessionCeiling: 3, buildFull, observedMs: 9900 } })
+  // Simulated: these replies follow the crate only for a claim after the snapshot, an incomplete report and a budget with two values at one time.
+  const fleet = (...input: Parameters<typeof simple>): FleetTable => {
+    const answer = simple(...input), pages = input[1], budgets = Map.groupBy(pages.flatMap(page => page.capacity ?? []), ({ budget }) => budget)
+    const capacity = [...budgets].map(([budget, [{ budget: _, ...first }, ...more]]) =>
+      ({ budget, reading: more.every(({ buildFull }) => buildFull === first.buildFull) ? { ...first, ageMs: 100 } : null }))
+    const gap = pages.some(page => !page.complete || page.items.some(row => row.claim && row.claim.observedMs > input[2]))
+    return { ...answer, capacity, partial: answer.partial || gap || capacity.some(({ reading }) => !reading) }
+  }
+  const complete = 'complete', partial = 'partial', unknown = 'unknown'
+  for (const [name, A, B, C, expected] of [
+    ['all current', live, idle, idle, [complete, complete, complete]],
+    ['only A has no gateway', null, idle, idle, [partial, complete, complete]],
+    ['A has no gateway and B has a claim after the snapshot', null, ahead, idle, [partial, partial, complete]],
+    ['A has no gateway and B is incomplete', null, { ...idle, complete: false }, idle, [partial, partial, complete]],
+    ['A is back', idle, ahead, idle, [complete, partial, complete]],
+    ['B and C disagree about one budget', host('mine', true), host('shared', true), host('shared', false), [complete, unknown, unknown]],
+    ['the same while A has no gateway', null, host('shared', true), host('shared', false), [partial, unknown, unknown]],
+    ['B and C agree', null, host('shared', true), host('shared', true), [partial, complete, complete]],
+  ] as const) {
+    const saved = { 'A one': A, 'B two': B, 'C three': C }, calls: Parameters<typeof simple>[] = []
+    const { at, read } = world(saved, { binding: { fleet(...input) { calls.push(structuredClone(input) as Parameters<typeof simple>); return fleet(...input) } } })
+    at.grants = all
+    const got = await view(read(ask)), [whole, ...each] = [...calls]
+    // The refused project makes the view partial, but it has no entry and explains nothing about the others.
+    assert.deepEqual([got.coverage, got.refused, got.partial], [all.map(({ project }, i) => ({ project, state: expected[i] })), ['hidden'], true], name)
+    for (let i = 0; i < 20; i++) JSON.stringify(got)
+    // One saved read of each source. Only a partial table asks the binding again, once for each project, with the same pages and times.
+    assert.deepEqual(at.asked, all.map(key), name)
+    const again = all.map(source => [[source], whole[1].filter(page => key(page.source) === key(source)), whole[2], whole[3]])
+    assert.deepEqual([calls.length, each], expected.every(state => state === complete) ? [1, []] : [4, again], name)
+  }
+})
+
+test('a gap that no project explains, or a project that the binding cannot answer alone, is unknown', async () => {
+  const { at, host, read } = world({ 'A one': live, 'B two': report() }), ask = { ...request, projects: ['A', 'B'] }
+  at.grants = [one, other]
+  const states = async () => (await view(read(ask))).coverage?.map(({ project, state }) => project + ' ' + state)
+  const together = (...input: Parameters<typeof simple>): FleetTable => ({ ...simple(...input), partial: input[0].length > 1 })
+  host.binding = { fleet: together }
+  assert.deepEqual(await states(), ['A unknown', 'B unknown'])
+  const { coverage: _, ...rest } = await view(read(ask))
+  // A failed or unfit extra answer keeps the table. It explains no gap, so the other project is not complete either, unless one is partial itself.
+  for (const broken of [() => { throw Error('binding') }, () => null, () => ({ rows: [] })]) {
+    for (const own of [false, true]) {
+      host.binding = { fleet: (...input) => input[0].length > 1 ? together(...input) : input[0][0].project === 'B' ? broken() : { ...simple(...input), partial: own } }
+      assert.deepEqual(await view(read(ask)), { ...rest, coverage: [{ project: 'A', state: own ? 'partial' : 'unknown' }, { project: 'B', state: 'unknown' }] })
+    }
+  }
+  // One visible project needs no second call.
+  at.grants = [one]
+  for (const partial of [true, false]) {
+    let calls = 0
+    host.binding = { fleet(...input) { calls++; return { ...simple(...input), partial } } }
+    assert.deepEqual([await states(), calls], [['A ' + (partial ? 'partial' : 'complete')], 1])
+  }
+})

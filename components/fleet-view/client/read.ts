@@ -45,10 +45,16 @@ export type FleetContact = FleetSource & (
 /** Contact at one instant. A refused project may be unknown or outside this reader's grant. */
 export type FleetContacts = { asOfMs: number, refused: string[], contacts: FleetContact[] }
 
+/**
+ * How much of one visible project the reports cover. unknown is a gap that this project does not explain alone,
+ * such as a shared budget on which two projects disagree. Only complete clears a warning. No entry means unknown.
+ */
+export type FleetCoverage = { project: string, state: 'complete' | 'partial' | 'unknown' }
+
 /** A dated view for one reader. refused names requested projects that this reader cannot see, or that do not exist. */
 export type FleetView = FleetTable & {
   asOfMs: number, refused: string[]
-  contacts?: FleetContact[]
+  contacts?: FleetContact[], coverage?: FleetCoverage[]
   sources: (FleetSource & { requested: Aged<string> | null, applied: Aged<string> | null, usage: Aged<readonly { unit: string, amount: number }[]> | null })[]
 }
 
@@ -155,6 +161,26 @@ function table(answer: FleetTable, { scope, lost, asOfMs, staleMs }: { scope: re
   }
 }
 
+/**
+ * Say for each project whether a partial answer is about it. alone is the policy's answer about that project, from the same reports and time.
+ * Two projects can disagree about one budget and each still look complete alone. So a budget that lost its reading counts for everyone who reported it.
+ */
+function coverage(whole: FleetTable, scope: readonly FleetSource[], alone: (project: string) => FleetTable): FleetCoverage[] {
+  const projects = [...new Set(scope.map(source => source.project))]
+  const all = (state: FleetCoverage['state']) => projects.map(project => ({ project, state }))
+  if (!whole.partial || projects.length < 2) return all(whole.partial ? 'partial' : 'complete')
+  const lost = new Set(whole.capacity.filter(({ reading }) => !reading).map(({ budget }) => budget))
+  let explained = false
+  const states = projects.map((project): FleetCoverage => {
+    try {
+      const own = alone(project), shared = own.capacity.some(({ budget }) => lost.has(budget))
+      explained ||= own.partial || shared
+      return { project, state: own.partial ? 'partial' : shared ? 'unknown' : 'complete' }
+    } catch { return { project, state: 'unknown' } }
+  })
+  return explained ? states : all('unknown')
+}
+
 /** Stop waiting when the caller aborts. An unreadable report leaves only this source unknown. */
 async function saved<T>(source: FleetSource, host: Reader<T>, signal: AbortSignal, copy: (value: T) => T): Promise<T | null> {
   if (signal.aborted) return null
@@ -212,6 +238,7 @@ export function readFleetContacts(request: Query, caller: string, host: Reader<H
  * @param host - Saved reports, current source grants and the trusted fleet binding.
  * @param signal - Ends the waiting for saved reports. A source without an answer by then is missing, and the others are still shown.
  * @returns `denied` when the caller can see none of the projects. `unavailable` without a binding or with an answer that does not fit.
+ * A partial table of several projects asks the local binding once more for each project, and reads no report again.
  */
 export function readFleet(request: Query, caller: string, host: FleetHost, signal: AbortSignal): Promise<FleetView | Refusal> {
   return readGranted(request, caller, host, signal, {
@@ -227,10 +254,14 @@ export function readFleet(request: Query, caller: string, host: FleetHost, signa
         return [{ source, connected, complete, observedMs, items, capacity }]
       })
       const lost = seen.filter(({ report }) => !report?.connected).map(({ source }) => source)
-      const reply = host.binding?.fleet(scope, pages, asOfMs, staleMs)
-      const answer = table(reply as FleetTable, { scope, asOfMs, staleMs, lost })
+      const ask = (part: (source: FleetSource) => boolean) => {
+        const own = scope.filter(part), reply = host.binding?.fleet(own, pages.filter(page => part(page.source)), asOfMs, staleMs)
+        return table(reply as FleetTable, { scope: own, asOfMs, staleMs, lost: lost.filter(part) })
+      }
+      const answer = ask(() => true)
       return {
         ...answer, ...summary, partial: answer.partial || refused.length > 0,
+        coverage: coverage(answer, scope, project => ask(source => source.project === project)),
         sources: seen.map(({ source, report }) => ({
           ...source, requested: aged(report?.requested), applied: aged(report?.applied), usage: aged(report?.usage),
         })),
