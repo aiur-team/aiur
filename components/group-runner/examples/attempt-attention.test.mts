@@ -312,8 +312,10 @@ test('an open start of an earlier page stays on a last page that adds nothing, a
   job.attempts.exec("DELETE FROM attempts WHERE key>'b'")
   const empty = await job.page(first.saved, 2)
   assert.deepEqual([empty.open, empty.gaps, empty.complete, empty.saved], [['a-open'], [moved], false, undefined])
-  // The same request twice gives the same page.
-  assert.deepEqual(await job.page(first.saved, 2), empty)
+  // The same request twice finds the same. Only the name of the answer differs.
+  const twice = await job.page(first.saved, 2)
+  assert.ok(twice.own && empty.own)
+  assert.deepEqual({ ...twice, own: { ...twice.own, page: empty.own.page } }, empty)
 })
 
 test('an admission during a pass makes it incomplete, and the next pass finds it', async t => {
@@ -470,7 +472,7 @@ test('a viewer gets nothing about records that it may not see, and access counts
   const generations: unknown[] = []
   const scoped = setup(t), pages: Page[] = []
   await showOpenAttempts({ project: 'P' }, { ...scoped.host, viewer: 'V', list: () => true, view: () => ({ state: '1', fromStart: true }), access(...call) { generations.push(call); return 'status' } }, page => { pages.push(page) })
-  assert.deepEqual(pages, [{ pass: pages[0].pass, part: 1, open: [{ attempt: scoped.attempt, coordinated: scope, status: admittedOnly }], gaps: [], again: false, complete: true }])
+  assert.deepEqual(pages, [{ pass: pages[0].pass, page: pages[0].page, open: [{ attempt: scoped.attempt, coordinated: scope, status: admittedOnly }], gaps: [], again: false, complete: true }])
   assert.deepEqual([...new Set(generations.map(call => JSON.stringify(call)))], [JSON.stringify(['P', scoped.attempt, '4'])])
 })
 
@@ -482,7 +484,7 @@ test('a wrong limit, a damaged mark or a mark of another project ends the reques
   const count = { list() { questions++; return true } }
   for (const limit of [0, -1, 1.5, NaN, Infinity, '2' as never]) await assert.rejects(job.page(undefined, limit, count), /Invalid limit/)
   for (const change of [{ project: 'Q' }, { project: undefined }, { viewer: 'W' }, { viewer: undefined }, { last: 'x' }, { last: 'a1' }, { last: undefined }, { after: 5 }, { history: 5 }, { history: undefined }, { state: 5 }, { after: undefined },
-    { pass: undefined }, { part: 1 }, { part: 1, after: undefined }, { part: 1.5 }, { part: undefined }, { gap: false }, { last: undefined, after: undefined, history: undefined }, { last: undefined, after: undefined, history: undefined, state: undefined }])
+    { pass: undefined }, { page: undefined }, { page: 5 }, { after: undefined, page: undefined }, { gap: false }, { last: undefined, after: undefined, history: undefined }, { last: undefined, after: undefined, history: undefined, state: undefined }])
     await assert.rejects(job.page({ mark: { ...mark, ...change } } as never, 2, count), /Not a mark of this project and viewer/, JSON.stringify(change))
   for (const viewer of ['', ' ', undefined as never]) await assert.rejects(job.page(undefined, 2, { ...count, viewer }), /Invalid viewer/)
   assert.equal(questions, 0)
@@ -492,9 +494,10 @@ test('a wrong limit, a damaged mark or a mark of another project ends the reques
   await assert.rejects(showOpenAttempts({ project: 'P', mark }, job.host, () => { calls++; throw Error('screen lost') }), /screen lost/)
   assert.deepEqual([mark, calls], [same, 1])
   const pages: Page[] = [], reading = showOpenAttempts({ project: 'P', mark }, job.host, page => { pages.push(page) })
-  mark.part = 9
+  const { page } = mark
+  Object.assign(mark, { page: 'other', state: 'other' })
   await reading
-  assert.equal(pages[0].part, 2)
+  assert.deepEqual([pages[0].follows, pages[0].gaps], [page, []])
 })
 
 test('a failed question about access is a gap, and a clear no stays silent', async t => {
@@ -502,7 +505,7 @@ test('a failed question about access is a gap, and a clear no stays silent', asy
   const one = list(t, ['open']), failed = await one.page(undefined, 200, { access: offline })
   assert.deepEqual([failed.open, failed.gaps, failed.complete], [[], [unvouched], false])
   const denied = await one.page(undefined, 200, { access: () => undefined })
-  assert.deepEqual(denied.own, { pass: denied.own?.pass, part: 1, open: [], gaps: [], again: false, complete: true })
+  assert.deepEqual(denied.own, { pass: denied.own?.pass, page: denied.own?.page, open: [], gaps: [], again: false, complete: true })
   // Only undefined is a no.
   for (const access of [() => 'yes', () => Promise.resolve('status'), () => null, () => false]) assert.deepEqual((await one.page(undefined, 200, { access: access as never })).gaps, [unvouched])
   // It fails for one record, also for a damaged one. The pass goes on, and its end still shows that something may be missing.
@@ -571,14 +574,11 @@ test('a caller that lost earlier pages cannot take an empty last page for the wh
   const job = list(t, ['a-open', 'b', 'c', 'd']), first = await job.page(undefined, 2), last = await job.page(first.saved, 2), missing = 'an earlier page is missing'
   assert.ok(first.own && last.own && first.saved)
   // The pass is complete and its last page is empty. Only together with the first page does it say what waits.
-  assert.deepEqual([last.own.part, last.own.open, last.own.complete, last.open, last.complete], [2, [], true, ['a-open'], true])
-  // Restart without the kept pages, with the pages of another pass, or with a page left out.
-  const other = await job.page(undefined, 2)
-  for (const kept of [undefined, other.saved?.kept]) {
-    const joined = addPage(kept, last.own)
-    assert.deepEqual([joined.open, joined.gaps, joined.complete], [[], [missing], false])
-  }
-  const long = [1, 2, 3].map(part => ({ ...last.own!, part, complete: part === 3 }))
+  assert.deepEqual([last.own.follows, last.own.open, last.own.complete, last.open, last.complete], [first.own.page, [], true, ['a-open'], true])
+  // Restart without the kept pages, or with a page left out.
+  const joined = addPage(undefined, last.own)
+  assert.deepEqual([joined.open, joined.gaps, joined.complete], [[], [missing], false])
+  const long = ['1', '2', '3'].map((page, i) => ({ ...last.own!, page, follows: i ? String(i) : undefined, complete: i === 2 }))
   assert.equal(long.reduce<Kept | undefined>(addPage, undefined)?.complete, true)
   assert.deepEqual(addPage(addPage(undefined, long[0]), long[2]).gaps, [missing])
   // The reply was lost after the caller had saved it, so the same page comes twice.
@@ -588,4 +588,42 @@ test('a caller that lost earlier pages cannot take an empty last page for the wh
   const kept = structuredClone(first.saved.kept), page = structuredClone(last.own)
   addPage(first.saved.kept, last.own)
   assert.deepEqual([first.saved.kept, last.own], [kept, page])
+})
+
+test('a page joins only the page that it follows, and a late reply replaces nothing', async t => {
+  const missing = 'an earlier page is missing'
+  async function ask(job: ReturnType<typeof list>, mark?: Mark, limit?: number) {
+    const pages: Page[] = [], result = await showOpenAttempts({ project: 'P', mark, limit }, job.host, page => { pages.push(page) })
+    assert.ok(typeof result === 'object')
+    return { page: pages[0], mark: result.next }
+  }
+  const names = (job: ReturnType<typeof list>, { open }: Kept) => open.map(({ attempt }) => job.ids.get(attempt))
+  // The reply of an older pass arrives after a newer pass has found an open start.
+  const late = list(t, ['b']), old = await ask(late)
+  late.admit('a-open')
+  const newer = addPage(undefined, (await ask(late)).page)
+  assert.deepEqual([names(late, newer), newer.complete], [['a-open'], true])
+  assert.throws(() => addPage(newer, old.page), /another pass/)
+  assert.throws(() => addPage(newer, { ...old.page, again: true }), /another pass/)
+  // One mark is used twice with different limits. The page of one request and the mark of the other do not belong together.
+  const two = list(t, ['a', 'b', 'c-open', 'd']), first = await ask(two, undefined, 1), short = await ask(two, first.mark, 1), long = await ask(two, first.mark, 2), begun = addPage(undefined, first.page)
+  const mixed = addPage(addPage(begun, short.page), (await ask(two, long.mark, 2)).page)
+  assert.deepEqual([names(two, mixed), mixed.gaps, mixed.complete], [[], [missing], false])
+  // Each of the two alone is fine, and so is a second answer for the same place.
+  const end = (await ask(two, long.mark, 2)).page
+  for (const pages of [[long.page, end], [short.page, long.page, end], [long.page, long.page, end, end]]) {
+    const joined = pages.reduce<Kept>(addPage, begun)
+    assert.deepEqual([names(two, joined), joined.gaps, joined.complete], [['c-open'], [], true])
+  }
+  // The first request failed, and two requests begin from its mark. An attempt comes in between them.
+  const twice = list(t, ['b', 'c']), failed: Mark[] = []
+  const result = await showOpenAttempts({ project: 'P' }, { ...twice.host, history: () => undefined }, () => undefined)
+  assert.ok(typeof result === 'object' && result.next)
+  failed.push(result.next)
+  const before = await ask(twice, failed[0], 1)
+  twice.admit('a0-open')
+  const after = await ask(twice, failed[0], 1), last = await ask(twice, after.mark)
+  const wrong = addPage(addPage(undefined, before.page), last.page), right = addPage(addPage(undefined, after.page), last.page)
+  assert.deepEqual([names(twice, wrong), wrong.gaps, wrong.complete], [[], [missing], false])
+  assert.deepEqual([names(twice, right), right.gaps, right.complete], [['a0-open'], [], true])
 })
