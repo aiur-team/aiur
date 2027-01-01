@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.42",
-  "base": "f2ca4282eeca3507697e9bbcc82c56cc95ecf0ff",
-  "taken": "2027-01-01 06:54:17 UTC",
+  "revision": "2027-01-01.43",
+  "base": "f6d64dd4000395c289d01bc81764b7b8752d461b",
+  "taken": "2027-01-01 07:04:24 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 95,
+    "queued": 96,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -19,20 +19,21 @@
     "10487",
     "10417",
     "10406",
-    "10434",
     "10433",
     "10408",
     "10412",
     "10413",
     "10437",
+    "10414",
     "10291",
     "10543",
     "10540",
+    "10553",
+    "10554",
     "10447",
     "10488",
     "10538",
     "10493",
-    "10414",
     "9064",
     "10524",
     "10461",
@@ -51,7 +52,6 @@
     "10415",
     "10153",
     "10506",
-    "10507",
     "10508",
     "10509",
     "10510",
@@ -62,6 +62,7 @@
     "10541",
     "10542",
     "10544",
+    "10555",
     "10458",
     "10459",
     "10376",
@@ -116,12 +117,12 @@
     "10487",
     "10417",
     "10406",
-    "10434",
     "10433",
     "10408",
     "10412",
     "10413",
     "10437",
+    "10414",
     "10291",
     "10543",
     "10540",
@@ -129,7 +130,6 @@
     "10488",
     "10538",
     "10493",
-    "10414",
     "9064",
     "10524",
     "10461",
@@ -148,8 +148,10 @@
     "10415",
     "10153",
     "10506",
-    "10507",
+    "10508",
+    "10509",
     "10544",
+    "10555",
     "10376",
     "10374",
     "10235",
@@ -254,7 +256,6 @@
     "10417": 1,
     "10431": 2,
     "10433": 1,
-    "10434": 1,
     "10437": 1,
     "10447": 1,
     "10452": 3,
@@ -272,7 +273,6 @@
     "10497": 3,
     "10498": 3,
     "10506": 2,
-    "10507": 2,
     "10508": 2,
     "10509": 2,
     "10510": 2,
@@ -287,7 +287,10 @@
     "10541": 2,
     "10542": 2,
     "10543": 1,
-    "10544": 2
+    "10544": 2,
+    "10553": 1,
+    "10554": 1,
+    "10555": 2
   },
   "waves": [
     [
@@ -308,11 +311,11 @@
       "10408",
       "10412",
       "10413",
+      "10414",
       "10415",
       "10417",
       "10431",
       "10433",
-      "10434",
       "10437",
       "10447",
       "10452",
@@ -326,7 +329,6 @@
       "10497",
       "10498",
       "10506",
-      "10507",
       "10508",
       "10509",
       "10510",
@@ -340,6 +342,9 @@
       "10542",
       "10543",
       "10544",
+      "10553",
+      "10554",
+      "10555",
       "9318",
       "9321",
       "9349",
@@ -354,7 +359,6 @@
       "10237",
       "10374",
       "10376",
-      "10414",
       "10461",
       "10470",
       "10488",
@@ -496,10 +500,6 @@
       "10417"
     ],
     [
-      "10406",
-      "10434"
-    ],
-    [
       "10408",
       "10470"
     ],
@@ -510,10 +510,6 @@
     [
       "10413",
       "10461"
-    ],
-    [
-      "10417",
-      "10434"
     ],
     [
       "10437",
@@ -536,7 +532,6 @@
     "9064": [
       10417,
       10406,
-      10434,
       10433
     ],
     "9095": [
@@ -653,9 +648,6 @@
       10437,
       10461
     ],
-    "10414": [
-      10434
-    ],
     "10461": [
       10417
     ],
@@ -684,7 +676,7 @@
       "outcome": "Keep live dispatch stopped. After explicit qualification, demonstrate one supervised attempt, caller loss, original receipt, actual output, stop and independent readback.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10417, #10406, #10434, #10433",
+        "Waiting for #10417, #10406, #10433",
         "human:todo",
         "agent:blocked",
         "owner · operator"
@@ -1543,6 +1535,7 @@
       "scope": "Runner receiver",
       "outcome": "Save the guide list with the counted turn. Recover jobs saved before the change. Reconcile session.ts with #10417 before editing.",
       "holds": [
+        "Check #10434 handback",
         "reserved · Runner team"
       ],
       "files": [
@@ -1610,10 +1603,9 @@
       "offered": true,
       "title": "Attention Inbox · show uncertain work that needs recovery without starting it again",
       "scope": "Attention Inbox",
-      "outcome": "Reconcile unpublished work. Show an uncertain operation and a failed read separately from zero in Inbox. Find the next owner without waking a second worker.",
+      "outcome": "Reader #10442 and #10545 landed. Reconcile parked checkout before edits. Keep uncertain activity separate from zero.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10434",
         "reserved · cloud-v1-claude"
       ],
       "files": [],
@@ -1641,6 +1633,7 @@
       "outcome": "Reconcile the saved checkout at 09:00 UTC. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.",
       "holds": [
         "Awaiting exact return files",
+        "Check #10434 handback",
         "reserved · cloud-v1-claude"
       ],
       "files": [],
@@ -1673,21 +1666,6 @@
         "Awaiting exact return files",
         "PR #10435",
         "review · prior author"
-      ],
-      "files": [],
-      "needs": {}
-    },
-    "10434": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10434#issuecomment-8272989481"
-      ],
-      "offered": true,
-      "title": "Runner · recheck the original admission before reporting a saved session result",
-      "scope": "Runner recovery",
-      "outcome": "#10442, #10516 and #10545 landed. Verify the installed recovery read and document the host requirement for stable stores and the actual display.",
-      "holds": [
-        "Awaiting exact return files",
-        "assessment · host owner"
       ],
       "files": [],
       "needs": {}
@@ -1991,7 +1969,8 @@
       "scope": "Answer recovery",
       "outcome": "Replace an answer behind a cursor. Recover it after coordinator restart with equal totals, a fresh scan and one current handoff.",
       "holds": [
-        "active · Cloud E"
+        "PR #10552",
+        "review · Cloud E"
       ],
       "files": [
         "components/attention-inbox/test/changed-answer-restart.test.ts"
@@ -2004,27 +1983,6 @@
         "10409": 10520
       }
     },
-    "10507": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10507#issuecomment-8274230629"
-      ],
-      "question": "Can a verified empty reading be distinguished from one where the only expected source could not answer?",
-      "offered": true,
-      "title": "Triggers · Distinguish missing promise evidence from a confirmed empty result",
-      "scope": "Missed check window",
-      "outcome": "Distinguish unavailable evidence from zero overdue work. Restore a lost run response and audit one missed window across restart.",
-      "holds": [
-        "active · PC-Aiurv1"
-      ],
-      "files": [
-        "components/group-triggers/test/promise-audit.test.ts"
-      ],
-      "needs": {
-        "9093": 9897,
-        "9127": 9539,
-        "9128": 9548
-      }
-    },
     "10508": {
       "reports": [
         "https://github.com/aiur-team/aiur/issues/10508#issuecomment-8274251759"
@@ -2034,7 +1992,10 @@
       "title": "Build Queue · Honor the editor’s intended move when the same repair returns",
       "scope": "Repeat priority",
       "outcome": "Reach the same order by moving different tickets. Preserve the intended move across restart, rollback and retry of an acknowledged repeat.",
-      "holds": [],
+      "holds": [
+        "PR #10551",
+        "review · Cloud C"
+      ],
       "files": [
         "components/group-queue/test/repeat-priority.test.ts"
       ],
@@ -2054,7 +2015,9 @@
       "title": "Tickets · Tie a corrected provisional choice to its own delivery evidence",
       "scope": "Correction evidence",
       "outcome": "Carry a changed answer through acceptance. Preserve the original and require current evidence even if a later choice returns to A.",
-      "holds": [],
+      "holds": [
+        "active · PC-Aiurv1"
+      ],
       "files": [
         "components/group-tickets/src/provisional-delivery.test.ts"
       ],
@@ -2236,7 +2199,8 @@
       "scope": "Approved design input",
       "outcome": "Choose B, then A with reused labels. Have the receiving writer measure the actual digest. Recheck the decision and artifact across restart.",
       "holds": [
-        "active · Cloud F"
+        "PR #10549",
+        "review · Cloud F"
       ],
       "files": [
         "components/group-workflow/examples/chosen-input.mts",
@@ -2301,8 +2265,9 @@
       "offered": true,
       "title": "Factory · Recover one creator message into Intake after either reply is lost",
       "scope": "Installed composer to Intake",
-      "outcome": "Lose both replies separately. Type new words while the lookup is pending. Show the named installed package case and the missing-delivery control.",
+      "outcome": "Repair #10548 on its existing branch. Interrupt between saving the message and recording the delivery. A split commit must strand the message.",
       "holds": [
+        "PR #10548",
         "active · Cloud D"
       ],
       "files": [
@@ -2330,6 +2295,61 @@
         "9272": 9669
       },
       "ownerAction": "A maintainer regenerates the public index at the chosen revision before a site pin."
+    },
+    "10553": {
+      "question": "Can a second planning pass put a different job on a worker who still holds an earlier claim?",
+      "offered": true,
+      "title": "Scheduler · Keep a busy worker out of the next assignment while other workers continue",
+      "scope": "Worker availability",
+      "outcome": "Reconcile offered workers against Work Claims before and during the shared Scheduler decision. Keep a busy writer out and admit a free peer.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/available.mts",
+        "components/group-scheduler/examples/available.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9172": 9701
+      }
+    },
+    "10554": {
+      "question": "After the current view sees a late read, can the same repair reopen when the next observation is empty?",
+      "offered": true,
+      "title": "Triggers · Save a late writer read before deciding which repair is still open",
+      "scope": "Saved repair reads",
+      "outcome": "Save a late read through the existing delivery operation. Reopen SQLite and retain both the missed deadline and actual consumption.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/repair-receipts.mts",
+        "components/group-triggers/examples/repair-receipts.test.mts"
+      ],
+      "needs": {
+        "9128": 9548,
+        "9253": 9902,
+        "10521": 10532,
+        "10527": 10536
+      }
+    },
+    "10555": {
+      "question": "What does the Commands reader return when a whole review and scalar question are both open?",
+      "offered": true,
+      "title": "Dashboard · Preserve the project when counting a creator review in Commands",
+      "scope": "Commands count",
+      "outcome": "Confirm the two Commands files are clear with the #10414 writer. Then fix the missing project on whole creator reviews.",
+      "holds": [
+        "waiting · available worker"
+      ],
+      "files": [
+        "components/dashboard/examples/build/commands.mts",
+        "components/dashboard/build-commands.test.ts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9195": 9662,
+        "9244": 9671,
+        "9245": 9671
+      }
     }
   }
 }

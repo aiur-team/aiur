@@ -191,16 +191,6 @@
       "10409": 10520
     }
   },
-  "10507": {
-    "files": [
-      "components/group-triggers/test/promise-audit.test.ts"
-    ],
-    "needs": {
-      "9093": 9897,
-      "9127": 9539,
-      "9128": 9548
-    }
-  },
   "10508": {
     "files": [
       "components/group-queue/test/repeat-priority.test.ts"
@@ -371,5 +361,40 @@
       "9272": 9669
     },
     "ownerAction": "A maintainer regenerates the public index at the chosen revision before a site pin."
+  },
+  "10553": {
+    "files": [
+      "components/group-scheduler/examples/available.mts",
+      "components/group-scheduler/examples/available.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9172": 9701
+    }
+  },
+  "10554": {
+    "files": [
+      "components/group-triggers/examples/repair-receipts.mts",
+      "components/group-triggers/examples/repair-receipts.test.mts"
+    ],
+    "needs": {
+      "9128": 9548,
+      "9253": 9902,
+      "10521": 10532,
+      "10527": 10536
+    }
+  },
+  "10555": {
+    "files": [
+      "components/dashboard/examples/build/commands.mts",
+      "components/dashboard/build-commands.test.ts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9195": 9662,
+      "9244": 9671,
+      "9245": 9671
+    }
   }
 }
