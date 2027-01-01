@@ -1,13 +1,13 @@
 # issue|priority|writer scope|state|owner|requires (additional)|next outcome
-10456|1|Donate + queue|active|Codex||Turn the ranked inventory into a shared pickup. Race a donor and an internal worker, recover a lost reply and return one draft. See steps 01–04.
+10456|1|Donate + queue|reserved|Cloud B||Use checkpoint 994f8a4f for selection. Complete CLI pickup and handback. Compare two contributor checkouts and one maintainer on the same scope, then a separate file.
 10417|1|Runner open|reserved|cloud-v1-claude||Reconcile the saved checkout at 09:00 UTC. Replace the first caller before its answer. Recover one original session, or hold unknown with no second open.
 10406|1|Runner receiver|assessment|lead||PC reproduced a gap after restart. Confirm the saved guide receipt on recovery or keep the result uncertain. Reconcile host compatibility with #10434 before editing.
-10434|1|Runner recovery|active|Cloud B||Recheck the merged reader from PR #10442 with two installed SQLite callers. Change the binding at the final read. A stale attempt makes zero owner calls.
+10434|1|Runner recovery|assessment|lead||Independent model comparison on #10442 matched 98,236 cases. Document how the host keeps the attempt stable until display. Check the distinct #10406 finding.
 10433|1|Tickets admission|review|prior author||Recover PR #10435’s author and unresolved reviews first. Show the start permission and the repair identity each matter at the actual Runner admission.
 10408|1|Intake correction|reserved|cloud-v1-claude||Recover PR #10439 and stopped work at 09:00 UTC. Deliver the changed check to the actual worker before reporting it covered. Replay a change that remains blocked.
-10412|1|Merge Queue|active|Cloud A||Check conflicting partial and complete landings in every order on PR #10450. Then bind admission to each ticket, assignee, reviewed head and observed policy.
-10413|1|Repair notice|check|maintainer||PRs #10444, #10445, #10446 and #10448 landed. Prove the replacement decision reads saved notices in the same transaction as the write. Crash an original writer and race two successors.
-10437|1|Repair transfer|check|maintainer||PR #10441 landed. Deliver the same finding by two signals and an independent sweep. Verify exactly one wake of the original writer and a visible unresolved delivery.
+10412|1|Merge Queue|review|Cloud A||Owner review of PR #10450. Preserve the display follow-up for an association followed by a verified exit. Bind each admission to its reviewed head and ticket.
+10413|1|Repair notice|active|Cloud A||Keep both the replacement decision and message read inside the save transaction. Verify two tickets, a competing pause, restart and an updated guide.
+10437|1|Repair transfer|assessment|integration||The 120 races each woke one original writer. Two interrupted paths delivered zero wakes. Track both through #10461 and retain original ownership.
 10380|1|Review events|waiting|integration|10413 10437|Connect a ready review and a subsequent correction to the intended worker with no relay. Miss one event and recover it once after restart. Preserve the operator hold.
 10414|1|Attention Inbox|reserved|cloud-v1-claude|10434|Reconcile unpublished work. Show an uncertain operation and a failed read separately from zero in Inbox. Find the next owner without waking a second worker.
 10404|1|Factory evidence|assessment|lead||Audit all 11 stages in the readiness guide against actual callers. Retain host, retry and permission gaps, including the optional Executor branch and late replies.
@@ -15,12 +15,12 @@
 9064|1|Runner pilot|owner|operator|10417 10406 10434 10433|Keep live dispatch stopped. After explicit qualification, demonstrate one supervised attempt, caller loss, original receipt, actual output, stop and independent readback.
 9254|1|Message Delivery|owner|operator||Disconnect a real worker at the receipt boundary. Replay the retained handoff once and distinguish delivered, read, accepted and unfinished messages.
 10457|2|Snapshot checkpoint|waiting|maintainer||Wait for PR #10455 and its claim to clear. Reconnect to the same attempt with a missing saved end. Prevent fresh running progress while retaining legitimate earlier views.
-9906|2|Dashboard Build|active|Codex||Check PR #10455 and the end record in both host versions. Compare List, board, live panel and ticket drawer on a common revision. Document gaps in shipped parity.
-10371|2|Build links|check|maintainer||Test PR #10438 after paste, reload and back navigation. A reused number in another project must never open the wrong ticket. Preserve ordinary links.
-10372|2|Build reconnect|check|maintainer||Test PR #10418 on an installed Dashboard. Expire the reading during disconnection, restore it, then withdraw access and confirm stale cards disappear.
+9906|2|Dashboard Build|review|owner||PR #10455 at 1cbc5132 passed selected checks. Verify List, board and live panel after an unknown exit. Reconnect follow-up in #10457.
+10371|2|Build links|assessment|dashboard owner||Independent browser check passed on phone and desktop. Confirm direct-link handling and project identity in the intended host.
+10372|2|Build reconnect|active|Cloud B||Check a real browser disconnect and expiry against a local server. Capture stale readings, revoked access and recovery after reconnection.
 10376|2|Build navigation|check|maintainer||Verify #10394 on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch.
 10374|2|Runner pause|reserved|Cloud B|10417|Reconcile the stopped local work after open recovery. Interrupt and resume a turn once. Keep session and capacity separate from a ticket hold or cancellation.
-10233|2|Ticket deferrals|reserved|PC-Aiurv1||Exercise the real saved hold boundary on date, answer, release and merge. End only the matching version. A newer decision must survive lost replies.
+10233|2|Ticket deferrals|reserved|PC-Aiurv1||A second process restored the original rank after a missed event and five real minutes. Add one host pass for due, later and missing times. Preserve newer decisions.
 10235|2|Queue editor|waiting|integration|10233|Use the actual queue with a prior decision. Restore one held item, identify a missing request, notify the prior setter of a demotion and detect 48 hours of real inactivity once.
 10431|2|Changed choice|check|maintainer||Verify the reader from #10440 and coordinator view from #10453. Page through late answers after restart. Test a change behind the cursor and a full rescan.
 10409|2|Review request|check|maintainer||Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation.
@@ -69,3 +69,7 @@
 10107|4|V0 lifecycle CI|legacy|main owner||Repeat the contended writer measurement under the original load. Show why the deadline was missed before tuning it.
 10133|4|Design export|review|site owner||Reconcile main PR #10132 against the current canvas. Preserve a readable, versioned export and the original source.
 10447|1|Handoffs|active|Codex||Collect short acknowledgements, original checkout returns and next owners. Keep PR findings on the PR. Reconcile every outstanding claim before replacement.
+10461|1|Repair delivery|waiting|integration|10417|Recover one caller lost before booking and one lost after saving. Check for the original wake before deciding whether another attempt is safe. Name the final delivery owner.
+10458|2|Build Order test|waiting|Donate|10456|Use #9211 and #9212 in a single offline test. Reorder the input and show which verified prerequisite clears which hold. Wait for owner release.
+10459|2|Ticket example|waiting|Donate|10456|Use #9092 to illustrate the next action for an independent fixture, a blocked step and a pending review. One guide file. Wait for owner release.
+10460|3|Handover example|waiting|Donate|10456|Use #9069 and #9070 to show a lost transfer reply, replay and late renewal on overlapping files. One guide file. Wait for owner release.
