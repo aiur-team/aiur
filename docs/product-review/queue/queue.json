@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.111",
-  "base": "26cd70d81fd08f01058dfe79c6571fff65a6e654",
-  "taken": "2027-01-01 13:16:24 UTC",
+  "revision": "2027-01-01.112",
+  "base": "f9ffa4572f708b685d5c48ac6760ff23d2962c01",
+  "taken": "2027-01-01 13:20:09 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 93,
+    "queued": 92,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -63,13 +63,12 @@
     "10696",
     "10710",
     "10718",
-    "10719",
-    "10720",
     "10722",
     "10376",
     "10235",
     "10237",
     "10405",
+    "10720",
     "10234",
     "9095",
     "9133",
@@ -116,6 +115,7 @@
     "10413",
     "10291",
     "10600",
+    "10613",
     "10659",
     "10673",
     "10674",
@@ -123,6 +123,7 @@
     "10689",
     "10698",
     "10708",
+    "10724",
     "10447",
     "10461",
     "10488",
@@ -155,13 +156,12 @@
     "10696",
     "10710",
     "10718",
-    "10719",
-    "10720",
     "10722",
     "10376",
     "10235",
     "10237",
     "10405",
+    "10720",
     "10234",
     "9095",
     "9133",
@@ -287,7 +287,6 @@
     "10710": 2,
     "10717": 1,
     "10718": 2,
-    "10719": 2,
     "10720": 2,
     "10722": 2,
     "10724": 1,
@@ -334,8 +333,6 @@
       "10708",
       "10710",
       "10718",
-      "10719",
-      "10720",
       "10722",
       "10724",
       "10725",
@@ -362,6 +359,7 @@
       "10602",
       "10643",
       "10717",
+      "10720",
       "9064",
       "9319",
       "9322"
@@ -615,7 +613,6 @@
       10431
     ],
     "10239": [
-      10719,
       10234,
       10235,
       10237,
@@ -674,6 +671,9 @@
     "10717": [
       10600,
       10686
+    ],
+    "10720": [
+      10559
     ]
   },
   "donations": {
@@ -1406,11 +1406,10 @@
       "offered": true,
       "title": "Triggers · check outstanding requests independently and report a missed check",
       "scope": "Missed checks",
-      "outcome": "#10719 isolates the missing proof on a closed ticket. After the other inputs, repeat a missed check with the real scheduler and recipient.",
+      "outcome": "#10727 landed in f9ffa457. Check actual scheduled recovery after the other inputs land.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10719, #10234, #10235, #10237, #10238",
-        "PR #10727",
+        "Waiting for #10234, #10235, #10237, #10238",
         "waiting · integration"
       ],
       "files": [],
@@ -1992,8 +1991,10 @@
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "Next generation from the stopped c2a603e4 only. Keep the second upload from duplicating the open message and verify retry after storage recovers.",
-      "holds": [],
+      "outcome": "Generation 4 through 15:17 UTC. Continue from c2a603e4 locally. Verify delayed uploads in two editors and one delivery after storage recovers.",
+      "holds": [
+        "active · cloud-ci"
+      ],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts",
@@ -2150,10 +2151,10 @@
       "offered": true,
       "title": "Merge Queue · List admissions missing a receipt without running reconciliation",
       "scope": "Uncertain queue admissions",
-      "outcome": "Review sparse batch members and indexed page reads in #10714. Protect the public export pending owner review.",
+      "outcome": "#10714 at ba3a3ffc includes sparse and repeated batch regressions and indexed reads. Package change awaits owner decision.",
       "holds": [
         "PR #10714",
-        "active · proof-p1b"
+        "review · project reviewer"
       ],
       "files": [
         "components/merge-queue/src/admission-holds.ts",
@@ -2235,6 +2236,7 @@
       "scope": "Scheduler tied hosts",
       "outcome": "Generation 1 acknowledged through 15:03 UTC. Compare three-host placement ties with the bounded model. test-t1 reads.",
       "holds": [
+        "PR #10730",
         "active · cloud-proof"
       ],
       "files": [
@@ -2294,37 +2296,16 @@
         "10679": 10685
       }
     },
-    "10719": {
-      "question": "Does a closed ticket with no proof and a still-listed step prevent the next check from seeing the corrected record?",
-      "offered": true,
-      "title": "Triggers · Keep a missed check retryable when a closed ticket lacks proof",
-      "scope": "Unproven closed ticket",
-      "outcome": "#10727 at 6c8acd30 passed the journal reopen and next-window read. Writer stopped and files held on PR.",
-      "holds": [
-        "PR #10727",
-        "review · project reviewer"
-      ],
-      "files": [
-        "components/group-triggers/examples/promise-source.mts",
-        "components/group-triggers/examples/promise-source.test.mts"
-      ],
-      "needs": {
-        "9092": 9453,
-        "9093": 9897,
-        "9127": 9539,
-        "9128": 9548,
-        "10558": 10575
-      }
-    },
     "10720": {
       "question": "Can a withdrawn message silently restore an obsolete scroll position if the Conversation tab was hidden when it disappeared?",
       "offered": true,
       "title": "Dashboard · Retire a withdrawn conversation mark even when Timeline is visible",
       "scope": "Hidden reading mark",
-      "outcome": "Generation 1 through 15:10. E with I reading. Retire withdrawn marks on hidden tabs and preserve the visible notice.",
+      "outcome": "Hold #10728 on 55a68efd. A complete empty answer and absent history need different behavior, and the view providing this distinction is held by #10559.",
       "holds": [
+        "Waiting for #10559",
         "PR #10728",
-        "active · cloud-e"
+        "reserved · cloud-e"
       ],
       "files": [
         "components/dashboard/src/build-ticket-reading.ts",
@@ -2362,8 +2343,10 @@
       "offered": true,
       "title": "Scheduler · Keep a newly reserved worker out of a changed priority decision",
       "scope": "Occupied worker on recheck",
-      "outcome": "Recheck a priority change between two reservations with the first worker already occupied. Keep 11 with A and put the remaining place toward 12.",
-      "holds": [],
+      "outcome": "Generation 1 through 15:17 UTC. C reads the recheck after priority changes between two assignments.",
+      "holds": [
+        "active · cloud-f"
+      ],
       "files": [
         "components/group-scheduler/examples/team.mts",
         "components/group-scheduler/examples/available.test.mts"
@@ -2448,18 +2431,6 @@
       "packetDigest": "4c62520d3d332a2ee9acdd7f0039581fdb40de8b86abb702cb9e2b1689bdf67c"
     },
     {
-      "issue": 10689,
-      "op": "58f802edeadbd70113e6d8235a11f824ef6dbe9c21d80de855015e1ead66e374",
-      "generation": "2",
-      "expiresAtMs": 1798814499008,
-      "files": [
-        "components/merge-queue/package.json",
-        "components/merge-queue/src/admission-holds.test.ts",
-        "components/merge-queue/src/admission-holds.ts"
-      ],
-      "packetDigest": "aee84e1b3d4639b98038f208a5dae5ae49513f3ffbcee5c2f02d7c854ab799c1"
-    },
-    {
       "issue": 10708,
       "op": "d5bf48a9c5ea47d7efa60bc5e819acadcc7407e341502e51ce321c626bce3faf",
       "generation": "1",
@@ -2528,6 +2499,31 @@
         "docs/formal/BO-09/next-action.test.mts"
       ],
       "packetDigest": "66df30b1901b47959fbe2869022024c63bc3e956770db8b8361edcab5821bd1a"
+    },
+    {
+      "issue": 10613,
+      "op": "3f08b7c1fb766355c26878b455ef476bfe24203ab1f62a90c7e3d1053e461644",
+      "generation": "4",
+      "expiresAtMs": 1798816623397,
+      "files": [
+        "components/conversation-widget/examples/game-editor.test.ts",
+        "components/conversation-widget/examples/game-editor.ts",
+        "components/conversation-widget/src/bind.test.ts",
+        "components/conversation-widget/src/bind.ts",
+        "components/documentation-site/test/public-site.spec.ts"
+      ],
+      "packetDigest": "236e3e30a316cc848c2de56db9793fe8ea8b25a9543325850a09356d077f38f4"
+    },
+    {
+      "issue": 10724,
+      "op": "21ec1f122a61636d662f83a8e51d059787c368c81992ac32b93f4dc6a8972d5a",
+      "generation": "1",
+      "expiresAtMs": 1798816623699,
+      "files": [
+        "components/group-scheduler/examples/available.test.mts",
+        "components/group-scheduler/examples/team.mts"
+      ],
+      "packetDigest": "17e3b7791244876697e27d91dab6e8c3bba988b9cf9633b03f9c8024539845eb"
     }
   ]
 }

@@ -338,19 +338,6 @@
       "10679": 10685
     }
   },
-  "10719": {
-    "files": [
-      "components/group-triggers/examples/promise-source.mts",
-      "components/group-triggers/examples/promise-source.test.mts"
-    ],
-    "needs": {
-      "9092": 9453,
-      "9093": 9897,
-      "9127": 9539,
-      "9128": 9548,
-      "10558": 10575
-    }
-  },
   "10720": {
     "files": [
       "components/dashboard/src/build-ticket-reading.ts",

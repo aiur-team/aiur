@@ -382,3 +382,32 @@ test('a lost reply reuses saved planning bytes even when the next lists arrive i
     assert.throws(()=>planCapture(bad,local))
   }
 })
+
+test('a ticket that must follow a live PR never advertises a free writer', async () => {
+  const { observeCapacity, workState } = await import('./start.mjs')
+  const { pathToFileURL } = await import('node:url')
+  const root = pathToFileURL(process.cwd() + '/components/')
+  const order = ['10488','10456','41']
+  const scopes = Object.fromEntries(order.map(id => [id, { files:['components/demo/ticket-' + id + '.ts'], needs:{} }]))
+  const donations = Object.fromEntries(order.map(id => [id, {
+    ...scopes[id], offered:true, title:'Ticket ' + id, scope:'Reader', outcome:'Check the replay', holds:id==='10456'?['PR #10587']:[]
+  }]))
+  const example = { ...page, order, claims:[], holds:['10456'], conflicts:[['10456','10488']], donations,
+    availability:{...page.availability,queued:3}, dependencies:{}, priorities:{10488:1,10456:1,41:2}, waves:[order] }
+  const before = structuredClone(example)
+  const pulls = [{number:10587,head:'a'.repeat(40),tickets:[10456],files:scopes[10456].files}]
+  const capacity = await observeCapacity(root,example,scopes,pulls)
+  assert.deepEqual(capacity.selected,[41])
+  assert.deepEqual(capacity.waiting,{10488:'must follow #10456'})
+  const row = {n:10488,state:'code',who:'available worker'}
+  assert.equal(workState(capacity,row,s => s.replace('#10456','[linked]')),'code · **Waiting** · must follow [linked]')
+  assert.equal(workState(capacity,{...row,n:41}),'code · available worker<br>**Parallel** · Contributor files')
+  assert.equal(workState(capacity,{n:10456,state:'review',who:'project reviewer'}),'review · project reviewer')
+  assert.deepEqual(example,before)
+  const clear = await observeCapacity(root,example,scopes,[])
+  assert.deepEqual(clear.waiting,{})
+  assert.deepEqual(clear.selected,[10488,41])
+  assert.match(workState(clear,row),/Parallel/)
+  const none = await observeCapacity(root,{...example,holds:order},scopes,pulls)
+  assert.deepEqual(none.waiting,{})
+})

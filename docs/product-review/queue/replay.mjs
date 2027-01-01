@@ -1,4 +1,4 @@
-import { reviewFacts, checkProjection, selectionNote, describeBatch, observeCapacity, projectPairs } from './start.mjs'
+import { reviewFacts, checkProjection, workState, describeBatch, observeCapacity, projectPairs } from './start.mjs'
 import { localFacts, planCapture } from './capture.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
@@ -179,9 +179,9 @@ const md=[
   '',
   'Everyone uses the [same order](queue.json). Start at rank 1 below. Read the issue, current claims and [handoffs]('+rootUrl+'issues/10447) first. Check the next unfinished action against your tools and agreement. [How to continue](PICKUP.md) · [Acceptance](acceptance.md) · [Replay](method.md)',
   '',
-  '**Shared file pickup paused · '+availability.claimable+' claimable through this page.** '+fmt(availability.nextAction)+' '+next.length+' file scopes have no other recorded hold. Only a confirmed claim can authorize edits.',
+  '**Shared file pickup paused · '+availability.claimable+' claimable through this page.** '+fmt(availability.nextAction)+' Only a confirmed claim can authorize edits.',
   '',
-  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent tickets. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. They exclude open PR paths and assume one available worker per unheld scope.',
+  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent tickets. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. **Waiting** rows include the Scheduler’s reason. The counts exclude open PR paths and assume one available worker per unheld scope.',
   '',
   describeBatch(capacity.selected,rows),
   '',
@@ -210,7 +210,7 @@ for (const p of [1,2,3,4]) {
     const proof=item.reports?.length ? '<br>Reported · '+item.reports.map((url,i)=>'[evidence '+(i+1)+']('+url+')').join(' · ') : ''
     const question=item.question ? '<br>**Independent check** · '+fmt(item.question) : ''
     const note=item.ownerAction ? '<br>Owner · '+fmt(item.ownerAction) : ''
-    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+r.state+' · '+r.who+selectionNote(capacity,r.n)+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+proof+question+paths+note+' |')
+    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+workState(capacity,r,fmt)+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+proof+question+paths+note+' |')
   }
 }
 md.push('','## Open PRs','','Numbers identify observed revisions. A new head or a changed target needs a fresh review. No PR status grants permission to merge.','','| Review | Branch | Head | Related issue |','|---|---|---|---|')
