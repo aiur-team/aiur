@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 const {env} = process
 const self = import.meta.filename
-let reads = 0, looks = 0, heads = 0
+let reads = 0, looks = 0, heads = 0, bases = 0
 const json = (file,otherwise) => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : otherwise
 
 function install() {
@@ -67,7 +67,7 @@ function github(api,write) {
     return response
   }
   if (api==='user') return env.SIGNED_OUT ? {} : user
-  if (api==='git/ref/heads/v1') return {object:{sha:env.BASE}}
+  if (api==='git/ref/heads/v1') return {object:{sha:env.LANDED && bases++ ? env.LANDED : env.BASE}}
   if (api==='contents/docs/product-review/queue/queue.json?ref=handoff%2Fv1-lead')
     // A later read in the same command can see a newer queue.
     return {type:'file',encoding:'base64',content:readFileSync(join(env.REMOTE,env.SWAP && reads++ ? env.SWAP : 'queue.json')).toString('base64')}

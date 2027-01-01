@@ -480,6 +480,8 @@ test('a page that changes during the decision reserves nothing, and the request 
   }
   later({base:'e'.repeat(40)})
   assert.match(w.deskAt({SWAP:'later.json'},'take',id).text,/Incomplete or changed Build Queue/)
+  // V1 can also move before anybody updates the page.
+  assert.match(w.deskAt({LANDED:'e'.repeat(40)},'take',id).text,/V1 moved/)
   assert.deepEqual(claimed(w),[])
   // Published claims are only a copy of the desk.
   later({claims:[{issue:10999,op:'1'.repeat(64),generation:'1',expiresAtMs:9e12,files:['components/x/y.md'],packetDigest:'2'.repeat(64)}]})
@@ -507,6 +509,20 @@ test('a crash while a return is recorded is completed before the same account ge
   assert.deepEqual(claimed(w).sort(),[second.issue,first.issue])
   assert.deepEqual(w.desk('handback',given(w)).value,{op,recorded:true})
   assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+})
+
+test('a return is recorded even if the desk’s acknowledgement was lost', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), desk = openDesk(w.location)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body))
+  // As after a crash between the reservation and its acknowledgement.
+  const task = {...assignment(w,String(first.issue),op,first.files),holder:'github-57',packetDigest:readRequest(body).packet}
+  assert.equal(typeof desk.reserve(task),'object')
+  w.write(join(w.lead,op+'.pickup.json'),JSON.stringify({op,account:57,task}))
+  say(w,90001,57,formatReturn({issue:first.issue,op}))
+  assert.deepEqual(w.desk('handback',90001).value,{op,recorded:true})
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+  assert.equal(w.desk('take',id).value.result,'ended')
 })
 
 test('a draft that changes while it is checked gives no return', t => {
