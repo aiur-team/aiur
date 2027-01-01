@@ -204,6 +204,21 @@ const moves = [
   // Nobody has the ticket when the change reaches the survivor. Ada was not told on F, and that stays in sight.
   ['lost on F, Ada leaves, T has nobody', , async x => { await lostCall(x); await x.move(); await x.cover(); await merged(x); assert.deepEqual(x.answers, Array(4).fill('not confirmed')) }, [], 0],
   ['the same with a tracker that names no duplicates', , async x => { await lostCall(x); await x.move(); await x.cover('older'); await x.cover('older'); assert.deepEqual(x.answers, Array(3).fill('not confirmed')) }, [], 0],
+  // The write to T fails before its save. The open notice was known before, so that says nothing new about it.
+  ...['older', 'paired'].map(kind => ['lost on F, Ada leaves, the write to T fails once, ' + kind, , async x => {
+    await lostCall(x)
+    await x.move()
+    const { w } = x, desk = w.desk
+    w.desk = (...asked) => { const own = desk(...asked); return { ...own, tracker: { ...own.tracker, extend: lost } } }
+    const { kind: answer, outcome } = await w.ask(kind)
+    assert.deepEqual([answer, outcome.steps[0].notice], ['pending', 'not confirmed'])
+    w.desk = desk
+    for (let i = 0; i < 2; i++) await x.cover(kind)
+    assert.deepEqual(x.answers, Array(3).fill('not confirmed'))
+    w.hand(x.last, 'eve')
+    await x.cover(kind)
+    assert.equal(x.answers.at(-1), 'sent')
+  }, ['eve T'], 0]),
   // The change gets a ticket of its own. Its worker reads it at pickup, so nothing is open there.
   ['lost on F, T merged without the change, and nobody has a ticket', , async x => { await lostCall(x); await x.move(); await merged(x); assert.deepEqual(x.answers, ['not confirmed', 'none', 'none']) }, [], 1],
   // Known limits: one notice too many.
@@ -632,6 +647,50 @@ async function uncertain() {
   assert.deepEqual(y.w.log.map(({ to }) => to), ['ada', 'ada'])
 }
 
+/** The holder of one finished ticket cannot be read for a while. Only that step waits, nobody is guessed, and a later read settles what is open. */
+async function unread() {
+  for (const settled of [false, true]) {
+    const w = world(), desk = w.desk, two = [{ workKey: 'reopen', needs }, { workKey: 'save', needs: ['autosave'] }], said = ({ kind, outcome, ready }) => [kind, outcome.steps.map(({ notice, why }) => why ?? notice), ready]
+    w.say('Reopen a level', two)
+    const { outcome: { steps } } = await w.ask(), [one, other] = steps.map(({ ticket }) => ticket)
+    w.hand(one, 'ada')
+    w.hand(other, 'dee')
+    w.say('Reopen a level offline', two)
+    if (!settled) w.lose = 'second'
+    await w.ask()
+    w.merge(one)
+    // The other ticket is closed as a duplicate, so its step has a write and a notice of its own to do during the failure.
+    const next = await w.move(other, 'kim', await w.other('next')), before = w.log.length
+    w.desk = (...asked) => { const own = desk(...asked); return { ...own, tracker: { ...own.tracker, owner: async (where, ref) => ref === one ? lost() : own.tracker.owner(where, ref) } } }
+    for (const login of ['ann', 'ben']) assert.deepEqual(said(await w.ask('paired', login)), ['pending', ['outcome unknown', 'sent'], ['save']])
+    // No notice to a guessed person, such as the one who had it before.
+    assert.deepEqual(w.log.slice(before).map(({ to, ref }) => [to, ref]), [['kim', next]])
+    w.hand(one, 'eve')
+    w.desk = desk
+    for (const login of ['ann', 'ben']) assert.deepEqual(said(await w.ask('paired', login)), ['covered', ['sent', 'sent'], undefined])
+    // A settled duty stays quiet, and a missing one goes to the holder of now.
+    assert.deepEqual(w.log.map(({ to, ref }) => to + ' ' + (ref === one ? 'one' : ref === other ? 'other' : 'next')), settled ? ['ada one', 'dee other', 'kim next'] : ['dee other', 'kim next', 'eve one'])
+  }
+}
+
+/** A look for an old request tells nobody about it, also if the tracker knows an earlier notice. What is still owed goes out with the cover itself. */
+async function looked() {
+  for (const words of ['Reopen a level on a phone', 'Reopen a level offline']) for (const kind of ['paired', 'plain']) {
+    const x = await open(), { w } = x, desk = w.desk, version = ({ key }) => JSON.parse(JSON.parse(key)[1])[3]
+    await x.cover(kind)
+    await x.move('dee')
+    // The change reaches T, and then its holder cannot be read.
+    w.desk = (...asked) => { const own = desk(...asked); return { ...own, tracker: { ...own.tracker, owner: lost } } }
+    assert.equal((await w.ask(kind)).kind, 'pending')
+    w.desk = desk
+    w.say(words)
+    for (let i = 0; i < 2; i++) assert.equal((await w.cover(kind)).notice, 'sent')
+    // The same request with new words is still owed to Dee. Another one replaces it.
+    assert.deepEqual(w.log.map(one => one.to + ' v' + version(one)), ['ada v2', words.endsWith('phone') ? 'dee v3' : 'dee v2'], words + ' ' + kind)
+    assert.equal(w.unsettled(), 0)
+  }
+}
+
 /** The survivor is finished and has an open correction. Each later change goes to that one, whoever covers and whatever reply is lost. */
 async function later() {
   for (const words of [['B', 'C', 'D'], ['A', 'B', 'A']]) for (const lose of [undefined, 'create', 'extend']) {
@@ -810,7 +869,7 @@ test('one person hears of a changed correction or a moved change once, whichever
     const left = [...x.w.state().tickets.values()].filter(ticket => ticket.open && ticket.corrects).length
     if (x.w.lose || JSON.stringify([x.told(), left]) !== JSON.stringify([told, corrections])) failed.push(name + ' | ' + x.told().join(', ') + ' | corrections ' + left)
   }
-  for (const run of [exact, settled, survivors, holders, histories, uncertain, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
-  assert.deepEqual([rows.length, moves.length], [43, 35])
+  for (const run of [exact, settled, survivors, holders, histories, uncertain, unread, looked, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
+  assert.deepEqual([rows.length, moves.length], [43, 37])
   assert.deepEqual(failed, [])
 })

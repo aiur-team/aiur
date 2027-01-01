@@ -49,6 +49,8 @@ Read these apart:
 
 Cover again after `not confirmed`. The same notice goes to the holder of now, also if the ticket is merged, and a saved one is not repeated. If nobody has the ticket, the answer stays, and a person has to look. A new request without a worker has no open notice and stays quiet.
 
+The tracker must also answer `owner` for a finished ticket, with null if nobody has it. If that read fails, the step waits with `outcome unknown`, because a finished ticket does not settle a notice that may be missing. Nobody is guessed, other steps go on, and the next cover that can read it continues.
+
 The answer is sometimes more careful than it had to be, because the records do not say who had the ticket before. It stays `not confirmed` although nobody was missed in these cases:
 
 - A host ended after the change was saved and before its answer, and nobody had the ticket.

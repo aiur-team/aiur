@@ -40,7 +40,10 @@ export type Tracker = {
    * Omit only when the destination saves the approved content, key and reference in one transaction.
    */
   readCreation?: ((project: string, key: string, ref: string) => Promise<CreationReadback | null>) | null
-  /** The owner of an open ticket now, or null if it has none. */
+  /**
+   * The owner of a ticket now, or null if it has none. It is also asked about a finished ticket whose notice can still be missing.
+   * Answer null there, too, if nobody has it. After an error the outcome stays unknown.
+   */
   owner(project: string, ref: string): Promise<Claim>
   /** The current owner and the revision of a merged ticket, or null if it is not Done. */
   finished?(project: string, ref: string): Promise<{ claim: Claim, revision: string } | null>

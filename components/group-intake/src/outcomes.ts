@@ -133,7 +133,8 @@ function reached(versions: readonly Version[], at: number, { workKey }: SavedSte
  */
 function unresolved(versions: readonly Version[], at: number, { workKey }: SavedStep): 'not confirmed' | 'interrupted' | undefined {
   const last = versions.slice(since(versions, at, workKey) - 1, at + 1).flatMap(({ steps }) => steps.filter(step => step.workKey === workKey && (step.ticket || step.filed))).at(-1)
-  return last?.filed && last.why ? 'interrupted' : last?.notice === 'not confirmed' ? 'not confirmed' : undefined
+  // What was known to be open stays so. A later write that failed can only add a question.
+  return last?.notice === 'not confirmed' ? 'not confirmed' : last?.filed && last.why ? 'interrupted' : undefined
 }
 
 /** One step of one outcome. Another step can still ask for an older version. */
@@ -426,7 +427,7 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
       step.filed && step.why && (at + 1 < length || disputes(ledger, ref, step).length) ? { at, i, workKey: step.workKey, needs: step.needs, turn: step.turn, corrects: step.corrects, revised: revision(ref, ledger.outcomes.get(ref)!.versions, at, step) } : [])))
     if (!resolve || !Array.isArray(open)) return
     const reader = over(desk, {
-      approve: async () => false, tell: async () => 'unavailable',
+      approve: async () => false, tell: async () => 'unavailable', tellOnce: async () => 'unavailable',
       grant: (name, where) => enter(store, project, true, () => true) === true ? desk.grant(name, where) : undefined,
       // A finished ticket does not say for whom it was made.
       tracker: over(desk.tracker, { async resolve(where, key) { const found = await resolve.call(desk.tracker, where, key); return found && found !== 'unknown' && found.done ? 'unknown' : found } }),
