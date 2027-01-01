@@ -212,6 +212,7 @@ test('a complete empty source has no items, and a promise that is not settled is
     ['a delivered ticket that is not closed yet', [done({ closed: false })], 1],
     ['a delivered ticket whose closing is held', [{ ...done({ closed: false }), holds: { pause: { version: '1', actor: 'owner', reason: 'wait' } } }], 1],
     ['a delivered ticket beside an open one', [done(), interrupted('U')], 2],
+    ['a cancelled ticket whose step is still listed', [evidence({ closed: true, proof: 'cancelled' })], 1],
     ['a live attempt', [evidence({ attempt: 'running' }, report({ stop: null }))], 1],
     ['gaps of another step', [evidence({ steps: [...interrupted('T').evidence.steps, { ...steps[0], id: 'sound' }] })], 1],
   ] as [string, Ticket[], number][]) assert.equal((await items(new Tickets(...rows))).length, count, name)
@@ -238,6 +239,12 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
       ['a pull without its ' + field + ' behind an unconfirmed stop', evidence({ prs: [{ ...pull, [field]: '' }] }, report({ stop: null }))]),
     ['blank progress behind an unconfirmed stop', report({ stop: null, progress: '' })],
     ['a closed ticket without a proof', done({ proof: null })],
+    ['a closed ticket without a proof whose step is still listed', evidence({ closed: true })],
+    ['a closed ticket without a proof behind an unconfirmed stop', evidence({ closed: true }, report({ stop: null }))],
+    ['a merged ticket whose step is still listed', done({ steps: interrupted('T').evidence.steps })],
+    ['a ticket that needed no change whose step is still listed', done({ proof: 'noChange', prs: [], steps: interrupted('T').evidence.steps })],
+    ['a closed state that is no answer', evidence({ closed: null as never })],
+    ['a closed state that is missing', evidence({ closed: undefined })],
     ['a delivered ticket with a missing part', done({ complete: false })],
     ['a cancelled ticket with a missing part', done({ proof: 'cancelled', prs: [], complete: false })],
     ['a cancelled ticket that still has another step', done({ proof: 'cancelled', prs: [], steps: [{ ...steps[0], id: 'sound', prerequisiteCoverage: 'complete' }] })],
@@ -303,6 +310,31 @@ test('anything missing, withheld, stale or changed makes the whole source incomp
   tickets.page = good
   assert.deepEqual([(await host.run('two')).result, (await host.run('three')).result], ['incomplete', 'changed'])
   host.close()
+})
+
+test('a closed ticket without a proof can be read again in the same window after its repair', async t => {
+  const file = folder(t), bad = evidence({ closed: true }), other = interrupted('U')
+  const orders: [string, (row: Ticket) => Ticket[]][] = [['alone', row => [row]], ['last', row => [other, row]], ['first', row => [row, other]]]
+  // The owner proves the end, or opens the ticket again because its work is not done.
+  const repairs: [string, Ticket][] = [['proven', done()], ['opened again', interrupted('T')]]
+  for (const [order, rows] of orders) for (const [repair, good] of repairs) {
+    const name = order + ' ' + repair, tickets = new Tickets(...rows(bad)), found = rows(good).length
+    const before = open(file(name), tickets), { kind: _, ...gap } = await before.run('one')
+    assert.deepEqual([gap.result, gap.gap, gap.found, gap.evidence, before.reads], ['incomplete', ['promises'], undefined, undefined, 1], name)
+    before.close()
+    replace(tickets, ...rows(good))()
+    tickets.ms += HOUR
+    // The first request keeps its answer and reads nothing. Only a new one reads the repaired record.
+    const after = open(file(name), tickets), asked = tickets.asked.length
+    assert.deepEqual([await after.run('one'), after.reads, tickets.asked.length], [{ kind: 'already saved', ...gap }, 0, asked], name)
+    const fresh = await after.run('two')
+    assert.deepEqual([fresh.kind, fresh.result, fresh.found, after.reads, tickets.asked.length], ['saved', 'changed', found, 1, asked + found], name)
+    assert.deepEqual([await after.run('one'), (await after.run('three')).run, after.reads], [{ kind: 'already saved', ...gap }, 'two', 1], name)
+    tickets.ms += DAY
+    const next = await after.run('tuesday')
+    assert.deepEqual([next.kind, next.result, next.found, after.reads], ['saved', 'unchanged', found, 2], name)
+    after.close()
+  }
 })
 
 test('a page that is newer than the clock hides behind no older one, in either order', async () => {
