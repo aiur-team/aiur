@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.64",
+  "revision": "2027-01-01.65",
   "base": "4cb167345800dbe7dd7c44b7b280e7839bd53ae4",
-  "taken": "2027-01-01 08:41:44 UTC",
+  "taken": "2027-01-01 08:48:22 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 95,
+    "queued": 96,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -33,6 +33,7 @@
     "10580",
     "10582",
     "10585",
+    "10593",
     "10447",
     "10538",
     "9064",
@@ -153,6 +154,8 @@
     "10559",
     "10561",
     "10576",
+    "10583",
+    "10584",
     "10376",
     "10374",
     "10235",
@@ -290,7 +293,8 @@
     "10584": 2,
     "10585": 1,
     "10586": 2,
-    "10588": 2
+    "10588": 2,
+    "10593": 1
   },
   "waves": [
     [
@@ -347,6 +351,7 @@
       "10585",
       "10586",
       "10588",
+      "10593",
       "9318",
       "9321",
       "9349",
@@ -655,7 +660,8 @@
     ],
     "10538": [
       10494,
-      10456
+      10456,
+      10593
     ]
   },
   "donations": {
@@ -1718,10 +1724,10 @@
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Verify the return repair in #10587 on trusted V1, then repeat the joint check from the same desk. No field trial through this page.",
+      "outcome": "Generation 7 for the existing #10587 repair. Verify a corrected return after an unknown PR number and an unresolved latest head. Do not start the trial.",
       "holds": [
         "PR #10587",
-        "review · Cloud A"
+        "active · Cloud A"
       ],
       "files": [
         "components/donate/host.mts",
@@ -1962,10 +1968,10 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "Check a mid-command landing through one Scheduler decision with current internal and contributor callers. Confirmed work needs complete inputs and opt-in. Keep the bounded trial fixed to one base.",
+      "outcome": "First shared decision in #10593. Hook project and lead callers to it independently after landing. Keep the two-return trial fixed to one base.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10494, #10456",
+        "Waiting for #10494, #10456, #10593",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -2021,6 +2027,7 @@
       "scope": "Worker availability",
       "outcome": "Reconcile offered workers against Work Claims before and during the shared Scheduler decision. Keep a busy writer out and admit a free peer.",
       "holds": [
+        "PR #10594",
         "active · Cloud C"
       ],
       "files": [
@@ -2130,9 +2137,10 @@
       "offered": true,
       "title": "Triggers · Recover the next eligible review through the installed sweep after restart",
       "scope": "Installed review sweep",
-      "outcome": "Reuse #10571 in the installed review cycle. Persist both events, recover the second admission and prove one correctly addressed turn while the first waits.",
+      "outcome": "Check the installed review cycle in #10592 and the two restart cases. No second writer on the package files.",
       "holds": [
-        "active · Cloud E"
+        "PR #10592",
+        "review · Cloud E"
       ],
       "files": [
         "components/group-triggers/ready-inbox.ts",
@@ -2159,9 +2167,10 @@
       "offered": true,
       "title": "Verify · Compare each Quota pool with the implementation when account identity is unknown",
       "scope": "Quota pool comparison",
-      "outcome": "Align BO-23 with Quota’s per-pool result for unknown accounts. Compare one and two windows, both source orders and verified aliases.",
+      "outcome": "Verify #10591 on landing. Compare individual pools, known aliases and withheld readings as well as the aggregate.",
       "holds": [
-        "active · Cloud D"
+        "PR #10591",
+        "review · Cloud D"
       ],
       "files": [
         "docs/formal/BO-23.mts",
@@ -2217,7 +2226,9 @@
       "title": "Triggers · Recover a missed choice change in the right Inbox after a scheduled check",
       "scope": "Request check and Inbox",
       "outcome": "Join Request changes, revisions and waits to their actual Inbox readers. Recover the right actionable link after a missed day or lost reply.",
-      "holds": [],
+      "holds": [
+        "active · Cloud E"
+      ],
       "files": [
         "components/group-triggers/examples/request-source.mts",
         "components/group-triggers/examples/request-source.test.mts"
@@ -2238,7 +2249,9 @@
       "title": "Tickets · Keep a contradictory copy of an earned check from opening a repair",
       "scope": "Delivery receipt identity",
       "outcome": "Treat a changed result or revision under the original earned receipt as unknown. Preserve a real later failure and independent switch evidence.",
-      "holds": [],
+      "holds": [
+        "active · Cloud D"
+      ],
       "files": [
         "components/group-tickets/src/acceptance.ts",
         "components/group-tickets/src/acceptance.test.ts"
@@ -2302,6 +2315,23 @@
         "9171": 9924,
         "10523": 10570
       }
+    },
+    "10593": {
+      "question": "Can an unchanged file set conceal a new import, an affected caller or a declared read that disappeared from the evidence?",
+      "offered": true,
+      "title": "Scheduler · Decide once whether a confirmed worker can continue after V1 moves",
+      "scope": "Shared continuation",
+      "outcome": "Use the existing Scheduler and Work Claims to decide continue, fresh or hold after a landing. Preserve the first base and files. Require explicit coverage of all inputs.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/continuation.mts",
+        "components/group-scheduler/examples/continuation.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701
+      }
     }
   },
   "claims": [
@@ -2352,19 +2382,6 @@
       "packetDigest": "5e43919dbbdd9ffb27968be3a1d1eb728dd71da7f30e293bbc0b3e4e88566420"
     },
     {
-      "issue": 10574,
-      "op": "5c5765db958a2cf4bf96f3fee71a5927a932ecb809dfedf98ec9f8bde7fc4fb3",
-      "generation": "1",
-      "expiresAtMs": 1798798480760,
-      "files": [
-        "components/group-triggers/examples/ready-inbox.mts",
-        "components/group-triggers/package.json",
-        "components/group-triggers/ready-inbox.ts",
-        "scripts/packages/cases/review-cycle.handoff.test.mjs"
-      ],
-      "packetDigest": "a72081579765c4ae0c4323f4874e21bdedaab8284fc895bae786e07470cf152b"
-    },
-    {
       "issue": 10580,
       "op": "edca5fc1a2ac48216345e07500dc1aed84b6f57e13fd3b8fe4e87fb2c971297c",
       "generation": "1",
@@ -2386,18 +2403,6 @@
       "packetDigest": "f6f7234960788da13c5c4125040ea99d9e29f7b1f28febc262746cd26d30bcfa"
     },
     {
-      "issue": 10576,
-      "op": "9851fd8850d2a739dc8f35ae0003ddb418d9df6d15c4f51620a2375242c12414",
-      "generation": "1",
-      "expiresAtMs": 1798799799268,
-      "files": [
-        "components/group-quota/test/pool-comparison.test.ts",
-        "docs/formal/BO-23.mts",
-        "docs/formal/BO-23/pools.mts"
-      ],
-      "packetDigest": "cb523950014fbca5145c5d57a025179be589d397343041c2b688345222e1ebcd"
-    },
-    {
       "issue": 10541,
       "op": "32497c48f0fee4dfc75e72729b5649471f07939e0b9e113ae189243a66102174",
       "generation": "3",
@@ -2407,6 +2412,40 @@
         "components/group-tickets/examples/served-evidence.test.mts"
       ],
       "packetDigest": "21efd3c553b8fe4f717aa67a9b736d6dc184e165eb3d0bf23e68dcc0fb26d11c"
+    },
+    {
+      "issue": 10584,
+      "op": "9fca38643921506ad6f4202144d07243eb7e76a6674179046b240322bf3ad79c",
+      "generation": "1",
+      "expiresAtMs": 1798800326235,
+      "files": [
+        "components/group-tickets/src/acceptance.test.ts",
+        "components/group-tickets/src/acceptance.ts"
+      ],
+      "packetDigest": "050ca80f2571f0e8a3f0c2c72c4b83c82f899ad9dcfa4ef11ba5fb9fdb5f577d"
+    },
+    {
+      "issue": 10583,
+      "op": "a59783f269592f7e411c746386b85277f969935fa540b3a4ba12cae07a0b490c",
+      "generation": "1",
+      "expiresAtMs": 1798800452322,
+      "files": [
+        "components/group-triggers/examples/request-source.mts",
+        "components/group-triggers/examples/request-source.test.mts"
+      ],
+      "packetDigest": "5cdae7250c0b7d31c5624b21416034ebdfb0be2547c699ba0ccfcf27b9126b61"
+    },
+    {
+      "issue": 10456,
+      "op": "78dde55cac13279596516c0e57eb05a37a57939a97748c95a9b68be44b610569",
+      "generation": "7",
+      "expiresAtMs": 1798800465215,
+      "files": [
+        "components/donate/HOST.md",
+        "components/donate/host.mts",
+        "components/donate/host.test.mts"
+      ],
+      "packetDigest": "1320e8e408eb3ecc684f6d9419ee57f46c963214419cd980183f4cee1071c7aa"
     }
   ]
 }

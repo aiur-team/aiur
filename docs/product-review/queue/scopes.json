@@ -368,5 +368,16 @@
       "9171": 9924,
       "10523": 10570
     }
+  },
+  "10593": {
+    "files": [
+      "components/group-scheduler/examples/continuation.mts",
+      "components/group-scheduler/examples/continuation.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701
+    }
   }
 }
