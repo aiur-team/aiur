@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.90",
+  "revision": "2027-01-01.91",
   "base": "4276c5dbd13833d37b203e82e5918cff6ba7673a",
-  "taken": "2027-01-01 11:17:32 UTC",
+  "taken": "2027-01-01 11:20:16 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -117,6 +117,9 @@
     "10616",
     "10659",
     "10661",
+    "10671",
+    "10672",
+    "10673",
     "10447",
     "10461",
     "10488",
@@ -149,7 +152,6 @@
     "10559",
     "10634",
     "10653",
-    "10470",
     "10376",
     "10235",
     "10237",
@@ -387,6 +389,10 @@
     ]
   ],
   "conflicts": [
+    [
+      "10153",
+      "10470"
+    ],
     [
       "10233",
       "10235"
@@ -1229,7 +1235,7 @@
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Measure a single-job component improvement from existing records. Keep focused runs unchanged and retain the 480-second limit. Full hosted run unverified.",
+      "outcome": "The single-job lower bound is still 165 seconds over target. Use existing records only. The #10470 worker owns the three test expectations during this handback.",
       "holds": [
         "assessment · Cloud C"
       ],
@@ -1772,19 +1778,18 @@
       "offered": true,
       "title": "Intake · Verify the worker receives a replacement need when the work key stays the same",
       "scope": "Request Intake",
-      "outcome": "Through 13:03 UTC. Carry red to blue to red through the installed prompt with one delivered correction.",
-      "holds": [
-        "active · Cloud D"
-      ],
+      "outcome": "Continue the stopped 7fe351ed consumer and update only three affected package lists. Keep selection logic unchanged.",
+      "holds": [],
       "files": [
-        "scripts/packages/cases/corrected-worker.handoff.test.mjs"
+        "scripts/packages/cases/corrected-worker.handoff.test.mjs",
+        "scripts/ci/plan.test.mts"
       ],
       "needs": {
         "9063": 9497,
         "9088": 9450,
         "10345": 10353
       },
-      "ownerAction": "One installed consumer check for the worker prompt. Keep the two existing correction files and #10661 with their writers."
+      "ownerAction": "Installed consumer and three expected package lists only. Leave selection logic unchanged."
     },
     "10487": {
       "offered": true,
@@ -1904,7 +1909,7 @@
       "offered": true,
       "title": "Scheduler · Decide once whether a confirmed worker can continue after V1 moves",
       "scope": "Shared continuation",
-      "outcome": "Generation 3 through 13:03 UTC. Repair #10648 and keep the join independent.",
+      "outcome": "Generation 3 through 13:03 UTC. Finish the missing operation check on #10648 and verify both sides of the join.",
       "holds": [
         "PR #10648",
         "active · Cloud B"
@@ -2137,9 +2142,10 @@
       "offered": true,
       "title": "Tracker · Keep every settled notice key when a correction moves to a second ticket",
       "scope": "Tracker notice settlement",
-      "outcome": "Through 12:53 UTC. Preserve all settled keys and older records. Prove the recipient log separately from the current map.",
+      "outcome": "Reviewed #10675 for stored duties and older host limits. Keep #10674 separate until this checkout releases.",
       "holds": [
-        "active · cloud-intake"
+        "PR #10675",
+        "review · cloud-intake"
       ],
       "files": [
         "components/group-tracker/src/submission.ts",
@@ -2155,8 +2161,10 @@
       "offered": true,
       "title": "Scheduler · Reconsider the displaced worker’s next ticket when a higher rank becomes free",
       "scope": "Scheduler reassignment",
-      "outcome": "Refresh the earlier assignment when its worker moves up. Reserve 11 and 12 when the PR disappears, preserving explicit skips, live work and capacity.",
-      "holds": [],
+      "outcome": "Through 13:17 UTC. Compare both rechecks after the first ticket becomes free. Inspect the reopened desk for two reservations.",
+      "holds": [
+        "active · Cloud C"
+      ],
       "files": [
         "components/group-scheduler/examples/project-queue.mts",
         "components/group-scheduler/examples/project-queue.test.mts"
@@ -2174,8 +2182,10 @@
       "offered": true,
       "title": "Triggers · Recover an admitted second finding after restart without a fresh event",
       "scope": "Saved repair on restart",
-      "outcome": "Recover an admitted held finding from the existing review ledger after restart. Require one booking, one wake and exactly one later turn.",
-      "holds": [],
+      "outcome": "Through 13:17 UTC. Verify F2 after restart from the ledger alone. Use the existing installed entry points.",
+      "holds": [
+        "reserved · cloud-request"
+      ],
       "files": [
         "scripts/packages/cases/held-repair.handoff.test.mjs"
       ],
@@ -2191,8 +2201,10 @@
       "offered": true,
       "title": "Donate · Keep a checkout return and a new session from succeeding at the same time",
       "scope": "Checkout handback",
-      "outcome": "Serialize the local session and checkout handback with the existing checkout operation. Check real command ordering against a simulated service before #10602.",
-      "holds": [],
+      "outcome": "Through 13:17 UTC. Reconcile a new session with the local handback. #10602 follows this and #10600.",
+      "holds": [
+        "active · Cloud H"
+      ],
       "files": [
         "components/donate/dispatch.mjs",
         "components/donate/donate.mjs",
@@ -2213,6 +2225,7 @@
       "outcome": "After #10661, reconcile prior keys across moves and retry a lost notice on an ordinary finished ticket. Separate the saved change from confirmation of its notice.",
       "holds": [
         "Waiting for #10661",
+        "PR #10675",
         "waiting · available worker"
       ],
       "files": [
@@ -2289,16 +2302,6 @@
       "packetDigest": "211ba8d00d8a714858ab1365a27b98e320791b3e0a5b7a9407e93f65922432bc"
     },
     {
-      "issue": 10470,
-      "op": "eddf7fe7220bd889d93a78043ffee695d22a131ee85d1f287feb99504d9948c9",
-      "generation": "1",
-      "expiresAtMs": 1798808583373,
-      "files": [
-        "scripts/packages/cases/corrected-worker.handoff.test.mjs"
-      ],
-      "packetDigest": "ece522fba565ee6e1330d496f0e9fa9f836c10517a55428d52b0fa11873a190c"
-    },
-    {
       "issue": 10613,
       "op": "bf8ee0b4679c99a017c200da77eeaa8b677e5b226f049c0fe13321a86e0cb8d4",
       "generation": "3",
@@ -2333,6 +2336,39 @@
         "docs/research/2026-12-31-worker-verification/tests-deliveries.sh"
       ],
       "packetDigest": "1bbc2700a2cef9c854c0207f2520d9135757b7f1c54061a8c4bf977346cdd08b"
+    },
+    {
+      "issue": 10671,
+      "op": "37fc15c03ed801a5f383f5c0a99846709d89ff37a05f583a1c65335c55e921e8",
+      "generation": "1",
+      "expiresAtMs": 1798809468988,
+      "files": [
+        "components/group-scheduler/examples/project-queue.mts",
+        "components/group-scheduler/examples/project-queue.test.mts"
+      ],
+      "packetDigest": "599bcebebd9768669af52233a899811d0370cba4be35e606c27919f0c159e507"
+    },
+    {
+      "issue": 10672,
+      "op": "613866c44b27383f20eec42821df5697e1411c4386a63acef4db5b061ace7615",
+      "generation": "1",
+      "expiresAtMs": 1798809469176,
+      "files": [
+        "scripts/packages/cases/held-repair.handoff.test.mjs"
+      ],
+      "packetDigest": "9453c5afdd2b3f350682c850f0d1c11b6f0414be0c1e398702cf655c044341ef"
+    },
+    {
+      "issue": 10673,
+      "op": "dd9b395d275e9d2fdbff39a380c3d67b44daa7f37fdd34fb3c69a0f176666f31",
+      "generation": "1",
+      "expiresAtMs": 1798809469510,
+      "files": [
+        "components/donate/cli.test.mjs",
+        "components/donate/dispatch.mjs",
+        "components/donate/donate.mjs"
+      ],
+      "packetDigest": "12afd3d435d357c8894939074d6b6c0047280f684471e177d8b6f03666de6a33"
     }
   ]
 }

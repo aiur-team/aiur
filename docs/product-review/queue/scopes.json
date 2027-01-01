@@ -104,14 +104,15 @@
   },
   "10470": {
     "files": [
-      "scripts/packages/cases/corrected-worker.handoff.test.mjs"
+      "scripts/packages/cases/corrected-worker.handoff.test.mjs",
+      "scripts/ci/plan.test.mts"
     ],
     "needs": {
       "9063": 9497,
       "9088": 9450,
       "10345": 10353
     },
-    "ownerAction": "One installed consumer check for the worker prompt. Keep the two existing correction files and #10661 with their writers."
+    "ownerAction": "Installed consumer and three expected package lists only. Leave selection logic unchanged."
   },
   "10488": {
     "files": [
