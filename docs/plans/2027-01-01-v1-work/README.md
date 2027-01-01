@@ -1,6 +1,6 @@
 # V1 delivery research
 
-**January 1, 2027 · 59 of 104 research notes · Research in progress**
+**January 1, 2027 · 82 of 104 research notes · Research in progress**
 
 [All 104 roles and priorities](order.md) · [Waves and capacity](validation.md) · [Graph](graph.json)
 
@@ -17,6 +17,27 @@ Readings use [7ebaf78b](https://github.com/aiur-team/aiur/tree/7ebaf78b6c782d808
 - The supplied receiver can demonstrate the expected profile. A real host must still establish what the original worker received after restart.
 - Earlier issue bodies may list more paths than the current approved set. Use the later decision and preserve the narrower active scope while any disagreement remains unresolved.
 
+## Acceptance by outcome
+
+Each of the 104 issues belongs to one of the following 14 areas. Use the [current order](../../product-review/queue/README.md) to choose what to work on. An area explains where each decision and observation belongs. It creates no file permission or separate priority.
+
+| Outcome | Issues |
+|---|---:|
+| [One order for project and outside workers](../../spec/2027-01-01-v1-work/workers.md) | 19 |
+| [Runner, recovery and message delivery](../../spec/2027-01-01-v1-work/execution.md) | 7 |
+| [Review and repair after interruption](../../spec/2027-01-01-v1-work/repairs.md) | 7 |
+| [Ticket outcomes and queue priority](../../spec/2027-01-01-v1-work/tickets.md) | 12 |
+| [Requests, attention and overdue checks](../../spec/2027-01-01-v1-work/requests.md) | 9 |
+| [A supervised game change](../../spec/2027-01-01-v1-work/game.md) | 5 |
+| [Landing and independent evidence](../../spec/2027-01-01-v1-work/landing.md) | 4 |
+| [Verification, costs and the build](../../spec/2027-01-01-v1-work/quality.md) | 5 |
+| [Dashboard, history and navigation](../../spec/2027-01-01-v1-work/dashboard.md) | 9 |
+| [Host, fleet and operator exercises](../../spec/2027-01-01-v1-work/fleet.md) | 12 |
+| [Phone and watch follow-ups](../../spec/2027-01-01-v1-work/device.md) | 6 |
+| [Project assembly and coordination](../../spec/2027-01-01-v1-work/coordination.md) | 3 |
+| [Documentation and website](../../spec/2027-01-01-v1-work/site.md) | 4 |
+| [Earlier release CI](../../spec/2027-01-01-v1-work/legacy.md) | 2 |
+
 ## Research by existing issue
 
 | Rank | Issue | Research | Worker role | Size |
@@ -25,19 +46,34 @@ Readings use [7ebaf78b](https://github.com/aiur-team/aiur/tree/7ebaf78b6c782d808
 | 2 | [#10406](https://github.com/aiur-team/aiur/issues/10406) | [Runner receiver](../../research/2027-01-01-v1-work/10406.md) | review | 3 |
 | 3 | [#10433](https://github.com/aiur-team/aiur/issues/10433) | [Tickets admission](../../research/2027-01-01-v1-work/10433.md) | review | 2 |
 | 4 | [#10413](https://github.com/aiur-team/aiur/issues/10413) | [Repair notice](../../research/2027-01-01-v1-work/10413.md) | research | 3 |
+| 5 | [#10291](https://github.com/aiur-team/aiur/issues/10291) | [OGM and delivery](../../research/2027-01-01-v1-work/10291.md) | lead | 5 |
+| 6 | [#9064](https://github.com/aiur-team/aiur/issues/9064) | [Runner pilot](../../research/2027-01-01-v1-work/9064.md) | lead | 3 |
+| 7 | [#10600](https://github.com/aiur-team/aiur/issues/10600) | [Confirmed claim read](../../research/2027-01-01-v1-work/10600.md) | review | 2 |
 | 8 | [#10613](https://github.com/aiur-team/aiur/issues/10613) | [Unstored draft version](../../research/2027-01-01-v1-work/10613.md) | code | 3 |
+| 9 | [#10659](https://github.com/aiur-team/aiur/issues/10659) | [Shared linked PR scopes](../../research/2027-01-01-v1-work/10659.md) | review | 2 |
+| 10 | [#10673](https://github.com/aiur-team/aiur/issues/10673) | [Checkout handback](../../research/2027-01-01-v1-work/10673.md) | review | 2 |
 | 11 | [#10674](https://github.com/aiur-team/aiur/issues/10674) | [Intake prior notices](../../research/2027-01-01-v1-work/10674.md) | review | 3 |
 | 12 | [#10689](https://github.com/aiur-team/aiur/issues/10689) | [Uncertain queue admissions](../../research/2027-01-01-v1-work/10689.md) | review | 2 |
+| 13 | [#10708](https://github.com/aiur-team/aiur/issues/10708) | [Third repair finding](../../research/2027-01-01-v1-work/10708.md) | review | 2 |
+| 14 | [#10735](https://github.com/aiur-team/aiur/issues/10735) | [Wait for a queue refresh](../../research/2027-01-01-v1-work/10735.md) | review | 1 |
+| 15 | [#10740](https://github.com/aiur-team/aiur/issues/10740) | [Read an existing draft](../../research/2027-01-01-v1-work/10740.md) | review | 2 |
+| 16 | [#10741](https://github.com/aiur-team/aiur/issues/10741) | [Command refresh reason](../../research/2027-01-01-v1-work/10741.md) | review | 2 |
+| 17 | [#10751](https://github.com/aiur-team/aiur/issues/10751) | [Reused finding on a new wait](../../research/2027-01-01-v1-work/10751.md) | review | 2 |
+| 18 | [#10753](https://github.com/aiur-team/aiur/issues/10753) | [Attention pass recovery](../../research/2027-01-01-v1-work/10753.md) | review | 2 |
 | 19 | [#10757](https://github.com/aiur-team/aiur/issues/10757) | [New PR between selections](../../research/2027-01-01-v1-work/10757.md) | code | 2 |
 | 20 | [#10764](https://github.com/aiur-team/aiur/issues/10764) | [Shared ticket descriptions](../../research/2027-01-01-v1-work/10764.md) | review | 2 |
 | 21 | [#10773](https://github.com/aiur-team/aiur/issues/10773) | [Local check evidence](../../research/2027-01-01-v1-work/10773.md) | review | 3 |
+| 22 | [#10775](https://github.com/aiur-team/aiur/issues/10775) | [Review after restart](../../research/2027-01-01-v1-work/10775.md) | review | 2 |
+| 23 | [#10782](https://github.com/aiur-team/aiur/issues/10782) | [Multi-outcome handoff](../../research/2027-01-01-v1-work/10782.md) | review | 2 |
 | 24 | [#10795](https://github.com/aiur-team/aiur/issues/10795) | [Unresolved publications](../../research/2027-01-01-v1-work/10795.md) | review | 2 |
+| 25 | [#10447](https://github.com/aiur-team/aiur/issues/10447) | [Handoffs](../../research/2027-01-01-v1-work/10447.md) | lead | 1 |
 | 26 | [#10461](https://github.com/aiur-team/aiur/issues/10461) | [Repair delivery](../../research/2027-01-01-v1-work/10461.md) | research | 3 |
 | 27 | [#10488](https://github.com/aiur-team/aiur/issues/10488) | [Shared Scheduler](../../research/2027-01-01-v1-work/10488.md) | review | 3 |
 | 28 | [#10487](https://github.com/aiur-team/aiur/issues/10487) | [Contributor instructions](../../research/2027-01-01-v1-work/10487.md) | research | 2 |
 | 29 | [#10408](https://github.com/aiur-team/aiur/issues/10408) | [Intake correction](../../research/2027-01-01-v1-work/10408.md) | review | 3 |
 | 30 | [#10437](https://github.com/aiur-team/aiur/issues/10437) | [Repair transfer](../../research/2027-01-01-v1-work/10437.md) | review | 3 |
 | 31 | [#10414](https://github.com/aiur-team/aiur/issues/10414) | [Attention Inbox](../../research/2027-01-01-v1-work/10414.md) | research | 4 |
+| 32 | [#9254](https://github.com/aiur-team/aiur/issues/9254) | [Message Delivery](../../research/2027-01-01-v1-work/9254.md) | review | 3 |
 | 33 | [#10602](https://github.com/aiur-team/aiur/issues/10602) | [Command continuation](../../research/2027-01-01-v1-work/10602.md) | code | 4 |
 | 34 | [#10643](https://github.com/aiur-team/aiur/issues/10643) | [Shared draft pictures](../../research/2027-01-01-v1-work/10643.md) | review | 2 |
 | 35 | [#10717](https://github.com/aiur-team/aiur/issues/10717) | [Publish confirmed decisions](../../research/2027-01-01-v1-work/10717.md) | code | 3 |
@@ -55,15 +91,23 @@ Readings use [7ebaf78b](https://github.com/aiur-team/aiur/tree/7ebaf78b6c782d808
 | 47 | [#10374](https://github.com/aiur-team/aiur/issues/10374) | [Runner pause](../../research/2027-01-01-v1-work/10374.md) | review | 3 |
 | 48 | [#10233](https://github.com/aiur-team/aiur/issues/10233) | [Ticket deferrals](../../research/2027-01-01-v1-work/10233.md) | review | 3 |
 | 49 | [#10431](https://github.com/aiur-team/aiur/issues/10431) | [Changed choice](../../research/2027-01-01-v1-work/10431.md) | review | 3 |
+| 50 | [#10295](https://github.com/aiur-team/aiur/issues/10295) | [OGM choices](../../research/2027-01-01-v1-work/10295.md) | research | 3 |
 | 51 | [#10238](https://github.com/aiur-team/aiur/issues/10238) | [Abandoned work](../../research/2027-01-01-v1-work/10238.md) | review | 3 |
+| 52 | [#10296](https://github.com/aiur-team/aiur/issues/10296) | [OGM ticket drawer](../../research/2027-01-01-v1-work/10296.md) | review | 3 |
 | 53 | [#10544](https://github.com/aiur-team/aiur/issues/10544) | [API publication](../../research/2027-01-01-v1-work/10544.md) | review | 1 |
 | 54 | [#10559](https://github.com/aiur-team/aiur/issues/10559) | [History coverage](../../research/2027-01-01-v1-work/10559.md) | lead | 2 |
+| 55 | [#10634](https://github.com/aiur-team/aiur/issues/10634) | [Current Usage read](../../research/2027-01-01-v1-work/10634.md) | review | 2 |
+| 56 | [#10696](https://github.com/aiur-team/aiur/issues/10696) | [Installed evidence order](../../research/2027-01-01-v1-work/10696.md) | review | 2 |
 | 57 | [#10756](https://github.com/aiur-team/aiur/issues/10756) | [Idle finding handoff](../../research/2027-01-01-v1-work/10756.md) | review | 2 |
 | 58 | [#10768](https://github.com/aiur-team/aiur/issues/10768) | [Failed group comparison](../../research/2027-01-01-v1-work/10768.md) | review | 2 |
 | 59 | [#10779](https://github.com/aiur-team/aiur/issues/10779) | [CI subprocess evidence](../../research/2027-01-01-v1-work/10779.md) | review | 2 |
+| 60 | [#10794](https://github.com/aiur-team/aiur/issues/10794) | [Superseded requests](../../research/2027-01-01-v1-work/10794.md) | review | 2 |
+| 61 | [#10796](https://github.com/aiur-team/aiur/issues/10796) | [Filed repair priority](../../research/2027-01-01-v1-work/10796.md) | review | 2 |
 | 62 | [#10800](https://github.com/aiur-team/aiur/issues/10800) | [Inbox acceptance rule](../../research/2027-01-01-v1-work/10800.md) | code | 1 |
 | 63 | [#10376](https://github.com/aiur-team/aiur/issues/10376) | [Build navigation](../../research/2027-01-01-v1-work/10376.md) | review | 2 |
 | 64 | [#10235](https://github.com/aiur-team/aiur/issues/10235) | [Queue editor](../../research/2027-01-01-v1-work/10235.md) | code | 3 |
+| 65 | [#10237](https://github.com/aiur-team/aiur/issues/10237) | [Request and Inbox](../../research/2027-01-01-v1-work/10237.md) | review | 3 |
+| 66 | [#10405](https://github.com/aiur-team/aiur/issues/10405) | [Proof inventory](../../research/2027-01-01-v1-work/10405.md) | research | 3 |
 | 67 | [#10153](https://github.com/aiur-team/aiur/issues/10153) | [V1 verification](../../research/2027-01-01-v1-work/10153.md) | lead | 3 |
 | 70 | [#10720](https://github.com/aiur-team/aiur/issues/10720) | [Hidden reading mark](../../research/2027-01-01-v1-work/10720.md) | code | 2 |
 | 71 | [#10234](https://github.com/aiur-team/aiur/issues/10234) | [Delivery evidence](../../research/2027-01-01-v1-work/10234.md) | research | 4 |

@@ -12,34 +12,34 @@ Scan from the top for an action already within scope. Open the issue from its nu
 | 2 | [#10406](https://github.com/aiur-team/aiur/issues/10406) · [Runner receiver](../../research/2027-01-01-v1-work/10406.md) | 1 | 1 | Execution | review | 3 | — | field · project owner |
 | 3 | [#10433](https://github.com/aiur-team/aiur/issues/10433) · [Tickets admission](../../research/2027-01-01-v1-work/10433.md) | 1 | 1 | Work | review | 2 | — | Files unset<br>PR #10435<br>review · prior author |
 | 4 | [#10413](https://github.com/aiur-team/aiur/issues/10413) · [Repair notice](../../research/2027-01-01-v1-work/10413.md) | 1 | 1 | Automation | research | 3 | — | Files unset<br>field · host owner |
-| 5 | [#10291](https://github.com/aiur-team/aiur/issues/10291) · OGM and delivery | 1 | 1 | Evidence | lead | 5 | — | Files unset<br>PR #10335<br>active · NUC - GM |
-| 6 | [#9064](https://github.com/aiur-team/aiur/issues/9064) · Runner pilot | 1 | 1 | Execution | lead | 3 | — | Files unset<br>human:todo<br>agent:blocked<br>owner · operator |
-| 7 | [#10600](https://github.com/aiur-team/aiur/issues/10600) · Confirmed claim read | 1 | 1 | Fleet | review | 2 | — | assessment · integration |
+| 5 | [#10291](https://github.com/aiur-team/aiur/issues/10291) · [OGM and delivery](../../research/2027-01-01-v1-work/10291.md) | 1 | 1 | Evidence | lead | 5 | — | Files unset<br>PR #10335<br>active · NUC - GM |
+| 6 | [#9064](https://github.com/aiur-team/aiur/issues/9064) · [Runner pilot](../../research/2027-01-01-v1-work/9064.md) | 1 | 1 | Execution | lead | 3 | — | Files unset<br>human:todo<br>agent:blocked<br>owner · operator |
+| 7 | [#10600](https://github.com/aiur-team/aiur/issues/10600) · [Confirmed claim read](../../research/2027-01-01-v1-work/10600.md) | 1 | 1 | Fleet | review | 2 | — | assessment · integration |
 | 8 | [#10613](https://github.com/aiur-team/aiur/issues/10613) · [Unstored draft version](../../research/2027-01-01-v1-work/10613.md) | 1 | 1 | Interfaces | code | 3 | — | review · cloud-ci |
-| 9 | [#10659](https://github.com/aiur-team/aiur/issues/10659) · Shared linked PR scopes | 1 | 1 | Fleet | review | 2 | — | assessment · integration |
-| 10 | [#10673](https://github.com/aiur-team/aiur/issues/10673) · Checkout handback | 1 | 1 | Fleet | review | 2 | — | assessment · integration |
+| 9 | [#10659](https://github.com/aiur-team/aiur/issues/10659) · [Shared linked PR scopes](../../research/2027-01-01-v1-work/10659.md) | 1 | 1 | Fleet | review | 2 | — | assessment · integration |
+| 10 | [#10673](https://github.com/aiur-team/aiur/issues/10673) · [Checkout handback](../../research/2027-01-01-v1-work/10673.md) | 1 | 1 | Fleet | review | 2 | — | assessment · integration |
 | 11 | [#10674](https://github.com/aiur-team/aiur/issues/10674) · [Intake prior notices](../../research/2027-01-01-v1-work/10674.md) | 1 | 1 | Work | review | 3 | — | PR #10699<br>review · project owner |
 | 12 | [#10689](https://github.com/aiur-team/aiur/issues/10689) · [Uncertain queue admissions](../../research/2027-01-01-v1-work/10689.md) | 1 | 1 | Delivery | review | 2 | — | PR #10714<br>review · project reviewer |
-| 13 | [#10708](https://github.com/aiur-team/aiur/issues/10708) · Third repair finding | 1 | 1 | Automation | review | 2 | — | assessment · integration |
-| 14 | [#10735](https://github.com/aiur-team/aiur/issues/10735) · Wait for a queue refresh | 1 | 1 | Work | review | 1 | — | assessment · integration |
-| 15 | [#10740](https://github.com/aiur-team/aiur/issues/10740) · Read an existing draft | 1 | 1 | Work | review | 2 | — | assessment · integration |
-| 16 | [#10741](https://github.com/aiur-team/aiur/issues/10741) · Command refresh reason | 1 | 1 | Work | review | 2 | — | assessment · integration |
-| 17 | [#10751](https://github.com/aiur-team/aiur/issues/10751) · Reused finding on a new wait | 1 | 1 | Automation | review | 2 | — | assessment · integration |
-| 18 | [#10753](https://github.com/aiur-team/aiur/issues/10753) · Attention pass recovery | 1 | 1 | Execution | review | 2 | — | assessment · integration |
+| 13 | [#10708](https://github.com/aiur-team/aiur/issues/10708) · [Third repair finding](../../research/2027-01-01-v1-work/10708.md) | 1 | 1 | Automation | review | 2 | — | assessment · integration |
+| 14 | [#10735](https://github.com/aiur-team/aiur/issues/10735) · [Wait for a queue refresh](../../research/2027-01-01-v1-work/10735.md) | 1 | 1 | Work | review | 1 | — | assessment · integration |
+| 15 | [#10740](https://github.com/aiur-team/aiur/issues/10740) · [Read an existing draft](../../research/2027-01-01-v1-work/10740.md) | 1 | 1 | Work | review | 2 | — | assessment · integration |
+| 16 | [#10741](https://github.com/aiur-team/aiur/issues/10741) · [Command refresh reason](../../research/2027-01-01-v1-work/10741.md) | 1 | 1 | Work | review | 2 | — | assessment · integration |
+| 17 | [#10751](https://github.com/aiur-team/aiur/issues/10751) · [Reused finding on a new wait](../../research/2027-01-01-v1-work/10751.md) | 1 | 1 | Automation | review | 2 | — | assessment · integration |
+| 18 | [#10753](https://github.com/aiur-team/aiur/issues/10753) · [Attention pass recovery](../../research/2027-01-01-v1-work/10753.md) | 1 | 1 | Execution | review | 2 | — | assessment · integration |
 | 19 | [#10757](https://github.com/aiur-team/aiur/issues/10757) · [New PR between selections](../../research/2027-01-01-v1-work/10757.md) | 1 | 1 | Fleet | code | 2 | — | assessment · integration |
 | 20 | [#10764](https://github.com/aiur-team/aiur/issues/10764) · [Shared ticket descriptions](../../research/2027-01-01-v1-work/10764.md) | 1 | 1 | Fleet | review | 2 | — | PR #10783<br>review · cloud-proof |
 | 21 | [#10773](https://github.com/aiur-team/aiur/issues/10773) · [Local check evidence](../../research/2027-01-01-v1-work/10773.md) | 1 | 1 | Work | review | 3 | — | PR #10805<br>review · project owner |
-| 22 | [#10775](https://github.com/aiur-team/aiur/issues/10775) · Review after restart | 1 | 1 | Automation | review | 2 | — | assessment · integration |
-| 23 | [#10782](https://github.com/aiur-team/aiur/issues/10782) · Multi-outcome handoff | 1 | 1 | Work | review | 2 | — | assessment · Intake owner |
+| 22 | [#10775](https://github.com/aiur-team/aiur/issues/10775) · [Review after restart](../../research/2027-01-01-v1-work/10775.md) | 1 | 1 | Automation | review | 2 | — | assessment · integration |
+| 23 | [#10782](https://github.com/aiur-team/aiur/issues/10782) · [Multi-outcome handoff](../../research/2027-01-01-v1-work/10782.md) | 1 | 1 | Work | review | 2 | — | assessment · Intake owner |
 | 24 | [#10795](https://github.com/aiur-team/aiur/issues/10795) · [Unresolved publications](../../research/2027-01-01-v1-work/10795.md) | 1 | 1 | Automation | review | 2 | — | PR #10803<br>review · cloud-proof |
-| 25 | [#10447](https://github.com/aiur-team/aiur/issues/10447) · Handoffs | 1 | 1 | Automation | lead | 1 | — | Files unset<br>active · Codex |
+| 25 | [#10447](https://github.com/aiur-team/aiur/issues/10447) · [Handoffs](../../research/2027-01-01-v1-work/10447.md) | 1 | 1 | Automation | lead | 1 | — | Files unset<br>active · Codex |
 | 26 | [#10461](https://github.com/aiur-team/aiur/issues/10461) · [Repair delivery](../../research/2027-01-01-v1-work/10461.md) | 1 | 1 | Automation | research | 3 | — | assessment · integration |
 | 27 | [#10488](https://github.com/aiur-team/aiur/issues/10488) · [Shared Scheduler](../../research/2027-01-01-v1-work/10488.md) | 1 | 2 | Fleet | review | 3 | #10757, #10659 | Files unset<br>Needs #10757, #10659<br>assessment · integration |
 | 28 | [#10487](https://github.com/aiur-team/aiur/issues/10487) · [Contributor instructions](../../research/2027-01-01-v1-work/10487.md) | 1 | 2 | Work | research | 2 | #10735, #10764 | Files unset<br>Needs #10735, #10764<br>PR #10489<br>assessment · Codex and PC-Aiurv1 |
 | 29 | [#10408](https://github.com/aiur-team/aiur/issues/10408) · [Intake correction](../../research/2027-01-01-v1-work/10408.md) | 1 | 2 | Work | review | 3 | #10674, #10782 | Files unset<br>Needs #10674, #10782<br>assessment · Intake owner |
 | 30 | [#10437](https://github.com/aiur-team/aiur/issues/10437) · [Repair transfer](../../research/2027-01-01-v1-work/10437.md) | 1 | 2 | Automation | review | 3 | #10708, #10751 | Files unset<br>Needs #10708, #10751<br>assessment · integration |
 | 31 | [#10414](https://github.com/aiur-team/aiur/issues/10414) · [Attention Inbox](../../research/2027-01-01-v1-work/10414.md) | 1 | 2 | Automation | research | 4 | #10689, #10753, #10795 | Files unset<br>Needs #10689, #10753, #10795<br>assessment · Inbox team |
-| 32 | [#9254](https://github.com/aiur-team/aiur/issues/9254) · Message Delivery | 1 | 2 | Automation | review | 3 | #9064 | Files unset<br>Needs #9064<br>needs-triage<br>human:todo<br>owner · operator |
+| 32 | [#9254](https://github.com/aiur-team/aiur/issues/9254) · [Message Delivery](../../research/2027-01-01-v1-work/9254.md) | 1 | 2 | Automation | review | 3 | #9064 | Files unset<br>Needs #9064<br>needs-triage<br>human:todo<br>owner · operator |
 | 33 | [#10602](https://github.com/aiur-team/aiur/issues/10602) · [Command continuation](../../research/2027-01-01-v1-work/10602.md) | 1 | 2 | Fleet | code | 4 | #10600, #10673, #10740, #10741, #10764 | Needs #10600, #10673, #10740, #10741, #10764<br>waiting · available worker |
 | 34 | [#10643](https://github.com/aiur-team/aiur/issues/10643) · [Shared draft pictures](../../research/2027-01-01-v1-work/10643.md) | 1 | 2 | Interfaces | review | 2 | #10613 | Needs #10613<br>waiting · component owner |
 | 35 | [#10717](https://github.com/aiur-team/aiur/issues/10717) · [Publish confirmed decisions](../../research/2027-01-01-v1-work/10717.md) | 1 | 2 | Fleet | code | 3 | #10600 | Needs #10600<br>waiting · project worker |
@@ -57,23 +57,23 @@ Scan from the top for an action already within scope. Open the issue from its nu
 | 47 | [#10374](https://github.com/aiur-team/aiur/issues/10374) · [Runner pause](../../research/2027-01-01-v1-work/10374.md) | 2 | 1 | Execution | review | 3 | — | field · project owner |
 | 48 | [#10233](https://github.com/aiur-team/aiur/issues/10233) · [Ticket deferrals](../../research/2027-01-01-v1-work/10233.md) | 2 | 1 | Work | review | 3 | — | Files unset<br>PR #10485<br>review · PC-Aiurv1 |
 | 49 | [#10431](https://github.com/aiur-team/aiur/issues/10431) · [Changed choice](../../research/2027-01-01-v1-work/10431.md) | 2 | 1 | Work | review | 3 | — | Files unset<br>field · integration |
-| 50 | [#10295](https://github.com/aiur-team/aiur/issues/10295) · OGM choices | 2 | 1 | Work | research | 3 | — | Files unset<br>field · NUC - GM |
+| 50 | [#10295](https://github.com/aiur-team/aiur/issues/10295) · [OGM choices](../../research/2027-01-01-v1-work/10295.md) | 2 | 1 | Work | research | 3 | — | Files unset<br>field · NUC - GM |
 | 51 | [#10238](https://github.com/aiur-team/aiur/issues/10238) · [Abandoned work](../../research/2027-01-01-v1-work/10238.md) | 2 | 1 | Work | review | 3 | — | waiting · integration |
-| 52 | [#10296](https://github.com/aiur-team/aiur/issues/10296) · OGM ticket drawer | 2 | 1 | Interfaces | review | 3 | — | Files unset<br>PR #10728<br>field · NUC - GM |
+| 52 | [#10296](https://github.com/aiur-team/aiur/issues/10296) · [OGM ticket drawer](../../research/2027-01-01-v1-work/10296.md) | 2 | 1 | Interfaces | review | 3 | — | Files unset<br>PR #10728<br>field · NUC - GM |
 | 53 | [#10544](https://github.com/aiur-team/aiur/issues/10544) · [API publication](../../research/2027-01-01-v1-work/10544.md) | 2 | 1 | Core | review | 1 | — | owner · site maintainer |
 | 54 | [#10559](https://github.com/aiur-team/aiur/issues/10559) · [History coverage](../../research/2027-01-01-v1-work/10559.md) | 2 | 1 | Interfaces | lead | 2 | — | reserved · PC-Aiurv1 |
-| 55 | [#10634](https://github.com/aiur-team/aiur/issues/10634) · Current Usage read | 2 | 1 | Evidence | review | 2 | — | assessment · integration |
-| 56 | [#10696](https://github.com/aiur-team/aiur/issues/10696) · Installed evidence order | 2 | 1 | Evidence | review | 2 | — | assessment · integration |
+| 55 | [#10634](https://github.com/aiur-team/aiur/issues/10634) · [Current Usage read](../../research/2027-01-01-v1-work/10634.md) | 2 | 1 | Evidence | review | 2 | — | assessment · integration |
+| 56 | [#10696](https://github.com/aiur-team/aiur/issues/10696) · [Installed evidence order](../../research/2027-01-01-v1-work/10696.md) | 2 | 1 | Evidence | review | 2 | — | assessment · integration |
 | 57 | [#10756](https://github.com/aiur-team/aiur/issues/10756) · [Idle finding handoff](../../research/2027-01-01-v1-work/10756.md) | 2 | 1 | Work | review | 2 | — | PR #10767<br>review · project owner |
 | 58 | [#10768](https://github.com/aiur-team/aiur/issues/10768) · [Failed group comparison](../../research/2027-01-01-v1-work/10768.md) | 2 | 1 | Delivery | review | 2 | — | PR #10772<br>review · proof-p3 |
 | 59 | [#10779](https://github.com/aiur-team/aiur/issues/10779) · [CI subprocess evidence](../../research/2027-01-01-v1-work/10779.md) | 2 | 1 | Evidence | review | 2 | — | PR #10792<br>review · cloud-a |
-| 60 | [#10794](https://github.com/aiur-team/aiur/issues/10794) · Superseded requests | 2 | 1 | Automation | review | 2 | — | PR #10801<br>review · cloud-request |
-| 61 | [#10796](https://github.com/aiur-team/aiur/issues/10796) · Filed repair priority | 2 | 1 | Work | review | 2 | — | assessment · integration |
+| 60 | [#10794](https://github.com/aiur-team/aiur/issues/10794) · [Superseded requests](../../research/2027-01-01-v1-work/10794.md) | 2 | 1 | Automation | review | 2 | — | PR #10801<br>review · cloud-request |
+| 61 | [#10796](https://github.com/aiur-team/aiur/issues/10796) · [Filed repair priority](../../research/2027-01-01-v1-work/10796.md) | 2 | 1 | Work | review | 2 | — | assessment · integration |
 | 62 | [#10800](https://github.com/aiur-team/aiur/issues/10800) · [Inbox acceptance rule](../../research/2027-01-01-v1-work/10800.md) | 2 | 1 | Automation | code | 1 | — | PR #10806<br>review · cloud-request |
 | 63 | [#10376](https://github.com/aiur-team/aiur/issues/10376) · [Build navigation](../../research/2027-01-01-v1-work/10376.md) | 2 | 2 | Interfaces | review | 2 | #9906 | Needs #9906<br>waiting · dashboard owner |
 | 64 | [#10235](https://github.com/aiur-team/aiur/issues/10235) · [Queue editor](../../research/2027-01-01-v1-work/10235.md) | 2 | 2 | Work | code | 3 | #10756, #10233 | Files unset<br>Needs #10756, #10233<br>waiting · integration |
-| 65 | [#10237](https://github.com/aiur-team/aiur/issues/10237) · Request and Inbox | 2 | 2 | Automation | review | 3 | #10794, #10800, #10431 | Files unset<br>Needs #10794, #10800, #10431<br>waiting · integration |
-| 66 | [#10405](https://github.com/aiur-team/aiur/issues/10405) · Proof inventory | 2 | 2 | Evidence | research | 3 | #10696, #10768 | Needs #10696, #10768<br>assessment · lead |
+| 65 | [#10237](https://github.com/aiur-team/aiur/issues/10237) · [Request and Inbox](../../research/2027-01-01-v1-work/10237.md) | 2 | 2 | Automation | review | 3 | #10794, #10800, #10431 | Files unset<br>Needs #10794, #10800, #10431<br>waiting · integration |
+| 66 | [#10405](https://github.com/aiur-team/aiur/issues/10405) · [Proof inventory](../../research/2027-01-01-v1-work/10405.md) | 2 | 2 | Evidence | research | 3 | #10696, #10768 | Needs #10696, #10768<br>assessment · lead |
 | 67 | [#10153](https://github.com/aiur-team/aiur/issues/10153) · [V1 verification](../../research/2027-01-01-v1-work/10153.md) | 2 | 2 | Evidence | lead | 3 | #10779 | Needs #10779<br>assessment · project owner |
 | 68 | [#9095](https://github.com/aiur-team/aiur/issues/9095) · Tickets worker | 2 | 2 | Work | review | 3 | #9064 | Files unset<br>Needs #9064<br>waiting · operator |
 | 69 | [#9133](https://github.com/aiur-team/aiur/issues/9133) · Workflow gate | 2 | 2 | Automation | review | 3 | #9064 | Files unset<br>Needs #9064<br>needs-triage<br>human:todo<br>owner · operator |
