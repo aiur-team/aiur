@@ -1,16 +1,16 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.7",
+  "revision": "2027-01-01.8",
   "base": "2843eb7be767ccf5b5bfcd0a98795958908f31a3",
-  "taken": "2027-01-01 03:02:26 UTC",
+  "taken": "2027-01-01 03:04:30 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
     "queued": 75,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
-    "nextAction": "Wait for release on #10456. No signup or repeated checks needed.",
+    "nextAction": "Wait for #10456 before editing. A named read-only review can proceed in chat.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
@@ -100,6 +100,7 @@
     "10412",
     "10413",
     "10437",
+    "10404",
     "10291",
     "10447",
     "10414",
@@ -1322,8 +1323,10 @@
       "offered": true,
       "title": "Factory · trace the 11 stages from the displayed actions to actual callers",
       "scope": "Factory evidence",
-      "outcome": "Audit all 11 stages in the readiness guide against actual callers. Retain host, retry and permission gaps, including the optional Executor branch and late replies.",
-      "holds": [],
+      "outcome": "Read-only comparison allocated on #10404. Start with stages 2 and 6. Return the first two findings privately. The lead integrates the evidence and retains the existing branch.",
+      "holds": [
+        "reserved · independent reader"
+      ],
       "files": [
         "components/group-workflow/examples/FACTORY.md"
       ],

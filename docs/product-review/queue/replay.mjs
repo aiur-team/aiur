@@ -138,13 +138,13 @@ const mode='planning'
 const availability={
   status:'shared_pickup_pending',claimable:0,queued:order.length,
   reason:'Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.',
-  nextAction:'Wait for release on #10456. No signup or repeated checks needed.',
+  nextAction:'Wait for #10456 before editing. A named read-only review can proceed in chat.',
   url:rootUrl+'issues/10456'
 }
 const md=[
   '# Aiur V1 build queue',
   '',
-  '**Pickup paused · '+availability.claimable+' claimable now.** '+availability.reason+' '+fmt(availability.nextAction),
+  '**File pickup paused · '+availability.claimable+' claimable now.** '+availability.reason+' '+fmt(availability.nextAction),
   '',
   '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+next.length+' independent checks without an outstanding queue hold.',
   '',

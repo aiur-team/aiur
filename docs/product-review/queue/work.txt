@@ -10,7 +10,7 @@
 10437|1|Repair transfer|assessment|integration||The 120 races each woke one original writer. Two interrupted paths delivered zero wakes. Track both through #10461 and retain original ownership.
 10380|1|Review events|waiting|integration|10413 10437 10461|Connect a ready review and a subsequent correction to the intended worker with no relay. Miss one event and recover it once after restart. Preserve the operator hold.
 10414|1|Attention Inbox|reserved|cloud-v1-claude|10434|Reconcile unpublished work. Show an uncertain operation and a failed read separately from zero in Inbox. Find the next owner without waking a second worker.
-10404|1|Factory evidence|check|lead||Audit all 11 stages in the readiness guide against actual callers. Retain host, retry and permission gaps, including the optional Executor branch and late replies.
+10404|1|Factory evidence|reserved|independent reader||Read-only comparison allocated on #10404. Start with stages 2 and 6. Return the first two findings privately. The lead integrates the evidence and retains the existing branch.
 10291|1|OGM and delivery|active|Codex, NUC - GM||Compare a real development ticket at 09:00 UTC or later. Evaluate the first changed decision, manual rescue and rollback. Track the separate creator trial and freeze in the acceptance table.
 9064|1|Runner pilot|owner|operator|10417 10406 10434 10433|Keep live dispatch stopped. After explicit qualification, demonstrate one supervised attempt, caller loss, original receipt, actual output, stop and independent readback.
 9254|1|Message Delivery|owner|operator||Disconnect a real worker at the receipt boundary. Replay the retained handoff once and distinguish delivered, read, accepted and unfinished messages.

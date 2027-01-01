@@ -1,10 +1,10 @@
 # Aiur V1 build queue
 
-**Pickup paused · 0 claimable now.** Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership. Wait for release on [#10456](https://github.com/aiur-team/aiur/issues/10456). No signup or repeated checks needed.
+**File pickup paused · 0 claimable now.** Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership. Wait for [#10456](https://github.com/aiur-team/aiur/issues/10456) before editing. A named read-only review can proceed in chat.
 
-**75 open issues** · 11 open PRs · 8 dependency waves · 7 independent checks without an outstanding queue hold.
+**75 open issues** · 11 open PRs · 8 dependency waves · 6 independent checks without an outstanding queue hold.
 
-Snapshot at 2027-01-01 03:02:26 UTC · [V1 2843eb7b](https://github.com/aiur-team/aiur/tree/2843eb7be767ccf5b5bfcd0a98795958908f31a3) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
+Snapshot at 2027-01-01 03:04:30 UTC · [V1 2843eb7b](https://github.com/aiur-team/aiur/tree/2843eb7be767ccf5b5bfcd0a98795958908f31a3) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
 
 **[Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen) · 75 of 75 tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).
 
@@ -16,7 +16,6 @@ These checks have no outstanding prerequisite. Each result goes into the indicat
 
 | Queue | Ticket | Independent evidence to return |
 | ---: | --- | --- |
-| 10 · P1 | [#10404](https://github.com/aiur-team/aiur/issues/10404) Factory evidence | Audit all 11 stages in the readiness guide against actual callers. Retain host, retry and permission gaps, including the optional Executor branch and late replies. Return `components/group-workflow/examples/FACTORY.md`. |
 | 22 · P2 | [#10376](https://github.com/aiur-team/aiur/issues/10376) Build navigation | Verify [#10394](https://github.com/aiur-team/aiur/issues/10394) on phone and desktop. Reach all 285 tickets and 383 dependencies by keyboard and fit the graph after a project switch. Return `components/dashboard/examples/NAVIGATION.md`. |
 | 24 · P2 | [#10431](https://github.com/aiur-team/aiur/issues/10431) Changed choice | Verify the reader from [#10440](https://github.com/aiur-team/aiur/issues/10440) and coordinator view from [#10453](https://github.com/aiur-team/aiur/issues/10453). Page through late answers after restart. Test a change behind the cursor and a full rescan. Return `components/request/examples/CHANGED-CHOICE.md`. |
 | 25 · P2 | [#10409](https://github.com/aiur-team/aiur/issues/10409) Review request | Replay the author-facing read from c39cd561. An explicit review without a verdict stays open, then a new revision retires only the prior obligation. Return `components/request/examples/REVIEW-REPLAY.md`. |
@@ -43,7 +42,7 @@ Jump to [P1](#p1) · [P2](#p2) · [P3](#p3) · [P4](#p4) · [Open PRs](#open-prs
 | **7** · W1 | [#10412](https://github.com/aiur-team/aiur/issues/10412) Merge Queue | reserved · Cloud A | — | PR [#10450](https://github.com/aiur-team/aiur/issues/10450) landed at 2843eb7b. Reconcile the saved display follow-up at 7d211610 before continuing. Bind each admission to its reviewed head and ticket. |
 | **8** · W1 | [#10413](https://github.com/aiur-team/aiur/issues/10413) Repair notice | active · Cloud A | — | Keep both the replacement decision and message read inside the save transaction. Verify two tickets, a competing pause, restart and an updated guide. |
 | **9** · W1 | [#10437](https://github.com/aiur-team/aiur/issues/10437) Repair transfer | assessment · integration | — | The 120 races each woke one original writer. Two interrupted paths delivered zero wakes. Track both through [#10461](https://github.com/aiur-team/aiur/issues/10461) and retain original ownership. |
-| **10** · W1 | [#10404](https://github.com/aiur-team/aiur/issues/10404) Factory evidence | check · lead | — | Audit all 11 stages in the readiness guide against actual callers. Retain host, retry and permission gaps, including the optional Executor branch and late replies. |
+| **10** · W1 | [#10404](https://github.com/aiur-team/aiur/issues/10404) Factory evidence | reserved · independent reader | — | Read-only comparison allocated on [#10404](https://github.com/aiur-team/aiur/issues/10404). Start with stages 2 and 6. Return the first two findings privately. The lead integrates the evidence and retains the existing branch. |
 | **11** · W1 | [#10291](https://github.com/aiur-team/aiur/issues/10291) OGM and delivery | active · Codex, NUC - GM<br>[#10335](https://github.com/aiur-team/aiur/pull/10335) | — | Compare a real development ticket at 09:00 UTC or later. Evaluate the first changed decision, manual rescue and rollback. Track the separate creator trial and freeze in the acceptance table. |
 | **12** · W1 | [#10447](https://github.com/aiur-team/aiur/issues/10447) Handoffs | active · Codex | — | Collect short acknowledgements, original checkout returns and next owners. Keep PR findings on the PR. Reconcile every outstanding claim before replacement. |
 | **13** · W2 | [#10414](https://github.com/aiur-team/aiur/issues/10414) Attention Inbox | reserved · cloud-v1-claude | [#10434](https://github.com/aiur-team/aiur/issues/10434) | Reconcile unpublished work. Show an uncertain operation and a failed read separately from zero in Inbox. Find the next owner without waking a second worker. |
@@ -141,7 +140,7 @@ Numbers identify observed revisions. A new head or a changed target needs a fres
 | [#10439](https://github.com/aiur-team/aiur/pull/10439) | v1 | `623d67ff21` | [#10408](https://github.com/aiur-team/aiur/issues/10408) |
 | [#10449](https://github.com/aiur-team/aiur/pull/10449) | main | `d4e0e14dff` | [#10392](https://github.com/aiur-team/aiur/issues/10392) |
 | [#10455](https://github.com/aiur-team/aiur/pull/10455) | v1 | `1cbc5132a0` | [#9906](https://github.com/aiur-team/aiur/issues/9906) |
-| [#10463](https://github.com/aiur-team/aiur/pull/10463) | v1 | `82f0017e75` | [#10462](https://github.com/aiur-team/aiur/issues/10462) |
+| [#10463](https://github.com/aiur-team/aiur/pull/10463) | v1 | `9536088a77` | [#10462](https://github.com/aiur-team/aiur/issues/10462) |
 
 ## Shared paths
 

@@ -2,9 +2,13 @@
 
 [Build queue](README.md) · [Current assignments](https://github.com/aiur-team/aiur/issues/10447) · [The live branch](https://github.com/aiur-team/aiur/tree/v1) · [Open Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen)
 
-## Pickup paused · no claimable tickets yet
+## Can I start?
 
-**If `next` said “No available Donate task”, your setup may be fine.** V1 still reads the old offer list. Shared pickup is pending [#10456](https://github.com/aiur-team/aiur/issues/10456). Do not retry or ask for an assignment. Wait for the release notice on that issue.
+**Independent research can proceed.** If a lead has named you on a ticket for a read-only document review, follow that message now. Return the requested findings in your own chat. Share publicly only with permission. You do not need a checkout, a PR or a Donate command for this review. The lead keeps the review visible in the queue.
+
+**File changes are paused.**
+
+**If `next` said “No available Donate task”, your setup may be fine.** V1 still reads the old offer list. Shared pickup is pending [#10456](https://github.com/aiur-team/aiur/issues/10456). Wait for the release notice on that issue before retrying file pickup.
 
 The queue shows planned work. `donate:open` means a ticket is included. The [machine-readable queue](queue.json) reports `mode: planning`. When the release changes it to `pickup`, refresh your trusted checkout and follow the steps below. A returned number is a candidate until your claim is confirmed.
 
