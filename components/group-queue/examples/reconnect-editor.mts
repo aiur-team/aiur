@@ -55,7 +55,8 @@ function check(edit: QueueCommit, { writer }: QueueAuthority) {
  * It never confirms by itself, and it never touches a reservation.
  * @returns The receipt of the queue when it has the move, or why it does not have it from this editor yet. `priority.demotions` of the receipt
  * names who to tell. Nothing is sent here. If this editor stops before it uses the receipt, only the queue's host still has it.
- * After `invalid` the move is no longer saved, because a saved invalid one would block every other edit. The person makes it again.
+ * After `invalid` this move cannot be sent as it is. If the host refused it, it is no longer saved, because a saved invalid one would
+ * block every other edit. The person makes it again.
  * `needs a newer queue` stands for any decision that changes while the queue revision stays the same. The local copy takes no second edit
  * for that revision, so nobody is asked, and the move stays saved until the next change of the queue.
  */
