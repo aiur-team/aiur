@@ -124,6 +124,9 @@ export function project(t,root,tasks) {
   git(seed,'init','-b','v1')
   const identity = cwd => { git(cwd,'config','user.name','Fixture'); git(cwd,'config','user.email','fixture@example.org') }
   identity(seed)
+  // Git may otherwise repack the seed in the background while a checkout is cloned from it.
+  git(seed,'config','gc.auto','0')
+  git(seed,'config','maintenance.auto','false')
   git(seed,'add','.')
   git(seed,'commit','-m','base')
   common.BASE = git(seed,'rev-parse','HEAD')
@@ -138,7 +141,7 @@ export function project(t,root,tasks) {
   /** A separate clone with its own native session. Both stay with one GitHub account unless named otherwise. */
   function checkout(name,issue,account=57) {
     const cwd = join(home,name), profile = join(home,name+'-home')
-    git(home,'clone','--quiet',seed,cwd)
+    git(home,'clone','--quiet','--no-hardlinks',seed,cwd)
     identity(cwd)
     const id = 'aaaa0000-0000-0000-0000-'+String(account).padStart(12,'0')
     const mine = {...common,HOME:profile,CLAUDE_CODE_SESSION_ID:id,ISSUE:String(issue),TITLE:'',ACCOUNT:String(account)}
