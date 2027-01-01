@@ -1,4 +1,5 @@
 import { reviewFacts, checkProjection, selectionNote, describeBatch, observeCapacity, projectPairs } from './start.mjs'
+import { localFacts, planCapture } from './capture.mjs'
 import { deliveryMap } from './deliveries.mjs'
 // Offline inventory. Run with Node 24 from the specified trusted V1 checkout.
 // GitHub observations and operator decisions are inputs, never work permissions.
@@ -10,6 +11,7 @@ import { pathToFileURL } from 'node:url'
 const local = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 const repo = file => readFileSync(file, 'utf8')
 const src = JSON.parse(local('sources.json'))
+assert.equal(planCapture(src,localFacts(local)).observation,src.observation,'refresh the saved planning evidence')
 const { revision, issues, base, pulls, taken } = src
 assert.equal(execFileSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).trim(), base)
 const root = pathToFileURL(process.cwd() + '/components/')

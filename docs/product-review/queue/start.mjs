@@ -18,29 +18,35 @@ export function projectPairs(pairs, open) {
   return {conflicts,waiting}
 }
 
+/** Validate a complete REST listing and preserve the old path when a file moves. */
+export function observedPaths({files,changed}) {
+  assert(Array.isArray(files) && files.length === changed && files.length > 0 && files.length < 100)
+  assert.equal(new Set(files.map(f => f.filename)).size, changed)
+  const paths = new Set()
+  for (const {filename,status,previous_filename:prior} of files) {
+    assert(['added','removed','modified','renamed','copied','changed','unchanged'].includes(status))
+    assert(typeof filename === 'string' && filename.trim())
+    paths.add(filename)
+    if (status === 'renamed' || prior !== undefined) {
+      assert(typeof prior === 'string' && prior.trim())
+      paths.add(prior)
+    }
+  }
+  return [...paths].sort()
+}
+
 /** Record only the project relationships and files. A title edit can change a link without changing the commit. */
 export async function pullInventory(root, reviews) {
   const { worksOn } = await import(new URL('donate/plan.mjs',root))
   const result = {}
   for (const row of reviews) {
-    const { number,head,files,changed } = row
+    const { number,head } = row
     assert(Number.isSafeInteger(number) && number > 0 && !Object.hasOwn(result,number))
     assert(typeof head.ref==='string' && head.ref && /^[0-9a-f]{40}$/.test(head.sha))
-    assert(Array.isArray(files) && files.length === changed && files.length > 0 && files.length < 100)
-    assert.equal(new Set(files.map(f => f.filename)).size, changed)
-    const paths = new Set()
-    for (const {filename,status,previous_filename:prior} of files) {
-      assert(['added','removed','modified','renamed','copied','changed','unchanged'].includes(status))
-      assert(typeof filename === 'string' && filename.trim())
-      paths.add(filename)
-      if (status === 'renamed' || prior !== undefined) {
-        assert(typeof prior === 'string' && prior.trim())
-        paths.add(prior)
-      }
-    }
+    const paths = observedPaths(row)
     const tickets = [...worksOn(row)].sort((a,b) => a-b)
     assert(tickets.every(n => Number.isSafeInteger(n) && n > 0))
-    result[number] = { sha:head.sha, paths:[...paths].sort(), tickets }
+    result[number] = { sha:head.sha, paths, tickets }
   }
   return result
 }

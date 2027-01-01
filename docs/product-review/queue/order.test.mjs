@@ -302,3 +302,83 @@ test('the live PR inventory follows work links even when the head is unchanged a
     await assert.rejects(read({...row,...change}))
   }
 })
+
+test('a lost reply reuses saved planning bytes even when the next lists arrive in a different order', async () => {
+  const { planCapture, planningInputs, pageStamp } = await import('./capture.mjs')
+  const { pathToFileURL } = await import('node:url')
+  const root = pathToFileURL(process.cwd() + '/components/')
+  const { observePlanning, publishPlanning } = await import(new URL('group-queue/examples/planning-refresh.mts',root))
+  const base = 'a'.repeat(40), head = 'd'.repeat(40)
+  const local = { 'work.txt':'first then second', 'scopes.json':'{}' }
+  const seen = {
+    revision:'day.1', taken:'2027-01-01 08:00:00 UTC', base,
+    issues:[[1,'First',['a','b'],[2],false,0,'now'],[2,'Second',[],[],false,0,'now']],
+    closed:{1:[3]}, pulls:[[7,'v1',head],[8,'main',head]],
+    pullFiles:{7:{sha:head,paths:['before','now','other'],tickets:[1]}},
+    changes:{7:{changed:2,files:[{filename:'now',status:'renamed',previous_filename:'before'},{filename:'other',status:'added'}]}},
+    claimsDigest:'e'.repeat(64), reports:{1:[6]}, followUpLandings:{}
+  }
+  const first = planCapture(seen,local)
+  const next = structuredClone(seen)
+  next.revision = 'day.2'
+  next.taken = '2027-01-01 08:01:00 UTC'
+  next.issues[0][2].reverse()
+  next.issues.reverse()
+  next.pulls.reverse()
+  next.changes[7].files.reverse()
+  const retry = planCapture(next,local,first)
+  assert.equal(JSON.stringify(retry),JSON.stringify(first))
+  assert.equal(planCapture(next,local).observation,first.observation)
+  const coordination = structuredClone(seen)
+  coordination.issues.push([10447,'Handoffs',[],[],false,0,'posted'])
+  const saved = planCapture(coordination,local)
+  coordination.issues.at(-1)[6]='another comment'
+  assert.deepEqual(planCapture(coordination,local,saved),saved)
+  coordination.issues.at(-1)[1]='Changed handoff'
+  assert.notEqual(planCapture(coordination,local).observation,saved.observation)
+  const snapshot = planningInputs(first)
+  assert.deepEqual(snapshot.issues.rows.find(r => r.number===1).needs,[{number:2,open:true},{number:3,open:false}])
+  assert.equal(snapshot.pulls.rows.length,1)
+  assert.equal(snapshot.pulls.rows[0].changed,2)
+  const bytes = JSON.stringify(first)
+  const stamp = pageStamp(first.revision,{'queue.json':'one','sources.json':bytes})
+  let there = null, writes = 0, receipts = 0, firstRead = true
+  const host = {
+    heads:async () => ({base,branch:'p'+writes,mode:'planning'}), inputs:async () => planningInputs(retry),
+    build:async () => pageStamp(retry.revision,{'sources.json':JSON.stringify(retry),'queue.json':'one'}),
+    exclusive:fn => fn(), deskGaps:() => [],
+    publish:async page => { writes++;there=page;throw Error('no reply') },
+    readback:async () => {
+      if (writes && firstRead) {firstRead=false;throw Error('read interrupted')}
+      return there
+    },
+    acknowledge:async () => {receipts++}
+  }
+  assert.equal((await publishPlanning(await observePlanning(host),host)).status,'unconfirmed')
+  assert.deepEqual(there,stamp)
+  assert.equal((await publishPlanning(await observePlanning(host),host)).status,'current')
+  assert.deepEqual([writes,receipts],[1,1])
+  assert.notEqual(pageStamp(first.revision,{'queue.json':'two','sources.json':bytes}).digest,stamp.digest)
+  for (const change of [
+    r => r.issues[0][1]='A new title', r => r.closed[1]=[4], r => r.pullFiles[7].tickets=[2],
+    r => r.changes[7].files[1].status='modified', r => r.claimsDigest='c'.repeat(64),
+    r => r.reports[1].push(8), r => r.base='b'.repeat(40), r => r.pulls[1][1]='other'
+  ]) {
+    const moved = structuredClone(seen)
+    moved.revision='day.2'
+    change(moved)
+    assert.notEqual(planCapture(moved,local,first).observation,first.observation)
+  }
+  assert.notEqual(planCapture(next,{...local,'work.txt':'second then first'},first).observation,first.observation)
+  const moved = structuredClone(first)
+  moved.pullFiles[7].tickets=[2]
+  // A title change links a new issue without a new commit or diff.
+  assert.equal((await publishPlanning({heads:await host.heads(),inputs:snapshot},{...host,inputs:async()=>planningInputs(planCapture({...moved,revision:'day.2'},local))})).status,'withheld')
+  assert.equal(writes,1)
+  for(const edit of [r=>r.changes[7].changed++,r=>r.changes[7].files.pop(),r=>delete r.changes[7].files[0].previous_filename,
+    r=>r.closed[1].push(2),r=>r.issues.push(r.issues[0]),r=>delete r.pullFiles[7]]) {
+    const bad=structuredClone(seen)
+    edit(bad)
+    assert.throws(()=>planCapture(bad,local))
+  }
+})

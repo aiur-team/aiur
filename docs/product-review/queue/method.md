@@ -70,6 +70,14 @@ In planning mode the helper ignores these rows for pickup. Every outstanding tic
 
 To regenerate a planning snapshot, record the digest of the current projection as `claimsDigest` in the new inputs. Use the SHA-256 of the UTF-8 JSON array from `JSON.stringify` without a final newline. The optional second argument after the output directory is a local file containing just that exported public array. Never supply a private journal. Compare the generated page with the desk again under the lock. Keep any disagreement on hold. Live mode belongs to the separately agreed [trial](TRIAL.md).
 
+### Resume a planning publication
+
+Use [capture.mjs](capture.mjs) with the existing [planning example](https://github.com/aiur-team/aiur/blob/v1/components/group-queue/examples/planning-refresh.mts). Start from the current branch. Read the V1 commit, handoff commit and mode before the lists. Collect every page of open issues and PRs, both open and closed dependencies, and a complete set of file statuses at each V1 PR head. Preserve the old filename on a rename. Re-evaluate ticket links from the latest PR text. Store the links and file evidence only. Include the checked public desk digest. A partial list is a failed observation.
+
+Call `planCapture(fresh, localFacts(read), saved)` with the last complete sources as `saved`. Keep that result with the two rendered files. When a reply is lost, first read back the previous attempt. Retain its original revision, time and source bytes for the same observation. Listing order alone does not require another push. Compare the actual files with `pageStamp` before acknowledging. Different current links, a changed claim, a blocker, a changed scope or a changed rule require a new observation. A stale saved observation fails replay.
+
+`planningInputs` adapts the saved evidence to the existing planning comparison. Compare another complete read before publication. The V1 decision owns the publication result. The local test drops both the reply and its first readback. The next pass recovers exactly one published page. An offline replay alone cannot guarantee that live evidence stayed still. Retain the final branch, mode and desk checks below and recheck again at reservation.
+
 ### Keep a running trial intact
 
 A normal planning refresh must stop while pickup is active. The trial host alone publishes its current claims during the agreed interval. The replay refuses to write any output if the source or existing destination has switched to pickup or its mode is unknown. Use a separate empty output directory to reproduce a planning snapshot.

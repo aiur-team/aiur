@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.94",
-  "base": "c4e12c09007e0d13f20588c15285af9a734b9fc0",
-  "taken": "2027-01-01 11:43:20 UTC",
+  "revision": "2027-01-01.95",
+  "base": "ab0085c180cabe63fd358fb515f830a0055768f4",
+  "taken": "2027-01-01 11:54:15 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 88,
+    "queued": 87,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -20,30 +20,29 @@
     "10433",
     "10412",
     "10413",
+    "10437",
     "10414",
     "10291",
-    "10593",
+    "10600",
+    "10601",
     "10613",
+    "10616",
     "10659",
     "10671",
-    "10672",
     "10673",
     "10674",
+    "10686",
     "10447",
     "10461",
     "10488",
     "10494",
     "10408",
-    "10437",
-    "9064",
-    "10600",
-    "10601",
-    "10616",
-    "10643",
     "10380",
-    "9254",
+    "9064",
     "10602",
+    "10643",
     "10538",
+    "9254",
     "10457",
     "9906",
     "10371",
@@ -110,13 +109,13 @@
     "10433",
     "10412",
     "10413",
+    "10437",
     "10414",
     "10291",
-    "10593",
     "10613",
+    "10616",
     "10659",
     "10671",
-    "10672",
     "10673",
     "10674",
     "10447",
@@ -124,16 +123,12 @@
     "10488",
     "10494",
     "10408",
-    "10437",
-    "9064",
-    "10600",
-    "10601",
-    "10616",
-    "10643",
     "10380",
-    "9254",
+    "9064",
     "10602",
+    "10643",
     "10538",
+    "9254",
     "10457",
     "9906",
     "10371",
@@ -265,7 +260,6 @@
     "10538": 1,
     "10544": 2,
     "10559": 2,
-    "10593": 1,
     "10600": 1,
     "10601": 1,
     "10602": 1,
@@ -275,12 +269,12 @@
     "10643": 1,
     "10659": 1,
     "10671": 1,
-    "10672": 1,
     "10673": 1,
     "10674": 1,
     "10679": 2,
     "10680": 2,
-    "10682": 2
+    "10682": 2,
+    "10686": 1
   },
   "waves": [
     [
@@ -305,6 +299,7 @@
       "10415",
       "10431",
       "10433",
+      "10437",
       "10447",
       "10452",
       "10456",
@@ -313,17 +308,19 @@
       "10487",
       "10544",
       "10559",
-      "10593",
+      "10600",
+      "10601",
       "10613",
+      "10616",
       "10634",
       "10659",
       "10671",
-      "10672",
       "10673",
       "10674",
       "10679",
       "10680",
       "10682",
+      "10686",
       "9318",
       "9321",
       "9349",
@@ -336,13 +333,11 @@
       "10235",
       "10237",
       "10376",
+      "10380",
       "10408",
-      "10437",
       "10488",
       "10494",
-      "10600",
-      "10601",
-      "10616",
+      "10602",
       "10643",
       "9064",
       "9319",
@@ -350,8 +345,7 @@
     ],
     [
       "10234",
-      "10380",
-      "10602",
+      "10538",
       "9095",
       "9133",
       "9179",
@@ -363,7 +357,6 @@
     [
       "10236",
       "10239",
-      "10538",
       "9183",
       "9187",
       "9206",
@@ -620,9 +613,6 @@
     "10408": [
       10674
     ],
-    "10437": [
-      10672
-    ],
     "10488": [
       10671,
       10659
@@ -632,25 +622,16 @@
       10659
     ],
     "10538": [
+      10686,
       10494,
       10456,
-      10593,
       10600,
       10601,
       10602
     ],
-    "10600": [
-      10593
-    ],
-    "10601": [
-      10593
-    ],
     "10602": [
       10600,
       10673
-    ],
-    "10616": [
-      10593
     ],
     "10643": [
       10613
@@ -1679,10 +1660,9 @@
       "offered": true,
       "title": "Triggers · deliver a confirmed repair to its original writer once across webhook and sweep",
       "scope": "Repair transfer",
-      "outcome": "Complete the installed restart and observation replay in #10672 before drawing a conclusion about the caller.",
+      "outcome": "The two-finding installed restart passed in #10683. Reconfirm F2 after F3 or keep it held for its owner. Identify the first missing read or caller.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10672",
         "assessment · integration"
       ],
       "files": [],
@@ -1845,11 +1825,10 @@
       "offered": true,
       "title": "Work Claims and Donate · Keep a confirmed writer productive across an unrelated V1 landing",
       "scope": "Continuation after landing",
-      "outcome": "After #10593, take #10600 and #10601 together. #10602 follows #10600. The planning check in #10626 landed. Compare the lead’s actual recheck and retry behavior.",
+      "outcome": "Verify the two callers of #10648 together after actual landings. #10686 covers traceable static inputs outside components. Other gaps remain holds.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10494, #10456, #10593, #10600, #10601, #10602",
-        "PR #10648",
+        "Waiting for #10686, #10494, #10456, #10600, #10601, #10602",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -1896,37 +1875,13 @@
         "9285": 9934
       }
     },
-    "10593": {
-      "question": "Can an unchanged file set conceal a new import, an affected caller or a declared read that disappeared from the evidence?",
-      "offered": true,
-      "title": "Scheduler · Decide once whether a confirmed worker can continue after V1 moves",
-      "scope": "Shared continuation",
-      "outcome": "Generation 3 through 13:03 UTC. Finish the missing operation check on #10648 and verify both sides of the join.",
-      "holds": [
-        "PR #10648",
-        "active · Cloud B"
-      ],
-      "files": [
-        "components/group-scheduler/examples/continuation.mts",
-        "components/group-scheduler/examples/continuation.test.mts",
-        "components/group-scheduler/examples/continuation-join.mts"
-      ],
-      "needs": {
-        "9069": 9445,
-        "9168": 9700,
-        "9172": 9701
-      }
-    },
     "10600": {
       "question": "After V1 moves, can the same confirmed operation be distinguished from an unrelated or unresolved pickup without a second ledger?",
       "offered": true,
       "title": "Donate · Report the Scheduler decision for a confirmed pickup after an unrelated landing",
       "scope": "Confirmed claim read",
-      "outcome": "Report the shared Scheduler result through the existing lead read. Keep original identity and uncertain claims. Fixed terms stay fixed.",
-      "holds": [
-        "Waiting for #10593",
-        "waiting · available worker"
-      ],
+      "outcome": "Use the shared #10648 result in the lead read. Keep the same identity for uncertain claims and respect the original contributor agreement.",
+      "holds": [],
       "files": [
         "components/donate/desk.mts",
         "components/donate/pickup.ts",
@@ -1936,7 +1891,8 @@
       "needs": {
         "9069": 9445,
         "9168": 9700,
-        "9172": 9701
+        "9172": 9701,
+        "10593": 10648
       },
       "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
     },
@@ -1945,11 +1901,8 @@
       "offered": true,
       "title": "Scheduler · Recheck a confirmed project worker on the same desk after a landing",
       "scope": "Project continuation",
-      "outcome": "Use the shared decision when a project worker reaches a command boundary. Keep the first operation and return route intact.",
-      "holds": [
-        "Waiting for #10593",
-        "waiting · available worker"
-      ],
+      "outcome": "Call #10648 from a confirmed worker at a command boundary. Keep one operation and the same handback after a landing.",
+      "holds": [],
       "files": [
         "components/group-scheduler/examples/team.mts",
         "components/group-scheduler/examples/team.test.mts"
@@ -1957,7 +1910,8 @@
       "needs": {
         "9069": 9445,
         "9168": 9700,
-        "9172": 9701
+        "9172": 9701,
+        "10593": 10648
       },
       "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
     },
@@ -1988,7 +1942,8 @@
       "needs": {
         "9069": 9445,
         "9168": 9700,
-        "9172": 9701
+        "9172": 9701,
+        "10593": 10648
       },
       "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
     },
@@ -2020,9 +1975,8 @@
       "offered": true,
       "title": "Project checks · Record which project inputs a supported local check actually used",
       "scope": "Local check evidence",
-      "outcome": "Recheck #10664 after the inconclusive recording correction. Unsupported inputs keep a hold. Verify the join after #10593.",
+      "outcome": "308 of 415 checks gave full records before the correction. Verify explicit module files, incomplete reads and the #10648 join.",
       "holds": [
-        "Waiting for #10593",
         "PR #10664",
         "review · Cloud A"
       ],
@@ -2111,7 +2065,7 @@
       "offered": true,
       "title": "Scheduler · Reconsider the displaced worker’s next ticket when a higher rank becomes free",
       "scope": "Scheduler reassignment",
-      "outcome": "#10676 covers displacement in both project planning calls. Recheck the desk and the independent verdict.",
+      "outcome": "Await a fresh #10676. On 1bba1ef3 a shared two-slot budget wrongly deferred two of three assignments when the first was reserved.",
       "holds": [
         "PR #10676",
         "review · Cloud C"
@@ -2128,31 +2082,12 @@
         "10603": 10628
       }
     },
-    "10672": {
-      "question": "Can an installed caller deliver a saved second finding when its writer becomes active without another webhook or sweep?",
-      "offered": true,
-      "title": "Triggers · Recover an admitted second finding after restart without a fresh event",
-      "scope": "Saved repair on restart",
-      "outcome": "Stopped report 757ed133 under independent review. Verify one booking and one later writer turn after restart. The demonstration uses a local host. Through 13:17 UTC.",
-      "holds": [
-        "active · cloud-request"
-      ],
-      "files": [
-        "scripts/packages/cases/held-repair.handoff.test.mjs"
-      ],
-      "needs": {
-        "9128": 9548,
-        "9129": 9647,
-        "10625": 10655
-      },
-      "ownerAction": "One project writer for the installed case under scripts. An independent reader can verify the trace and counts."
-    },
     "10673": {
       "question": "When a return gets ahead of a new session in the same checkout, can both commands report success?",
       "offered": true,
       "title": "Donate · Keep a checkout return and a new session from succeeding at the same time",
       "scope": "Checkout handback",
-      "outcome": "Recheck #10678 after the contributor handback clarification. A stopped command can require manual confirmation before reuse. No trial.",
+      "outcome": "The checkout returned. #10678 b352f0cb keeps its files for the owner decision. The contributor checks interrupted commands before clearing a lock.",
       "holds": [
         "PR #10678",
         "review · Cloud H"
@@ -2197,9 +2132,10 @@
       "offered": true,
       "title": "Tickets · Preserve the first observation of an identical passing run across restart",
       "scope": "First delivery observation",
-      "outcome": "Generation 1 through 13:34 UTC. Keep the earliest time for one passing run and one assessment across a reopen. Verify repair identity and batch verdict.",
+      "outcome": "Check #10685 at 7ce394b9. Compare the same successful run, changed failure timing and contradictory copies after restart.",
       "holds": [
-        "active · Cloud I"
+        "PR #10685",
+        "review · Cloud I"
       ],
       "files": [
         "components/group-tickets/examples/served-evidence.mts",
@@ -2216,9 +2152,10 @@
       "offered": true,
       "title": "Triggers · Keep separate changed findings visible when a missed day splits two checks",
       "scope": "Distinct audit findings",
-      "outcome": "Generation 1 through 13:34 UTC. Show both changes around a missed and an incomplete day. Do not repeat quiet windows.",
+      "outcome": "Check #10684 at 7a63a956. Two changes, one miss and one incomplete result produce four notices in the simulated host.",
       "holds": [
-        "active · Cloud J"
+        "PR #10684",
+        "review · Cloud J"
       ],
       "files": [
         "components/group-triggers/examples/audit-observer.mts",
@@ -2249,6 +2186,24 @@
         "9209": 9747,
         "10495": 10518
       }
+    },
+    "10686": {
+      "question": "Can an installed case survive an unrelated landing while a changed package, newly imported file or existing outside caller forces a fresh decision?",
+      "offered": true,
+      "title": "Scheduler · Check static inputs of installed cases and formal models after a landing",
+      "scope": "Continuation input coverage",
+      "outcome": "Follow static imports outside components on both revisions using actual source text. Require a fresh decision for a changed input. Keep missing text, unresolved dependencies and check gaps held.",
+      "holds": [],
+      "files": [
+        "components/group-scheduler/examples/continuation.mts",
+        "components/group-scheduler/examples/continuation.test.mts"
+      ],
+      "needs": {
+        "9069": 9445,
+        "9168": 9700,
+        "9172": 9701,
+        "10593": 10648
+      }
     }
   },
   "claims": [
@@ -2262,18 +2217,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10593,
-      "op": "ecbadba861b98f3968b89a19f6264aa32ed31405aa11bb634cc5dec88168eebd",
-      "generation": "3",
-      "expiresAtMs": 1798808580976,
-      "files": [
-        "components/group-scheduler/examples/continuation-join.mts",
-        "components/group-scheduler/examples/continuation.mts",
-        "components/group-scheduler/examples/continuation.test.mts"
-      ],
-      "packetDigest": "6634fe8b4a334e06b437e4324b22bd4a24050c35ffa4dbb2ecf7c46fe03baa7f"
     },
     {
       "issue": 10616,
@@ -2333,28 +2276,6 @@
         "components/group-scheduler/examples/project-queue.test.mts"
       ],
       "packetDigest": "599bcebebd9768669af52233a899811d0370cba4be35e606c27919f0c159e507"
-    },
-    {
-      "issue": 10672,
-      "op": "613866c44b27383f20eec42821df5697e1411c4386a63acef4db5b061ace7615",
-      "generation": "1",
-      "expiresAtMs": 1798809469176,
-      "files": [
-        "scripts/packages/cases/held-repair.handoff.test.mjs"
-      ],
-      "packetDigest": "9453c5afdd2b3f350682c850f0d1c11b6f0414be0c1e398702cf655c044341ef"
-    },
-    {
-      "issue": 10673,
-      "op": "dd9b395d275e9d2fdbff39a380c3d67b44daa7f37fdd34fb3c69a0f176666f31",
-      "generation": "1",
-      "expiresAtMs": 1798809469510,
-      "files": [
-        "components/donate/cli.test.mjs",
-        "components/donate/dispatch.mjs",
-        "components/donate/donate.mjs"
-      ],
-      "packetDigest": "12afd3d435d357c8894939074d6b6c0047280f684471e177d8b6f03666de6a33"
     },
     {
       "issue": 10674,

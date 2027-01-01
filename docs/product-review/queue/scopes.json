@@ -142,18 +142,6 @@
       "9285": 9934
     }
   },
-  "10593": {
-    "files": [
-      "components/group-scheduler/examples/continuation.mts",
-      "components/group-scheduler/examples/continuation.test.mts",
-      "components/group-scheduler/examples/continuation-join.mts"
-    ],
-    "needs": {
-      "9069": 9445,
-      "9168": 9700,
-      "9172": 9701
-    }
-  },
   "10600": {
     "files": [
       "components/donate/desk.mts",
@@ -164,7 +152,8 @@
     "needs": {
       "9069": 9445,
       "9168": 9700,
-      "9172": 9701
+      "9172": 9701,
+      "10593": 10648
     },
     "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
   },
@@ -176,7 +165,8 @@
     "needs": {
       "9069": 9445,
       "9168": 9700,
-      "9172": 9701
+      "9172": 9701,
+      "10593": 10648
     },
     "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
   },
@@ -197,7 +187,8 @@
     "needs": {
       "9069": 9445,
       "9168": 9700,
-      "9172": 9701
+      "9172": 9701,
+      "10593": 10648
     },
     "ownerAction": "Project worker only for this integration. Offline fixtures. A handoff can be reviewed independently under existing terms."
   },
@@ -283,17 +274,6 @@
       "10603": 10628
     }
   },
-  "10672": {
-    "files": [
-      "scripts/packages/cases/held-repair.handoff.test.mjs"
-    ],
-    "needs": {
-      "9128": 9548,
-      "9129": 9647,
-      "10625": 10655
-    },
-    "ownerAction": "One project writer for the installed case under scripts. An independent reader can verify the trace and counts."
-  },
   "10673": {
     "files": [
       "components/donate/dispatch.mjs",
@@ -356,6 +336,18 @@
       "9208": 9748,
       "9209": 9747,
       "10495": 10518
+    }
+  },
+  "10686": {
+    "files": [
+      "components/group-scheduler/examples/continuation.mts",
+      "components/group-scheduler/examples/continuation.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9168": 9700,
+      "9172": 9701,
+      "10593": 10648
     }
   }
 }
