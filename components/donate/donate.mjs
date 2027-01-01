@@ -7,7 +7,7 @@ import { session } from './session.mjs'
 import { enforceModel, discover, providerURL } from './models.mjs'
 import { announce, notice, recentStarts } from './notice.mjs'
 import { checkPreview, preview, reminder } from './preview.mjs'
-import { pickups } from './dispatch.mjs'
+import { busy, locked, pickups } from './dispatch.mjs'
 import { readOrderPage } from './queue.ts'
 import { eligible, nextOffer, policy, repo, requireThat, root, units } from './plan.mjs'
 
@@ -108,6 +108,8 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
   if (action === 'stop') {
     const file = git('rev-parse','--path-format=absolute','--git-path','aiur-donate.json')
     if (existsSync(file)) unlinkSync(file)
+    // A start that still runs sees this and ends without a session.
+    if (existsSync(git('rev-parse','--path-format=absolute','--git-path',locked))) console.log(busy)
     console.log('Session ended. Stop editing. Manage future work in your agent settings. Public comments and draft PRs stay on GitHub.')
     return
   }
@@ -213,7 +215,7 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
 
   const branch = 'donate/' + task.issue
   requireThat(git('branch', '--show-current') === branch, 'Use a dedicated branch named ' + branch + '.')
-  if (start || revise) {
+  if (start || revise) return shared.alone(async () => {
     requireThat(!git('status','--porcelain') && (revise || head === base), 'Use a clean copy of the verified revision.')
     if (revise) requireThat(git('diff','--name-only','--no-renames','-z',base,head).split('\0')
       .filter(Boolean).every(f=>task.files.includes(f)), 'Unexpected files in this PR. Stop and review.')
@@ -231,12 +233,14 @@ async function main([action = 'list', value, consent, publicNotice, ...extra]) {
     const again = await shared.confirmed(task,base)
     requireThat(again.op===pick.op && again.generation===pick.generation && updated===status && Date.now()<end && get('git/ref/heads/v1').object.sha===base,
       'Time or scope changed while announcing. Stop before editing.')
-    writeFileSync(path, JSON.stringify({key,status:updated,end,limits:reading.limits,revision}))
+    // Only stop removes this file, and that can happen at any moment. Never create it again.
+    try { writeFileSync(path, JSON.stringify({key,status:updated,end,limits:reading.limits,revision}), { flag:'r+' }) } catch (error) {
+      throw error.code === 'ENOENT' ? Error('The session was stopped while it began. Do not edit.') : error
+    }
     console.log('Work session valid until', new Date(end).toISOString(), 'Recheck usage and scope before continuing.')
     console.log('Only edit', task.files.join(' and '), '\nRead the ticket', task.brief ? 'and: node docs/v1.mts '+task.brief : 'and V1.md')
     if (task.ownerAction) console.log('Left for the owner:', task.ownerAction)
-    return
-  }
+  })()
   requireThat(saved, 'No local permission. Check the setup authorization and run start or revise.')
   requireThat(!saved.pending, 'Interrupted start. Check GitHub before clearing local permission.')
   requireThat(isDeepStrictEqual(key,saved.key) && status===saved.status &&
