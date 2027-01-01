@@ -256,18 +256,6 @@
     },
     "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
   },
-  "10573": {
-    "files": [
-      "components/group-triggers/examples/repair-receipts.mts",
-      "components/group-triggers/examples/repair-receipts.test.mts"
-    ],
-    "needs": {
-      "9251": 9444,
-      "9253": 9902,
-      "10521": 10532,
-      "10554": 10563
-    }
-  },
   "10574": {
     "files": [
       "components/group-triggers/ready-inbox.ts",

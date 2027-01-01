@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.63",
-  "base": "c3c6cb29ad67c74c380cce2914465ed90159ffeb",
-  "taken": "2027-01-01 08:39:29 UTC",
+  "revision": "2027-01-01.64",
+  "base": "4cb167345800dbe7dd7c44b7b280e7839bd53ae4",
+  "taken": "2027-01-01 08:41:44 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 96,
+    "queued": 95,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -29,7 +29,6 @@
     "10414",
     "10291",
     "10553",
-    "10573",
     "10574",
     "10580",
     "10582",
@@ -127,7 +126,6 @@
     "10414",
     "10291",
     "10553",
-    "10573",
     "10574",
     "10580",
     "10582",
@@ -284,7 +282,6 @@
     "10559": 2,
     "10561": 2,
     "10567": 2,
-    "10573": 1,
     "10574": 1,
     "10576": 2,
     "10580": 1,
@@ -341,7 +338,6 @@
       "10559",
       "10561",
       "10567",
-      "10573",
       "10574",
       "10576",
       "10580",
@@ -2125,30 +2121,6 @@
         "9268": 9666
       },
       "ownerAction": "Maintainer test file only. Check the existing installed Setup caller. No factory installation or distribution work."
-    },
-    "10573": {
-      "reports": [
-        "https://github.com/aiur-team/aiur/issues/10573#issuecomment-8276657879"
-      ],
-      "question": "Can the same delivery evidence yield a different accepted task when a restart separates acceptance from the proof of a read?",
-      "offered": true,
-      "title": "Triggers · Keep an early task acceptance and the earliest delivery across an inbox restart",
-      "scope": "Repair receipt replay",
-      "outcome": "Verify the reviewed PR #10590 after landing. Confirm the earliest delivery and pending task on either side of a restart.",
-      "holds": [
-        "PR #10590",
-        "review · Cloud G"
-      ],
-      "files": [
-        "components/group-triggers/examples/repair-receipts.mts",
-        "components/group-triggers/examples/repair-receipts.test.mts"
-      ],
-      "needs": {
-        "9251": 9444,
-        "9253": 9902,
-        "10521": 10532,
-        "10554": 10563
-      }
     },
     "10574": {
       "reports": [

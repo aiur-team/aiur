@@ -95,8 +95,12 @@ export function describeBatch(selected, rows) {
  * trusted Scheduler reader and the same open desk used for dispatch. Only ticket numbers
  * leave this function. Run inside the lead's decision lock, without sending or storing its input.
  */
-export function publicationGaps(page,base,desk,readQueue) {
-  assert(page.mode === 'planning' && page.base === base && page.claims === undefined,'check the planning base')
+export function publicationGaps(page,base,desk,readQueue,projection) {
+  assert(page.mode === 'planning' && page.base === base,'check the planning base')
+  if (page.claims !== undefined || projection !== undefined) {
+    assert(Array.isArray(page.claims) && Array.isArray(projection) &&
+      JSON.stringify(page.claims) === JSON.stringify(projection),'check the current public claims')
+  }
   const {outstanding} = desk.snapshot()
   assert(Array.isArray(outstanding),'check the desk')
   const claims = [], other = new Set()

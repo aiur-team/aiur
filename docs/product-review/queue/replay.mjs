@@ -216,6 +216,16 @@ files['README.md']=md.join('\n')
 files['queue.json']=JSON.stringify(publicPage,null,2)+'\n'
 
 const path=process.argv[2]
+if (path) {
+  // A trial has one publisher. Check before writing even the human-readable files.
+  const planning = prior => {
+    assert(prior.mode === 'planning','pause planning updates while pickup is active or the mode is unknown')
+    if (prior.claims !== undefined) assert(Array.isArray(publicPage.claims),'refresh the public claim projection')
+  }
+  planning(JSON.parse(local('queue.json')))
+  try { planning(JSON.parse(readFileSync(join(path,'queue.json'),'utf8'))) }
+  catch (error) { if (error.code !== 'ENOENT') throw error }
+}
 for (const [name,contents] of Object.entries(files)) {
   if (path) { mkdirSync(path,{recursive:true});writeFileSync(join(path,name),contents) }
   else assert.equal(local(name),contents,'stale '+name)
