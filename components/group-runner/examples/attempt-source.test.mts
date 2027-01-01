@@ -1,0 +1,292 @@
+// node --test components/group-runner/examples/attempt-source.test.mts
+// Real: reservations and admissions in SQLite files, the page reader, the saved record in a third file, a second process, SIGKILL and Inbox.
+// Simulated: the owner's answers and its word about all records, access, lost replies, and the source name, because Inbox has none for attempts.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test, { type TestContext } from 'node:test'
+import { inbox } from '../../attention-inbox/src/inbox.ts'
+import { reserveAttempt } from '../src/attempt.ts'
+import type { AdmissionRefusal } from '../src/recovery.ts'
+import { sessionStore } from '../src/store.ts'
+import { beginPass, showOpenAttempts, type ListHost, type Page } from './attempt-attention.mts'
+import { readAttemptSource, type Place, type SourcePage } from './attempt-source.mts'
+
+const payload = { inputHash: 'input', revision: 'main-A', deadlineMs: 600_000, limitRef: 'limit-1' }
+const admittedOnly = 'Admitted, no confirmed start', unresolved = 'Start not resolved'
+const unfinished = 'the pass is not finished', moved = 'the records changed since the last pass', unvouched = 'the owner cannot vouch for the records', missing = 'earlier records are missing'
+type Owner = { history?: string, state: number, fromStart: boolean }
+const refused = (attempt: string): AdmissionRefusal => ({ ...payload, attempt, intentDigest: 'first', disposition: 'ProvenNonStart', nonStart: 'denied', requestRef: 'q', fenced: 'attempt' })
+
+/** What one process has: its own connections, and nothing that it remembers. The owner refused each start, except for a key with `open` in it. */
+export function processOf(dir: string, owner: () => Owner, opened: DatabaseSync[] = []) {
+  const [reservations, sessions, places] = ['attempts.db', 'sessions.db', 'place.db'].map((name, i) => { const db = new DatabaseSync(join(dir, name), { readOnly: i < 2 }); opened.push(db); return db })
+  const key = reservations.prepare('SELECT key FROM attempts WHERE attempt=?'), asked: string[] = []
+  const host: ListHost = { viewer: 'V', reservations, sessions, list: project => project === 'P', access: () => 'status', history: () => owner().history,
+    view: () => ({ state: String(owner().state), fromStart: owner().fromStart }), async lookup() { return undefined },
+    async refusal(attempt) { const name = String(key.get(attempt)?.key); asked.push(name); return name.includes('open') ? undefined : refused(attempt) } }
+  const place: Place = {
+    read: () => places.prepare('SELECT text FROM place').get()?.text as string | undefined,
+    replace: (before, after) => before === undefined ? places.prepare('INSERT INTO place SELECT 1, ? WHERE NOT EXISTS (SELECT 1 FROM place)').run(after).changes === 1
+      : places.prepare('UPDATE place SET text=? WHERE text=?').run(after, before).changes === 1,
+  }
+  return { host, place, asked }
+}
+
+function setup(t: TestContext, names: readonly string[]) {
+  const dir = mkdtempSync(join(tmpdir(), 'source-')), opened: DatabaseSync[] = [], ids = new Map<string, string>(), files = ['attempts.db', 'sessions.db'].map(name => join(dir, name))
+  t.after(() => { for (const db of opened) db.close(); rmSync(dir, { recursive: true, force: true }) })
+  const [attempts, sessions, places] = [...files, join(dir, 'place.db')].map(path => { const db = new DatabaseSync(path); db.exec('PRAGMA synchronous=OFF'); opened.push(db); return db })
+  sessionStore(sessions, 'create')
+  places.exec('CREATE TABLE place (id INTEGER PRIMARY KEY, text TEXT NOT NULL) STRICT')
+  const owner: Owner = { history: 'h1', state: 0, fromStart: true }
+  function admit(key: string, coordinated?: { work: string, generation: string, child: string }) {
+    const intent = { key, intentDigest: 'first', ...coordinated && { coordinated } }, made = reserveAttempt(intent, attempts)
+    assert.ok(typeof made === 'object')
+    const { attempt } = made
+    assert.ok(reserveAttempt(intent, attempts, { attempt, payload, ...coordinated && { grant: { ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true } } }))
+    ids.set(attempt, key)
+    owner.state++
+    return attempt
+  }
+  const gone = admit('first')
+  attempts.exec('DELETE FROM attempts')
+  ids.delete(gone)
+  for (const name of names) admit(name)
+  const { host, place, asked } = processOf(dir, () => owner, opened)
+  /** The rows that the real Inbox shows, with keys in place of attempts, and our gaps. `incidents` stands in for the missing source name. */
+  function show(read: () => SourcePage) {
+    const answer = read(), shown = inbox({ projects: ['P'], sources: ['incidents'], nowMs: 9, limit: 999 }, { incidents: project =>
+      typeof answer === 'string' ? answer : { ...answer, items: answer.items.map(item => ({ ...item, project, source: 'incidents' as const })) } })
+    if (shown === 'denied' || typeof answer === 'string') return answer
+    // Inbox has a gap exactly if this answer has one.
+    assert.deepEqual([shown.gaps.length > 0, answer.complete], [answer.gaps.length > 0, !answer.gaps.length])
+    return { rows: shown.rows.map(({ link }) => ids.get(link.object)).sort(), gaps: answer.gaps }
+  }
+  /** One call. It admits, starts and wakes nothing: both files of the Runner keep every byte. */
+  async function read(limit: number | undefined = 2, change: Partial<ListHost> = {}, saved: Partial<Place> = {}) {
+    const bytes = () => files.map(path => readFileSync(path, 'hex')), before = bytes(), state = owner.state
+    const reader = await readAttemptSource({ project: 'P', limit }, { ...host, ...change }, { ...place, ...saved })
+    if (state === owner.state) assert.deepEqual(bytes(), before)
+    return reader
+  }
+  /** One call in a process of its own. It knows only the files. */
+  function other(limit = 2, more = '') {
+    const code = `import { readAttemptSource } from ${JSON.stringify(import.meta.dirname + '/attempt-source.mts')}
+      import { processOf } from ${JSON.stringify(import.meta.filename)}
+      const { host, place } = processOf(${JSON.stringify(dir)}, () => (${JSON.stringify(owner)})); ${more}
+      process.stdout.write(JSON.stringify((await readAttemptSource({ project: 'P', limit: ${limit} }, host, place))()))`
+    const ran = spawnSync(process.execPath, ['--input-type=module-typescript', '-e', code], { encoding: 'utf8', env: { ...process.env, AIUR_SOURCE_CHILD: '1' } })
+    return { signal: ran.signal, shown: ran.status === 0 ? show(() => JSON.parse(ran.stdout)) : ran.stderr }
+  }
+  return { attempts, owner, host, place, asked, ids, admit, show, read, other, idOf: (key: string) => [...ids].find(([, name]) => name === key)![0],
+    look: async (limit?: number, change?: Partial<ListHost>, saved?: Partial<Place>) => show(await read(limit, change, saved)) }
+}
+const answer = (rows: string[], ...gaps: string[]) => ({ rows, gaps })
+
+// The second process imports this file too.
+if (!process.env.AIUR_SOURCE_CHILD) {
+test('an open start of the first page is still there after a restart, and the last page alone would be a false all clear', async t => {
+  const job = setup(t, ['a-open', 'b', 'c', 'd'])
+  assert.deepEqual(await job.look(), answer(['a-open'], unfinished))
+  // Control: a caller that saves only the mark and hands on the empty last page.
+  const pages: Page[] = [], put = (page: Page) => { pages.push(page); return undefined }
+  const first = await showOpenAttempts({ project: 'P', limit: 2, mark: beginPass('P', 'V').mark }, job.host, put)
+  assert.ok(typeof first === 'object' && first.next)
+  await showOpenAttempts({ project: 'P', limit: 2, mark: JSON.parse(JSON.stringify(first.next)) }, job.host, put)
+  assert.deepEqual(job.show(() => ({ complete: pages[1].complete, gaps: [], items: [] })), answer([]))
+  assert.deepEqual(job.other().shown, answer(['a-open']))
+  // Nothing was admitted since, so the finished answer holds while the next pass runs.
+  assert.deepEqual([job.other().shown, job.other().shown], [answer(['a-open']), answer(['a-open'])])
+})
+
+test('a pass in pieces ends like a whole one', async t => {
+  for (const [names, open] of [[[], []], [['a'], []], [['a-open', 'b'], ['a-open']], [[...Array.from({ length: 200 }, (_, i) => 'k' + String(i).padStart(3, '0')), 'open'], ['open']]] as const) {
+    const whole = setup(t, names), parts = setup(t, names)
+    assert.deepEqual(await whole.look(999), answer([...open]))
+    let seen = await parts.look(undefined), calls = 1
+    for (; typeof seen === 'object' && seen.gaps.length && calls < 150; seen = await parts.look(undefined)) { assert.deepEqual(seen.gaps, [unfinished]); calls++ }
+    assert.deepEqual([seen, calls], [answer([...open]), Math.max(1, Math.ceil(names.length / 2))], String(names.length))
+  }
+  // The ordinary limit is 200, so 201 records take two calls.
+  const job = setup(t, [...Array.from({ length: 200 }, (_, i) => 'k' + String(i).padStart(3, '0')), 'open']), standard = async () => job.show(await readAttemptSource({ project: 'P' }, job.host, job.place))
+  assert.deepEqual([await standard(), await standard()], [answer([], unfinished), answer(['open'])])
+})
+
+test('an earlier attempt is asked about again before it is shown, and a settled one leaves at once', async t => {
+  const job = setup(t, ['a-open', 'b', 'c', 'd', 'e'])
+  await job.look()
+  job.asked.length = 0
+  const settled = await job.look(2, { async refusal(attempt) { job.asked.push(job.ids.get(attempt)!); return refused(attempt) } })
+  assert.deepEqual([settled, job.asked], [answer([], unfinished), ['c', 'd', 'a-open']])
+  // It left the record too, so nobody asks again.
+  job.asked.length = 0
+  assert.deepEqual([await job.look(), job.asked], [answer([]), ['e']])
+  // The same for an attempt of the pass before, which the running one has not reached yet.
+  const late = setup(t, ['b', 'c', 'd', 'e', 'f-open'])
+  await late.look(9)
+  assert.deepEqual(await late.look(2, { refusal: async attempt => refused(attempt) }), answer([]))
+  late.asked.length = 0
+  assert.deepEqual([await late.look(), late.asked], [answer([]), ['d', 'e']])
+  // The text is the one of now.
+  const text = setup(t, ['a-open', 'b', 'c']), a = text.idOf('a-open'), page = async (change?: Partial<ListHost>) => { const now = (await text.read(2, change))(); return typeof now === 'string' ? now : now.items.map(({ object, revision, open, createdMs, status }) => [text.ids.get(object), revision, open, createdMs, status]) }
+  assert.deepEqual([await page(), await page({ async refusal(attempt) { if (attempt === a) throw Error('offline'); return refused(attempt) } })], [[['a-open', 1, true, null, admittedOnly]], [['a-open', 1, true, null, unresolved]]])
+})
+
+test('a killed process and a lost reply of the save cost one page at most', async t => {
+  const job = setup(t, ['a-open', 'b', 'c', 'd-open', 'e', 'f'])
+  await job.read()
+  const before = job.place.read()
+  const dead = job.other(2, "host.refusal = async () => { process.kill(process.pid, 'SIGKILL'); await new Promise(() => {}) }")
+  assert.deepEqual([dead.signal, job.place.read() === before], ['SIGKILL', true])
+  // The reply is lost, before or after the text was replaced. The answer of this call shows either way, and the next call goes on from what was saved.
+  for (const done of [false, true]) {
+    const seen = await job.look(2, {}, { replace(...texts) { if (done) assert.ok(job.place.replace(...texts)); throw Error('reply lost') } })
+    assert.deepEqual([seen, job.place.read() === before], [answer(['a-open', 'd-open'], unfinished), !done])
+  }
+  assert.deepEqual(job.other().shown, answer(['a-open', 'd-open']))
+})
+
+test('a late result never replaces a newer one', async t => {
+  const job = setup(t, ['b', 'c', 'd', 'e']), gate = Promise.withResolvers<void>()
+  await job.read()
+  // The slow call has read its page and waits. Another one finishes this pass, an attempt comes in, and a newer pass finds it.
+  const slow = job.read(2, { async refusal(attempt) { await gate.promise; return job.host.refusal(attempt) } })
+  assert.deepEqual(await job.look(), answer([]))
+  job.admit('a-open')
+  assert.deepEqual(await job.look(9), answer(['a-open']))
+  const saved = job.place.read()
+  gate.resolve()
+  // It shows what the newer one knows, and not its own empty answer.
+  assert.deepEqual([job.show(await slow), job.place.read() === saved], [answer(['a-open']), true])
+  // A late request that got no further still says so.
+  const none = new DatabaseSync(':memory:')
+  t.after(() => none.close())
+  const stuck = await job.look(9, { reservations: none }, { replace: () => false })
+  assert.deepEqual(stuck, answer(['a-open'], 'the records cannot be read'))
+  // Two calls begin at once without a record. One of them saves.
+  const both = setup(t, ['a-open', 'b', 'c'])
+  assert.deepEqual(await Promise.all([both.look(), both.look()]), [answer(['a-open'], unfinished), answer(['a-open'], unfinished)])
+  assert.deepEqual(await both.look(), answer(['a-open']))
+  // The newer record cannot be read.
+  let reads = 0
+  for (const read of [() => { throw Error('locked') }, () => 'damaged']) { reads = 0; assert.equal(await both.look(2, {}, { read: () => reads++ ? read() : 'older' }), 'unavailable') }
+})
+
+test('a new admission ends a complete answer at once', async t => {
+  const job = setup(t, ['b-open', 'c', 'd']), reader = await job.read(9)
+  assert.deepEqual(job.show(reader), answer(['b-open']))
+  job.admit('a-open')
+  assert.deepEqual([job.show(reader), await job.look(), await job.look()], [answer(['b-open'], moved), answer(['a-open', 'b-open'], moved, unfinished), answer(['a-open', 'b-open'])])
+})
+
+test('a passing gap is named now and repaired by a later pass', async t => {
+  const job = setup(t, ['a-open', 'b', 'c-open']), c = job.idOf('c-open')
+  assert.deepEqual(await job.look(9), answer(['a-open', 'c-open']))
+  // This request gets no further. Its page says so, and so does the answer, although the finished one still holds.
+  const none = new DatabaseSync(':memory:')
+  t.after(() => none.close())
+  assert.deepEqual(await job.look(9, { reservations: none }), answer(['a-open', 'c-open'], 'the records cannot be read'))
+  assert.deepEqual(await job.look(9), answer(['a-open', 'c-open']))
+  // A pass could not ask about c. Its end has a gap, and c stays from the pass before.
+  const offline: Partial<ListHost> = { access: (_, attempt) => { if (attempt === c) throw Error('offline'); return 'status' } }
+  assert.deepEqual([await job.look(9, offline), await job.look(2)], [answer(['a-open'], unvouched), answer(['a-open', 'c-open'], unvouched, unfinished)])
+  assert.deepEqual(await job.look(2), answer(['a-open', 'c-open']))
+  // A damaged record shows in the running pass already, also while the last answer had no gap.
+  job.attempts.exec("UPDATE attempts SET binding=binding||' ' WHERE key='b'")
+  assert.deepEqual([await job.look(2), await job.look(2)], [answer(['a-open', 'c-open'], 'a record is unreadable'), answer(['a-open', 'c-open'], 'a record is unreadable')])
+  job.attempts.exec("UPDATE attempts SET binding=trim(binding) WHERE key='b'")
+  assert.deepEqual(await job.look(9), answer(['a-open', 'c-open']))
+})
+
+test('a replaced history and a known loss stay visible with the old open attempt', async t => {
+  const job = setup(t, ['a-open', 'b', 'c-open', 'd'])
+  await job.read()
+  job.attempts.exec("DELETE FROM attempts WHERE key='a-open'")
+  Object.assign(job.owner, { history: 'h2', state: 9, fromStart: false })
+  const replaced = 'the history was replaced'
+  assert.deepEqual([await job.look(), await job.look()], [answer(['a-open', 'c-open'], replaced, missing, unfinished), answer(['a-open', 'c-open'], replaced, missing)])
+  // The next pass has one history only, but the loss stays, and so does the attempt that nobody can settle.
+  for (let i = 0; i < 2; i++) assert.deepEqual(await job.look(9), answer(['a-open', 'c-open'], missing))
+  // The owner accounts for everything again.
+  Object.assign(job.owner, { state: 10, fromStart: true })
+  assert.deepEqual(await job.look(9), answer(['c-open']))
+  // The name changes after the end of a pass, or the owner learns of a loss, or it cannot say.
+  for (const [change, gaps] of [[{ history: 'h3' }, [moved]], [{ fromStart: false }, [missing]]] as const) {
+    const other = setup(t, ['b']), reader = await other.read(9)
+    Object.assign(other.owner, change)
+    assert.deepEqual(other.show(reader), answer([], ...gaps))
+  }
+  const silent = await job.look(9, { history: () => undefined, view: () => undefined })
+  assert.deepEqual(silent, answer(['c-open'], unvouched, moved, unfinished))
+})
+
+test('access is asked again each time, also after it ended while no process ran', async t => {
+  const job = setup(t, ['a-open', 'b', 'c-open']), secret = job.idOf('a-open')
+  await job.read()
+  const only = (reply: () => unknown): Partial<ListHost> => ({ access: ((_: string, attempt: string) => attempt === secret ? reply() : 'status') as ListHost['access'] })
+  assert.deepEqual(await job.look(2, only(() => undefined)), answer(['c-open']))
+  // It ends between the read and the question of Inbox. A failed question is a gap.
+  let reply: () => unknown = () => 'result'
+  await job.look(9)
+  const reader = await job.read(9, only(() => reply()))
+  assert.deepEqual(job.show(reader), answer(['a-open', 'c-open']))
+  reply = () => undefined
+  assert.deepEqual(job.show(reader), answer(['c-open']))
+  for (reply of [() => { throw Error('offline') }, () => 'yes', () => Promise.resolve('status')]) assert.deepEqual(job.show(reader), answer(['c-open'], unvouched))
+  // The owner hears the generation of the claim too.
+  const scoped = setup(t, ['b']), calls: unknown[] = [], id = scoped.admit('open', { work: 'T', generation: '4', child: 'A' })
+  const asks = await scoped.read(9, { access(...call) { calls.push(call); return 'status' } })
+  calls.length = 0
+  assert.deepEqual([scoped.show(asks), calls], [answer(['open']), [['P', id, '4']]])
+  // Without the list there is no answer, whatever the record is like, and it stays as it is.
+  const saved = job.place.read(), broken = { read() { throw Error('locked') } }
+  for (const list of [() => false, () => { throw Error('offline') }]) for (const place of [{}, broken]) assert.equal(await job.look(2, { list }, place), 'forbidden')
+  let listed = true
+  assert.equal(await job.look(2, { list: () => listed, async refusal() { listed = false; return undefined } }), 'forbidden')
+  for (const place of [{}, broken]) {
+    listed = true
+    const late = await job.read(9, { list: () => listed }, { ...place, replace: () => { throw Error('lost') } })
+    listed = false
+    assert.equal(job.show(late), 'forbidden')
+  }
+  assert.equal(job.place.read(), saved)
+})
+
+test('a damaged record begins again, and the record of somebody else is never used or replaced', async t => {
+  const job = setup(t, ['a-open', 'b', 'c', 'd']), put = (text: string) => assert.ok(job.place.replace(job.place.read(), text))
+  await job.read()
+  const good = job.place.read()!
+  for (const bad of ['', '{}', good.slice(0, -1), good.slice(0, 64), good.replace('"open":[{', '"open":[],"x":[{')]) {
+    put(bad)
+    assert.deepEqual([await job.look(), await job.look()], [answer(['a-open'], unfinished), answer(['a-open'])], bad.slice(0, 20))
+  }
+  const mine = job.place.read()
+  assert.equal(await job.look(2, { viewer: 'W' }), 'unavailable')
+  const foreign = await readAttemptSource({ project: 'Q' }, { ...job.host, list: () => true }, job.place)
+  assert.deepEqual([foreign(), job.place.read() === mine], ['unavailable', true])
+  assert.equal(await job.look(2, {}, { read() { throw Error('locked') } }), 'unavailable')
+})
+
+test('the rows and the questions of one call stay within the limit', async t => {
+  const job = setup(t, ['a-open', 'b-open', 'c-open', 'd-open']), more = 'more open attempts than the limit'
+  for (const [rows, gaps, asked] of [[['a-open', 'b-open'], [unfinished], 2], [['c-open', 'd-open'], [more], 2], [['a-open', 'b-open'], [more], 2]] as const) {
+    job.asked.length = 0
+    const now = (await job.read(2))()
+    assert.ok(typeof now === 'object')
+    assert.deepEqual([now.items.map(({ object }) => job.ids.get(object)), now.gaps], [[...rows], [...gaps]])
+    assert.ok(job.asked.length <= asked, String(job.asked))
+  }
+  assert.deepEqual(await job.look(4), answer(['a-open', 'b-open', 'c-open', 'd-open']))
+  // Settled ones count as questions too.
+  const many = setup(t, ['a-open', 'b-open', 'c-open', 'd-open', 'e-open'])
+  await many.look(9)
+  many.asked.length = 0
+  assert.deepEqual(await many.look(1, { async refusal(attempt) { many.asked.push('x'); return refused(attempt) } }), answer([], more))
+  assert.equal(many.asked.length, 2)
+  await assert.rejects(job.read(0), /Invalid limit/)
+})
+}
