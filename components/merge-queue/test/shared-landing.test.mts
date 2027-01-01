@@ -285,3 +285,90 @@ test('a read that never returns delays credit, but every earlier claim is alread
   const lines = await q.observe(key => key === '40' ? landed(row(q.plan('40'))) : undefined)
   assert.deepEqual(states(lines), ['8 contested', '40 contested'])
 })
+
+/** Start a pass that reads 8 and then waits for 40 forever. Return once the answer for 8 has been handled. */
+async function interrupted(q: ReturnType<typeof queue>, read: (key: string) => Read) {
+  const asked = Promise.withResolvers<void>()
+  void q.observe(key => {
+    if (key === '8') return read(key)
+    asked.resolve()
+    return new Promise<Read>(() => {})
+  })
+  await asked.promise
+}
+
+test('an interrupted pass keeps a verified exit, so a later landing for it is contested in either order', async () => {
+  for (const firstRead of ['exit', 'landing']) for (const stopped of [true, false]) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    const exit = () => exited(q.plan('8')), landing = () => landed(row(q.plan('8')))
+    const [first, second] = firstRead === 'exit' ? [exit, landing] : [landing, exit]
+    if (stopped) await interrupted(q, first)
+    else await q.observe(key => key === '8' ? first() : undefined)
+    // 8 is finished in the completed pass. Then only another reader can still report its landing.
+    const lines = await q.observe(key => key === '8' || (!stopped && firstRead === 'exit') ? second() : undefined)
+    if (!stopped && firstRead === 'landing') {
+      assert.deepEqual(states(lines), ['8 landed', '40 queued'])
+      continue
+    }
+    const [line] = lines
+    assert.deepEqual([line.state, line.commit, line.followUp, line.contest?.exit?.reason],
+      ['contested', undefined, undefined, 'removed'], [firstRead, stopped].join())
+    assert.deepEqual(line.contest?.claims, [{ commit: 'S', keys: ['8'], members: [{ pr: 8, head: 'h8' }] }])
+    assert.deepEqual(states(await q.observe(() => undefined, [ask('retry', [8]), ask('5', [5])])),
+      ['8 contested', '40 queued', '5 queued', 'retry blocked'])
+  }
+})
+
+test('a saved exit changes nothing until a pass completes, and then needs no second read', async () => {
+  for (const next of ['missing', 'same exit', 'no result']) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    await interrupted(q, () => exited(q.plan('8')))
+    const saved = q.record().operations.get('8')!
+    assert.deepEqual([saved.settlement, saved.departure?.followUp.reason], [undefined, 'removed'])
+    // Another writer cannot take the pull request yet.
+    const blocked = await resumeQueue({ transact: q.store.transact }, { provider: 'other', atomic: true, enqueue: async () => undefined,
+      lookup: async () => undefined, landing: async () => undefined }, [])
+    assert.deepEqual(states(blocked), ['8 queued', '40 queued'])
+    assert.equal(blocked[0].followUp, undefined)
+    const lines = await q.observe(key => key !== '8' || next === 'missing' ? undefined
+      : next === 'same exit' ? exited(q.plan('8')) : { history: history('X'), mappings: [] }, [ask('again', [8])])
+    assert.deepEqual(states(lines), ['8 left', '40 queued', 'again queued'], next)
+    assert.equal(lines[0].followUp?.reason, 'removed')
+    await q.observe(() => undefined)
+    assert.deepEqual(states(await q.observe(key => key === 'again' ? landed(row(q.plan('again'), 'T')) : undefined)),
+      ['8 left', '40 queued', 'again landed'])
+  }
+})
+
+test('an interrupted exit cannot replace a partial result or a target association', async () => {
+  const q = queue()
+  await q.start(ask('8', [8, 9]), ask('40', [40]))
+  const part = () => landed(row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1)))
+  await interrupted(q, part)
+  await interrupted(q, () => exited(q.plan('8')))
+  assert.deepEqual(states(await q.observe(() => undefined)), ['8 queued', '40 queued'])
+  assert.deepEqual(states(await q.observe(key => key === '8' ? part() : undefined)), ['8 partial', '40 queued'])
+  await interrupted(q, () => exited(q.plan('8')))
+  assert.deepEqual(states(await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)), ['8 landed', '40 queued'])
+
+  // The exit came first this time. Another reader then finds the pull request on the target without landing evidence.
+  const held = queue()
+  await held.start(ask('8', [8]), ask('40', [40]))
+  await interrupted(held, () => exited(held.plan('8')))
+  const seen = row(held.plan('8'))
+  seen.test.result = 'cancelled'
+  assert.deepEqual(states(await held.observe(key => key === '40' ? landed(seen) : undefined)), ['8 queued', '40 queued'])
+  assert.deepEqual(states(await held.observe(() => undefined, [ask('again', [8])])), ['8 queued', '40 queued', 'again blocked'])
+})
+
+test('an exit with evidence for a changed group is not saved', async () => {
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40]))
+  for (const admissions of [[q.plan('8'), { ...q.plan('40'), proofRefs: ['replaced'] }], [q.plan('40')]]) {
+    await interrupted(q, () => ({ ...exited(q.plan('8')), admissions }))
+    assert.equal(q.record().operations.get('8')!.departure, undefined)
+    assert.deepEqual(states(await q.observe(() => undefined)), ['8 queued', '40 queued'])
+  }
+})

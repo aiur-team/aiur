@@ -235,6 +235,7 @@ test('SIZE-15, OPS-17 and LAND-02 recover each lost reply, recheck after landing
   for (const lost of ['8', '9']) await recover(join(dir, lost), lost)
   await recoverExit(join(dir, 'exit'))
   await shareSquash(dir)
+  await interruptExit(join(dir, 'interrupted'))
 })
 
 async function recoverExit(file) {
@@ -315,4 +316,37 @@ async function shareSquash(dir) {
     assert.deepEqual(await resume(['8', '9']), lines)
     assert.deepEqual(provider.sends, ['8', '9'])
   }
+}
+
+// An observer stops after it saved an exit. The landing that the next one reads closes no ticket.
+async function interruptExit(file) {
+  initialize(file, { operations: new Map() })
+  const provider = { entries: new Map(), sends: [], reads: [], current: second }
+  function resume(landing, next = []) {
+    const store = client(file, provider)
+    return resumeQueue(store, { ...store, landing }, next)
+  }
+  await resume(async () => undefined, [plan(first), plan(second)])
+  const waiting = Promise.withResolvers()
+  void resume(async request => {
+    if (request.key === '8') return { history: { repo, branch, tip: 'X', path: [{ parent: first.base, commit: 'X', tree: 'other' }] }, mappings: [],
+      exit: { request, tip: 'X', complete: true, active: [], open: true, removedWithoutLanding: true, reason: 'removed' } }
+    waiting.resolve()
+    return new Promise(() => {})
+  })
+  await waiting.promise
+  const [line] = await resume(async request => {
+    if (request.key !== '8') return
+    const { base, members } = request, commit = 'S', tree = 'tested', route = { kind: 'group', sha: 'group', entries: [request.entry] }
+    return { history: { repo, branch, tip: commit, path: [{ parent: base, commit, tree }] },
+      mappings: [{ test: { request, members, tree, route, authorized: true, result: 'success' },
+        association: { repo, branch, base, commit, route, members } }] }
+  })
+  assert.deepEqual([line.state, line.commit, line.followUp, line.contest.exit.reason], ['contested', undefined, undefined, 'removed'])
+  const saved = client(file, provider).transact(({ operations }) => operations.get('8'))
+  const ticket = tracker(saved.observation)
+  // The record holds no landing that a caller could pass on by mistake.
+  assert.notEqual(saved.settlement?.kind, 'landed')
+  if (line.state === 'landed') ticket.settle(saved.settlement)
+  assert.equal(ticket.writes(), 0)
 }

@@ -10,7 +10,7 @@ type Claim = { commit: string, keys: readonly string[], members: Submission['mem
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
   claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued.
-  departure?: Departure // An exit that contradicts a reported landing.
+  departure?: Departure // A verified exit that awaits the end of its pass, or that contradicts a reported landing.
 }
 
 /** Keep every original admission and its resolution together, including departed entries. */
@@ -123,9 +123,7 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
 }
 
 // A group read may have waited behind another observer. Check every saved approval under the same lock.
-function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
-  const { admissions } = read
-  if (!Array.isArray(admissions) || admissions.length < 2) return
+function savedGroup(operations: QueueRecord['operations'], original: Submission, admissions: readonly Submission[]) {
   const group = new Map<string, Operation>()
   for (const item of admissions) {
     const sibling = operations.get(item?.key)
@@ -134,8 +132,13 @@ function settleGroup(operations: QueueRecord['operations'], original: Submission
         item.repo !== original.repo || item.branch !== original.branch || item.base !== original.base) return
     group.set(item.key, sibling)
   }
-  const current = group.get(original.key)
-  if (!current) return
+  if (group.has(original.key)) return group
+}
+
+function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead, admissions: readonly Submission[]) {
+  const group = savedGroup(operations, original, admissions)
+  if (!group) return
+  const current = group.get(original.key)!
 
   // The host can retain group metadata on a departure. Its receipt covers only the named entry.
   if (read.exit) {
@@ -219,11 +222,20 @@ function rememberClaims(operations: QueueRecord['operations'], original: Submiss
   }
 }
 
-// A batch can lose its entry after part of it landed. Only a complete landing contradicts a later exit.
-function rememberExit(key: string, row: Operation, { original, read }: Seen) {
+// An association or a partial result holds an exit back. Only its owner can tell what happened to the rest.
+function mayLeave(row: Operation) {
+  const saved = resolution(row)
+  return !row.associatedAt && (!saved || (saved.kind === 'uncertain' && !saved.observed))
+}
+
+// Keep a verified exit apart from its outcome. It grants no follow-up and frees nothing before its pass is complete.
+function rememberExit(operations: QueueRecord['operations'], row: Operation, { original, read }: Seen) {
+  const { admissions } = read, { key } = original
   const whole = claimsOf(key, row).some(claim => claim.keys.includes(key) &&
     (claim.keys.length > 1 || same(claim.members, original.members)))
-  if (!whole || row.departure || resolution(row)?.kind === 'left') return
+  if (row.departure || resolution(row)?.kind === 'left' || (!whole && !mayLeave(row))) return
+  if (admissions !== undefined && !(Array.isArray(admissions) && (admissions.length > 1
+    ? savedGroup(operations, original, admissions) : admissions.every(a => same(a, original))))) return
   const result = confirmLanding(original, read)
   if (result.kind === 'left') row.departure = result
 }
@@ -232,7 +244,7 @@ function credit(operations: QueueRecord['operations'], current: Operation, { ori
   const { admissions } = read
   if (admissions !== undefined) {
     if (!Array.isArray(admissions)) return
-    if (admissions.length > 1) return settleGroup(operations, original, read)
+    if (admissions.length > 1) return settleGroup(operations, original, read, admissions)
     if (admissions.length === 1 && !same(admissions[0], original)) return
   }
   const result = confirmLanding(original, read, resolution(current))
@@ -247,20 +259,27 @@ function unchanged(operations: QueueRecord['operations'], { original, observatio
 // Save each report as it arrives. A later read that hangs cannot lose it.
 function remember(store: QueueStore, item: Seen) {
   store.transact(({ operations }) => {
-    if (!unchanged(operations, item)) return
+    const row = unchanged(operations, item)
+    if (!row) return
     rememberClaims(operations, item.original, item.read)
     rememberMembership(operations, item.original, item.read)
+    rememberExit(operations, row, item)
   })
 }
 
-// Credit only after every read has reported. Otherwise the first read would win.
-function settle(store: QueueStore, seen: readonly Seen[]) {
+// Decide only after every read has reported. Otherwise the first read would win.
+function settle(store: QueueStore, provider: string, seen: readonly Seen[]) {
   store.transact(({ operations }) => {
     const current = seen.flatMap(item => {
       const row = unchanged(operations, item)
       return row ? [{ item, row }] : []
     })
-    for (const { item, row } of current) rememberExit(item.original.key, row, item)
+    // An earlier pass may have stopped after it saved an exit.
+    for (const row of operations.values()) {
+      if (!row.departure || !mayLeave(row) || row.observation.intent.provider !== provider) continue
+      row.settlement = row.departure
+      delete row.departure
+    }
     const contested = contests(operations)
     for (const { item, row } of current)
       if (!settled(row) && !contested.has(item.original.key)) credit(operations, row, item)
@@ -300,7 +319,7 @@ export async function resumeQueue(store: QueueStore, host: QueueHost, next: read
     remember(store, read)
     seen.push(read)
   }
-  if (seen.length) settle(store, seen)
+  if (seen.length || known.some(([, row]) => row.departure && !settled(row))) settle(store, host.provider, seen)
   const refused: QueueLine[] = []
   for (const request of requests) {
     const answer = await enqueueReviewed(request, writer(store, host, request))
