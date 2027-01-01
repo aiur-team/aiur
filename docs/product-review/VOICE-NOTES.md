@@ -2,6 +2,8 @@
 
 [Return to the voice guide](VOICE.md) · [Current handoff][lead] · [Current planning page][current] · [Project coordination][broad] · [OGM coordination][ogmfallback]
 
+**[Read the January 1 evening update first](VOICE-UPDATE.md)** for the latest counts, operator study and game decision. The dated evidence below preserves the earlier comparison.
+
 **How to use these notes.** Start from the owner’s question. Give the smallest example that would settle it. If challenged, cite the linked record and its date. The January 1 snapshot is reproducible even after the working branch moves. Recheck the live ticket, actual base, claim and PR before saying something can start. A status here never grants a worker any rights.
 
 ## What can proceed in parallel

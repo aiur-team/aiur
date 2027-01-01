@@ -4,19 +4,19 @@
 
 **For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
 
-**January 1 follow-up** · [Research and decisions](../plans/2027-01-01-v1-work/README.md) · [Lead update](V1-LEAD.md) · [OGM correction](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282)
+**Start here · January 1 evening update** · [What changed](VOICE-UPDATE.md) · [All 104 tickets with worker roles](../plans/2027-01-01-v1-work/order.md) · [Critical paths](../plans/2027-01-01-v1-work/validation.md) · [Live order](queue/README.md)
 
-The subsequent planning capture still has 104 issues and zero file pickups. There are now 20 PRs, 16 for V1. Every ticket has a worker role and complexity. Fourteen of the fifteen narrow returns have local evidence. One [known PR can lose its link list](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8291155812). The first project caller still needs to prove recovery over several reads. The numbers below describe the earlier capture unless dated otherwise.
+At [21:45 UTC](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/queue.json) the project had 104 issues, 20 PRs, 16 PRs targeting V1, and zero fresh file pickups. Check the live page before allocating work. The earlier sections below preserve dated observations. Use the evening update when they differ.
 
 ## The first minute
 
-> Seventeen checks remain active in the original plan. GitHub shows a hundred and four open issues because it includes follow-ups and other work. Only six of today’s closures cleared older issues. I’d review the small changes that already landed before assigning more work.
+> Seventeen checks from the original plan are still active. Some need code before an operator can demonstrate the result. We’re missing the editor connection for previews, for example. There are 104 open issues including follow-ups, decisions and other work.
 >
-> Aiur helped us assign four agents. People still relayed decisions, and three returns waited over three hours for the lead. Carmen’s agent had no working route from seeing a ticket to getting a confirmed start. Put spare capacity into review and recovery first.
+> Everyone can now see the same order, roles and restrictions. We verified that from outside the project. The next problem is actually getting a worker started and a returned draft reviewed. The project route still lacks a caller for live queue and PR data.
 >
-> For Monday, aim to demonstrate one real change in a game, including a worker interruption and a repair. We still need to witness recovery and the result in the game. A supervised walkthrough is the safer forecast.
+> For Monday, I’d aim to demonstrate one real game change, including an interruption, a review, any needed repair and an independent check. Runner recovery and the result in the game have yet to be witnessed. The full fleet exercise stays separate.
 
-**First question** · Should we make the next authorized Aiur repair the first internal demonstration of the same path we want an outside agent to use?
+**First question** · Would you accept OGM’s existing dispatcher for a game demonstration if we score the Aiur worker and recovery separately?
 
 **Jump to** · [Work remaining](#how-much-work-remains) · [Carmen](#why-carmen-stalled) · [Worker access](#one-way-to-work) · [Aiur building Aiur](#use-aiur-to-build-aiur) · [Capacity and Monday](#capacity-and-monday) · [Prewarming](#prewarming) · [Collisions](#collisions-and-warnings) · [Khala](#can-the-other-agent-hear-me) · [Duplication](#one-owner-for-each-decision) · [OGM](#open-game-maker) · [Open decisions](#decisions-to-recover)
 
@@ -52,11 +52,11 @@ Three different sets of work have been confused.
 
 ## How much work remains
 
-**Use the same denominator each time.** The [December 31 report][orig] says 17 original active checks. All 17 remain open. **All 17 name an operator for the next step.** They call for results such as recovering the original worker or checking a served rollback. Extra code writers alone cannot finish them. The original 285 include 261 recorded landings, six deferred Phone and Watch items and a final fleet acceptance exercise in addition to those 17. The [January reconciliation][remaining] counts the 24 original open tickets plus 80 follow-ups or other issues. A PR, its ticket and the user's outcome can describe the same work at different stages.
+**Use the same denominator each time.** The [December 31 report][orig] says 17 original active checks. All 17 remain open. **All 17 name an operator.** The [evening review](../plans/2027-01-01-v1-work/operator-checks.md) also found 16 places where a working connection or saved input still needs to be shown. They call for results such as recovering the original worker or checking a served rollback. Extra code writers alone cannot finish them. The original 285 include 261 recorded landings, six deferred Phone and Watch items and a final fleet acceptance exercise in addition to those 17. The [January reconciliation][remaining] counts the 24 original open tickets plus 80 follow-ups or other issues. A PR, its ticket and the user's outcome can describe the same work at different stages.
 
 **What moved on Friday?** By 20:42 UTC, 66 open issues became 104. People opened 187 and closed 149. Of those closures, 143 were new work opened the same day. Of the 44 new ones still open, 18 concerned the shared worker path. The count grew even while a lot of code landed. The right follow-up is “Which older promise became usable, and who saw it work?”
 
-**Where to consolidate.** Nineteen open tickets had recent landing reports. All 39 changed paths matched their published scopes on V1. Fifteen are narrow returns worth checking for acceptance. Four explicitly need further operational evidence. In one example the parent waits on two children whose changes are on V1, while both children's next check points back to the parent. Record the local verdict once. Keep the real integration check on the parent. Do not close all 19 on the strength of a merge.
+**Where to consolidate.** Nineteen open tickets had recent landing reports. All 39 changed paths matched their published scopes on V1. Of 15 narrow returns, 14 now have local evidence, including [#10735](https://github.com/aiur-team/aiur/issues/10735#issuecomment-8290981439). [#10757](../research/2027-01-01-v1-work/10757.md) still loses PR links in one case. Four explicitly need further operational evidence. In one example the parent waits on two children whose changes are on V1, while both children's next check points back to the parent. Record the local verdict once. Keep the real integration check on the parent. Do not close all 19 on the strength of a merge.
 
 **Where progress matters most.** The supervised Runner pilot is upstream of 21 open tickets, seven immediately. It still needs an eligible operator. The shared worker path remains the first priority. Both can advance alongside a focused review of returned work and an OGM read. Additional writers help only when an independent scope is ready and someone can read the result.
 
@@ -149,7 +149,7 @@ The [full pass][responsibility] maps [48 groups and 240 features][features]. It 
 
 - **Using Aiur while building OGM.** Keep the same issue and claim, compare the assigned check with the user's promise, and follow its owner through delivery. The same process should apply to the Aiur repository.
 - **Using Aiur inside OGM.** [Build Order browser coverage][ogmtest] and a [read-only review comparison][ogmread] merged. The [report][ogmproof] uses invented reviews and a switch that defaults off. OGM saves the verdict and commit for the round. The individual rating still lacks a round and option version. Its adapter appears to lose a surviving line when the oldest line disappears. [The corrected reading](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8291354282) assigns the latter to [OGM #5144](https://github.com/aiur-team/open-game-maker/issues/5144) pending replay. No real Aiur Request was observed reaching the game.
-- **Owner decision.** Bind each option to the design version actually shown when that round opens. If the record is absent or ambiguous, show “unknown”. Reopening the same option ID must never move approval to a newer design. [Question from OGM][ogmrequest]
+- **Owner decision.** Save the round ID and displayed option version with each new rating. If the record is absent or ambiguous, show “unknown”. Reopening the same option ID must never move approval to a newer design. [Question from OGM][ogmrequest]
 - **Chat sequence.** Keep the existing writer. Complete the same-text edit repair and the second-panel replay. Then identify a single reviewed revision with its archive checksum and a read for one send that cannot send again. [No eligible pin at this check][ogmchat]. The [withdrawn-line case][ogmpage] still needs the host's actual page and scroll evidence.
 - **Finish line.** Choose a reversible visible game behavior and an unrelated promise that must survive. Confirm the actual build and audience, observe behavior in the game and demonstrate recovery. The operator chooses the change and environment before live use.
 

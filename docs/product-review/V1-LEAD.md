@@ -1,12 +1,12 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 21:37 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 1, 2027 at 22:13 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
 ## January 1, 2027 · Research and order .136
 
-[Delivery research](../plans/2027-01-01-v1-work/README.md) · [Open decisions](../plans/2027-01-01-v1-work/questions-or-commands.md) · [Contributing](queue/PICKUP.md) · [Voice guide](VOICE.md)
+[Delivery research](../plans/2027-01-01-v1-work/README.md) · [Open decisions](../plans/2027-01-01-v1-work/questions-or-commands.md) · [Contributing](queue/PICKUP.md) · [Voice guide](VOICE.md) · [Evening decisions](VOICE-UPDATE.md) · [All 17 operator checks](../plans/2027-01-01-v1-work/operator-checks.md)
 
 **104 open issues, 20 open PRs, 0 new file pickups.** At the planning capture all 104 tickets had a verified priority, feature, lane, complexity and worker role. Their shared position and seven waves stayed unchanged. The two sides use one desk. Keep the reservation on [#10559](https://github.com/aiur-team/aiur/issues/10559) until PC returns it. No restart or outside trial. A label supplies no permission.
 

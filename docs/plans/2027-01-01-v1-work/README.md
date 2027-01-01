@@ -1,8 +1,8 @@
 # V1 delivery research
 
-**January 1, 2027 · 98 of 104 research notes · Research in progress**
+**January 1, 2027 · 104 studies · Cross-checking worker instructions**
 
-[All 104 roles and priorities](order.md) · [Waves and capacity](validation.md) · [Graph](graph.json)
+[All 104 roles and priorities](order.md) · [Waves and capacity](validation.md) · [Graph](graph.json) · [Operator checks](operator-checks.md) · [Voice update](../../product-review/VOICE-UPDATE.md)
 
 [Requirements](requirements.md) · [Decisions](decisions.md) · [Owner questions](questions-or-commands.md) · [Shared order](../../product-review/queue/README.md) · [Contributor guide](../../product-review/queue/PICKUP.md)
 
@@ -129,16 +129,22 @@ Each of the 104 issues belongs to one of the following 14 areas. Use the [curren
 | 85 | [#9183](https://github.com/aiur-team/aiur/issues/9183) | [Run Snapshots](../../research/2027-01-01-v1-work/9183.md) | review | 2 |
 | 86 | [#9187](https://github.com/aiur-team/aiur/issues/9187) | [Analytics](../../research/2027-01-01-v1-work/9187.md) | review | 2 |
 | 87 | [#9210](https://github.com/aiur-team/aiur/issues/9210) | [Fleet View](../../research/2027-01-01-v1-work/9210.md) | review | 3 |
+| 88 | [#9318](https://github.com/aiur-team/aiur/issues/9318) | [Phone brief](../../research/2027-01-01-v1-work/9318.md) | design | 1 |
+| 89 | [#9321](https://github.com/aiur-team/aiur/issues/9321) | [Watch brief](../../research/2027-01-01-v1-work/9321.md) | design | 1 |
 | 90 | [#9354](https://github.com/aiur-team/aiur/issues/9354) | [Provider option](../../research/2027-01-01-v1-work/9354.md) | research | 3 |
 | 91 | [#9820](https://github.com/aiur-team/aiur/issues/9820) | [V0 Listener CI](../../research/2027-01-01-v1-work/9820.md) | research | 2 |
 | 92 | [#10107](https://github.com/aiur-team/aiur/issues/10107) | [V0 lifecycle CI](../../research/2027-01-01-v1-work/10107.md) | research | 2 |
 | 93 | [#10133](https://github.com/aiur-team/aiur/issues/10133) | [Design export](../../research/2027-01-01-v1-work/10133.md) | design | 2 |
+| 94 | [#9319](https://github.com/aiur-team/aiur/issues/9319) | [Phone resume](../../research/2027-01-01-v1-work/9319.md) | review | 2 |
+| 95 | [#9322](https://github.com/aiur-team/aiur/issues/9322) | [Watch replay](../../research/2027-01-01-v1-work/9322.md) | design | 1 |
 | 96 | [#9258](https://github.com/aiur-team/aiur/issues/9258) | [Transcripts](../../research/2027-01-01-v1-work/9258.md) | review | 2 |
 | 97 | [#9278](https://github.com/aiur-team/aiur/issues/9278) | [Release Manager](../../research/2027-01-01-v1-work/9278.md) | review | 2 |
 | 98 | [#9282](https://github.com/aiur-team/aiur/issues/9282) | [Activity Board](../../research/2027-01-01-v1-work/9282.md) | review | 3 |
 | 99 | [#9301](https://github.com/aiur-team/aiur/issues/9301) | [Editor preview](../../research/2027-01-01-v1-work/9301.md) | review | 3 |
 | 100 | [#9314](https://github.com/aiur-team/aiur/issues/9314) | [Device Pairing](../../research/2027-01-01-v1-work/9314.md) | review | 3 |
 | 101 | [#9317](https://github.com/aiur-team/aiur/issues/9317) | [Push Relay](../../research/2027-01-01-v1-work/9317.md) | review | 3 |
+| 102 | [#9320](https://github.com/aiur-team/aiur/issues/9320) | [Phone browser](../../research/2027-01-01-v1-work/9320.md) | review | 2 |
+| 103 | [#9323](https://github.com/aiur-team/aiur/issues/9323) | [Watch comparison](../../research/2027-01-01-v1-work/9323.md) | review | 2 |
 | 104 | [#9343](https://github.com/aiur-team/aiur/issues/9343) | [Fleet acceptance](../../research/2027-01-01-v1-work/9343.md) | lead | 3 |
 
 Worker roles and sizes are planning estimates. One is a localized change and five is an outcome across systems. A role identifies the kind of help needed. The actual evidence owner, permission and equipment are separate. See the holds on the shared page before taking any action.
