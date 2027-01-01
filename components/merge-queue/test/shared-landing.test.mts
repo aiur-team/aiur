@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deserialize, serialize } from 'node:v8'
+import { brotliDecompressSync } from 'node:zlib'
 import type { ReviewRequest } from '../src/enqueue.ts'
 import type { LandingRead, Mapping, Submission } from '../src/observe-landing.ts'
 import { resumeQueue, type QueueHost, type QueueLine, type QueueRecord, type QueueStore } from '../src/resume.ts'
@@ -23,8 +24,8 @@ function ask(key: string, prs: readonly number[], { base = 'M', generation = 1, 
 }
 
 /** One durable record, one provider, and the exact requests that it accepted. `observe` gives each open request its own read. */
-function queue() {
-  let saved = serialize({ operations: new Map() } satisfies QueueRecord)
+function queue(given?: Uint8Array) {
+  let saved = given ?? serialize({ operations: new Map() } satisfies QueueRecord)
   const store: QueueStore = { transact(decide) {
     const record = deserialize(saved) as QueueRecord, result = decide(record)
     saved = serialize(record)
@@ -231,6 +232,216 @@ test('finished history is never read from the host again, and one saved before c
   old.operations.set('new', { ...operations.get('new')!, claims: undefined })
   const upgraded = await resumeQueue(store, { ...quiet, landing: async () => landed(row(q.plan('new'), 'S-cold3')) }, [])
   assert.deepEqual(states(upgraded).filter(line => !line.endsWith('landed')), ['cold3 contested', 'cold4 contested', 'new contested'])
+})
+
+/** The record as an older version left it: receipts, but neither claims nor the members that a commit names. */
+function older(q: ReturnType<typeof queue>) {
+  q.store.transact(({ operations }) => { for (const row of operations.values()) { delete row.claims; delete row.associated } })
+}
+
+test('two receipts from before claims were kept are contested once independent rows for their commit are reported, as in a fresh record', async () => {
+  type Plan = (key: string) => Submission
+  const single = (...keys: string[]) => (plan: Plan) => landed(...keys.map(key => row(plan(key))))
+  const rounds: [string, ((plan: Plan) => Read)[]][] = [
+    ['together', [single('8', '9')]], ['together, other order', [single('9', '8')]], ['8 first', [single('8'), single('9')]], ['9 first', [single('9'), single('8')]],
+    ['repeated', [single('8', '9'), single('8', '9')]], ['one of them twice', [single('8'), single('8'), single('9')]],
+  ]
+  for (const old of [true, false]) for (const [name, reads] of rounds) {
+    const q = queue(), label = name + (old ? ', old' : ', fresh')
+    await q.start(ask('8', [8]), ask('9', [9]), ask('40', [40]))
+    if (old) {
+      await q.observe(key => key === '40' ? undefined : joined([q.plan('8'), q.plan('9')]))
+      older(q)
+    }
+    for (const [i, read] of reads.entries()) {
+      const lines = await q.observe(key => key === '40' ? read(q.plan) : undefined)
+      // One independent row can still be a part of the old batch. The second one cannot.
+      if (old && i < reads.length - 1 && name !== 'repeated') assert.deepEqual(states(lines), ['8 landed', '9 landed', '40 queued'], label)
+      else if (old || i === reads.length - 1) assert.deepEqual(states(lines), ['8 contested', '9 contested', '40 queued'], label)
+    }
+    const saved = q.record(), lines = await q.observe(() => undefined, [ask('8b', [8]), ask('9b', [9]), ask('50', [50])])
+    assert.deepEqual(states(lines), ['8 contested', '9 contested', '40 queued', '50 queued', '8b blocked', '9b blocked'], label)
+    assert.ok(lines.every(({ commit }) => !commit), label)
+    // The same report after another restart adds nothing, and nothing is sent twice.
+    await q.observe(key => key === '40' ? reads[0](q.plan) : undefined, [ask('8c', [8]), ask('9c', [9])])
+    for (const key of ['8', '9']) assert.deepEqual(q.record().operations.get(key), saved.operations.get(key), label)
+    assert.deepEqual(q.sent, ['8', '9', '40', '50'], label)
+  }
+})
+
+test('old receipts for one commit stand until a report disagrees, and a report of the whole batch agrees with them', async () => {
+  type Step = (q: ReturnType<typeof queue>) => Read
+  const nothing: Step = () => undefined, batch: Step = q => joined([q.plan('8'), q.plan('9')]), one: Step = q => landed(row(q.plan('8')))
+  // A request that this record does not have landed as another commit. That says nothing about the commit of the old receipts.
+  const foreign: Step = q => landed(row({ ...q.plan('8'), key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }, 'U'))
+  const stranger: Step = q => landed(row({ ...q.plan('8'), key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }))
+  const cases: [string, Step[], string][] = [
+    ['receipts alone', [nothing, nothing], 'landed'], ['the batch', [batch], 'landed'], ['the batch twice', [batch, batch], 'landed'],
+    ['another commit', [foreign, foreign], 'landed'], ['one row, then the batch', [one, batch], 'landed'], ['the batch, then one row', [batch, one], 'landed'],
+    ['one row', [one, one, foreign], 'landed'], ['a batch without 9', [q => joined([q.plan('8'), { ...q.plan('8'), key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }])], 'contested'], ['a request outside this record', [stranger], 'contested'],
+  ]
+  for (const [name, steps, state] of cases) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('9', [9]), ask('40', [40]))
+    await q.observe(key => key === '40' ? undefined : joined([q.plan('8'), q.plan('9')]))
+    older(q)
+    for (const step of steps) await q.observe(key => key === '40' ? step(q) : undefined)
+    const lines = await q.observe(() => undefined, [ask('50', [50])])
+    assert.deepEqual(states(lines), ['8 ' + state, '9 ' + state, '40 queued', '50 queued'], name)
+    // Only a report is saved as one.
+    if (state === 'landed') for (const key of ['8', '9']) assert.equal('claims' in q.record().operations.get(key)!, steps.includes(batch) || (key === '8' && steps.includes(one)), name + key)
+  }
+  // The same foreign report reaches the row of an old partial receipt. It does not turn that receipt into a report.
+  const q = queue()
+  await q.start(ask('8', [8]), ask('40', [40, 41]))
+  await q.observe(key => landed(key === '8' ? row(q.plan('8')) : row(q.plan('40'), 'V', q.plan('40').members.slice(0, 1))))
+  older(q)
+  q.store.transact(({ operations }) => {
+    const receipt = operations.get('8')!.settlement!
+    assert.ok('commit' in receipt)
+    operations.get('8')!.settlement = { ...receipt, commit: 'V' }
+  })
+  for (let i = 0; i < 2; i++) assert.deepEqual(states(await q.observe(() => foreign(q))), ['8 landed', '40 partial'])
+  const part = () => landed(row(q.plan('40'), 'V', q.plan('40').members.slice(0, 1)))
+  assert.deepEqual(states(await q.observe(() => landed(row(q.plan('8'), 'V')))), ['8 landed', '40 partial'])
+  assert.deepEqual(states(await q.observe(part)), ['8 contested', '40 contested'])
+})
+
+test('two of three old receipts reported on their own leave no credit for the third, in any order', async () => {
+  for (const order of orders(['8', '9', 'nothing'])) for (const reopened of [false, true]) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('9', [9]), ask('10', [10]), ask('40', [40]))
+    await q.observe(key => key === '40' ? undefined : joined([q.plan('8'), q.plan('9'), q.plan('10')]))
+    older(q)
+    const seen = new Set<string>()
+    let lines: QueueLine[] = []
+    for (const step of order) {
+      lines = await q.observe(key => key === '40' && step !== 'nothing' ? landed(row(q.plan(step))) : undefined)
+      if (step !== 'nothing') seen.add(step)
+      const state = seen.size === 2 ? 'contested' : 'landed'
+      assert.deepEqual(states(lines), ['8 ' + state, '9 ' + state, '10 ' + state, '40 queued'], order.join())
+      if (reopened) await q.observe(() => undefined)
+    }
+    // Nobody reported 10. It waits because its commit is in doubt, and its receipt does not become a report.
+    assert.deepEqual([...q.record().operations].filter(([, { claims }]) => claims).map(([key]) => key), ['8', '9'])
+    // The whole batch settles it for all three.
+    assert.deepEqual(states(await q.observe(key => key === '40' ? joined([q.plan('8'), q.plan('9'), q.plan('10')]) : undefined)), ['8 landed', '9 landed', '10 landed', '40 queued'])
+  }
+  // A reported batch that leaves one out disagrees with the old receipt of that one.
+  const q = queue()
+  await q.start(ask('8', [8]), ask('9', [9]), ask('10', [10]), ask('40', [40]))
+  await q.observe(key => key === '40' ? undefined : joined([q.plan('8'), q.plan('9'), q.plan('10')]))
+  older(q)
+  assert.deepEqual(states(await q.observe(key => key === '40' ? joined([q.plan('8'), q.plan('10')]) : undefined)), ['8 contested', '9 contested', '10 contested', '40 queued'])
+})
+
+test('a report of more than an old partial or uncertain result contests the other old receipts, also in a journal that already has it', async () => {
+  for (const kind of ['partial', 'uncertain']) for (const before of ['nothing', 'the same again', '8 alone', 'saved by an older version']) {
+    const q = queue(), label = kind + ', ' + before
+    await q.start(ask('8', [8]), ask('9', [9]), ask('P', [40, 41]), ask('70', [70]))
+    const plan = q.plan('P'), part = row(plan, 'S', plan.members.slice(0, 1))
+    if (kind === 'uncertain') part.test.result = 'cancelled'
+    // Older versions credited each receipt without comparing it with the others.
+    const alone = queue()
+    await alone.start(ask('P', [40, 41]))
+    await alone.observe(() => landed(part))
+    await q.observe(key => key === '8' || key === '9' ? joined([q.plan('8'), q.plan('9')]) : undefined)
+    q.store.transact(({ operations }) => { operations.get('P')!.settlement = alone.record().operations.get('P')!.settlement })
+    older(q)
+    const P = kind === 'partial' ? 'P partial' : 'P queued', report = (...mappings: Mapping[]) => q.observe(key => key === '70' ? landed(...mappings) : undefined)
+    assert.deepEqual(states(await q.observe(() => undefined)), ['8 landed', '9 landed', P, '70 queued'], label)
+    if (before === 'the same again') for (let i = 0; i < 2; i++) assert.deepEqual(states(await report(part)), ['8 landed', '9 landed', P, '70 queued'], label)
+    if (before === '8 alone') assert.deepEqual(states(await report(row(q.plan('8')))), ['8 landed', '9 landed', P, '70 queued'], label)
+    // That version saved what the receipt implies beside the report.
+    if (before === 'saved by an older version') q.store.transact(({ operations }) => {
+      const claim = (members: Members) => ({ commit: 'S', keys: ['P'], members })
+      operations.get('P')!.claims = [...kind === 'partial' ? [claim(plan.members.slice(0, 1))] : [], claim(plan.members)]
+    })
+    else await report(row(plan))
+    const lines = await q.observe(() => undefined, [ask('8b', [8]), ask('50', [50])])
+    assert.deepEqual(states(lines), ['8 contested', '9 contested', 'P contested', '70 queued', '50 queued', '8b blocked'], label)
+    assert.deepEqual(q.sent, ['8', '9', 'P', '70', '50'], label)
+  }
+})
+
+/**
+ * Saved records, written by the real sources: first by the parent of #10450, which kept no claims, then by v1 at f9ffa457.
+ * 8 and 9 landed as S, and P has a partial receipt for S, with 40 of 40 and 41. Packed, and read as the same bytes.
+ */
+const journals = {
+  /** Only the receipts. */
+  receipts: 'G0MTABwHdmsO1ntZMTF4DUotslf2HyLUqfXDEtihvb0EX0YZ5iDJAZSbw6GEaPV/+/9/707H64tG+DeW8f+7MbYN2uu+1gAJwwVcFCiEUySoUUyJ+C8OtwxErD16xjFnLr+GS0dd+J4jB60NuMQ58SJ8Npg4Dj6FSWo2obQWU+LN8ZuL1mbB5qGJ4I6snNXkM8BIZj4Fjbxg9iCC6gZoZLxo+DfRbLKozbp0ranUAwenrdSR7mBKKLqhQm4oUh78aoXaoi2BVZolEo1KPGGxCmvmM3BQXDdEx4eZvTklGj0fD8aofPEXkIXhT7O52d5rJlatMXdTXCMBpo81zWrBQxD40BS/tantd9NO603BIAaij3T6meUTWkJ0L5GqXhSBHyMYSayCjb2pWhe9WAUFrE6DvUu54sc2+WEuvGMtnuT88aGjdTii/l6EsY/CuND3gzF5z/H1w66YsIOV70F9kdvweq1mDPaYHA5nHHT8g0kZCoZVJRtmj7aWyqDS7PqmwwjvBZz9xhdErVmLETF3AxFze1ANWBujMyycLdPPaoXl5OvepW44pz6bFU/OLdSpxzmITe9Tksq3Oo3SqoZrNGKq+0PoTztoAlF1uYFAjS1e9KJuLgXm0E9f8FJNvf9Rpq/VfGBRVi4wi/G9DbEfXJM8gbb4340aln8nNSzPmqJ1+PyTn4galqfQl1ajrx9LDcuzrHSuKezPxZpOtPaPsnt6uOh3D7ZD7BF45/0UyXDROx0ZLmLtCPEU+kbRoCJfpDVq2fspD4SMIjK8FewtiOcuvS1yA8q2tdUT5AAL+vaDWIMXFeaGlXdAbfis9t3i8md1lesn8Le66St5AA==',
+  /** P read that a request outside the record landed as U. v1 showed 8, 9 and P as contested. */
+  other: 'G74TACyPN6YaBsrQGnzVfNBDwWRqaqFVi+yV/YeA5rZ96diFgugzzOZoFdNvkbcvr5kE9ADqXBv8GDV+yo8LeS7kMwcHCmwLRT3j+C7o/3/vTr5EI2xjGY89bNAcb93fGpSF4QIuChQ+tkTSUU460V91cCFk4icvduZGg3NRCz+6EIfVD8vpnISAPhtsHEcmNqmlIa6zmLItl99yf2uSbEGGEfqRzY+ZIE3JoglaXvWoCEHoRhnKhKD5d+Fxe80eW2a2ROrJBd1X1wtxid5BxQBCKIBAqmCuQWigvzfWVZhlh4YqmaEGq3qmUwjcAKJOmObs3Tu+2CmvWFf5MixgAcYwzd1i+2g5lLPF83KnayTK6ljPY6YtzUdN06c2Dbi7b1YtRQZTIFK/3s02JLQO3+YA1RBEEKEpmBzKgk23VK2bvLggBSxOeO/mXBnaNvnR3PiKtcywzp8hdG4dUuIfAhqHKRpXq6lYr3tOb7WciklcUOUHQRf1RwNeqzkTm5GHZI6Dth/PFCIxXJRsgnM6OSeNKnDmP4UxvhZwdotfELXmKo6YcoelWEAZqwFrg57DxtmK/aQUNhLNyQjOOfNdiesa6lz1s4HVPmtSDVInsEoVGSPKVKMhoGkHTSBXKoclFDN4qRvU3ByYl6++MEA19f6jzPBqeceiYRxgX+dbGyY9uCWUMCnxvxtpkryTNEk0Jrl1yP/uJyJNEiXypZnq8mMxSTQsVTGUdH8uXRML0f5RbFOxLeqe32fUI/A5ZAKZzHmjuKHu+d2hHqGvFLWK+CK7plzsNbkjpBMEWQr25owP5IlFrkA1vbseIAfYqt79IBs8qDBXrAYHynVDVpFrXMOsgd1STAIPP5pCQy6+qMPqd5kHrEuKs+NFYTK73EiSRSPy1o0FYdYRjStlHmU=',
+  /** P first read its own part again. v1 dropped that as known and then saved the same as for `other`. */
+  both: 'GwwUAKyLNyaTDHlhGpy74hLvQ6Gf6XlEcS2yV/YfAnIb/LJbNyxGvhhdYES1yNuX10wCeoBs23bp0yMr3dTFahNDNHNwoKDm2ID3ANRqK0VgYv7/+3mm/y9ER7jGMowOC8q4760Lh8MC3mig8HElMlUdhoMD+KZRSGo7KSCkaScvpnGhxoHIgx+dif3yiwUUJy6QzwITx1EeQ2qqhYseUzTj+E03tmKJzUkrQv5l8V0XpCSZzIOeZ91jQhC6XloyLuj+Xbhfn/p9Q+sLpJ6c0W15ORNn+w1SdCCEHAikDFbWCDU09sJqErNoS0sl0lJgZesqhcB1IOm4Kc3eveHz7d9jViVfigM0wCj2mavYPlq0LH3+ON+oHPEydazmritL8UnTGEeqobzbepmRYlAFwvbLLT8UhObhmwBQdUEEHkqCwZaVsOGMzHWVFxOi6C1OaO9qrhR9G/xkrnxjLdKq+FOE3l+HHeLvAhm7SRln/ztmtfpwev/DzpjAGWW+E+qifFHgNZuTsLvUIV7jPe0/WilYYZhI2QD7uBqnnUqwjW+FUb4LODqjr17kmik1ouIOKTHH31Tdw9zoXMPKZsl+ViksJNIzXXDO5d//4oxQ5+KfNU3t05KqKHU0banCY9Qh1TAESHtPCexXlUMKqmvwQhequTowKz99oYBq6P1Hme7l4saiYGJinqerDVU9uCX+wmSJ/91IY+WdpLEiMtlnh5SffiLSWOEjX5oJLj8WY0XEUhCNT+3nUjOmYKw/io2nGbqn9gY99nhz5YGMY7/RBt1Te4Ieez0oihXxRdaMv1ib50ZIIgh8KVgbincEsWAAFfXmfEDeg1nw2gfZeg9qbwZWhQP+qoJVMOIqmjp2U/EAhhZleMCFJm7XZBAjbrfydMQxes9VzxvRa1L75bd9lNUkpji77LwYajdn+WH/rH3pQfcbAqoUQf4G',
+  /** 8 and 9 have receipts for S, and then 10 was reported alone there. */
+  single: 'G/AQgBwHuWnl4j0KOnPXIntl/yHCNUsiTNHSjy+52wfAvC3SXgEDtoWinnF8F3TimjeLEh15oX/2MiwoMnE0HBbwRgOFSpFBqcrC0AGydohaOXmfv4AQiJUnlD0w9QwbKXXiISUmvQMW0fmwADpT7ByWXhyb0IhH3JqP/9EVM/q7PgmaxNAADKSvWu7F0DiGXxysOm517Rwpa2dwscDS98JqsWmthkyrq9IRRcterIRWloChiNQRkUAx7INRp+R3W+yb0svvDSY+r4WKb9kXo0hYEWFjpXndu8Q7o+DX1qpcgQejooDjTBvtoa6Xrc5al3R92FkPK1i1zLUxPizhb2wq+dhy0HtUIMCT0Hu8fEmCyUzChxEoaoHoNho/t5fF6n1UdQ5HoAGivRrVj4zkCVxX94c49Gk1n69zB067s8Ga1N4CCFsphOPDXFtb71bvsJxqcSmqegk8EbiDWo1nDnWLDDbmu61rr09JQyhoytXFmT2oxoJCnPbBXaDPAfZ/ZKsddUYXH3De6uIlBiO6jXXRPL/QIeF+0gZTiYdSxJjNupduI4jr6rTuZo39sb6HJRS0ORlmU431aTLNteFrU97e5HXI4erC1LJwnhucHJkUx89egDL1vP8m09rrvqhIqefYzfyZBuwFu0QQJvb+u5GmS7+TNF3abNLZYKd/+4lI06UNyEtLM14+ljRd2sxixNlCr1U3cOx20zXZP4phrbrVhj7tXhvt1DsI9k2k16S2XpdrXq26UbwjA59fY2NhTXqHUTB3bYlExK7RhaNqoG6Y2vkL9f8OTzmSpwQD',
+}
+const reopen = (name: keyof typeof journals) => queue(brotliDecompressSync(Buffer.from(journals[name], 'base64')))
+
+test('a journal that an older version held stays held when it is opened again, until the whole group is reported', async () => {
+  const held = ['8 contested', '9 contested', 'P contested'], free = ['8 landed', '9 landed', 'P partial'], retries = () => [ask('8b', [8]), ask('9b', [9]), ask('50', [50])]
+  for (const name of ['other', 'both'] as const) for (const then of ['nothing', 'U again', 'its part', '8 and 9 as a batch', 'the batch with P']) {
+    const q = reopen(name), before = q.record(), label = name + ', ' + then
+    assert.deepEqual(states(await q.observe(() => undefined)), held, label)
+    assert.deepEqual(q.record(), before, label)
+    const plan = q.plan('P'), { 8: eight, 9: nine } = Object.fromEntries(['8', '9'].map(key => {
+      const { observation } = before.operations.get(key)!
+      assert.ok(observation.kind === 'queued')
+      return [key, { ...plan, key, entry: observation.entry, members: observation.intent.members }]
+    }))
+    const reads: Record<string, Read> = { 'U again': landed(row({ ...plan, key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }, 'U')),
+      'its part': landed(row(plan, 'S', plan.members.slice(0, 1))), '8 and 9 as a batch': joined([eight, nine]), 'the batch with P': joined([eight, nine, plan]) }
+    // A group has one pull request for each request, so none can include P. Its owner has to resolve this one.
+    const lines = await q.observe(key => key === 'P' ? reads[then] : undefined, retries())
+    assert.deepEqual(states(lines), [...held, '50 queued', '8b blocked', '9b blocked'], label)
+    assert.ok(lines.every(({ commit }) => !commit), label)
+    assert.deepEqual(q.sent, ['50'], label)
+  }
+  // The whole group settles it where there can be one. Until then only other work goes on.
+  const q = reopen('single')
+  assert.deepEqual(states(await q.observe(() => undefined, retries())), ['8 contested', '9 contested', '10 contested', '50 queued', '8b blocked', '9b blocked'])
+  const ten = q.plan('10'), parts = ['8', '9'].map(key => ({ ...ten, key, entry: 'E-' + key, members: [{ pr: +key, head: 'h' + key }] }))
+  assert.deepEqual(states(await q.observe(key => key === '10' ? joined([...parts, ten]) : undefined)), ['8 landed', '9 landed', '10 landed', '50 queued'])
+
+  // This version can write the same record as `both`, after the same reports. Nothing in it says who saved it, so both are held.
+  const again = reopen('receipts')
+  assert.deepEqual(states(await again.observe(() => undefined)), free)
+  const plan = again.plan('P'), part = landed(row(plan, 'S', plan.members.slice(0, 1))), other = landed(row({ ...plan, key: '7', entry: 'E-7', members: [{ pr: 7, head: 'h7' }] }, 'U'))
+  for (let i = 0; i < 3; i++) assert.deepEqual(states(await again.observe(() => part)), free)
+  assert.deepEqual(states(await again.observe(() => other)), held)
+  assert.deepEqual(again.record(), reopen('both').record())
+  // The report about U alone is harmless. The record then has no claim for S.
+  const alone = reopen('receipts')
+  await alone.observe(() => undefined)
+  for (let i = 0; i < 3; i++) assert.deepEqual(states(await alone.observe(() => other)), free)
+  assert.deepEqual(alone.record().operations.get('P')!.claims?.map(({ commit }) => commit), ['U'])
+  // Both reports are held, whichever came first.
+  assert.deepEqual(states(await alone.observe(() => part)), held)
+})
+
+test('an old receipt still counts beside reports for another commit, another request or fewer members', async () => {
+  const reader = async (prs: number[], old: (q: ReturnType<typeof queue>) => Read) => {
+    const q = queue()
+    await q.start(ask('8', prs), ask('40', [40]))
+    await q.observe(key => key === '8' ? old(q) : undefined)
+    older(q)
+    return { q, report: (...mappings: Mapping[]) => q.observe(key => key === '40' ? landed(...mappings) : undefined) }
+  }
+  // The same request was delivered twice, or not at all.
+  const twice = await reader([8], q => landed(row(q.plan('8'))))
+  assert.deepEqual(states(await twice.report(row(twice.q.plan('8'), 'T'))), ['8 contested', '40 queued'])
+  // A request outside this record has the commit of an old partial receipt. Only the reader keeps that report.
+  for (const pr of [7, 8]) {
+    const other = await reader([8, 9], q => landed(row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))))
+    const foreign = row({ ...other.q.plan('8'), key: '7', entry: 'E-7', members: [{ pr, head: 'h' + pr }] })
+    assert.deepEqual(states(await other.q.observe(key => key === '8' ? landed(foreign) : undefined)), ['8 contested', '40 queued'], String(pr))
+  }
+  // Two parts disagree only if nothing shows the whole.
+  const whole = await reader([8, 9], q => landed(row(q.plan('8')))), [first, second] = whole.q.plan('8').members
+  await whole.report(row(whole.q.plan('8'), 'S', [first]))
+  assert.deepEqual(states(await whole.report(row(whole.q.plan('8'), 'S', [second]))), ['8 landed', '40 queued'])
 })
 
 test('evidence for a changed admission is no claim, so it cannot contest an exact one', async () => {
