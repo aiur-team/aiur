@@ -305,6 +305,69 @@ test('an answer older than what is known settles nothing', async t => {
   assert.deepEqual([stale.reread, stale.heard], [['50', '50'], []])
 })
 
+const pull = (head?: string, change: Partial<Observation> = {}) => comment(9, 3, { kind: 'pullRequest', draft: false, open: true, head, ...change })
+// The consumer keeps each event with its head. It saves the change even when its reply is lost.
+function heads(answer: (item: Observation) => Observation | 'deferred', lost = false) {
+  const got: (string | undefined)[][] = [], sweep = peers([page([pull('H1')], null)], answer)
+  sweep.ports.deliver = async (eventId, { head }) => {
+    got.push([eventId.slice(64), head])
+    if (lost) throw new Error('lost reply')
+    return true
+  }
+  return { ...sweep, got }
+}
+
+test('a head first supplied by a sweep is confirmed and sent once, also after a restart and a lost reply', async t => {
+  const connect = store(t), db = connect()
+  assert.equal(record(db, pull(undefined, { source: 'hook' })), 'emit')
+  const sparse = heads(item => item)
+  await checkpointSweep(target, db, { ...sparse.ports, read: async () => page([pull()], null, 'c1') }, 1)
+  assert.deepEqual([sparse.got, sparse.reread], [[['', undefined]], []])
+  db.close()
+
+  // Without a read for the head, the window stays open. The correction is saved before its reply is lost.
+  const next = connect(), short = heads(item => item)
+  assert.deepEqual(await checkpointSweep(target, next, short.ports, 1), { state: 'incomplete', cursor: 'c1', undelivered: 0 })
+  const unsure = heads(item => item, true)
+  await assert.rejects(checkpointSweep(target, next, unsure.ports, 2), /lost reply/)
+  assert.deepEqual([short.got, unsure.got, unsure.reread], [[], [[':1', 'H1']], ['9']])
+  next.close()
+
+  const last = connect(), done = { state: 'complete', cursor: 'c2', undelivered: 0 }
+  for (const expected of [[[':1', 'H1']], []]) {
+    const replay = heads(() => assert.fail('the head is known'))
+    assert.deepEqual(await checkpointSweep(target, last, replay.ports, 1), done)
+    assert.deepEqual(replay.got, expected)
+  }
+  for (const input of [pull(), pull('H1', { source: 'hook' })]) assert.equal(record(last, input), 'duplicate')
+  assert.equal(record(last, pull('H2')), 'refresh')
+})
+
+test('only the fresh answer about a missing head is sent', async t => {
+  const cases: [string, () => Observation | 'deferred', string, (string | undefined)[][]][] = [
+    ['another head', () => pull('H2'), 'complete', [[':1', 'H2']]],
+    ['a later version', () => pull('H2', { version: at(4) }), 'complete', [['', 'H2']]],
+    ['still no head', () => pull(), 'complete', []],
+    ['an older version', () => pull('H1', { version: at(2) }), 'incomplete', []],
+    ['no budget', () => 'deferred', 'deferred', []],
+    ['a deletion', () => pull(undefined, { deleted: true }), 'complete', [['', undefined]]],
+  ]
+  for (const [name, answer, state, expected] of cases) {
+    const db = store(t)()
+    await begin(db, [pull()])
+    const sweep = heads(answer)
+    assert.equal((await checkpointSweep(target, db, sweep.ports, 2)).state, state, name)
+    assert.deepEqual([sweep.got, sweep.reread], [expected, ['9']], name)
+  }
+  // A failed read sends nothing. The next sweep asks again and then sends the head.
+  const db = store(t)()
+  await begin(db, [pull()])
+  const failed = heads(() => { throw new Error('offline') }), again = heads(item => item)
+  await assert.rejects(checkpointSweep(target, db, failed.ports, 2), /offline/)
+  assert.equal((await checkpointSweep(target, db, again.ports, 2)).state, 'complete')
+  assert.deepEqual([failed.got, again.got], [[], [[':1', 'H1']]])
+})
+
 test('a failed setup releases the journal, and works once repaired', async t => {
   const db = store(t)()
   // The name of one table is already taken by an index.

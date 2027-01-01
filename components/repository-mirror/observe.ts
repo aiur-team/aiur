@@ -68,7 +68,9 @@ export function observe(input: Observation, latest: (object: string) => Observat
   if (Number.isNaN(ordered)) return result('refresh')
   if (ordered) return result(ordered > 0 ? 'emit' : 'older')
 
-  const same = normalizedHash === prior.normalizedHash && deleted === (prior.deleted === true) &&
+  // A review needs the head. When a pull request was saved without one, confirm the first head by a fresh read.
+  const found = kind === 'pullRequest' && prior.open !== false && prior.head === undefined && !!head?.trim()
+  const same = !found && normalizedHash === prior.normalizedHash && deleted === (prior.deleted === true) &&
     agrees(input, prior) && verdict(input) === verdict(prior) &&
     // A branch can return to an earlier commit. Without a time, only the same
     // move is a repeat.
