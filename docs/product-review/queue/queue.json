@@ -1,14 +1,14 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.23",
+  "revision": "2027-01-01.24",
   "base": "42b290f0a501ecd060edf03289d91c860bcdc5b5",
-  "taken": "2027-01-01 05:26:35 UTC",
+  "taken": "2027-01-01 05:31:02 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 86,
+    "queued": 94,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
@@ -28,6 +28,8 @@
     "10437",
     "10404",
     "10291",
+    "10504",
+    "10505",
     "10447",
     "10461",
     "10488",
@@ -52,6 +54,12 @@
     "10496",
     "10500",
     "10501",
+    "10506",
+    "10507",
+    "10508",
+    "10509",
+    "10510",
+    "10511",
     "10458",
     "10459",
     "10376",
@@ -263,7 +271,15 @@
     "10497": 3,
     "10498": 3,
     "10500": 2,
-    "10501": 2
+    "10501": 2,
+    "10504": 1,
+    "10505": 1,
+    "10506": 2,
+    "10507": 2,
+    "10508": 2,
+    "10509": 2,
+    "10510": 2,
+    "10511": 2
   },
   "waves": [
     [
@@ -309,6 +325,14 @@
       "10498",
       "10500",
       "10501",
+      "10504",
+      "10505",
+      "10506",
+      "10507",
+      "10508",
+      "10509",
+      "10510",
+      "10511",
       "9318",
       "9321",
       "9349",
@@ -1877,7 +1901,8 @@
       "scope": "Usage coverage",
       "outcome": "For a retained ticket after partial compaction, keep the totals readable and mark coverage incomplete. Check the previous complete case and a missing ticket. Stop if another caller must change.",
       "holds": [
-        "active · Cloud lead"
+        "PR #10502",
+        "review · Cloud lead"
       ],
       "files": [
         "components/group-usage/ticket.ts",
@@ -1893,7 +1918,8 @@
       "scope": "Request coverage",
       "outcome": "Keep intact review rows. Show incomplete coverage across pages when a blocking answer is lost. Test an unanswered question, a replaced answer and a known project gap.",
       "holds": [
-        "active · Cloud C"
+        "PR #10503",
+        "review · Cloud C"
       ],
       "files": [
         "components/request/request-service/open.ts",
@@ -2048,6 +2074,150 @@
         "9116": 9449,
         "9118": 9532,
         "9119": 9894
+      }
+    },
+    "10504": {
+      "question": "Can the session retire after the final read while a different store still makes the original result look current?",
+      "offered": true,
+      "title": "Runner · Keep a recovered session current through the host display handoff",
+      "scope": "Recovery handoff",
+      "outcome": "Hold recovered evidence current until display. Reproduce the last-read race on one and two SQLite files, including an exception.",
+      "holds": [],
+      "files": [
+        "components/group-runner/test/display-handoff.test.mts"
+      ],
+      "needs": {
+        "9061": 9443,
+        "9062": 9483,
+        "9063": 9497
+      }
+    },
+    "10505": {
+      "question": "Will an observation survive a lost notification when the PR head never changes and both sources later replay it?",
+      "offered": true,
+      "title": "Triggers · Recover a second finding on the same revision after a missed notification",
+      "scope": "Lost review event",
+      "outcome": "Recover a missed finding on an unchanged head after restart. Verify exactly one admission, replay handling and legitimate pauses.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/test/feedback-sweep.test.ts"
+      ],
+      "needs": {
+        "9093": 9897,
+        "9125": 9543,
+        "9128": 9548,
+        "9129": 9647,
+        "9253": 9902
+      }
+    },
+    "10506": {
+      "question": "Does a restarted coordinator discover A2 without taking A1 or stealing an unrelated author’s case?",
+      "offered": true,
+      "title": "Attention Inbox · Recover a changed answer behind the previous scan position",
+      "scope": "Answer recovery",
+      "outcome": "Replace an answer behind a cursor. Recover it after coordinator restart with equal totals, a fresh scan and one current handoff.",
+      "holds": [],
+      "files": [
+        "components/attention-inbox/test/changed-answer-restart.test.ts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9195": 9662,
+        "9196": 9682
+      }
+    },
+    "10507": {
+      "question": "Can a verified empty reading be distinguished from one where the only expected source could not answer?",
+      "offered": true,
+      "title": "Triggers · Distinguish missing promise evidence from a confirmed empty result",
+      "scope": "Missed check window",
+      "outcome": "Distinguish unavailable evidence from zero overdue work. Restore a lost run response and audit one missed window across restart.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/test/promise-audit.test.ts"
+      ],
+      "needs": {
+        "9093": 9897,
+        "9127": 9539,
+        "9128": 9548
+      }
+    },
+    "10508": {
+      "question": "Can two identical queue permutations lead to different correct decisions about raising a repair?",
+      "offered": true,
+      "title": "Build Queue · Honor the editor’s intended move when the same repair returns",
+      "scope": "Repeat priority",
+      "outcome": "Reach the same order by moving different tickets. Preserve the intended move across restart, rollback and retry of an acknowledged repeat.",
+      "holds": [],
+      "files": [
+        "components/group-queue/test/repeat-priority.test.ts"
+      ],
+      "needs": {
+        "9089": 9476,
+        "9094": 9897,
+        "9168": 9700,
+        "9169": 9720
+      }
+    },
+    "10509": {
+      "question": "Does a restored choice A reject an older A receipt while keeping the first delivered build intact?",
+      "offered": true,
+      "title": "Tickets · Tie a corrected provisional choice to its own delivery evidence",
+      "scope": "Correction evidence",
+      "outcome": "Carry a changed answer through acceptance. Preserve the original and require current evidence even if a later choice returns to A.",
+      "holds": [],
+      "files": [
+        "components/group-tickets/src/provisional-delivery.test.ts"
+      ],
+      "needs": {
+        "9094": 9897,
+        "9116": 9449,
+        "9117": 9484
+      }
+    },
+    "10510": {
+      "question": "Which evidence beyond a naming merged PR is required before the next dependent step can start?",
+      "offered": true,
+      "title": "Build Order · Release a dependency only after confirming delivery through the tracker",
+      "scope": "Landing evidence",
+      "outcome": "Connect a verified landing and current ticket readback to dependency release. Reject a mention, pending sibling, reopened step and wrong target.",
+      "holds": [],
+      "files": [
+        "components/group-build-order/test/landing-evidence.test.ts"
+      ],
+      "needs": {
+        "9076": 9875,
+        "9084": 9452,
+        "9085": 9474,
+        "9092": 9453,
+        "9094": 9897,
+        "9102": 9885,
+        "9170": 9720,
+        "9211": 9454,
+        "9212": 9478,
+        "9213": 9528,
+        "9214": 9913
+      }
+    },
+    "10511": {
+      "question": "Can a delayed release from one peer make a newly held item look available on another?",
+      "offered": true,
+      "title": "Activity Board · Keep a stale peer from clearing a current queue hold",
+      "scope": "Queue reconnect",
+      "outcome": "Read a new queue hold and delayed old release on separate peers. Withhold a mixed board, then recover current rank and held work.",
+      "holds": [],
+      "files": [
+        "components/build-activity-board/src/queue-reconnect.test.ts"
+      ],
+      "needs": {
+        "9168": 9700,
+        "9169": 9720,
+        "9170": 9720,
+        "9213": 9528,
+        "9279": 9670,
+        "9280": 9681,
+        "9281": 9681
       }
     }
   }
