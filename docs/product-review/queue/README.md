@@ -1,10 +1,10 @@
 # Aiur V1 build queue
 
-**Pickup paused · 0 claimable now.** Shared pickup is pending [#10456](https://github.com/aiur-team/aiur/issues/10456). If Donate reports no task, wait for the release. No repeated checks or signup comments needed.
+**Pickup paused · 0 claimable now.** Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership. Wait for release on [#10456](https://github.com/aiur-team/aiur/issues/10456). No signup or repeated checks needed.
 
-**75 open issues** · 10 open PRs · 8 dependency waves · 7 independent checks without an outstanding queue hold.
+**75 open issues** · 11 open PRs · 8 dependency waves · 7 independent checks without an outstanding queue hold.
 
-Snapshot at 2027-01-01 02:57:56 UTC · [V1 2843eb7b](https://github.com/aiur-team/aiur/tree/2843eb7be767ccf5b5bfcd0a98795958908f31a3) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
+Snapshot at 2027-01-01 03:02:26 UTC · [V1 2843eb7b](https://github.com/aiur-team/aiur/tree/2843eb7be767ccf5b5bfcd0a98795958908f31a3) · [Assignments](https://github.com/aiur-team/aiur/issues/10447) · [How to pick up work](PICKUP.md) · [Acceptance plan](acceptance.md) · [Replay](method.md)
 
 **[Donate offers](https://github.com/aiur-team/aiur/issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen) · 75 of 75 tickets.** Contributors and internal workers share one order. The highest eligible item comes first. A held ticket keeps its priority. See [pickup instructions](PICKUP.md) and the [machine-readable order](queue.json).
 
@@ -69,7 +69,7 @@ Jump to [P1](#p1) · [P2](#p2) · [P3](#p3) · [P4](#p4) · [Open PRs](#open-prs
 | **28** · W1 | [#10405](https://github.com/aiur-team/aiur/issues/10405) Proof inventory | check · evidence lead | — | Compare 48 candidate rules against the pilots and current code. Document scope, wrong-reader controls, cost and gaps. Treat live acceptance separately. |
 | **29** · W1 | [#10415](https://github.com/aiur-team/aiur/issues/10415) Proof replay | reserved · cloud-v1-claude | — | Recover the saved proof branch. Replay Tests and Work Claims with the independent controls. A missing case, empty comparison or unexplained mismatch must fail. |
 | **30** · W1 | [#10153](https://github.com/aiur-team/aiur/issues/10153) V1 verification | check · contributor | — | Compare required coverage, missing jobs and slowest files on exact revisions before any timing change. Count failures and reruns separately, including the workspace case. |
-| **31** · W1 | [#10462](https://github.com/aiur-team/aiur/issues/10462) Contributor guide | active · Codex | — | Consolidate the V1 guide. Explain the Donate result and publish the contributor view of Build Order and Build Queue. Check CLI guidance and queue data against the same example. |
+| **31** · W1 | [#10462](https://github.com/aiur-team/aiur/issues/10462) Contributor guide | review · Codex<br>[#10463](https://github.com/aiur-team/aiur/pull/10463) | — | Review PR [#10463](https://github.com/aiur-team/aiur/issues/10463). Confirm the contributor guide, public queue status and donor instructions lead to the same action. |
 | **32** · W2 | [#10374](https://github.com/aiur-team/aiur/issues/10374) Runner pause | reserved · Cloud B | [#10417](https://github.com/aiur-team/aiur/issues/10417) | Reconcile the stopped local work after open recovery. Interrupt and resume a turn once. Keep session and capacity separate from a ticket hold or cancellation. |
 | **33** · W2 | [#10235](https://github.com/aiur-team/aiur/issues/10235) Queue editor | waiting · integration | [#10233](https://github.com/aiur-team/aiur/issues/10233) | Use the actual queue with a prior decision. Restore one held item, identify a missing request, notify the prior setter of a demotion and detect 48 hours of real inactivity once. |
 | **34** · W2 | [#10295](https://github.com/aiur-team/aiur/issues/10295) OGM choices | waiting · NUC - GM | [#10409](https://github.com/aiur-team/aiur/issues/10409) | Compare a real multi-option review across three views. Retain feedback, conflicts and missing verdicts after reload. Keep the old writer. |
@@ -141,6 +141,7 @@ Numbers identify observed revisions. A new head or a changed target needs a fres
 | [#10439](https://github.com/aiur-team/aiur/pull/10439) | v1 | `623d67ff21` | [#10408](https://github.com/aiur-team/aiur/issues/10408) |
 | [#10449](https://github.com/aiur-team/aiur/pull/10449) | main | `d4e0e14dff` | [#10392](https://github.com/aiur-team/aiur/issues/10392) |
 | [#10455](https://github.com/aiur-team/aiur/pull/10455) | v1 | `1cbc5132a0` | [#9906](https://github.com/aiur-team/aiur/issues/9906) |
+| [#10463](https://github.com/aiur-team/aiur/pull/10463) | v1 | `82f0017e75` | [#10462](https://github.com/aiur-team/aiur/issues/10462) |
 
 ## Shared paths
 

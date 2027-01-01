@@ -31,7 +31,7 @@ for (let j=1;j<=3;j++) for (const line of local('../rank/landings-'+j+'.csv').tr
 }
 assert.equal(originalOpen.length+all.size,285)
 const linked = new Set(pulls.map(([n])=>n))
-const map = new Map([[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
+const map = new Map([[10463,10462],[10435,10433],[10439,10408],[10449,10392],[10450,10412],[10455,9906],[10273,10262],[10333,10332],[10335,10291],[10132,10133]])
 const scopes=JSON.parse(local('scopes.json'))
 const lines=local('work.txt').trim().split('\n').slice(1)
 const rows=lines.map((s,i)=>{
@@ -133,10 +133,18 @@ const donations=Object.fromEntries(rows.map(r=>{
 assert.deepEqual(Object.keys(donations).sort(),[...order].sort())
 const offers=order.filter(id=>donations[id].offered)
 const query=rootUrl+'issues?q=is%3Aissue+is%3Aopen+label%3Adonate%3Aopen'
+// This offline replay publishes discovery only. A live host must supply current claims.
+const mode='planning'
+const availability={
+  status:'shared_pickup_pending',claimable:0,queued:order.length,
+  reason:'Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.',
+  nextAction:'Wait for release on #10456. No signup or repeated checks needed.',
+  url:rootUrl+'issues/10456'
+}
 const md=[
   '# Aiur V1 build queue',
   '',
-  '**Pickup paused · 0 claimable now.** Shared pickup is pending '+link(10456)+'. If Donate reports no task, wait for the release. No repeated checks or signup comments needed.',
+  '**Pickup paused · '+availability.claimable+' claimable now.** '+availability.reason+' '+fmt(availability.nextAction),
   '',
   '**'+rows.length+' open issues** · '+pulls.length+' open PRs · '+waveCount()+' dependency waves · '+next.length+' independent checks without an outstanding queue hold.',
   '',
@@ -174,10 +182,10 @@ md.push('','## Open PRs','','Numbers identify observed revisions. A new head or 
 for(const [pr,target,head] of pulls) md.push('| '+link(pr,'pull')+' | '+target+' | `'+head.slice(0,10)+'` | '+(map.has(pr)?link(map.get(pr)):'Separate website work')+' |')
 md.push('','## Shared paths','','These pairs require extra coordination before editing. They are a planning aid. Always compare the full current file sets and the active Work Claims journal.','',...conflicts.map(([x,y])=>'- '+links([x,y])),'')
 files['README.md']=md.join('\n')
-files['queue.json']=JSON.stringify({queue,project,revision,base,taken,order,holds,
+files['queue.json']=JSON.stringify({queue,project,revision,base,taken,mode,availability,order,holds,
   priorities:Object.fromEntries(rows.map(r=>[r.n,r.priority])),waves:plan.waves,conflicts:plan.conflicts,
   dependencies:Object.fromEntries(rows.filter(r=>r.requires.length).map(r=>[r.n,r.requires])),
-  donations,mode:'planning'},null,2)+'\n'
+  donations},null,2)+'\n'
 const path=process.argv[2]
 for (const [name,contents] of Object.entries(files)) {
   if (path) { mkdirSync(path,{recursive:true});writeFileSync(join(path,name),contents) }

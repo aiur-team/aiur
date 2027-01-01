@@ -1,9 +1,18 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.6",
+  "revision": "2027-01-01.7",
   "base": "2843eb7be767ccf5b5bfcd0a98795958908f31a3",
-  "taken": "2027-01-01 02:57:56 UTC",
+  "taken": "2027-01-01 03:02:26 UTC",
+  "mode": "planning",
+  "availability": {
+    "status": "shared_pickup_pending",
+    "claimable": 0,
+    "queued": 75,
+    "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
+    "nextAction": "Wait for release on #10456. No signup or repeated checks needed.",
+    "url": "https://github.com/aiur-team/aiur/issues/10456"
+  },
   "order": [
     "10456",
     "10417",
@@ -1596,14 +1605,14 @@
       "offered": true,
       "title": "V1 · Consolidate contributor instructions in CONTRIBUTING.md",
       "scope": "Contributor guide",
-      "outcome": "Consolidate the V1 guide. Explain the Donate result and publish the contributor view of Build Order and Build Queue. Check CLI guidance and queue data against the same example.",
+      "outcome": "Review PR #10463. Confirm the contributor guide, public queue status and donor instructions lead to the same action.",
       "holds": [
         "Awaiting exact return files",
-        "active · Codex"
+        "PR #10463",
+        "review · Codex"
       ],
       "files": [],
       "needs": []
     }
-  },
-  "mode": "planning"
+  }
 }

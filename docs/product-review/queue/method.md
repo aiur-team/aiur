@@ -1,6 +1,6 @@
 # How the queue was built
 
-[Queue](README.md) · [Machine-readable queue](queue.json) · [Inputs](sources.json) · [Owner decisions](work.txt) · [Potential overlaps](conflicts.json) · [Checker](replay.mjs)
+[Queue](README.md) · [Machine-readable queue](queue.json) · [Inputs](sources.json) · [Owner decisions](work.txt) · [Return files](scopes.json) · [Potential overlaps](conflicts.json) · [Checker](replay.mjs)
 
 This snapshot joins three sources. GitHub records open issues, labels, native blockers, assignee counts and PR revisions. The [original order](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) and [landing evidence](../rank/README.md) account for all 285 original tasks. A lead decision for each open ticket describes the next result, team role, hold or current work and any outstanding integration inputs. The issue and its newest comments remain the authority for scope.
 
