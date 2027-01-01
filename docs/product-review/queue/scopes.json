@@ -305,20 +305,6 @@
     },
     "ownerAction": "Project writer for contributor instructions. Owner decides on landing before shared file pickup."
   },
-  "10738": {
-    "files": [
-      "components/group-scheduler/examples/project-queue.mts",
-      "components/group-scheduler/examples/project-queue.test.mts"
-    ],
-    "needs": {
-      "9168": 9700,
-      "9172": 9701,
-      "10553": 10594,
-      "10603": 10628,
-      "10671": 10676,
-      "10700": 10706
-    }
-  },
   "10740": {
     "files": [
       "components/donate/feedback.mjs",
@@ -397,7 +383,8 @@
       "10603": 10628,
       "10671": 10676,
       "10700": 10706,
-      "10724": 10742
+      "10724": 10742,
+      "10738": 10766
     }
   },
   "10764": {
@@ -489,18 +476,6 @@
     },
     "ownerAction": "Project CI writer. The owner decides on this revision."
   },
-  "10780": {
-    "files": [
-      "components/attention-inbox/test/inbox-panel.test.ts"
-    ],
-    "needs": {
-      "9195": 9662,
-      "9196": 9682,
-      "9197": 9682,
-      "9198": 9958,
-      "10707": 10715
-    }
-  },
   "10781": {
     "files": [
       "components/group-scheduler/examples/README.md",
@@ -535,5 +510,49 @@
       "10148": 10152
     },
     "ownerAction": "Project documentation writer. The owner decides on the revision."
+  },
+  "10790": {
+    "files": [
+      "scripts/packages/cases/assigned-landing.handoff.test.mjs"
+    ],
+    "needs": {
+      "9084": 9452,
+      "9094": 9897,
+      "9100": 9460,
+      "9101": 9885,
+      "9102": 9885,
+      "9103": 9900,
+      "10607": 10611,
+      "10725": 10739,
+      "10762": 10777
+    },
+    "ownerAction": "Project writer for the installed case. Owner decides on the tested revision."
+  },
+  "10791": {
+    "files": [
+      "components/group-tickets/examples/interrupted-work.mts",
+      "components/group-tickets/examples/interrupted-work.test.mts"
+    ],
+    "needs": {
+      "9063": 9497,
+      "9071": 9874,
+      "9093": 9897,
+      "10364": 10389
+    }
+  },
+  "10794": {
+    "files": [
+      "components/attention-inbox/test/inbox-panel.test.ts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9195": 9662,
+      "9196": 9682,
+      "9198": 9958,
+      "10506": 10552,
+      "10707": 10715,
+      "10780": 10787
+    }
   }
 }
