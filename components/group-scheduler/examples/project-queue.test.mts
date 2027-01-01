@@ -9,8 +9,9 @@ import test, { type TestContext } from 'node:test'
 import { pickupQueue, type OrderPage } from '../../donate/queue.ts'
 import { createDesk, openDesk, type Location } from '../../work-claims/examples/desk.mts'
 import { prepareAvailable } from './available.mts'
-import { planTeam, type Batch } from './maintainers.mts'
+import { consume, planTeam, type Batch } from './maintainers.mts'
 import { prepareProject, projectHost, type Approved, type ProjectHost, type Published } from './project-queue.mts'
+import type { Host as Offer } from '../src/place.ts'
 import { prepareTeam, type Host } from './team.mts'
 
 const base = 'a'.repeat(40), hash = 'b'.repeat(64)
@@ -367,6 +368,57 @@ test('workers that share a budget or a limit get the whole plan, and never more 
     await run(lead)
     assert.deepEqual(assigned(lead), expected, entry + JSON.stringify(share(left)))
   }
+})
+
+test('one use lowers each shared budget and limit once, and unknown stays apart from zero', () => {
+  const offer = (optionId: string, budget: string, slots: number | null, limits?: Record<string, number | null>): Offer => ({ gateway: 'local', optionId, budget, sampleId: 's', slots,
+    observedMs: 1, validUntilMs: 1000, capabilities: ['code'], binding: { service: 'peer', tenantRef: 'team', projectRef: 'aiur', connectionRevision: base },
+    ...(limits && { limits: Object.entries(limits).map(([id, remaining]) => ({ id, sampleId: 's', remaining })) }) })
+  const left = (offers: Offer[]) => offers.map(({ optionId, slots, limits }) => [optionId, slots, limits && Object.fromEntries(limits.map(({ id, remaining }) => [id, remaining]))])
+  for (const [before, after] of [[2, 1], [1, 0], [0, 0], [null, null]] as const) {
+    // The budget of C is also its limit. B has it as budget and limit, A only as limit, and D does not have it.
+    const offers = [offer('A', 'a', 3, { both: before, own: 5 }), offer('B', 'both', before, { both: before }), offer('C', 'both', before, { both: before, c: null }), offer('D', 'd', 4)]
+    const expected = [['A', 3, { both: after, own: 5 }], ['B', after, { both: after }], ['D', 4, undefined]], saved = structuredClone(offers)
+    // The recheck names only the worker. The plan names the debits that `place` returned.
+    assert.deepEqual(left(consume(offers, 'C')), expected)
+    assert.deepEqual(consume(offers, 'C', ['both', 'c']), consume(offers, 'C'))
+    assert.deepEqual(offers, saved)
+  }
+})
+
+test('the recheck uses up places as the plan does: aliases once, unknown never, and not for a skipped or failed job', async t => {
+  const workers: Record<number, string[]> = { 11: ['C'], 12: ['A', 'B'], 13: ['B'] }
+  const places = (left: number | null, limited = left) => ({ budget: 'both', slots: left, limits: [{ id: 'both', sampleId: 's', remaining: limited }] })
+  const start = (share: Record<string, object>) => {
+    const lead = setup(t, world(11, 12, 13), n => workers[n])
+    lead.edit = ({ batch }) => { for (const row of batch.offers) Object.assign(row, share[row.optionId]) }
+    return lead
+  }
+  const all = ['11/C', '12/A', '13/B'], without = (batch: Batch) => ({ ...batch, jobs: batch.jobs.map(job => job.number === 11 ? { ...job, workers: [] } : job) })
+  for (const [entry, run] of entries) {
+    // The budget of B and C is their limit too, so each of them uses one place and not two.
+    for (const [share, expected] of [[places(2), all], [places(1), all.slice(0, 2)], [places(null), ['12/A']]] as const) {
+      const lead = start({ B: share, C: share })
+      await run(lead)
+      assert.deepEqual(assigned(lead), expected, entry + JSON.stringify(share))
+    }
+    // The desk refuses 11, so its place stays with C for this pass.
+    const failed = start({ B: places(2), C: places(2) }), { desk } = failed
+    failed.desk = { ...desk, reserve: task => task.workKey === '11' ? 'stale' : desk.reserve(task) } as typeof desk
+    await run(failed)
+    assert.deepEqual(assigned(failed), all.slice(1), entry)
+  }
+  // The caller passes over 11, so the one place is there for B.
+  const skipped = start({ B: places(1), C: places(1) }), project = projectHost([], skipped), { batch, steps } = await project.batch()
+  await prepareTeam(without(batch), [], steps, project)
+  assert.deepEqual(assigned(skipped), all.slice(1))
+  // One place first. A later offer has the next one, and the use of the first pass does not count again.
+  const later = start({ B: places(1), C: places(1) }), again = projectHost([], later), first = await again.batch()
+  await prepareTeam(first.batch, [], first.steps, again)
+  assert.deepEqual(assigned(later), all.slice(0, 2))
+  const next = await again.batch(), offers = next.batch.offers.filter(row => row.optionId === 'B')
+  await prepareTeam({ ...next.batch, offers }, [], next.steps, again)
+  assert.deepEqual(assigned(later), all)
 })
 
 test('the lead’s own live check still counts, and an approved ticket outside the page waits', async t => {
