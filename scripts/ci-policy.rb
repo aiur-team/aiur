@@ -32,6 +32,8 @@ browser_smoke = paths.any? do |path|
   end
 end
 puts "browser_smoke=#{browser_smoke}"
-docs_only = !full && paths.all? { |path| path.start_with?('website/', 'packages/aiur-style/') }
+site, other = paths.partition { |path| path.start_with?('website/', 'packages/aiur-style/') }
+# Operator decisions are logged beside the change. No build reads this file, so it may join a website change.
+docs_only = !full && site.any? && (other - ['docs/research/product-decisions.md']).empty?
 puts "docs_only=#{docs_only}"
 puts "approval_gated=#{gated && !full}"
