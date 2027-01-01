@@ -199,7 +199,11 @@ test('a reopened idle check recovers the work that it found and reports each fin
   assert.deepEqual(await h.run(at(208) - 1), ['saved', 'unchanged', 1])
   await h.tell()
   assert.equal(h.sent.length, 2)
-  assert.deepEqual(await h.run(at(216)), ['saved', 'changed', 2])
+  // Two hosts run this window at the same time, and C returns to the order between their reads. The first result stays.
+  const earlier = w.reads, one = h.run(at(216), 'one')
+  w.edit('C returned', 216, 'order', [A, T, C])
+  const both = await Promise.all([one, h.run(at(216), 'two')])
+  assert.deepEqual([both, w.reads - earlier], [[['saved', 'changed', 2], ['already saved', 'changed', 2]], 2])
   const again = h.saved().at(-1).findings
   await h.tell()
   await h.tell()
@@ -213,8 +217,8 @@ test('a reopened idle check recovers the work that it found and reports each fin
   await assert.rejects(async () => h.tell(), /do not match/)
   h.disk = good
   assert.equal(h.sent.length, 3)
-  // Only the host knows the work. Triggers and Incident Alerts have opaque IDs.
-  const hidden = /pears|apples|plums/
+  // Only the host knows the work and why it waits. Triggers and Incident Alerts have opaque IDs.
+  const hidden = /pears|apples|plums|review|other work/
   assert.match(good.toString('latin1'), hidden)
   assert.doesNotMatch(JSON.stringify([deserialize(good).checks.get(check), h.sent]) + h.alerts.toString('latin1'), hidden)
 })
