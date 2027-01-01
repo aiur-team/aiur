@@ -55,22 +55,6 @@
     },
     "ownerAction": "Check turn evidence after its storage change and release of the stopped #10414 study. An installed handoff needs a project maintainer."
   },
-  "10408": {
-    "files": [
-      "components/group-intake/examples/OUTCOMES.md",
-      "components/group-intake/src/submit.ts",
-      "components/group-tracker/src/submission.ts",
-      "scripts/packages/cases/correction-notices.handoff.test.mjs",
-      "components/group-intake/src/outcomes.ts",
-      "components/group-intake/src/outcomes.test.ts",
-      "scripts/packages/cases/correction.handoff.test.mjs",
-      "components/group-intake/examples/outcomes.mts"
-    ],
-    "needs": {
-      "9088": 9450
-    },
-    "ownerAction": "Preserve the stopped writer and original branch. Six correction paths for the handback. Keep the tracker and outcomes example from the prior PR held and unchanged."
-  },
   "10456": {
     "files": [
       "components/donate/host.mts",
@@ -128,16 +112,6 @@
     "needs": {
       "9177": 9547,
       "9178": 9549
-    }
-  },
-  "10498": {
-    "files": [
-      "components/group-telemetry/features.test.mts"
-    ],
-    "needs": {
-      "9177": 9547,
-      "9185": 9677,
-      "9186": 9677
     }
   },
   "10512": {
@@ -314,16 +288,6 @@
       "10586": 10630
     }
   },
-  "10635": {
-    "files": [
-      "components/pr-evidence-check/src/verify.ts",
-      "components/pr-evidence-check/src/verify.test.ts"
-    ],
-    "needs": {
-      "9096": 9876,
-      "10598": 10623
-    }
-  },
   "10640": {
     "files": [
       "docs/formal/BO-02.mts"
@@ -396,5 +360,18 @@
       "10343": 10351,
       "10588": 10637
     }
+  },
+  "10654": {
+    "files": [
+      "docs/formal/BO-10/verify.mts",
+      "components/pr-evidence-check/test/attempt-comparison.test.ts"
+    ],
+    "needs": {
+      "9096": 9876,
+      "9098": 9890,
+      "10598": 10623,
+      "10635": 10647
+    },
+    "ownerAction": "A project worker edits the reference. Reuse H’s earlier local comparison with credit."
   }
 }
