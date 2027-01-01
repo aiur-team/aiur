@@ -404,6 +404,20 @@ test('a second writer cannot enter the build before the first receipt is saved, 
   assert.deepEqual(entered, ['A ' + text])
 })
 
+test('a receipt that is saved just before a second writer takes the lock is still found', t => {
+  const { entered, text, open, build } = contenders(t)
+  using a = open(), b = open()
+  // A builds and commits at the last moment before B's transaction. A lookup that B made earlier would be out of date.
+  const exec = b.exec.bind(b), won: ReturnType<typeof build>[] = []
+  b.exec = sql => {
+    if (sql.includes('BEGIN')) won.push(build(a, 'A'))
+    exec(sql)
+  }
+  const second = build(b, 'B')
+  assert.equal(won.length, 1)
+  assert.deepEqual([second, entered], [won[0], ['A ' + text]])
+})
+
 test('comparison: a second writer that begins deferred builds again, and the receipt does not show it', t => {
   const { key, entered, text, open, build } = contenders(t)
   using a = open(), b = open()
