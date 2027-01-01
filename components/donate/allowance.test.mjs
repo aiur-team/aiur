@@ -65,14 +65,13 @@ test('every whole-point balance at each default tier preserves the floor and cum
 })
 
 test('incomplete readings, paid overflow, stale observations and ambiguous schedules fail closed', () => {
-  assert.ok(preview({observedAt:minutes(-5)}).stopAt)
   for (const key of Object.keys(weekly)) {
     const copy = {...weekly}
     delete copy[key]
     assert.throws(() => allowance(copy, now))
   }
   for (const patch of [
-    {paidFallback:true}, {paidFallback:'false'}, {observedAt:minutes(-6)}, {observedAt:minutes(1)},
+    {paidFallback:true}, {paidFallback:'false'}, {observedAt:minutes(-5)}, {observedAt:minutes(-6)}, {observedAt:minutes(1)},
     {reset:minutes(0)}, {reset:minutes(-1)}, {reset:'2026-12-22T00:00'}, {reset:'2026-11-31T12:00Z'},
     {remainingPercent:110}, {donatedPercent:-1}, {remainingPercent:55.5}, {reservePercent:'60'},
     {maximumPercent:null}, {reservePercent:80, maximumPercent:25}, {maxPercent:1},
@@ -115,4 +114,33 @@ test('custom tiers support a longer billing cycle without changing the defaults'
   assert.equal(preview().stageHours, 72)
   assert.throws(()=>preview({...plan,paidFallback:true}))
   assert.equal(preview({...plan,maximumPercent:0}).stopAt,null)
+})
+
+test('each window is fresh by its own time, for less than five minutes', () => {
+  const at = ms => new Date(now+ms).toISOString()
+  const short = {reset:minutes(120), remainingPercent:90, donatedPercent:0}
+  const reset = minutes(16*60), pair = (week,other) => preview({reset, observedAt:at(-week), otherWindows:[{...short, ...other}]})
+  const stale = /^Error: Refresh every provider reading\./
+  const fresh = pair(60_000,{observedAt:at(-1000)})
+  assert.deepEqual([fresh.windows.map(w=>w.availablePercent),fresh.stopAt],[[30,30],minutes(15)])
+  // Only the short reading ages. The weekly one is new, so its time cannot stand in.
+  assert.deepEqual(pair(0,{observedAt:at(-299_999)}),pair(0,{observedAt:at(0)}))
+  for (const age of [300_000,300_001,-1]) assert.throws(() => pair(0,{observedAt:at(-age)}),stale,String(age))
+  // Only the weekly reading ages. A new short one does not renew it.
+  assert.deepEqual(pair(299_999,{observedAt:at(0)}),pair(0,{observedAt:at(0)}))
+  for (const age of [300_000,300_001,-1]) assert.throws(() => pair(age,{observedAt:at(0)}),stale,String(age))
+  // A window without a time shares the common one. A later window counts like the first.
+  assert.ok(pair(299_999,{}).stopAt)
+  const two = third => preview({reset, otherWindows:[{...short, observedAt:at(0)}, {...short, observedAt:third}]})
+  assert.ok(two(at(-299_999)).stopAt)
+  assert.throws(() => two(at(-300_000)),stale)
+  // A given time must be a time. It never falls back to the common one.
+  for (const observedAt of [undefined,null,'',0,'yesterday','2026-12-21','2026-12-21T00:00','2026-11-31T00:00Z'])
+    assert.throws(() => pair(0,{observedAt}),/valid UTC time/,String(observedAt))
+  // A misspelled name is refused too. Otherwise an old window would pass under the common time.
+  assert.throws(() => pair(0,{observed_at:at(-600_000)}),/Unexpected allowance fields/)
+  // A reset that has come ends the reading. One that is still ahead only ends the session.
+  for (const patch of [{reset:at(0)},{reset:at(-1)}]) assert.throws(() => pair(0,{observedAt:at(0),...patch}),stale)
+  assert.equal(pair(0,{observedAt:at(0),reset:at(1)}).stopAt,null)
+  for (const clock of [NaN,now+0.5,-1]) assert.throws(() => allowance({...weekly,reset},clock),stale)
 })

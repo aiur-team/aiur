@@ -78,9 +78,9 @@ The rows illustrate independent readings. Giving the full 30 points by day two w
 | `steps` | Non-empty list of `{hours, protectPercent}`. Defaults are 72/80, 48/40, 24/20. Use positive whole hours in strictly decreasing order. Require exact timestamp arithmetic. The first step can cover the entire cycle. Protected percentages cannot rise as reset approaches. A single step is valid. |
 | `reservePercent` | Additional permanent minimum, default 0. Protect the greater of this floor and the active stage’s floor. |
 | `maximumPercent` | Default 30 cumulative across all projects and stages per applicable window. Zero disables starts. Reserve plus maximum cannot exceed 100. |
-| `observedAt`, `paidFallback` | Fresh UTC reading no more than five minutes old and never in the future. Require explicit `false` for paid fallback. No spendable credits, API billing, paid overflow or auto-reload. |
+| `observedAt`, `paidFallback` | Fresh UTC reading less than five minutes old and never in the future. [Quota Monitor](../../components/group-quota/windows.ts) decides this for every window. Require explicit `false` for paid fallback. No spendable credits, API billing, paid overflow or auto-reload. |
 | `reset`, `remainingPercent`, `donatedPercent` | Future reset in UTC ending in `Z`, remaining allowance, and donations already consumed in that same pool across all projects. Percentages are whole points from 0 to 100. |
-| `otherWindows` | Required array with those same three fields for each other applicable short, shared or model limit. Use `[]` only after confirming there are none. Missing or uncertain coverage means wait. |
+| `otherWindows` | Required array with those same three fields for each other applicable short, shared or model limit. Give a window its own `observedAt` if it was read at another time. Otherwise it uses the common one. An invalid time is refused. Use `[]` only after confirming there are none. Missing or uncertain coverage means wait. |
 
 Use fresh totals from an authorized local source or the donor. The MVP has no cross-device ledger. Use the [input example and commands](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) with [provider usage guidance](../research/2026-12-17-volunteer-agents/PROVIDERS.md#local-checks) and keep all readings outside the repository. Calculate independently per window.
 

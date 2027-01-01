@@ -119,6 +119,7 @@ function github(api,write) {
 
 const plan = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
 const sources = [...['donate','group-build-order','group-queue','group-scheduler','work-claims'].map(name=>'components/'+name),
+  'components/group-quota/windows.ts',
   ...['graph.json','tracker.json','tools/allowed-paths.mjs','launch/order.json','launch/donate-scopes.json'].map(name=>plan+name)]
 /** The published description of one ticket's bounded contribution. */
 export const entry = ({issue,title,caller,files,needs=[],proofs={}}) =>
