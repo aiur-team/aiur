@@ -171,6 +171,70 @@ test('a repair needs its own admission, signal, current finding and live control
   assert.deepEqual(ledger, before)
 })
 
+// The destination keeps one booking per key. Each caller can be lost before or after it.
+function bookings(kit: ReturnType<typeof setup>) {
+  const saved = new Map<string, string>()
+  const admit = (lost?: 'before' | 'after'): ReviewHost['admit'] => async ({ key }, recheck) => {
+    if (lost === 'before') return null
+    if (!recheck(kit.view)) return 'refused'
+    if (!saved.has(key)) saved.set(key, 'A' + (saved.size + 1))
+    return lost ? null : { key, attempt: saved.get(key)! }
+  }
+  return { saved, admit }
+}
+
+test('a later signal books a lost repair only when the host promises one booking', async () => {
+  for (const [promise, status, booked] of [[true, 'accepted', 1], [undefined, 'pending', 0], [false, 'pending', 0]] as const) {
+    const kit = setup(), { host, view, ledger } = kit, { saved, admit } = bookings(kit)
+    Object.assign(host, { booksRepairOnce: promise, admit: admit('before') })
+    const signal = raise(kit, 'F1-r1', 'comment'), again = { ...signal, origin: 'sweep' }
+    assert.equal((await reviewPass(signal, host)).status, 'pending')
+    host.admit = admit()
+    view.ticket.holds.pause = { version: '2', reason: 'request', actor: 'owner' }
+    assert.equal((await reviewPass(again, host)).status, 'held')
+    assert.equal(saved.size, 0)
+    delete view.ticket.holds.pause
+    assert.deepEqual([(await reviewPass(again, host)).status, saved.size], [status, booked])
+    assert.equal(ledger.receipts.size, 1)
+  }
+})
+
+test('the promise never lets a review start twice', async () => {
+  const kit = setup(), { host, event } = kit, { saved, admit } = bookings(kit)
+  Object.assign(host, { booksRepairOnce: true, admit: admit('before') })
+  assert.equal((await reviewPass(event, host)).status, 'pending')
+  host.admit = admit()
+  assert.equal((await reviewPass({ ...event, origin: 'sweep' }, host)).status, 'pending')
+  assert.equal(saved.size, 0)
+})
+
+test('a refusal releases the repair, and the next signal finds a booking made meanwhile', async () => {
+  const kit = setup(), { host, ledger } = kit, { saved, admit } = bookings(kit)
+  const signal = raise(kit, 'F1-r1', 'comment'), refusal = Promise.withResolvers<void>(), booking = Promise.withResolvers<void>()
+  host.booksRepairOnce = true
+  const first = reviewPass(signal, { ...host, async admit() { await refusal.promise; return 'refused' } })
+  const second = reviewPass({ ...signal, origin: 'sweep' }, { ...host,
+    async admit(order, recheck) { await booking.promise; return admit()(order, recheck) } })
+  refusal.resolve()
+  assert.equal((await first).status, 'held')
+  assert.equal(ledger.receipts.size, 0)
+  booking.resolve()
+  assert.equal((await second).status, 'pending')
+  host.admit = admit()
+  assert.equal((await reviewPass(signal, host)).status, 'accepted')
+  assert.deepEqual([...ledger.receipts.values()].map(row => row.receipt?.attempt), ['A1'])
+  assert.equal(saved.size, 1)
+})
+
+test('a later signal that is refused releases the lost repair too', async () => {
+  const kit = setup(), { host, ledger } = kit, { admit } = bookings(kit), signal = raise(kit, 'F1-r1', 'comment')
+  Object.assign(host, { booksRepairOnce: true, admit: admit('before') })
+  assert.equal((await reviewPass(signal, host)).status, 'pending')
+  host.admit = async () => 'refused'
+  assert.equal((await reviewPass(signal, host)).status, 'held')
+  assert.equal(ledger.receipts.size, 0)
+})
+
 test('a second finding shares the admission and leaves the first one held', async () => {
   const kit = setup(), { host, view, ledger, sent } = kit
   const first = raise(kit, 'F1-r1', 'comment-1')

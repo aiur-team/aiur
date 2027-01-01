@@ -171,6 +171,60 @@ test('only scoped delivery fields are retained and path aliases fail before rese
   assert.equal(desk.acknowledge(other), false)
 })
 
+test('a second reader sees unannounced work and its generation through return and release', async t => {
+  const { open, location } = fixture(t), reader = open()
+  const initial = reader.snapshot()
+  assert.equal(await leadProcess(location, task, true), 'reply lost')
+  const writer = open(), first = writer.lookup(task.op)!.assignment
+  assert.equal(initial.generation('42'), '0')
+  assert.deepEqual(initial.outstanding, [])
+  const seen = reader.snapshot()
+  assert.equal(seen.generation('42'), '1')
+  assert.equal(seen.generation('042'), '0')
+  assert.deepEqual(seen.outstanding, [{
+    workKey: '42', op: 'first', scopes: ['manifest', 'src/a.ts'], generation: '1', expiresAtMs: 110,
+    packetDigest: task.packetDigest, status: 'reserved', live: true,
+  }])
+  seen.outstanding[0].scopes.pop()
+  assert.ok(writer.acknowledge(first))
+  assert.equal(reader.snapshot().outstanding[0].status, 'acknowledged')
+  assert.ok(writer.returnEvidence(first, evidence))
+  const returned = open().snapshot()
+  assert.equal(returned.outstanding[0].status, 'returned')
+  assert.deepEqual(returned.outstanding[0].scopes, first.scopes)
+  assert.ok(writer.release(first, evidence))
+  const cleared = reader.snapshot()
+  assert.deepEqual(cleared.outstanding, [])
+  assert.equal(cleared.generation('42'), '1')
+  assert.equal(typeof writer.reserve({ ...next, expectedGeneration: cleared.generation('42') }), 'object')
+  assert.equal(cleared.generation('42'), '1')
+  assert.equal(open().snapshot().generation('42'), '2')
+  assert.deepEqual(reader.snapshot().outstanding.map(row => row.op), ['second'])
+})
+
+test('one sample keeps expired deliveries visible until the stopped checkout is reconciled', t => {
+  const { open, at, location } = fixture(t), writer = open()
+  const first = writer.reserve(task)
+  assert.ok(typeof first === 'object')
+  assert.ok(writer.acknowledge(first))
+  assert.equal(typeof writer.reserve({ ...task, op: 'independent', workKey: 'review-42', scopes: ['b'], ttlMs: 11 }), 'object')
+  let now = 110
+  const view = openDesk(location, () => now++).snapshot()
+  assert.equal(now, 111)
+  assert.deepEqual(view.outstanding.map(r => [r.workKey, r.status, r.live]), [
+    ['42', 'acknowledged', false], ['review-42', 'reserved', true],
+  ])
+  at(109)
+  assert.throws(() => open().snapshot(), /clock/)
+  at(110)
+  assert.equal(writer.reserve(next), 'blocked')
+  assert.ok(writer.reconcile(first, clearance))
+  const cleared = open().snapshot()
+  assert.deepEqual(cleared.outstanding.map(r => r.workKey), ['review-42'])
+  assert.equal(cleared.generation('42'), '1')
+  assert.equal(cleared.generation('review-42'), '1')
+})
+
 test('a missing, replaced or mismatched journal cannot supply an empty desk', t => {
   const { location, file, open } = fixture(t)
   assert.equal(statSync(file).mode & 0o077, 0)
@@ -179,10 +233,12 @@ test('a missing, replaced or mismatched journal cannot supply an empty desk', t 
   const desk = open()
   renameSync(file, file + '.original')
   assert.throws(open)
+  assert.throws(() => desk.snapshot())
   assert.throws(() => desk.reserve(task))
   assert.equal(existsSync(file), false)
   createDesk(file, 'R')
   assert.throws(open)
+  assert.throws(() => desk.snapshot())
   assert.throws(() => desk.lookup('first'))
 })
 

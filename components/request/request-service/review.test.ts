@@ -321,6 +321,73 @@ test('only an explicit request to look again pages through author work', () => {
   assert.deepEqual(state, before)
 })
 
+test('a lost or damaged blocking answer leaves every page of author work partial', () => {
+  const setup = () => {
+    const { state, read, write } = host()
+    const ask = (request_id: string, revision = 1) =>
+      request.open(read, { ...question, request_id, revision, key: `open-${request_id}-${revision}` })
+    for (const request_id of ['a', 'b', 'c']) {
+      assert.equal(typeof ask(request_id), 'object')
+      const shown = request.read(read, request_id)
+      assert.ok(typeof shown === 'object')
+      assert.equal(typeof answers.review(write, { request_id, revision: 1, key: 'to-' + request_id,
+        optionsHash: shown.optionsHash, review: { ...no, reviewAgain: true } }), 'object')
+    }
+    const pages = (reader = read) => [{ limit: 5 }, { limit: 1 }, { limit: 1, cursor: 'b' }].map(query => {
+      const page = request.revisions(reader, query)
+      return typeof page === 'string' ? page : [page.items.map(x => x.request_id).join(''), page.coverage]
+    })
+    return { state, read, write, ask, pages, row: state.history.get('b')![0] }
+  }
+  const whole = { complete: true, gaps: [] }, partial = { complete: false, gaps: [] }
+  const { review, ...scalar } = question
+  const choices = { ...scalar, request_id: 'b', key: 'choices', revision: 2, options: ['approve', 'revise'] }
+  const choice = { request_id: 'b', revision: 2, choice: 'revise', key: 'choice' }
+
+  const damage: Record<string, (env: ReturnType<typeof setup>) => void> = {
+    'answer lost': ({ row }) => { delete row.reviewCommand },
+    'answer lost, only its notice left': ({ row, state }) => {
+      delete row.reviewCommand
+      for (const [key, { receipt, request_id }] of state.receipts) {
+        if (request_id === 'b' && receipt !== row.receipt.receipt) state.receipts.delete(key)
+      }
+    },
+    'choices changed': ({ row }) => { row.input.review = { mode: 'single', cards: cards.toReversed() } },
+    'choices lost': ({ row }) => { delete row.input.review },
+    'rating names no card': ({ row }) => { row.reviewCommand!.review = { ...no, dislikes: [{ id: 'other' }], reviewAgain: true } },
+    'scalar answer lost': ({ read, write, state }) => {
+      assert.equal(typeof request.open(read, choices), 'object')
+      assert.equal(typeof answers.respond(write, choice), 'object')
+      delete state.history.get('b')![1].command
+    },
+  }
+  for (const [name, apply] of Object.entries(damage)) {
+    const env = setup()
+    assert.deepEqual(env.pages(), [['abc', whole], ['a', whole], ['c', whole]])
+    apply(env)
+    const before = structuredClone(env.state)
+    assert.deepEqual(env.pages(), [['ac', partial], ['a', partial], ['c', partial]], name)
+    assert.deepEqual(env.state, before)
+    assert.deepEqual(env.pages({ ...env.read, transact: () => 'forbidden' }), Array(3).fill('forbidden'))
+    // Missing history can hide whole rows, so it still refuses the list.
+    env.state.gaps.push('missing page')
+    assert.deepEqual(env.pages(), Array(3).fill('unavailable'))
+    env.state.gaps.pop()
+    // The unanswered replacement is ordinary open work, not a gap.
+    assert.equal(typeof env.ask('b', env.state.history.get('b')!.length + 1), 'object')
+    assert.deepEqual(env.pages(), [['ac', whole], ['a', whole], ['c', whole]], name)
+  }
+
+  const { state, read, write, pages } = setup()
+  const { requiredEffect, ...optional } = choices
+  assert.equal(typeof request.open(read, { ...optional, blocking: false, provisionalOption: 'approve' }), 'object')
+  assert.equal(typeof answers.respond(write, choice), 'object')
+  delete state.history.get('b')![1].command
+  assert.deepEqual(pages(), [['ac', whole], ['a', whole], ['c', whole]])
+  const changes = request.changes(read, { limit: 5 })
+  assert.ok(typeof changes === 'object' && !changes.coverage.complete)
+})
+
 test('revoked access hides the request to review again and a new revision retires it', () => {
   const { state, read, write, input, pinned } = prepared('multiple')
   const review = { ...no, reviewAgain: true }

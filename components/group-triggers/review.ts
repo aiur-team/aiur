@@ -32,10 +32,19 @@ export type ReviewLedger = {
 export interface ReviewHost {
   /** Authorize the read and serialize changes. Commit synchronously before returning the callback result. */
   transact<T>(signal: ReviewSignal, apply: (ledger: ReviewLedger, fresh: ReviewSnapshot) => T): T
-  /** Recheck under the destination lock before admission. Return refused only when no effect can follow. */
+  /** Recheck under the destination lock before admission. Return refused only when no effect can follow, except as `booksRepairOnce` allows. */
   admit(order: Order, recheck: (fresh: ReviewSnapshot) => boolean): Promise<Receipt | 'refused' | null>
   /** Inspect only the exact operation. Never start, redirect or infer success from absence. */
   lookup(key: string): Promise<Receipt | null>
+  /**
+   * Set only if `admit` books a repair at most once per `order.key`, for every caller and step, even if one resumes late.
+   * It must keep the first saved details and deadline, return that booking to later callers, and check the
+   * work, rights, holds and deadline under the lock that books. A later signal then finishes a lost repair.
+   * Return `null`, not `refused`, while a saved offer can still be booked. If another caller books after
+   * a refusal, return that booking to the next signal. Call `recheck` also when you return an earlier booking.
+   * Without this promise, a lost repair stays pending for a person.
+   */
+  booksRepairOnce?: boolean
 }
 
 const text = (s: unknown): s is string => typeof s === 'string' && s.trim() !== '' && s.isWellFormed()
@@ -192,21 +201,24 @@ export async function reviewPass(input: ReviewSignal, host: ReviewHost) {
       checked = same(plan(signal, view), start.planned)
       return checked
     }
-    const reply = start.fresh ? await host.admit(structuredClone(order), recheck) : await host.lookup(key)
-    if (!reply || (start.fresh && reply !== 'refused' && !checked)) return pending
+    const once = order.work.kind === 'repair' && host.booksRepairOnce === true
+    const found = start.fresh ? null : await host.lookup(key)
+    const booking = !found && (start.fresh || once)
+    const reply = booking ? await host.admit(structuredClone(order), recheck) : found
+    if (!reply || (booking && reply !== 'refused' && !checked)) return pending
     return host.transact(signal, ({ observations, receipts }, view) => {
       const row = receipts.get(key)
       if (!row || !covers(row.work, order.work) || !same(observations.get(occurrence), { signal, key })) return pending
       const existing = row.receipt
       if (reply === 'refused') {
-        if (start.fresh && existing === null) receipts.delete(key)
+        if (booking && existing === null) receipts.delete(key)
         return held
       }
       if (reply.key !== key || !text(reply.attempt) || (existing && !same(existing, reply))) return pending
       const receipt = { key, attempt: reply.attempt }
       row.receipt = receipt
       if (!recheck(view) || !matchesHistory(signal, view, receipts)) return held
-      return { status: start.fresh ? 'accepted' : 'recovered', receipt: structuredClone(receipt) } as const
+      return { status: booking ? 'accepted' : 'recovered', receipt: structuredClone(receipt) } as const
     })
   } catch {
     return pending
