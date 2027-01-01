@@ -439,9 +439,11 @@ test('a verified exit and an association or partial result surface together, in 
     assert.deepEqual([line.state, line.commit, line.followUp], ['contested', undefined, undefined], label)
     // The association names a commit even where no evidence could earn credit.
     const receipt = stopped ? undefined : exitFirst ? 'left' : part ? 'partial' : undefined
-    assert.deepEqual(line.contest, { claims: part ? [{ commit: 'S', keys: ['8'], members }] : [], ...(!part && { associatedAt: 'S' }),
+    assert.deepEqual(line.contest, { claims: part ? [{ commit: 'S', keys: ['8'], members }] : [], ...(!part && { associatedAt: 'S', reserved: members }),
       ...(receipt && { receipt }), exit: { key: JSON.stringify(['o/r', 'main', 'native', 1, '8', 'E-8']), reason: 'removed' } }, label)
-    assert.deepEqual(states(await q.observe(() => undefined, [ask('again', [8]), ask('5', [5])])), ['8 contested', 'last queued', '5 queued', 'again blocked'], label)
+    assert.deepEqual(states(await q.observe(() => undefined, [ask('again', [8]), ask('5', [5]), ask('9', [9])])),
+      // Only landing evidence also holds the member that no commit names.
+      part ? ['8 contested', 'last queued', '5 queued', 'again blocked', '9 blocked'] : ['8 contested', 'last queued', '5 queued', '9 queued', 'again blocked'], label)
   }
 })
 
@@ -538,13 +540,100 @@ test('only another admission that can be the named commit explains it, in both o
   }
 })
 
-test('a record from before the named members were kept still shows its contest', async () => {
+test('a pull request that somebody merged by hand after the exit holds only itself', async () => {
+  for (const exitFirst of [true, false]) for (const [first, second] of [['S', 'T'], ['T', 'S']]) {
+    const q = queue()
+    await q.start(ask('old', [1, 2, 3]), ask('40', [40]))
+    const plan = q.plan('old'), leave = () => q.observe(key => key === 'old' ? exited(plan) : undefined)
+    const name = (commit: string, i: number) => {
+      const seen = row(plan, commit, [plan.members[i]])
+      seen.test.result = 'cancelled'
+      return q.observe(key => key === '40' ? landed(seen) : undefined)
+    }
+    if (exitFirst) await leave()
+    await name(first, 0)
+    if (!exitFirst) await leave()
+    // A second commit names another member, so that one is in doubt too.
+    await name(second, 2)
+    const lines = await q.observe(() => undefined, [ask('one', [1], { base: 'S', head: 'new' }), ask('two', [2], { head: 'new' }), ask('three', [3]), ask('both', [1, 2])])
+    assert.deepEqual(states(lines), ['old contested', '40 queued', 'two queued', 'one blocked', 'three blocked', 'both blocked'])
+    assert.deepEqual([lines[0].contest!.associatedAt, lines[0].contest!.reserved], ['S', [plan.members[0], plan.members[2]]])
+    await q.observe(() => undefined, [ask('two again', [2], { head: 'new' })])
+    assert.deepEqual(q.sent, ['old', '40', 'two'])
+  }
+})
+
+test('the order of two naming commits and two rival claims changes no state and nothing that is shown for the exit', async () => {
+  const answers = new Set<string>()
+  for (const order of orders(['S names old', 'T names old', 'again claims T', '9 claims T'])) {
+    const q = queue()
+    await q.start(ask('old', [1]), ask('40', [40]), ask('9', [9]))
+    await q.observe(key => key === 'old' ? exited(q.plan('old')) : undefined)
+    await q.observe(() => undefined, [ask('again', [1])])
+    await q.observe(() => undefined)
+    for (const turn of order) await q.observe(key => {
+      if (turn.endsWith('claims T')) return turn.startsWith(key + ' ') ? landed(row(q.plan(key), 'T')) : undefined
+      const seen = row(q.plan('old'), turn[0])
+      seen.test.result = 'cancelled'
+      return key === '40' ? landed(seen) : undefined
+    })
+    const lines = await q.observe(() => undefined)
+    assert.deepEqual(states(lines), ['old contested', '40 queued', '9 contested', 'again contested'], order.join())
+    answers.add(JSON.stringify(lines[0]))
+  }
+  assert.equal(answers.size, 1)
+})
+
+test('two rival claims for another commit leave the old exit contested, whichever came first', async () => {
+  for (const order of orders(['again', '9'])) {
+    const q = queue()
+    await q.start(ask('old', [1]), ask('40', [40]), ask('9', [9]))
+    await q.observe(key => key === 'old' ? exited(q.plan('old')) : undefined)
+    await q.observe(() => undefined, [ask('again', [1])])
+    await q.observe(() => undefined)
+    const seen = row(q.plan('old'))
+    seen.test.result = 'cancelled'
+    await q.observe(key => key === '40' ? landed(seen) : undefined)
+    for (const by of order) await q.observe(key => key === by ? landed(row(q.plan(by), 'T')) : undefined)
+    assert.deepEqual(states(await q.observe(() => undefined)), ['old contested', '40 queued', '9 contested', 'again contested'], order.join())
+  }
+})
+
+test('an exit whose own read names the work is not saved, so the request stays reserved without a contest', async () => {
+  for (const before of [false, true]) {
+    const q = queue()
+    await q.start(ask('8', [8]), ask('40', [40]))
+    const seen = row(q.plan('8'))
+    seen.test.result = 'cancelled'
+    if (before) await q.observe(key => key === '8' ? landed(seen) : undefined)
+    await q.observe(key => key === '8' ? { ...exited(q.plan('8'), 'S'), mappings: [seen] } : undefined)
+    assert.deepEqual(states(await q.observe(() => undefined, [ask('again', [8])])), ['8 queued', '40 queued', 'again blocked'])
+  }
+})
+
+test('a landed request keeps its record when another reader names it again', async () => {
   const q = queue()
   await q.start(ask('8', [8]), ask('40', [40]))
-  const seen = row(q.plan('8'))
+  await q.observe(key => key === '8' ? landed(row(q.plan('8'))) : undefined)
+  const saved = q.record(), seen = row(q.plan('8'), 'T')
   seen.test.result = 'cancelled'
-  await q.observe(key => key === '8' ? landed(seen) : undefined)
-  q.store.transact(({ operations }) => { delete operations.get('8')!.associated })
-  const [line] = await q.observe(key => key === '8' ? exited(q.plan('8')) : undefined)
-  assert.deepEqual([line.state, line.contest?.associatedAt], ['contested', 'S'])
+  assert.deepEqual(states(await q.observe(key => key === '40' ? landed(seen) : undefined)), ['8 landed', '40 queued'])
+  assert.deepEqual(q.record().operations.get('8'), saved.operations.get('8'))
+})
+
+test('a record from before the named members were kept still shows its contest', async () => {
+  for (const again of [false, true]) {
+    const q = queue()
+    await q.start(ask('8', [8, 9]), ask('40', [40]))
+    const seen = row(q.plan('8'), 'S', q.plan('8').members.slice(0, 1))
+    seen.test.result = 'cancelled'
+    await q.observe(key => key === '8' ? landed(seen) : undefined)
+    q.store.transact(({ operations }) => { delete operations.get('8')!.associated })
+    // A second commit does not replace the saved one. Nobody knows which members the saved one names, so all stay reserved.
+    seen.association.commit = 'T'
+    if (again) await q.observe(key => key === '8' ? { ...landed(seen), history: history('T') } : undefined)
+    const lines = await q.observe(key => key === '8' ? exited(q.plan('8')) : undefined, [ask('9', [9])])
+    assert.deepEqual(states(lines), ['8 contested', '40 queued', '9 blocked'])
+    assert.deepEqual([lines[0].contest!.associatedAt, lines[0].contest!.reserved], ['S', q.plan('8').members])
+  }
 })

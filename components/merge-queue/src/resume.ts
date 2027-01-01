@@ -8,7 +8,7 @@ type Resolution = ReturnType<typeof confirmLanding>
 type Departure = Extract<Resolution, { kind: 'left' }>
 type Claim = { commit: string, keys: readonly string[], members: Submission['members'] }
 type Association = { commit: string, members: Submission['members'] }
-type Contest = { claims: readonly Claim[], associatedAt?: string }
+type Contest = { claims: readonly Claim[], associatedAt?: string, reserved?: Submission['members'] }
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
   associated?: readonly Association[] // Each commit that names this work, and the members that it names. Older records have only `associatedAt`.
@@ -31,7 +31,8 @@ export type QueueHost = Pick<ProtectedQueue, 'provider' | 'atomic' | 'enqueue' |
  * A verified departure identifies one follow-up. Only a complete landing resolves every member.
  * `contested` gives no credit, even where `contest.receipt` was reported earlier. Its evidence needs a person,
  * who also checks what already used that receipt. The pull requests stay reserved.
- * `contest.associatedAt` is a commit that names this work without landing evidence. `contest.claims` can then be empty.
+ * `contest.associatedAt` is a commit that names this work without landing evidence, the first one in name order. `contest.claims` can then be
+ * empty. Only the members in `contest.reserved` stay reserved in that case, because the exit of the others is proved.
  */
 export type QueueLine = {
   key: string, members: Submission['members'], entry?: string
@@ -64,19 +65,17 @@ function claimsOf(key: string, row: Operation): readonly Claim[] {
 }
 
 /**
- * Find a commit that names this work although nothing accounts for it. After an exit, another admission of the same heads on the same base can,
- * unless it left too or landed as another commit.
+ * Find each commit that names this work although nothing accounts for it. After an exit, another admission of the same heads on the same base can,
+ * unless it left too or any report says that it landed as another commit.
  */
 function unexplained(operations: QueueRecord['operations'], row: Operation) {
   const { intent } = row.observation, { associatedAt: first } = row
-  const seen = row.associated ?? (first ? [{ commit: first, members: intent.members }] : [])
-  if (!seen.length || resolution(row)?.kind !== 'left') return seen[0]?.commit
+  const seen = (row.associated ?? (first ? [{ commit: first, members: intent.members }] : [])).toSorted((a, b) => a.commit < b.commit ? -1 : 1)
+  if (!seen.length || resolution(row)?.kind !== 'left') return seen
   const others = [...operations.values()].filter(other => other.observation.kind !== 'refused' && !other.departure &&
     resolution(other)?.kind !== 'left' && targetOf(other.observation.intent) === targetOf(intent) && other.observation.intent.base === intent.base)
-  return seen.find(({ commit, members }) => !members.every(m => others.some(other => {
-    const result = resolution(other)
-    return other.observation.intent.members.some(a => same(a, m)) && !(result && 'commit' in result && result.commit !== commit)
-  })))?.commit
+  return seen.filter(({ commit, members }) => !members.every(m => others.some(other => other.observation.intent.members.some(a => same(a, m)) &&
+    claimsOf(other.observation.intent.key, other).every(claim => claim.commit === commit))))
 }
 
 /**
@@ -94,9 +93,11 @@ function contests(operations: QueueRecord['operations']) {
   const found = new Map<string, Contest>()
   for (const [key, row] of operations) {
     const own = claimsOf(key, row).filter(claim => claim.keys.includes(key))
-    const exited = row.departure || resolution(row)?.kind === 'left', associatedAt = unexplained(operations, row)
+    const exited = row.departure || resolution(row)?.kind === 'left', names = unexplained(operations, row)
+    const associatedAt = names[0]?.commit
     if (!own.length) {
-      if (exited && associatedAt) found.set(key, { claims: [], associatedAt })
+      const reserved = row.observation.intent.members.filter(m => names.some(({ members }) => members.some(a => same(a, m))))
+      if (exited && associatedAt) found.set(key, { claims: [], associatedAt, reserved })
       continue
     }
     const places = [...new Set(own.map(claim => claim.commit))], allies = new Set(own.flatMap(claim => claim.keys))
@@ -134,9 +135,13 @@ function writer(store: QueueStore, host: QueueHost, request: ReviewRequest, reco
       else {
         // A final entry has left the writer. A contest still reserves its own pull requests and nothing else.
         const contested = contests(operations)
-        const repeats = ({ intent }: Observation) => intent.members.some(m => request.admission.members.some(next => next.pr === m.pr))
-        for (const [id, row] of operations)
-          if (!settled(row) || (contested.has(id) && repeats(row.observation))) journal.set(id, row.observation)
+        const repeats = (members: Submission['members']) => members.some(m => request.admission.members.some(next => next.pr === m.pr))
+        for (const [id, row] of operations) {
+          const contest = contested.get(id)
+          // Without landing evidence the exit is proved, so only the members that a commit names are in doubt.
+          const final = settled(row) || contest?.reserved
+          if (!final || (contest && repeats(contest.reserved ?? row.observation.intent.members))) journal.set(id, row.observation)
+        }
       }
       const result = decide(journal)
       const observation = journal.get(key)
