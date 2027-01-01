@@ -16,7 +16,7 @@ Find **Parallel** in the state column for tickets the Scheduler could run togeth
 
 **Already working?** A file hold protects the writer. It can coexist with an independent check that needs no held step. Skip covered questions unless changed inputs affect the answer. Save the result privately and start the next eligible action in the same turn. A report cannot release files or change rank.
 
-Snapshot 2027-01-01.114 · 2027-01-01 13:38:12 UTC · [V1 bc438b47](https://github.com/aiur-team/aiur/tree/bc438b473f50b22ad550be51255afa6b3b62a142) · 24 of 285 original tickets remain open, plus 71 follow-ups and other work.
+Snapshot 2027-01-01.115 · 2027-01-01 13:39:29 UTC · [V1 bc438b47](https://github.com/aiur-team/aiur/tree/bc438b473f50b22ad550be51255afa6b3b62a142) · 24 of 285 original tickets remain open, plus 71 follow-ups and other work.
 
 ## Every remaining ticket
 
@@ -165,7 +165,7 @@ Numbers identify observed revisions. A new head or a changed target needs a fres
 | [#10703](https://github.com/aiur-team/aiur/pull/10703) | v1 | `b338048da7` | [#10696](https://github.com/aiur-team/aiur/issues/10696) |
 | [#10704](https://github.com/aiur-team/aiur/pull/10704) | v1 | `49624e19c0` | [#10406](https://github.com/aiur-team/aiur/issues/10406) |
 | [#10711](https://github.com/aiur-team/aiur/pull/10711) | v1 | `30096044d4` | [#10698](https://github.com/aiur-team/aiur/issues/10698) |
-| [#10713](https://github.com/aiur-team/aiur/pull/10713) | v1 | `5cea264ddd` | [#10538](https://github.com/aiur-team/aiur/issues/10538) · [#10686](https://github.com/aiur-team/aiur/issues/10686) |
+| [#10713](https://github.com/aiur-team/aiur/pull/10713) | v1 | `550d8841f7` | [#10538](https://github.com/aiur-team/aiur/issues/10538) · [#10686](https://github.com/aiur-team/aiur/issues/10686) |
 | [#10714](https://github.com/aiur-team/aiur/pull/10714) | v1 | `ba3a3ffcf0` | [#10689](https://github.com/aiur-team/aiur/issues/10689) |
 | [#10723](https://github.com/aiur-team/aiur/pull/10723) | v1 | `d453568ec0` | [#10437](https://github.com/aiur-team/aiur/issues/10437) · [#10708](https://github.com/aiur-team/aiur/issues/10708) |
 | [#10728](https://github.com/aiur-team/aiur/pull/10728) | v1 | `55a68efd44` | [#10296](https://github.com/aiur-team/aiur/issues/10296) · [#10720](https://github.com/aiur-team/aiur/issues/10720) |
