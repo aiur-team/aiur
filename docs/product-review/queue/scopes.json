@@ -371,18 +371,6 @@
       "10698": 10711
     }
   },
-  "10755": {
-    "files": [
-      "docs/formal/BO-19/run.mts",
-      "docs/formal/BO-19/run.test.mts",
-      "components/group-workflow/instance-comparison.test.ts"
-    ],
-    "needs": {
-      "9130": 9542,
-      "9131": 9550
-    },
-    "ownerAction": "A project writer for the formal files. Independent reader to compare the actual runtime result. Owner decides on the reviewed revision."
-  },
   "10756": {
     "files": [
       "scripts/packages/cases/queue-idle.handoff.test.mjs"
@@ -477,5 +465,56 @@
       "10724": 10742
     },
     "ownerAction": "The two adapter files need a project writer and owner review."
+  },
+  "10773": {
+    "files": [
+      "components/group-scheduler/examples/local-check.mts",
+      "components/group-scheduler/examples/local-check.test.mts"
+    ],
+    "needs": {
+      "9069": 9445,
+      "9172": 9701,
+      "10603": 10628,
+      "10616": 10664
+    }
+  },
+  "10774": {
+    "files": [
+      "components/workspace-prewarming/examples/ready.mts",
+      "components/workspace-prewarming/examples/ready.test.mts"
+    ],
+    "needs": {
+      "9160": 9702,
+      "9161": 9717,
+      "9162": 9717,
+      "9163": 9980
+    }
+  },
+  "10775": {
+    "files": [
+      "scripts/packages/cases/review-start.handoff.test.mjs"
+    ],
+    "needs": {
+      "9062": 9483,
+      "9063": 9497,
+      "9128": 9548,
+      "9129": 9647,
+      "10417": 10622,
+      "10697": 10712
+    },
+    "ownerAction": "Project writer for this installed case. The owner decides on the revision."
+  },
+  "10776": {
+    "files": [
+      "components/group-workflow/examples/chosen-play.test.mts"
+    ],
+    "needs": {
+      "9130": 9542,
+      "9131": 9550,
+      "10540": 10549,
+      "10599": 10631,
+      "10732": 10747,
+      "10754": 10759
+    }
   }
 }

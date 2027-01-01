@@ -172,6 +172,20 @@ if (src.claimsDigest !== undefined) {
   publicPage.claims = checkProjection(publicPage,records,src.claimsDigest,pickupQueue)
 }
 const capacity=await observeCapacity(root,publicPage,scopes,reviewPaths)
+// Reverse only direct dependency links, in the same order as the rows. A link never makes work available.
+const dependents=new Map(rows.map(r=>[r.n,{last:[],others:[]}]))
+for (const {n,requires} of rows) for (const input of requires) {
+  const group=dependents.get(input)
+  if(requires.length===1) group.last.push(n)
+  else group.others.push(n)
+}
+function connections(row) {
+  const {last,others}=dependents.get(row.n)
+  return links(row.requires)
+    +(last.length?'<br>Last open input for · '+links(last):'')
+    +(others.length?'<br>Other inputs remain for · '+links(others):'')
+}
+const titleText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('|','\\|')
 const md=[
   '# Aiur V1 build order and queue',
   '',
@@ -181,7 +195,7 @@ const md=[
   '',
   '**Shared file pickup paused · '+availability.claimable+' claimable through this page.** '+fmt(availability.nextAction)+' Only a confirmed claim can authorize edits.',
   '',
-  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent tickets. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. **Waiting** rows include the Scheduler’s reason. The counts exclude open PR paths and assume one available worker per unheld scope.',
+  '**Parallel work** · In a [local rehearsal](method.md#parallel-capacity) the Scheduler selected **'+capacity.count+'** independent '+(capacity.count===1?'ticket':'tickets')+'. Applying contributor file rules to the same queue gave **'+capacity.readable+'**. These counts overlap. **Waiting** rows include the Scheduler’s reason. The counts exclude open PR paths and assume one available worker per unheld scope.',
   '',
   describeBatch(capacity.selected,rows),
   '',
@@ -196,12 +210,14 @@ const md=[
   '',
   'Build Order groups work by dependency wave. Build Queue sorts by priority, wave and the lead’s [recorded order](work.txt). Each row appears once. A check may inform a held action. Honor its dependencies, active reviews, operator decisions and reservations. [Past comparisons](VERIFICATION.md) are evidence only.',
   '',
+  'Each row lists its open inputs first. **Last open input for** shows where resolving this ticket would clear the final listed dependency. **Other inputs remain for** points to work with several dependencies. Check file holds, PRs and owner decisions separately.',
+  '',
   'Jump to [P1](#p1) · [P2](#p2) · [P3](#p3) · [P4](#p4) · [Open PRs](#open-prs)',
 ]
 function waveCount(){return plan.waves.length}
 for (const p of [1,2,3,4]) {
   const segment=rows.filter(r=>r.priority===p)
-  md.push('','## P'+p,'','| Rank · wave | Ticket | State · next owner | Open inputs | Next result |','|---|---|---|---|---|')
+  md.push('','## P'+p,'','| Rank · wave | Ticket | State · next owner | Open inputs and dependents | Next result |','|---|---|---|---|---|')
   for(const r of segment){
     const position=rows.indexOf(r)+1
     const pr=r.prs.map(n=>link(n,'pull')).join(' ')
@@ -210,7 +226,7 @@ for (const p of [1,2,3,4]) {
     const proof=item.reports?.length ? '<br>Reported · '+item.reports.map((url,i)=>'[evidence '+(i+1)+']('+url+')').join(' · ') : ''
     const question=item.question ? '<br>**Independent check** · '+fmt(item.question) : ''
     const note=item.ownerAction ? '<br>Owner · '+fmt(item.ownerAction) : ''
-    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+' | '+workState(capacity,r,fmt)+(pr?'<br>'+pr:'')+' | '+links(r.requires)+' | '+fmt(r.action)+proof+question+paths+note+' |')
+    md.push('| **'+position+'** · W'+r.wave+' | '+link(r.n)+' '+r.lane+(r.original?'<br>Original '+r.original:'')+'<br>'+titleText(item.title)+' | '+workState(capacity,r,fmt)+(pr?'<br>'+pr:'')+' | '+connections(r)+' | '+fmt(r.action)+proof+question+paths+note+' |')
   }
 }
 md.push('','## Open PRs','','Numbers identify observed revisions. A new head or a changed target needs a fresh review. No PR status grants permission to merge.','','| Review | Branch | Head | Related issue |','|---|---|---|---|')

@@ -196,7 +196,7 @@ test('parallel markers stay on the original selected rows and respect file rules
 
   const rows = doc.split('\n').filter(line => /^\| \*\*\d+\*\* · W/.test(line))
   const selected = rows.filter(line => line.includes('**Parallel**'))
-  const total = doc.match(/the Scheduler selected \*\*(\d+)\*\* independent tickets/)
+  const total = doc.match(/the Scheduler selected \*\*(\d+)\*\* independent tickets?/)
   assert.equal(selected.length, Number(total[1]))
   for (const line of selected) {
     const n = page.order[rows.indexOf(line)]
@@ -410,4 +410,24 @@ test('a ticket that must follow a live PR never advertises a free writer', async
   assert.match(workState(clear,row),/Parallel/)
   const none = await observeCapacity(root,{...example,holds:order},scopes,pulls)
   assert.deepEqual(none.waiting,{})
+})
+
+test('ticket rows show the exact title and the direct dependents in queue order', () => {
+  const rows = doc.split('\n').filter(line => /^\| \*\*\d+\*\* · W/.test(line))
+  const ids = column => [...column.matchAll(/\[#(\d+)\]\(https:\/\/github\.com\/aiur-team\/aiur\/issues\/\d+\)/g)].map(match => match[1])
+  for (const [i, id] of page.order.entries()) {
+    const columns = rows[i].split(' | ')
+    assert.ok(columns[1].replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').endsWith(page.donations[id].title.replaceAll('|', '\\|')), id)
+    const incoming = page.dependencies[id] ?? []
+    const users = page.order.filter(key => page.dependencies[key]?.includes(Number(id)))
+    const lines = columns[3].split('<br>')
+    assert.deepEqual(ids(lines.shift()), incoming.map(String), id)
+    for (const [label, single] of [['Last open input for', true], ['Other inputs remain for', false]]) {
+      const wanted = users.filter(key => (page.dependencies[key].length === 1) === single)
+      const found = lines.filter(line => line.startsWith(label + ' · '))
+      assert.equal(found.length, Number(!!wanted.length), id)
+      assert.deepEqual(ids(found.join('')), wanted, id)
+    }
+    assert.deepEqual(ids(lines.join('')).sort(), [...users].sort(), id)
+  }
 })

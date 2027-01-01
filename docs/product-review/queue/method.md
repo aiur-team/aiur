@@ -40,6 +40,8 @@ The public field `donations` is the existing wire name for the scope records for
 
 ## Parallel capacity
 
+The issue title, current result to seek, independent question and recorded reports belong to the same row, including when its files are occupied. The open inputs column also reads the existing dependency links in reverse. A ticket is the last open input for a neighbor if that neighbor lists exactly one open prerequisite. If several remain, the neighbor appears under the other inputs line. The links follow the public order and omit indirect descendants. They never change which job the Scheduler selects. A cleared dependency can still leave a review, conflicting path, host requirement or unreturned checkout.
+
 The **Parallel** marker comes from the first Scheduler run. It appears beside the original ticket, with its position unchanged. The file label comes from the contributor reader on the same snapshot. A marker says which scoped work could run together on independent workers. Current availability, identity, agreement and a confirmed claim still govern every edit. The total for the contributor pass can include a different member of a conflicting pair.
 
 A **Waiting** row passed its own ticket checks, then the Scheduler held it when comparing work. The reason comes directly from the same decision. For example, a PR on another ticket can hold a conflicting assignment even when the two tickets name different files. The public page preserves the ticket’s rank and links the reason to the related issue. Actual claims, including returned work pending reconciliation, remain in Work Claims.
