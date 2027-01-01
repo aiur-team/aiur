@@ -1,8 +1,27 @@
-# Which factory decisions does Donate make twice?
+# Does Donate use the same decisions as other workers?
+
+**Rechecked January 1, 2027 on [V1 2dcb0bf3](https://github.com/aiur-team/aiur/tree/2dcb0bf3992227c01002ec486bb5d8c5317b53f8)** · [Runnable comparison](recheck.mjs) · [Recorded output](RECHECK.txt)
+
+Both divergences observed below have been corrected on the cases we could reproduce.
+
+| Decision | What the recheck shows | Where the decision lives |
+| --- | --- | --- |
+| Which ticket comes next | Both callers chose #9061 with or without a recent courtesy comment. Both switched to #9176 on a real hold or a reversed equal-priority order. Shuffling the input rows did not change any answer. | The [contributor adapter](https://github.com/aiur-team/aiur/blob/2dcb0bf3992227c01002ec486bb5d8c5317b53f8/components/donate/plan.mjs#L193-L235) now calls the Scheduler through [#10533](https://github.com/aiur-team/aiur/pull/10533). |
+| How long a reading is current | Both paths accepted 299,999 ms. At 300,000 ms and 300,001 ms both withheld an estimate. One stale reading among two was sufficient, in either position. | Donate supplies the age limit. [Quota Monitor](https://github.com/aiur-team/aiur/blob/2dcb0bf3992227c01002ec486bb5d8c5317b53f8/components/donate/allowance.mjs#L62-L73) classifies each reading through [#10565](https://github.com/aiur-team/aiur/pull/10565). [#10595](https://github.com/aiur-team/aiur/pull/10595) retains the agreed order for windows of equal duration. |
+
+From a separate, clean V1 checkout at the revision above, set `study` to the absolute path of this folder. Run `node "$study/recheck.mjs"` with Node 24. The command uses the landed project code, synthetic accounts, local callback responses and a simulated worker offer. The fixture supplies approved project inputs and makes no reservation. The original script remains pinned to its original evidence.
+
+### What still needs a real caller
+
+- [#10603](https://github.com/aiur-team/aiur/issues/10603) owns assembly and the last recheck of current project terms. [#10580](https://github.com/aiur-team/aiur/issues/10580) covers both complete callers on one desk. [#10456](https://github.com/aiur-team/aiur/issues/10456) needs two actual contributor returns. A selected ticket alone proves none of these.
+- [#10586](https://github.com/aiur-team/aiur/issues/10586) checks settlement against Usage. A provider must still supply real window identities and settled totals. The listener fixtures substitute those inputs. The test did not measure token use, run a live listener or assess every component.
+- For future adapters, name the owner operation and run both callers on an input that can make them disagree. The [contribution guide](https://github.com/aiur-team/aiur/blob/2dcb0bf3992227c01002ec486bb5d8c5317b53f8/CONTRIBUTING.md#L50) already calls for that check.
+
+## Original study at 72712664
 
 1 January 2027 · [Trusted V1 at 72712664](https://github.com/aiur-team/aiur/tree/72712664023a320eaef96ea7c4b850b75aa37c3b) · [Observations](RESULTS.txt) · [Replay](compare.mjs) · [Inventory](INVENTORY.md)
 
-**Two overlaps reproduced.** Donate independently selects the next ticket and classifies how old a quota reading may be. Neither result establishes duplicate token accounting or a duplicate agent wake service. The landed helper still takes readings on standard input. It does not demonstrate end-to-end reuse of Usage, Budget or Listeners.
+**Two overlaps reproduced at that revision.** Donate independently selected the next ticket and classified how old a quota reading may be. Neither result establishes duplicate token accounting or a duplicate agent wake service. The landed helper still takes readings on standard input. It does not demonstrate end-to-end reuse of Usage, Budget or Listeners.
 
 This study answers one question for the Donate, Scheduler, Usage and Listeners owners. When an agent offers capacity, which decisions already have an owner elsewhere in the factory? A similar name, two validations, a local adapter or an unused import is insufficient evidence. I looked for independent decisions on comparable inputs, changed one condition at a time and kept controls where both callers should agree.
 
