@@ -32,6 +32,19 @@ the same work is listed while the gate stays pending. Use the listing to recover
 - **Feedback** · Each like may have a note. Each dislike may have a reason. Either list can be empty. A submitted empty answer is distinct from an unanswered card.
 - **Approval** · Require an explicit `approve`, a positive selection, no request to review again and current evidence. Without a verdict the gate stays pending. Notes and ratings alone create no author work. A correction needs a new revision, which clears the earlier entry.
 
+## When the author's list is partial
+
+If the newest answer to one blocking question is lost or damaged, anywhere in the project, every `request.revisions` page says `coverage.complete: false`. The two readers then show different things:
+
+| Reader | Shows |
+| --- | --- |
+| `request.revisions` | Every intact row, and `complete: false`. It does not name the damaged Request, and `coverage.gaps` can be empty. |
+| [`revisionCases`](../../attention-inbox/src/assignment.ts) for the Attention Inbox | `unavailable`. The author sees a gap for this source and none of the intact rows. |
+
+An empty partial list never means that nothing is owed. Read `request.revisions` directly to continue with the intact rows. A newer revision of the damaged question ends the gap. If whole history is missing, the list itself is `unavailable`.
+
+The [review tests](../request-service/review.test.ts) show the list ("a lost or damaged blocking answer").
+
 ## Compare and roll back
 
 Use `aiur request show --id layout --revision 1 --json` with the host's authorized viewer.
