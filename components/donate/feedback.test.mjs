@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { feedback } from './feedback.mjs'
+import { first, setup } from './test-services.mjs'
 
 const donor = {id:57,type:'User'}
 const owner = {id:1020682,type:'User',login:'untrusted'}
@@ -27,7 +28,8 @@ function read({reviews=[],inline=[],notes=[],before={},after={}}={}) {
     throw Error('unexpected path')
   }
 }
-const check = patch => feedback({issue:9065}, donor, read(patch), 123, head, base)
+/** @param v1 - The newest V1 commit. GitHub keeps the older base that it recorded for the PR. */
+const check = (patch, v1 = base) => feedback({issue:9065}, donor, read(patch), 123, head, v1)
 
 test('only the owner account’s latest submitted review on this revision determines state', async () => {
   assert.equal((await check()).state, 'NONE')
@@ -73,6 +75,66 @@ test('either PR read rejects a moved, retargeted, auto-merging or mismatched don
   await assert.rejects(check({after:{head:{...pr.head,repo:{...pr.head.repo,id:99}}}}))
 })
 
+test('a landing on V1 leaves the review of an unchanged draft readable', async () => {
+  const reviews = [sample, {...sample,id:2,state:'APPROVED',commit_id:'e'.repeat(40)}]
+  const before = await check({reviews,inline:[sample],notes:[sample]})
+  assert.deepEqual([before.state,before.owner.review.id,before.base],['CHANGES_REQUESTED',1,base])
+  for (const landed of ['c'.repeat(40),'d'.repeat(40)]) {
+    assert.deepEqual(await check({reviews,inline:[sample],notes:[sample]},landed),before)
+    // A review of an earlier head stays history.
+    const old = await check({reviews:[reviews[1]]},landed)
+    assert.deepEqual([old.state,old.owner.review],['NONE',null])
+    const moved = {base:{...pr.base,sha:landed}}
+    await assert.rejects(check({after:moved},landed),/Review changed/)
+    assert.equal((await check({before:moved},landed)).base,landed)
+    for (const wrong of [{base:{...pr.base,ref:'main'}}, {base:{...pr.base,sha:head}}, {base:{...pr.base,sha:undefined}},
+      {head:{...pr.head,sha:landed}}, {auto_merge:{}}]) {
+      await assert.rejects(check({before:wrong},landed),/Use your open donor fork PR/)
+      await assert.rejects(check({after:wrong},landed),/Use your open donor fork PR/)
+    }
+    // Each page that is missing or cut off.
+    const answer = read({reviews}), lists = ['pulls/123/reviews','pulls/123/comments','issues/123/comments'].map(path=>path+'?per_page=100')
+    const reading = get => feedback({issue:9065},donor,get,123,head,landed)
+    for (const gone of ['pulls/123',...lists])
+      await assert.rejects(reading(path => { if (path === gone) throw Error('404'); return answer(path) }),/Review unavailable/)
+    for (const cut of lists) for (const rows of [null,Array.from({length:100},(_,i)=>({...sample,id:i+1}))])
+      await assert.rejects(reading(path => path === cut ? rows : answer(path)),/Incomplete review history/)
+    await assert.rejects(check({before:{review_comments:1}},landed),/Review changed or incomplete/)
+  }
+})
+
+test('after a landing an old checkout still cannot revise, verify or share, and its review stays readable', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), pr = [first.issue,701]
+  w.branch(a,first.issue)
+  const commit = () => { a.git('add','.'); a.git('commit','-m','fixture'); return a.git('rev-parse','HEAD') }
+  w.write(join(a.cwd,first.files[0]),'// fixture\n')
+  const env = Object.assign(a.env,{PUBLISHED:commit(),FILES:JSON.stringify(first.files)})
+  assert(a.run('request',...pr,'--post').ok)
+  assert.equal(w.deskAt({...env},'take',w.requests(first.issue)[0]).value.result,'confirmed')
+  w.publish()
+  const revise = ['revise',...pr,'--spare-only']
+  assert(a.run(...revise).ok)
+  w.write(join(a.cwd,first.files[0]),'// answer\n')
+  commit()
+  for (const action of ['verify','ready']) assert(a.run(action,first.issue).ok,action)
+  // V1 moves, the checkout learns of it, and the page and claims are published again.
+  const git = (...args) => a.git('-C',w.seed,...args)
+  w.write(join(w.seed,'landed'),'x')
+  git('add','.')
+  git('commit','-m','landed')
+  env.BASE = w.common.BASE = git('rev-parse','HEAD')
+  w.publish()
+  w.set({base:env.BASE})
+  a.git('fetch','--quiet')
+  for (const action of ['verify','ready']) assert.match(a.run(action,first.issue).text,/The V1 branch moved/)
+  assert(a.run('stop').ok)
+  a.git('reset','--hard','--quiet',env.PUBLISHED)
+  assert.match(a.run(...revise).text,/The V1 branch moved/)
+  const seen = a.run('review',...pr)
+  assert(seen.ok,seen.text)
+  assert.deepEqual([JSON.parse(seen.text).state,JSON.parse(seen.text).head],['CHANGES_REQUESTED',env.PUBLISHED])
+})
+
 test('missing, duplicate, unrecognized or potentially partial feedback is never a clean review', async () => {
   for (const patch of [{reviews:Array.from({length:100},(_,i)=>({...sample,id:i+1}))},
     {reviews:[sample,sample]}, {reviews:[{...sample,state:'untrusted'}]}, {inline:[{...sample,id:'1'}]},
@@ -102,6 +164,10 @@ test('the foreground watcher ignores advisory churn and exits on an owner reply 
   const demo = watch(first,stranger,note)
   assert.equal(demo.status,0,demo.stderr)
   assert.deepEqual(demo.stdout.trim().split('\n').map(s=>JSON.parse(s)),[first,note])
+  // V1 moves during the watch, and the owner answers after that.
+  const landed = watch(first,await check({},'c'.repeat(40)),await check({notes:[sample]},'d'.repeat(40)))
+  assert.equal(landed.status,0,landed.stderr)
+  assert.deepEqual(landed.stdout.trim().split('\n').map(s=>JSON.parse(s)),[first,note])
   const changed = watch(first,{...note,head:'c'.repeat(40)})
   assert.equal(changed.status,1)
   assert.match(changed.stderr,/Revision changed/)
