@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-01.101",
+  "revision": "2027-01-01.102",
   "base": "70afcef818cfd1d207dc578fbcc6f5ba57d387c3",
-  "taken": "2027-01-01 12:27:07 UTC",
+  "taken": "2027-01-01 12:28:24 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -1857,6 +1857,7 @@
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10686, #10494, #10456, #10600, #10602",
+        "PR #10702",
         "assessment · Cloud lead"
       ],
       "files": [],
@@ -1910,6 +1911,7 @@
       "scope": "Confirmed claim read",
       "outcome": "Through 13:54 UTC. Read one existing assignment and a changed revision. Compare against the project caller in #10691 without a second claim.",
       "holds": [
+        "PR #10702",
         "active · Cloud E"
       ],
       "files": [
@@ -2166,6 +2168,7 @@
       "scope": "Installed evidence order",
       "outcome": "Generation 1 through 14:20 UTC. Recheck installed evidence ordering with two attempts and one conflicting old report.",
       "holds": [
+        "PR #10703",
         "active · Cloud D"
       ],
       "files": [
