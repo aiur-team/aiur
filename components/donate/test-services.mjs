@@ -68,7 +68,7 @@ function github(api,write) {
   const issue = issues.find(row=>api==='issues/'+row.number || api.startsWith('issues/'+row.number+'/'))
   if (issue && api==='issues/'+issue.number) return issue
   if (issue && api.startsWith('issues/'+issue.number+'/comments?per_page=100&since='))
-    return env.HIDDEN ? [] : [...notes,...posted.filter(row=>row.issue_url.endsWith('/'+issue.number))]
+    return env.HIDDEN ? [] : env.CROWDED ? Array(100).fill({}) : [...notes,...posted.filter(row=>row.issue_url.endsWith('/'+issue.number))]
   // Several open drafts of one donor, each with its own branch and files.
   const drafts = JSON.parse(env.PULLS ?? '[]').map(row => ({number:row.number,state:'open',merged:false,user:{...user,id:57},
     title:'Draft',body:'Refs #'+row.issue,base:{ref:'v1'},head:{ref:'donate/'+row.issue,sha:row.head},files:row.files}))
@@ -96,7 +96,7 @@ function github(api,write) {
 }
 
 const plan = 'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
-const sources = [...['donate','group-build-order','group-queue','work-claims'].map(name=>'components/'+name),
+const sources = [...['donate','group-build-order','group-queue','group-scheduler','work-claims'].map(name=>'components/'+name),
   ...['graph.json','tracker.json','tools/allowed-paths.mjs','launch/order.json','launch/donate-scopes.json'].map(name=>plan+name)]
 /** The published description of one ticket's bounded contribution. */
 export const entry = ({issue,title,caller,files,needs=[],proofs={}}) =>

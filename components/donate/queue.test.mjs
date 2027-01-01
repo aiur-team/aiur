@@ -120,10 +120,11 @@ test('an original ticket keeps its reviewed files, and the live Runner pilot sta
 test('the internal planner and a donor name the same next ticket from one queue', async () => {
   const comment = {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}
   /** Ask both for one free worker with the same queue page. Nothing else tells the planner about order, holds or claims. */
-  async function both(patch = {}, { noted, reversed = false } = {}) {
+  async function both(patch = {}, { noted, reversed = false, pull } = {}) {
     const queue = {...menu,...patch}, rows = reversed ? page.toReversed() : page
     const get = path => noted && path.startsWith('issues/'+noted+'/comments?') ? [comment]
-      : path==='issues/'+noted ? {...page.find(row=>row.number===noted),comments:1} : host()(path)
+      : path==='issues/'+noted ? {...page.find(row=>row.number===noted),comments:1}
+      : host(pull ? [{number:20,title:'Draft',head:{ref:'donate/'+pull,sha:base}}] : [],[{filename:'an/independent/file'}])(path)
     const donor = (await nextOffer(user,get,policy,queue))?.task.issue
     const files = issue => queue.donations[issue].files
     const batch = {
@@ -131,7 +132,8 @@ test('the internal planner and a donor name the same next ticket from one queue'
       offers:[{gateway:'existing',optionId:'A',budget:'A',sampleId:'s',slots:1,observedMs:1,validUntilMs:9,capabilities:['code'],
         binding:{service:'peer',tenantRef:'team',projectRef:'aiur',connectionRevision:base}}],
       jobs:rows.map(({number})=>({number,original:null,id:String(number),updated:'v1',operation:'code',workers:['A'],scopes:files(number),needs:[]})),
-      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:true,pull:null})),
+      issues:rows.map(({number})=>({number,id:String(number),updated:'v1',open:true,clear:true,
+        pull:number===pull ? {number:20,head:base,action:null,writer:'B'} : null})),
     }
     const plan = planTeam(batch,[],2)
     assert.equal(plan.problem,undefined)
@@ -147,4 +149,9 @@ test('the internal planner and a donor name the same next ticket from one queue'
   assert.deepEqual(await both({dependencies:{[key(b)]:[c.issue]}}),[a.issue,a.issue])
   assert.deepEqual(await both({holds:[key(b)]}),[a.issue,a.issue])
   assert.deepEqual(await both({holds:menu.order}),[undefined,undefined])
+  // An open pull request is work in progress, also for the ticket that may not run beside it.
+  assert.deepEqual(await both({},{pull:b.issue}),[a.issue,a.issue])
+  assert.deepEqual(await both({conflicts:[[key(b),key(c)]]},{pull:c.issue}),[a.issue,a.issue])
+  // A failed read names nobody.
+  await assert.rejects(choose({},path => { if (path==='issues/'+b.issue) throw Error('offline'); return host()(path) }),/offline/)
 })

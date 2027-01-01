@@ -3,7 +3,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
+import { openLead } from './desk.mts'
 import { formatRequest, formatReturn, operationFor, ownPickup, packetFor, prepare, readRequest, readReturn } from './pickup.ts'
 import { root } from './plan.mjs'
 import { entry, project } from './test-services.mjs'
@@ -27,7 +29,9 @@ function setup(t,rows=tasks) {
   const requests = issue => world.comments().filter(row=>row.body.startsWith('Donate pickup') &&
     row.issue_url.endsWith('/'+issue)).map(row=>row.id)
   const branch = (donor,issue) => donor.git('switch','-C','donate/'+issue)
-  return {...world,location,publish,set:world.publish,requests,branch,desk:(...args)=>world.desk({},...args),deskAt:world.desk}
+  /** Publish an order in which this ticket comes first. */
+  const front = ({issue}) => world.publish({order:[String(issue),...world.page.order.filter(key=>key!==String(issue))]})
+  return {...world,location,publish,front,set:world.publish,requests,branch,desk:(...args)=>world.desk({},...args),deskAt:world.desk}
 }
 
 test('a line names the exact scope, and only its checkout recognizes the published pickup', () => {
@@ -65,16 +69,19 @@ test('two fresh checkouts ask for one ticket at once: one starts, the other cann
   const a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58), c = w.checkout('c',second.issue,59)
   for (const [donor,task] of [[a,first],[b,first],[c,second]]) w.branch(donor,task.issue)
   assert.match(a.run('next').text,new RegExp('Candidate #'+first.issue+', P1, queue position 1\\.'))
-  const asked = await Promise.all([a.race('request',first.issue,'--post'),b.race('request',first.issue,'--post'),
-    c.race('request',second.issue,'--post')])
+  const asked = await Promise.all([a.race('request',first.issue,'--post'),b.race('request',first.issue,'--post')])
+  w.front(second)
+  asked.push(c.run('request',second.issue,'--post'))
+  w.front(first)
   for (const reply of asked) assert(reply.ok,reply.text)
   // A request alone starts nothing.
   for (const [donor,task] of [[a,first],[b,first],[c,second]])
     assert.match(donor.run(...begin(task.issue)).text,/No confirmed pickup/)
   const [one,two] = w.requests(first.issue), [three] = w.requests(second.issue)
-  const decided = await Promise.all([one,two,three].map(id=>w.deskRace({},'take',id)))
+  const decided = await Promise.all([one,two].map(id=>w.deskRace({},'take',id)))
+  decided.push(w.desk('take',three))
   for (const reply of decided) assert(reply.ok,reply.text)
-  assert.deepEqual(decided.slice(0,2).map(row=>row.value.result).sort(),['confirmed','lost'])
+  assert.deepEqual(decided.slice(0,2).map(row=>row.value.result).sort(),['blocked','confirmed'])
   assert.equal(decided[2].value.result,'confirmed')
   w.publish()
   const started = await Promise.all([a.race(...begin(first.issue)),b.race(...begin(first.issue)),c.race(...begin(second.issue))])
@@ -86,7 +93,7 @@ test('two fresh checkouts ask for one ticket at once: one starts, the other cann
   const loser = [a,b][1-winner]
   assert.match(started[1-winner].text,/Another pickup holds this ticket or file/)
   for (const args of [['verify',first.issue],['ready',first.issue],['request',first.issue,'--post']]) assert(!loser.run(...args).ok)
-  // The losing request stays lost. The next independent ticket is still open.
+  // The losing request says so. The next independent ticket is still open.
   assert.match(loser.run('next').text,/did not win or has ended[^]*\nNext: .* return 10238 --post$/m)
   assert(loser.run('return',first.issue,'--post').ok)
   assert.match(loser.run('next').text,new RegExp('#'+third.issue+','))
@@ -96,7 +103,7 @@ test('one donor with two checkouts of the same ticket still gets a single writer
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue)
   for (const donor of [a,b]) { w.branch(donor,first.issue); assert(donor.run('request',first.issue,'--post').ok) }
   const results = w.requests(first.issue).map(id=>w.desk('take',id).value.result)
-  assert.deepEqual(results,['confirmed','lost'])
+  assert.deepEqual(results,['confirmed','blocked'])
   w.publish()
   assert.equal([a,b].filter(donor=>donor.run(...begin(first.issue)).ok).length,1)
 })
@@ -359,7 +366,20 @@ test('a saved request without a decision is checked again, and half a file stops
   w.set({holds:[]})
   assert.match(w.deskAt({...later,OWNER:'99'},'take',mine(58)).text,/assigned/)
   w.write(join(w.lead,'interrupted.tmp'),'')
-  assert.equal(w.deskAt(later,'take',mine(58)).value.result,'confirmed')
+  // A process died after saving this request, before the desk saw it. Then someone else has the ticket in between.
+  const {body} = w.comments().find(row=>row.id===mine(58)), stale = operationFor(58,readRequest(body))
+  w.write(join(w.lead,stale+'.pickup.json'),JSON.stringify({op:stale,account:58,task:{workKey:String(first.issue),expectedGeneration:'1'}}))
+  const c = w.checkout('c',first.issue,59)
+  c.env.SHIFT = later.SHIFT
+  assert(c.run('request',first.issue,'--post').ok)
+  const between = w.deskAt(later,'take',mine(59)).value
+  assert.equal(between.generation,'2')
+  assert(c.run('return',first.issue,'--post').ok)
+  const back = w.comments().find(row=>row.user.id===59 && row.body.startsWith('Donate return')).id
+  assert(w.deskAt(later,'handback',back).ok && w.deskAt(later,'release',between.op,'--stopped','--checked').value.released)
+  const {result,generation} = w.deskAt(later,'take',mine(58)).value
+  assert.deepEqual([result,generation],['confirmed','3'])
+  assert.equal(w.deskAt(later,'take',mine(58)).value.generation,'3')
   assert(w.deskAt(later,'claims').ok)
 })
 
@@ -372,6 +392,8 @@ test('two commands in one checkout keep one request, and a return must reach the
   assert.match(a.run('request',second.issue,'--post').text,/Post it first/)
   assert(a.run('return',first.issue,'--post').ok)
   a.env.ISSUE = String(second.issue)
+  assert.match(a.run('request',second.issue,'--post').text,/#10238 comes before #10153 now\. Nothing posted/)
+  w.front(second)
   assert(a.run('request',second.issue,'--post').ok)
 })
 
@@ -414,11 +436,12 @@ test('the queue shows every reason, takes in a new ticket and returns a released
 test('tickets that must follow each other are not both confirmed, and only the donor can return a pickup', t => {
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
   w.set({conflicts:[[String(first.issue),String(second.issue)]]})
-  for (const [donor,task] of [[a,first],[b,second]]) assert(donor.run('request',task.issue,'--post').ok)
+  for (const [donor,task] of [[b,second],[a,first]]) { w.front(task); assert(donor.run('request',task.issue,'--post').ok) }
   const {op} = w.desk('take',w.requests(first.issue)[0]).value
   // Not published yet. The desk already knows.
   assert.match(w.desk('take',w.requests(second.issue)[0]).text,/Must follow #10238/)
-  const row = w.comments()[0], id = 99999
+  const row = w.comments().find(row=>row.user.id===57), id = 99999
+  w.publish()
   w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...row,id,user:{id:58,type:'User'},body:formatReturn({issue:first.issue,op})}))
   assert.match(w.desk('handback',id).text,/Not this donor/)
   // The owner of this pickup cannot return somebody else's PR either.
@@ -460,6 +483,7 @@ test('one account holds one ticket at work and at most three in all, and others 
   const w = setup(t,[...tasks,...more]), ops = []
   const ask = (name,task,account=57) => {
     const donor = w.checkout(name,task.issue,account)
+    w.front(task)
     assert(donor.run('request',task.issue,'--post').ok)
     return {donor,id:w.requests(task.issue).at(-1)}
   }
@@ -492,6 +516,7 @@ test('three waiting returns do not stop an author from answering a review', t =>
   const w = setup(t,[...tasks,extra])
   for (const task of tasks) {
     const donor = w.checkout('d'+task.issue,task.issue)
+    w.front(task)
     assert(donor.run('request',task.issue,'--post').ok)
     assert.equal(w.desk('take',w.requests(task.issue)[0]).value.result,'confirmed')
     assert(donor.run('return',task.issue,'--post').ok && w.desk('handback',given(w)).ok)
@@ -506,13 +531,13 @@ test('simultaneous decisions: serialized tickets and one account each get a sing
   for (let i=0; i<4; i++) {
     const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58), c = w.checkout('c',third.issue)
     w.set({conflicts:[[String(first.issue),String(second.issue)]]})
-    for (const [donor,task] of [[a,first],[b,second],[c,third]]) assert(donor.run('request',task.issue,'--post').ok)
+    for (const [donor,task] of [[c,third],[b,second],[a,first]]) { w.front(task); assert(donor.run('request',task.issue,'--post').ok) }
     const id = task => w.requests(task.issue)[0]
     // The first and second must follow each other. The first and third belong to one account.
     const got = await Promise.all([first,second,third].map(task=>w.deskRace({},'take',id(task))))
     const won = got.map(row=>row.value?.result==='confirmed')
-    assert(won[0] ? !won[1] && !won[2] : won[1] && won[2],got.map(row=>row.text).join())
-    for (const row of got) if (!row.ok) assert.match(row.text,/Must follow|has not returned/)
+    assert.deepEqual(won,[true,false,false],got.map(row=>row.text).join())
+    for (const row of got.slice(1)) assert.match(row.text,/Must follow|has not returned|refresh queue/)
   }
   // A process that dies while it decides leaves nothing that blocks the next one.
   const w = setup(t)
@@ -528,6 +553,7 @@ test('a return fits only its own ticket and its exact files, also for two ticket
   const w = setup(t,[first,wide,third]), ops = {}
   for (const task of [first,wide]) {
     const donor = w.checkout('d'+task.issue,task.issue)
+    w.front(task)
     assert(donor.run('request',task.issue,'--post').ok)
     ops[task.issue] = w.desk('take',w.requests(task.issue)[0]).value.op
     if (task===first) assert(donor.run('return',task.issue,'--post').ok && w.desk('handback',given(w)).ok)
@@ -643,6 +669,12 @@ test('the printed revision and return commands work as they stand', t => {
   const w = setup(t), a = w.checkout('a',first.issue)
   w.branch(a,first.issue)
   const env = {...commit(w,a)}
+  assert(a.run('request',first.issue,701).ok)
+  w.set({mode:'planning'})
+  const unseen = a.follow(a.run('next').text)
+  assert.match(unseen.line,/ return 10238 701$/)
+  assert.match(unseen.text,/never posted/)
+  w.set({mode:'pickup'})
   assert(a.run('request',first.issue,701,'--post').ok)
   assert.equal(w.deskAt(env,'take',w.requests(first.issue)[0]).value.result,'confirmed')
   w.publish()
@@ -766,4 +798,182 @@ test('known limits: a copied checkout and a second desk each allow two writers',
     base:w.page.base,packetDigest:'d'.repeat(64),expectedGeneration:'0',ttlMs:hour}
   assert.equal(typeof openDesk(second).reserve(rival),'object')
   assert.equal(openDesk(w.location).reserve({...rival,expectedGeneration:'1'}),'lost')
+})
+
+const claimed = w => w.desk('claims').value.map(row=>row.issue)
+/** Post a saved line under another number or account, as GitHub would show it. */
+const say = (w,id,account,body,issue=first.issue) => w.write(join(w.home,'remote/lines',id+'.json'),JSON.stringify({...w.comments()[0],id,
+  user:{id:account,type:'User'},issue_url:'https://api.github.com/repos/aiur-team/aiur/issues/'+issue,body}))
+
+test('a request returned before the decision reserves nothing, and its donor can ask anew', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  // A new process, hours later, still shows one open request. Nothing is posted twice and no other ticket is offered.
+  a.env.SHIFT = String(hour)
+  for (let i=0; i<2; i++) assert.match(a.run('next').text,/has no answer yet/)
+  assert.match(a.run('request',second.issue,'--post').text,/already has a pickup/)
+  delete a.env.SHIFT
+  assert.equal(w.comments().length,1)
+  const [id] = w.requests(first.issue)
+  // The reply to the return is lost. The same command finds it.
+  a.env.LOST = 'yes'
+  assert.match(a.run('return',first.issue,'--post').text,/unconfirmed/)
+  delete a.env.LOST
+  assert.match(a.run('return',first.issue,'--post').text,/Comment is on the ticket[^]*checkout is finished/)
+  assert.equal(w.comments().length,2)
+  for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'withdrawn')
+  assert.deepEqual(claimed(w),[])
+  assert(!a.run(...begin(first.issue)).ok)
+  assert(a.run('request',first.issue,'--post').ok)
+  const fresh = w.requests(first.issue).find(row=>row!==id)
+  assert.deepEqual([w.desk('take',fresh).value.result,w.desk('take',id).value.result],['confirmed','withdrawn'])
+  w.publish()
+  assert(a.run(...begin(first.issue)).ok)
+})
+
+test('a confirmation that came first keeps its files after the return, until the lead checks it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  w.branch(a,first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue), decision = w.desk('take',id).value
+  assert.equal(decision.result,'confirmed')
+  // The donor has not seen it. Later a new order and the return both leave the first answer as it is.
+  w.front(second)
+  assert(a.run('return',first.issue,'--post').ok)
+  assert.deepEqual(w.desk('take',id).value,decision)
+  w.publish()
+  assert(!a.run(...begin(first.issue)).ok)
+  assert.deepEqual(claimed(w),[first.issue])
+  a.env.ISSUE = String(second.issue)
+  assert(a.run('request',second.issue,'--post').ok)
+  const [other] = w.requests(second.issue)
+  assert.match(w.desk('take',other).text,/has not returned #10238/)
+  assert(w.desk('handback',given(w)).ok)
+  assert.equal(w.desk('take',other).value.result,'confirmed')
+  assert.deepEqual(claimed(w).sort(),[second.issue,first.issue])
+  assert.equal(w.desk('release',decision.op,'--stopped','--checked').value.released,true)
+  assert.deepEqual(claimed(w),[second.issue])
+})
+
+test('a request that waited behind other work can win after its release, whoever had it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue,58)
+  for (const donor of [a,b]) { w.branch(donor,first.issue); assert(donor.run('request',first.issue,'--post').ok) }
+  const theirs = w.comments().find(row=>row.user.id===58).id, [mine] = w.requests(first.issue).filter(id=>id!==theirs)
+  const {op} = w.desk('take',mine).value
+  assert.equal(w.desk('take',theirs).value.result,'blocked')
+  // The same donor returns and asks again before the lead has released the files.
+  assert(a.run('return',first.issue,'--post').ok && w.desk('handback',given(w)).ok)
+  assert(a.run('request',first.issue,'--post').ok)
+  const again = w.requests(first.issue).find(id=>id!==mine && id!==theirs)
+  for (const id of [theirs,again]) assert.equal(w.desk('take',id,12).value.result,'blocked')
+  assert.equal(w.desk('release',op,'--stopped','--checked').value.released,true)
+  assert.equal(w.desk('take',again).value.result,'confirmed')
+  w.publish()
+  assert(a.run(...begin(first.issue)).ok)
+  assert(!b.run(...begin(first.issue)).ok)
+})
+
+test('only the account that asked can withdraw, and an incomplete comment list decides nothing', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [{id,body}] = w.comments(), op = operationFor(57,readRequest(body)), line = formatReturn({issue:first.issue,op})
+  assert.match(w.deskAt({CROWDED:'yes'},'take',id).text,/Cannot read all comments/)
+  say(w,90001,58,line)
+  say(w,90002,57,'> '+line)
+  say(w,90003,57,formatReturn({issue:first.issue,op:'a'.repeat(64)}))
+  assert.equal(w.desk('take',id).value.result,'confirmed')
+})
+
+test('the lead confirms only the ticket that comes first at that moment', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  assert.match(b.run('check',second.issue).text,/#10238 comes before #10153 now\. Nothing posted\.\nNext: .* next$/m)
+  // An old page decides nothing.
+  w.set({base:'e'.repeat(40)})
+  assert.match(w.desk('take',id).text,/Incomplete or changed Build Queue/)
+  w.set({base:w.common.BASE})
+  w.front(second)
+  for (let i=0; i<2; i++) assert.equal(w.desk('take',id).value.result,'refresh queue')
+  assert.deepEqual(claimed(w),[])
+  const told = a.run('next').text
+  w.set({holds:w.page.order.filter(key=>key!==String(first.issue))})
+  a.env.LABELS = '["donate:open","priority:1","agent:blocked"]'
+  const stuck = a.run('next').text
+  assert.match(stuck,/no ticket can start now\. It stays open/)
+  delete a.env.LABELS
+  w.set({holds:[]})
+  assert.match(told,/Your request for #10238 has no answer, and #10153 comes first now\. Do not edit\.[^]*\nNext: .* return 10238 --post$/m)
+  // A live hold on the other ticket makes room again. Nothing was decided, so the open request can still win.
+  w.page.donations[second.issue].holds = ['waiting · review']
+  w.set()
+  assert.equal(w.desk('take',id).value.result,'confirmed')
+  w.publish()
+  // A later change of order takes nothing away from the confirmed writer.
+  w.page.donations[second.issue].holds = []
+  w.front(second)
+  w.branch(a,first.issue)
+  assert(a.run(...begin(first.issue)).ok)
+  // A ticket without files has no donor and does not stop the next one.
+  w.page.donations[second.issue].files = []
+  w.front(second)
+  b.env.ISSUE = String(third.issue)
+  assert(b.run('request',third.issue,'--post').ok)
+  assert.equal(w.desk('take',w.requests(third.issue)[0]).value.result,'confirmed')
+})
+
+test('a ticket waits while its partner has an open PR, and the PR’s author can still revise it', t => {
+  const w = setup(t), a = w.checkout('a',first.issue), c = w.checkout('c',second.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const [id] = w.requests(first.issue)
+  // Released for a revision, so the desk holds nothing. Only GitHub still shows the partner's work.
+  const pulls = JSON.stringify([{number:701,issue:second.issue,head:w.page.base,files:second.files}])
+  w.common.PULLS = a.env.PULLS = c.env.PULLS = pulls
+  w.set({conflicts:[[String(first.issue),String(second.issue)]]})
+  const fresh = w.checkout('fresh',third.issue,58)
+  assert.match(fresh.run('next').text,/Candidate #10376/)
+  assert.equal(w.desk('take',id).value.result,'refresh queue')
+  w.page.donations[third.issue].holds = ['waiting · review']
+  w.set()
+  assert.match(fresh.run('next').text,/On GitHub, #10238 must follow #10153, which has an open pull request\./)
+  assert.match(fresh.run('check',first.issue).text,/No ticket can start now\. Nothing posted/)
+  // The revision does not wait behind new work.
+  w.page.donations[third.issue].holds = []
+  w.front(third)
+  assert(c.run('request',second.issue,701,'--post').ok)
+  assert.equal(w.desk('take',w.requests(second.issue)[0]).value.result,'confirmed')
+})
+
+test('internal work and a donor take turns on one lock', async t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  const lead = openLead(w.lead,{get() { throw Error('unused') },head:() => w.page.base})
+  let waiting
+  const inside = await lead.exclusive(async () => {
+    waiting = w.deskRace({},'take',w.requests(first.issue)[0])
+    await delay(1500)
+    assert.deepEqual(lead.claims(),[])
+    w.front(second)
+    return 'internal'
+  })
+  assert.equal(inside,'internal')
+  // The donor's decision began only afterwards, so it used the new order.
+  assert.equal((await waiting).value.result,'refresh queue')
+})
+
+test('a request that never reached its ticket closes here, without a public line or a claim', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  for (const flags of [[],['--post']]) {
+    assert(a.run('request',first.issue).ok)
+    w.front(second)
+    assert.match(a.run('next').text,/only saved in this checkout, and #10153 comes first now\. Close it here[^]*\nNext: .* return 10238$/m)
+    assert.match(a.run('check',first.issue).text,/comes before #10238 now/)
+    w.front(first)
+    const closed = a.run('return',first.issue,...flags)
+    assert(closed.ok)
+    assert.match(closed.text,/^Your request for #10238 was never posted, so it holds no file\./)
+    assert.match(a.follow(closed.text).text,/Candidate #10238/)
+  }
+  assert.equal(w.comments().length,0)
 })

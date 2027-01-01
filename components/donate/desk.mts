@@ -5,7 +5,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, linkSync, readdirSync, unlinkSync, writeFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { openDesk, type Location, type Task } from '../work-claims/examples/desk.mts'
+import { reserveSelected } from '../group-scheduler/examples/team.mts'
+import { openDesk, type Assignment, type Location, type Task } from '../work-claims/examples/desk.mts'
 // @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
 import * as source from './plan.mjs'
 import { operationFor, packetFor, readRequest, readReturn, type Handback } from './pickup.ts'
@@ -13,10 +14,11 @@ import { readOrderPage, type OrderPage, type Pick, type Standing, type Unit } fr
 
 type Policy = Record<string, unknown>
 type Queue = { find(issue: number, own?: string): Standing | undefined }
-const { eligible, free, policy, repo, units }: {
+const { eligible, free, nextOffer, policy, repo, units }: {
   policy: Policy, repo: string, units(page: OrderPage): Queue
   free(queue: Queue, issue: number, get: Get): Promise<Standing & { task: Unit }>
   eligible(task: Unit, user: { id: number }, get: Get, project: Policy, currentPR?: number): Promise<string>
+  nextOffer(user: { id: number }, get: Get, project: Policy, page: OrderPage): Promise<{ task: Unit } | undefined>
 } = source
 
 const repoId = '1241902373'
@@ -27,7 +29,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const op64 = (value: string) => /^[0-9a-f]{64}$/.test(value)
 
 type Get = (path: string) => any
-/** One request, saved before the desk sees it. A watched operation belongs to internal work. */
+/** One selected request, saved before the desk sees it. A watched operation belongs to internal work. */
 type Entry = { op: string, task?: Task, account?: number }
 /** The desk keeps the first digest. A later return of the same pickup can only correct the PR head. */
 type Return = Handback & { comment: number, digest: string, evidence: string }
@@ -84,7 +86,15 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     const row = await get('issues/comments/' + id)
     need(row?.id === id && row.user?.type === 'User' && Number.isSafeInteger(row.user.id) && row.user.id > 0 &&
       typeof row.created_at === 'string' && row.created_at === row.updated_at, 'Cannot confirm this comment.')
-    return { account: row.user.id as number, body: row.body as string, issue: Number(/\/issues\/(\d+)$/.exec(row.issue_url)?.[1]) }
+    return { account: row.user.id as number, body: row.body as string, at: row.created_at as string,
+      issue: Number(/\/issues\/(\d+)$/.exec(row.issue_url)?.[1]) }
+  }
+
+  /** Whether the account that asked has already returned this request on its ticket. A partial list cannot rule it out. */
+  async function withdrawn(op: string, { account, issue, at }: { account: number, issue: number, at: string }) {
+    const rows = await get('issues/' + issue + '/comments?per_page=100&since=' + encodeURIComponent(at))
+    need(Array.isArray(rows) && rows.length < 100, 'Cannot read all comments since this request.')
+    return rows.some(row => row.user?.id === account && readReturn(row.body)?.op === op)
   }
 
   async function ownPull(number: number, account: number, issue: number) {
@@ -129,31 +139,61 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
 
   /**
    * Decide one request. Repeating it returns the same decision, also after a lost reply.
+   * `withdrawn` means that its donor returned it before any decision. `refresh queue` means that the Scheduler
+   * names another ticket, or none, for this donor now. `blocked` means that known work still holds the ticket or a file.
+   * None of them reserves anything or uses up the request.
    * @param after - The last generation if internal work held this ticket before.
    */
   async function take(id: number, hours = 72, after?: string) {
     need(Number.isSafeInteger(hours) && hours > 0 && hours <= 168, 'Choose 1 to 168 hours.')
-    const { account, body, issue } = await comment(id)
-    const request = readRequest(body)
+    const asked = await comment(id), { account, issue } = asked
+    const request = readRequest(asked.body)
     need(request && request.issue === issue, 'Not a pickup request for this ticket.')
     const op = operationFor(account, request), file = op + '.pickup.json'
-    // A saved request without a desk decision is checked again. Only a decision is replayed.
-    if (!existsSync(join(dir, file)) || !desk.lookup(op)) {
-      const base = (await get('git/ref/heads/v1')).object.sha
-      need(request.base === base && head() === base, 'V1 moved. Ask for a new request.')
-      const { task } = await free(units(withDesk(await readOrderPage(get, base), issue)), issue, get)
-      need(packetFor(task, base) === request.packet, 'The scope differs from the published one.')
-      if (request.pr) need((await ownPull(request.pr, account, issue)).state === 'open', 'This PR is closed.')
-      await eligible(task, { id: account }, get, project, request.pr)
-      makesRoom(account, issue, request.pr)
-      if (!existsSync(join(dir, file))) save(file, { op, account, task: {
-        action: 'acquire', repoId, workKey: String(issue), holder: 'github-' + account, op, scopes: task.files, base,
-        packetDigest: request.packet, expectedGeneration: after ?? prior(String(issue)), ttlMs: hours * hour,
-      } })
+    // Only a decision is replayed. Everything else is checked again.
+    if (desk.lookup(op)) {
+      const { task } = load(file) as Entry
+      need(task, 'This operation belongs to internal work.')
+      return settle(op, desk.reserve(task))
     }
-    const { task } = load(file) as Entry
-    need(task, 'This operation belongs to internal work.')
-    const answer = desk.reserve(task)
+    if (await withdrawn(op, asked)) return { op, result: 'withdrawn' as const }
+    const base = (await get('git/ref/heads/v1')).object.sha
+    need(request.base === base && head() === base, 'V1 moved. Ask for a new request.')
+    const page = await readOrderPage(get, base)
+    const { task: unit } = await free(units(withDesk(page, issue)), issue, get)
+    need(packetFor(unit, base) === request.packet, 'The scope differs from the published one.')
+    if (request.pr) need((await ownPull(request.pr, account, issue)).state === 'open', 'This PR is closed.')
+    makesRoom(account, issue, request.pr)
+    const task: Task = {
+      action: 'acquire', repoId, workKey: String(issue), holder: 'github-' + account, op, scopes: unit.files, base,
+      packetDigest: request.packet, expectedGeneration: after ?? prior(String(issue)), ttlMs: hours * hour,
+    }
+    let first: number | undefined, reason: string | undefined
+    return settle(op, await reserveSelected(task, {
+      desk,
+      // This command already holds the lock.
+      exclusive: decide => decide(),
+      async queue() {
+        const current = { ...page, claims: claims() }
+        // The desk would refuse this for good, and the donor cannot see that. An open request may still win after the release.
+        if (current.claims.some(row => row.issue === issue || row.files.some(name => unit.files.includes(name)))) reason = 'blocked'
+        // A revision continues an open PR, so it is no new choice.
+        else if (!request.pr) first = (await nextOffer({ id: account }, get, project, current))?.task.issue
+        // The choice covers these live checks. Otherwise they name the exact reason if this ticket cannot start at all.
+        if (first !== issue) await eligible(unit, { id: account }, get, project, request.pr)
+        if (!reason && !request.pr && first !== issue) reason = 'refresh queue'
+        // The donor may have returned it during these reads.
+        if (!reason && await withdrawn(op, asked)) reason = 'withdrawn'
+        return current
+      },
+    }, () => {
+      if (reason) return reason
+      // Save before the desk sees it. An earlier attempt without a decision can name an older generation.
+      save(file, { op, account, task }, true)
+    }))
+  }
+
+  function settle(op: string, answer: Assignment | string) {
     if (typeof answer === 'string') return { op, result: answer }
     // The donor's own comment already accepts this exact scope and base, so delivery needs no second message.
     const acknowledged = desk.acknowledge(answer)
@@ -237,7 +277,9 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       : desk.reconcile(row.assignment, { workerStopped: stopped, checkoutChecked: checked, digest: evidence })
   }
 
-  return { take: alone(take), watch: alone(watch), claims, handback: alone(handback), release: alone(release) }
+  /** The same lock for internal work, so that it and a donor's request are decided one after the other. */
+  const exclusive = <T,>(decide: () => Promise<T>): Promise<T> => alone(decide)()
+  return { take: alone(take), watch: alone(watch), claims, handback: alone(handback), release: alone(release), exclusive }
 }
 
 async function main([action, dir, value, ...rest]: string[]) {
