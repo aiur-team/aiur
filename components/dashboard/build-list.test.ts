@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as planning from '../build-activity-board/src/planning.ts'
+import { snapshot as runSnapshot } from '../run-snapshots/src/snapshot.ts'
 import { snapshot } from './examples/build/owner.mts'
 import { simulatedDOM } from './test/simulated-dom.ts'
 import { mountBuild, type BuildBinding, type BuildStamp } from './src/build.ts'
@@ -10,12 +11,12 @@ import type { Ticket } from './src/build-board.ts'
 
 type Proof = ReturnType<RunReads['read']>
 type Case = { flags?: Partial<Ticket>, model?: string, phase?: 'running' | 'waiting', missing?: boolean }
-type Setup = { withRuns?: boolean, prepare?(frame: { binding: BuildBinding, stamp: BuildStamp }): void }
+type Setup = { withRuns?: boolean, run?: typeof runSnapshot, prepare?(frame: { binding: BuildBinding, stamp: BuildStamp }): void }
 
 // Keep the example's paused ticket and Run Snapshot for the first case. Additional live rows are synthetic.
-async function display(t: TestContext, cases: Case[], { withRuns = true, prepare }: Setup = {}) {
+async function display(t: TestContext, cases: Case[], { withRuns = true, run, prepare }: Setup = {}) {
   const root = simulatedDOM(t)
-  const frame = await snapshot(planning)
+  const frame = await snapshot(planning, false, 0, 1, { run })
   prepare?.(frame)
   const answer = frame.answers[0]
   const live = answer.result.sections.now[0]
@@ -214,6 +215,22 @@ test('a model filter also narrows the Live tally and keeps zero running visible'
   assert.equal(summary(),'0 running · 1 paused')
 })
 
+test('Build stops showing a live worker at the recorded end, even without an exit code', async t=>{
+  for (const [offset, expected] of [[1,'Running'],[0,'Unknown']] as const) {
+    const { row,state,agent,reads } = await display(t,[{flags:{paused:false},model:'Atlas'}],{
+      run(input) {
+        const events = input.events.map(event => event.kind === 'wait' ? { ...event,kind:'resume' } : event)
+        return runSnapshot({ ...input,events,terminal:{scope:input,position:input.through+offset,exit:null} })
+      },
+    })
+    assert.equal(state('5'),expected)
+    assert.equal(agent('5'),offset ? 'Atlas' : '—')
+    assert.equal(row('5').querySelector('.bd-bar')?.getAttribute('aria-valuenow'),offset ? '42' : undefined)
+    if (!offset) assert.doesNotMatch(row('5').getAttribute('aria-label')!,/Running|42%|Atlas/)
+    assert.deepEqual(reads,['5'])
+  }
+})
+
 test('fresh paints clear old models, progress and run state when evidence is lost', async t=>{
   const {row,state,agent,summary,samples,refresh} = await display(t,[{flags:{paused:false},model:'Atlas'}])
   const proof = samples.get('5')!
@@ -226,6 +243,7 @@ test('fresh paints clear old models, progress and run state when evidence is los
     {...proof,source:{...proof.source,freshness:'stale' as const}},
     {...proof,expiresAtMs:proof.expiresAtMs-1},
     {...proof,source:{...proof.source,exit:0}},
+    {...proof,source:{...proof.source,terminalRecorded:undefined}},
     null,
   ]) {
     samples.set('5',invalid)
@@ -274,6 +292,7 @@ test('a paused ticket follows a new phase and keeps only its state once the evid
     {...proof,source:{...source,coverage:'partial' as const}},
     {...proof,source:{...source,phase:null}},
     {...proof,source:{...source,exit:0}},
+    {...proof,source:{...source,terminalRecorded:true}},
     {...proof,expiresAtMs:proof.expiresAtMs-1},
     null,
   ]) {

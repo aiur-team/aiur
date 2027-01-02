@@ -48,10 +48,10 @@ export async function snapshot({projectPlanning,planningInput}: typeof import('.
   const result = (options.run ?? runSnapshot)({ ...scope, through, events, asOfMs:read.asOfMs, maxAgeMs:read.maxAgeMs,
     ends:[{ ...stream, position:through, throughSeq:through }], terminal:null })
   assert(typeof result !== 'string')
-  const { position,coverage,freshness,phase,exit,progress } = result
+  const { position,coverage,freshness,phase,terminalRecorded,exit,progress } = result
   assert.equal(coverage,'complete')
   assert(progress)
-  const source = { position,coverage,freshness,phase,exit,
+  const source = { position,coverage,freshness,phase,terminalRecorded,exit,
     progress:{ percent:progress.percent,observedMs:progress.observedMs,freshness:progress.freshness } }
   const member = read.current.members.find(row=>row.id==='5')!
   const assigned = { ticket:member.id,generation:member.generation,run:scope.run,attempt:scope.attempt,through }

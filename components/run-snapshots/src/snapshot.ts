@@ -19,14 +19,16 @@ export type Request = Scope & {
 }
 type Freshness = 'fresh' | 'stale' | 'unknown'
 /**
- * Run state, waits, progress, exit and evidence gaps at the requested position. Exit alone cannot establish
- * verification.
+ * Run state and evidence gaps at the requested position. The last phase and progress remain historical
+ * when terminalRecorded is true, even without an exit code. Exit alone cannot establish verification.
  */
 export type Snapshot = {
   position: number, phase: 'running' | 'waiting' | null, waitReasons: string[]
   progress: { percent: number | null, step: string, source: string, observedMs: number | null, ageMs: number | null, freshness: Freshness } | null
+  // True when this source has an end through this position, even without an exit code.
+  // False means no such record was supplied. It cannot prove the worker is still active.
   // An exit code never says that the output was checked. #9181 owns that.
-  exit: number | null, verified: null
+  terminalRecorded: boolean, exit: number | null, verified: null
   coverage: 'complete' | 'partial' | 'unavailable', freshness: Freshness, ageMs: number | null, reasons: string[]
 }
 
@@ -116,10 +118,11 @@ export function snapshot(request: Request): Snapshot | 'wrong-scope' | 'bad-posi
   const latest = !times.length || times.includes(null) ? null : Math.max(...times as number[])
   if (times.includes(null)) reasons.push('the last event has no time')
   if (latest !== null && latest > asOfMs) reasons.push('the last event is later than the clock')
+  const recorded = terminal && terminal.position <= through ? terminal : null
   return {
     position: through, phase: step ? step.kind === 'wait' ? 'waiting' : 'running' : null, waitReasons: [...waitReasons],
     progress: report && { percent: report.percent!, step: report.step!, source: report.source, observedMs: report.occurredMs, ...aged(report.occurredMs) },
-    exit: terminal && terminal.position <= through ? terminal.exit : null, verified: null,
+    terminalRecorded: recorded !== null, exit: recorded?.exit ?? null, verified: null,
     coverage: !ordered.length ? 'unavailable' : whole ? 'complete' : 'partial', ...aged(latest), reasons,
   }
 }
