@@ -72,6 +72,30 @@ If a failed check later passes on the same head, the turn stays with the worker 
 
 Run `node --test components/group-tickets/examples/turnaround.test.mts`. The Request and the SQLite file are real. The workers, clock, pickup, submissions and answers are simulated.
 
+## Check what a successor still needs
+
+A worker asked you a question and stopped. You answered, and another worker took over. Your saved answer does not show that the new worker got it.
+
+The [successor example](successor.mts) reads one step for the worker that took it over. It shows each question, who still owes an answer, whether this worker received it, and the open repairs with their heads.
+
+| Fact | Result |
+| --- | --- |
+| A question has no answer | `not ready`, with the person who owes it |
+| The receipt says that the answer is held, queued, delivered, failed or superseded, so this attempt has not read it | `not ready`, with the state of the receipt |
+| The answer went out, and there is no usable evidence from the endpoint | `unknown`, with the state of the receipt |
+| The answer has no link to a message, or the link names another attempt or head, or links contradict each other, such as two answers for one revision | `unknown` |
+| Nobody confirmed that the old worker stopped. An expired lease or returned evidence proves nothing | `unknown` |
+| The new claim is for other work, or the new attempt is not linked to it and to this ticket | `unknown` |
+| The ticket names another owner, another offer may be open, or the new attempt may have stopped | `unknown` |
+| The published head is not the head of the PR, or the head changed since the finding | `unknown` |
+| The list of questions is missing, is not stated as complete at this ticket revision, or leaves out a question that Request has | `unknown` |
+
+`ready` permits nothing. It does not check whether the ticket is closed, paused or blocked, its prerequisites, a PR that is already merged, or spending. [Ticket decisions](../src/decide.ts), admission, claims and dispatch stay with their owners. An open repair stays visible beside `ready`, because it is the successor's work. `received` says that the turn got the answer, and not that the worker understood it. A read after the deadline still counts and is shown as late. Only questions that block the step are shown. `request.changes` shows a changed answer to one that does not. After the successor publishes another head, the old link no longer counts.
+
+**Two inputs are made up for this example.** No owner on V1 saves the link from an answer to its message, or the statement that a step's list of questions is complete. Never fill them in from IDs that happen to match. The lead names the desk's repository and work key for this ticket as an input. The example compares them and cannot notice a wrong name. Read all facts at one moment. The desk saves its clock on each lookup, so that call writes to the desk's own file.
+
+Run `node --test components/group-tickets/examples/successor.test.mts`. Request, the desk, the delivery receipts and both SQLite files are real. The workers, the stop, the ticket, the links, the clock and the endpoint are simulated.
+
 ## Replay the handoff
 
 Run `node scripts/packages/check.mts group-tickets message-delivery` from the V1 root. The [installed caller](../../../scripts/packages/cases/interrupted-promises.handoff.test.mjs) holds a write lock on one connection while another tries the same notice. It revokes access before unlocking, then restores it for a retry whose reply is lost. A second login finds two promises, a checkpoint, then a branch and PR, and one queued notice. It also tries stale facts and a changed destination.
