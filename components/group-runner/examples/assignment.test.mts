@@ -224,6 +224,8 @@ test('a named component guide of the commit is in the packet with its digest, an
     assert.equal(run.status, 0, run.stderr)
     assert.deepEqual(paths(run.stdout), [...paths(plain), ...[zebra, lion].map(path => [path, sha(files[path])])].sort(([a], [b]) => a < b ? -1 : 1))
     for (const body of Object.values(files)) assert.equal(run.stdout.split(body.trimEnd()).length, 2)
+    const [body, digest] = run.stdout.trimEnd().split('\n\nPacket · sha256 ')
+    assert.equal(digest, sha(body))
     assert.match(run.stdout, /^Named by the lead · aiur-test-zebra, aiur-test-lion\. A file that a guide links to is not included, unless it appears above\. A guide grants no tool, path or permission\.$/m)
     // Only the instructions differ. The scope, the paths and the tools stay as they are.
     const before = (text: string) => text.split('## Instructions')[0]
