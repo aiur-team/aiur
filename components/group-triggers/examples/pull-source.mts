@@ -48,7 +48,7 @@ const positive = (value: unknown): value is number => Number.isSafeInteger(value
 const sha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
 
 /** Count each request and stop at the first refusal or at the limit. Afterwards nothing is sent, also not by a caller that hides the error. */
-function counted(read: Read, limit: number) {
+export function counted(read: Read, limit: number) {
   const state: { reads: number, ended?: string } = { reads: 0 }
   const get: Read = async path => {
     if (!state.ended && state.reads >= limit) state.ended = 'the limit of ' + limit + ' reads was reached'
@@ -64,7 +64,7 @@ function counted(read: Read, limit: number) {
 }
 
 /** Follow every full page. A repeated row means that the list moved while it was read. */
-async function all(get: Read, path: string): Promise<Row[]> {
+export async function all(get: Read, path: string): Promise<Row[]> {
   const rows: Row[] = [], seen = new Set<unknown>()
   for (let page = 1; page <= maxPages; page++) {
     const found = await get(root + path + (path.includes('?') ? '&' : '?') + 'per_page=' + pageSize + '&page=' + page)
