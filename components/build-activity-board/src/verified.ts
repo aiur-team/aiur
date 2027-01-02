@@ -9,8 +9,9 @@ const unproven = (launch: unknown) => launch === 'unknown' || launch === 'uncert
  * @param read - The same pin and pages as `projectPlanning`. A control of another view is
  * refused. Its filters are ignored.
  * @returns Every ticket with its rank, holds and dependencies, or `unavailable` for every other gap. With activity
- * `unknown`, ready is null: never show that ticket as queued, idle or free. While unknownActivity is above zero, a
- * count of active tickets is only a lower bound.
+ * `unknown`, ready is null: never show that ticket as queued, idle or free. unknownActivity counts these, open and
+ * closed apart. While one is above zero, a count of active tickets is only a lower bound. Activity null belongs to a
+ * closed ticket whose launch is known. It does not say that its worker stopped.
  */
 export function verifiedPlanning(read: PlanningRead) {
   try {
@@ -28,13 +29,14 @@ export function verifiedPlanning(read: PlanningRead) {
     const refs = new Map(read.current.members.map(({ id, ref }) => [id, ref]))
     const tickets = Object.values(board.sections).flat().map(row => {
       const { identity, title, epic, feature, lane, pauses, blockers, dependency, queueHeld = false, qpos, deps, wave, end, status, sec } = row
-      const activity = sec === 'hist' ? null : sec === 'now' ? 'active' as const : missing.has(refs.get(row.id)!) ? 'unknown' as const : 'none' as const
+      const activity = missing.has(refs.get(row.id)!) ? 'unknown' as const : sec === 'hist' ? null : sec === 'now' ? 'active' as const : 'none' as const
       return { identity, title, epic, feature, lane, pauses, blockers, dependency, queueHeld, position: qpos, dependsOn: deps, wave,
         closed: end === undefined ? null : { end, status }, activity, ready: activity === 'none' ? row.pickup : null }
     })
     const { epoch, generation, ageMs, orderRevision, orderComplete, queueRevision } = board
+    const unknown = tickets.filter(row => row.activity === 'unknown'), open = unknown.filter(row => !row.closed).length
     return { kind: 'planning', epoch, generation, ageMs, orderRevision, orderComplete, queueRevision,
-      unknownActivity: tickets.filter(row => row.activity === 'unknown').length, tickets } as const
+      unknownActivity: { open, closed: unknown.length - open }, tickets } as const
   } catch {
     return { kind: 'unavailable' } as const
   }

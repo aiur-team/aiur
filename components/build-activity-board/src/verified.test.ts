@@ -22,7 +22,7 @@ test('verified planning stays readable with unknown activity, and no board accep
   for (const launch of ['unknown', 'uncertain']) for (const ids of [['2'], undefined]) {
     const read = withoutStarts(a, launch, ids), answer = verifiedPlanning(read)
     assert.ok(answer.kind === 'planning')
-    assert.equal(answer.unknownActivity, ids?.length ?? 6)
+    assert.deepEqual(answer.unknownActivity, { open: ids?.length ?? 6, closed: 0 })
     assert.equal(answer.tickets.length, known.tickets.length)
     for (const row of answer.tickets) {
       const unknown = !row.closed && (!ids || ids.includes(row.identity.id))
@@ -39,7 +39,7 @@ test('verified planning stays readable with unknown activity, and no board accep
 test('with complete starts both readings agree, and every other gap closes verified planning too', async () => {
   const a = await fixture(), answer = verifiedPlanning(a), board = projectPlanning(a)
   assert.ok(answer.kind === 'planning' && board.kind === 'ready')
-  assert.equal(answer.unknownActivity, 0)
+  assert.deepEqual(answer.unknownActivity, { open: 0, closed: 0 })
   const rows = Object.values(board.sections).flat()
   for (const row of answer.tickets) {
     const shown = rows.find(item => item.id === row.identity.id)!
@@ -73,4 +73,24 @@ test('with complete starts both readings agree, and every other gap closes verif
   const claimed = structuredClone(a)
   claimed.tracker.data.find(row => row.lifecycle === 'Active')!.values.launch = 'unknown'
   assert.deepEqual([verifiedPlanning(claimed), verifiedPlanning({ ...a, current: null })], [{ kind: 'unavailable' }, { kind: 'unavailable' }])
+})
+
+test('a closed ticket with an unknown start says so and keeps its closure', async () => {
+  const a = await fixture(), known = verifiedPlanning(a)
+  assert.ok(known.kind === 'planning')
+  const closed = (answer: ReturnType<typeof verifiedPlanning>) => answer.kind === 'planning' && answer.tickets.filter(row => row.closed)
+  const was = closed(known)
+  assert.ok(was && was.length === 1 && was[0].identity.id === '6' && was[0].closed)
+  for (const [launch, activity, count] of [['unknown', 'unknown', 1], ['uncertain', 'unknown', 1], ['confirmed', null, 0], ['previous', null, 0], ['none', null, 0]] as const) {
+    // Closed alone, and together with open tickets. Somebody can still work on a ticket that was closed.
+    for (const source of [a, withoutStarts(a, 'unknown')]) {
+      const read = structuredClone(source), open = source === a ? 0 : 6
+      const row = read.tracker.data.find(row => row.lifecycle === 'Done')!
+      Object.assign(row, { values: { ...row.values, launch } })
+      const answer = verifiedPlanning(read)
+      assert.ok(answer.kind === 'planning')
+      assert.deepEqual(closed(answer), [{ ...was[0], activity, ready: null }], launch)
+      assert.deepEqual(answer.unknownActivity, { open, closed: count }, launch)
+    }
+  }
 })
