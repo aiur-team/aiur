@@ -940,6 +940,47 @@ test('a verified page proves nothing for another ticket or a later pickup of the
   }
 })
 
+test('a returned pickup still counts, a reservation alone does not, another packet proves nothing, and every other stop stays silent', async t => {
+  const refuse = { write() { throw new Refused(409, queuePath) } }, late = { clock: () => Date.now() + 3_600_000 }
+  const held = async () => {
+    const w = setup(t)
+    w.ask(1, 57)
+    await w.host([], { bounds: { minutes: 9 }, hooks: refuse })
+    const [row] = w.desk().snapshot().outstanding
+    assert.deepEqual([row.status, w.claims().length, unverified(w).length], ['acknowledged', 0, 0])
+    return { ...w, row, verified: (packet: string) => writeFileSync(join(w.lead, 'host.json'),
+      JSON.stringify({ ...load(join(w.lead, 'host.json')), published: [[first.issue, row.generation, packet]] })) }
+  }
+  const cases: [string, (w: Awaited<ReturnType<typeof held>>) => void, number][] = [
+    // The lead recorded the return by hand. Its files are still held, and nobody saw the claim on the page.
+    ['returned', w => assert(w.desk().returnEvidence(w.desk().lookup(w.row.op)!.assignment, 'e'.repeat(64))), 1],
+    ['the same packet', w => w.verified(w.row.packetDigest), 0],
+    // One desk never gives a generation to two packets. The saved page of another desk could.
+    ['another packet', w => w.verified('f'.repeat(64)), 1],
+  ]
+  for (const [name, change, lines] of cases) {
+    const w = await held()
+    change(w)
+    assert.deepEqual(await w.resume([], late), { person: false, reason: 'The time limit is reached.' }, name)
+    assert.deepEqual(unverified(w), Array(lines).fill(unverifiedLine(first.issue)), name)
+  }
+
+  // The host died after the reservation and before the desk confirmed it. The trial names this pickup, but the donor never had it.
+  const r = setup(t)
+  r.ask(1, 57)
+  assert.equal(r.child('inside the decision', { minutes: 9 }).signal, 'SIGKILL')
+  assert.deepEqual(await r.resume([], late), { person: false, reason: 'The time limit is reached. Still without a final answer: #' + first.issue + '.' })
+  assert.deepEqual([load(join(r.lead, 'host.trial.json')).pickups.length, r.desk().snapshot().outstanding.map(row => row.status), unverified(r)], [1, ['reserved'], []])
+
+  for (const [reason, change] of [[/^Stopped by a person/, () => {}], [/not open for pickup/, w => w.queue({ mode: 'planning' })],
+    [/^V1 moved/, w => writeFileSync(join(w.remote, 'base'), 'f'.repeat(40))]] as [RegExp, (w: World) => void][]) {
+    const w = await held()
+    change(w)
+    assert.match((await w.resume([], { hooks: refuse })).reason, reason)
+    assert.deepEqual(unverified(w), [], String(reason))
+  }
+})
+
 test('the host can write one file on one branch and nothing else', () => {
   const calls: { args: string[], input?: string }[] = []
   const hub = connect((args, input) => { calls.push({ args, input }); return '{}' })
