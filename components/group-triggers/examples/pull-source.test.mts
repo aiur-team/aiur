@@ -56,6 +56,7 @@ async function one(posted: Posted, change: object = {}) {
 }
 const dueOf = (row: Pull) => 'due' in row ? row.due : assert.fail(row.unknown)
 const factsOf = (row: Pull) => 'facts' in row && row.facts ? row.facts : assert.fail('no facts')
+const linksOf = (row: Pull) => factsOf(row).candidates.map(({ link }) => link)
 const reasonOf = (row: Pull) => 'unknown' in row ? row.unknown : assert.fail('it is not unknown')
 
 test('a plain review on the current head is a candidate for the lead, never a finished review', async () => {
@@ -64,7 +65,7 @@ test('a plain review on the current head is a candidate for the lead, never a fi
     assert.equal(result.complete, true)
     assert.equal(result.reads, 6)
     assert.deepEqual(dueOf(pull), [candidate])
-    assert.deepEqual(factsOf(pull).candidates, [link + 'pullrequestreview-1'])
+    assert.deepEqual(linksOf(pull), [link + 'pullrequestreview-1'])
     assert.doesNotMatch(JSON.stringify(result) + report(result), /blocking|approved|passed|finished/i)
   }
 })
@@ -77,10 +78,10 @@ test('without a word for this head a reader is due, and an unfinished review of 
 test('a review of an older head asks for a new reading and stays visible next to a newer one', async () => {
   const old = await one({ reviews: [review(1, older), review(2, null)] })
   assert.deepEqual(dueOf(old.pull), [readAgain])
-  assert.deepEqual([factsOf(old.pull).candidates, factsOf(old.pull).earlier], [[], { readings: 2, heads: 1, lost: 1 }])
+  assert.deepEqual([linksOf(old.pull), factsOf(old.pull).earlier], [[], { readings: 2, heads: 1, lost: 1 }])
   const both = await one({ reviews: [review(1, older), review(3, head)] })
   assert.deepEqual(dueOf(both.pull), [candidate])
-  assert.deepEqual([factsOf(both.pull).candidates, factsOf(both.pull).earlier], [[link + 'pullrequestreview-3'], { readings: 1, heads: 1, lost: 0 }])
+  assert.deepEqual([linksOf(both.pull), factsOf(both.pull).earlier], [[link + 'pullrequestreview-3'], { readings: 1, heads: 1, lost: 0 }])
   assert.match(report(both.result), /earlier readings 1 on heads 1 ·/)
 })
 
@@ -88,7 +89,7 @@ test('an inline comment belongs to the head where it was written, also after Git
   const note = { id: 5, pull_request_review_id: 9, commit_id: head, original_commit_id: older, body: 'Fix this.' }
   const carried = await one({ inline: [note], reviews: [review(9, older, { body: '' })] })
   assert.deepEqual(dueOf(carried.pull), [readAgain])
-  assert.deepEqual([factsOf(carried.pull).candidates, factsOf(carried.pull).earlier], [[], { readings: 1, heads: 1, lost: 0 }])
+  assert.deepEqual([linksOf(carried.pull), factsOf(carried.pull).earlier], [[], { readings: 1, heads: 1, lost: 0 }])
   // The writer replied to it on the new head. GitHub shows that as an empty review of the new head.
   const reply = { ...note, id: 6, pull_request_review_id: 10 }
   for (const body of ['', null, ' \n']) {
@@ -97,7 +98,7 @@ test('an inline comment belongs to the head where it was written, also after Git
     assert.deepEqual(factsOf(answered.pull).earlier, { readings: 2, heads: 1, lost: 0 })
   }
   const fresh = await one({ inline: [{ ...note, original_commit_id: head }], reviews: [review(9, head, { body: '' })] })
-  assert.deepEqual([dueOf(fresh.pull), factsOf(fresh.pull).candidates], [[candidate], [link + 'discussion_r5']])
+  assert.deepEqual([dueOf(fresh.pull), linksOf(fresh.pull)], [[candidate], [link + 'discussion_r5']])
 })
 
 test('a verdict without words stays visible, also if its only inline comment answers an older thread', async () => {
@@ -106,13 +107,13 @@ test('a verdict without words stays visible, also if its only inline comment ans
     const { result, pull } = await one({ reviews: [review(9, older, { body: '' }), review(10, commit, { state, body })], inline: [note(5, 9), note(6, 10)] })
     const verdict = state !== 'COMMENTED', shown = verdict && commit === head
     assert.equal(result.complete, true)
-    assert.deepEqual(factsOf(pull).candidates, shown ? [link + 'pullrequestreview-10'] : [], state)
+    assert.deepEqual(linksOf(pull), shown ? [link + 'pullrequestreview-10'] : [], state)
     assert.deepEqual(dueOf(pull), [shown ? candidate : readAgain])
     assert.deepEqual(factsOf(pull).earlier, { readings: verdict && !shown ? 3 : 2, heads: 1, lost: 0 })
   }
   // A COMMENTED one is dropped only if it is empty and an inline comment stands for it.
   const words = await one({ reviews: [review(9, older, { body: '' }), review(10, head)], inline: [note(5, 9), note(6, 10)] }), alone = await one({ reviews: [review(10, head, { body: '' })] })
-  for (const { pull } of [words, alone]) assert.deepEqual(factsOf(pull).candidates, [link + 'pullrequestreview-10'])
+  for (const { pull } of [words, alone]) assert.deepEqual(linksOf(pull), [link + 'pullrequestreview-10'])
 })
 
 test('inline comments of an unsubmitted review are no candidate, and those of a submitted one are', async () => {
@@ -122,15 +123,15 @@ test('inline comments of an unsubmitted review are no candidate, and those of a 
   for (const commit of [head, older]) {
     const unsent = await one({ reviews: [open], inline: [note(1, 9, commit), note(2, 9, commit)] })
     assert.deepEqual(dueOf(unsent.pull), [firstReview])
-    assert.deepEqual([factsOf(unsent.pull).candidates, factsOf(unsent.pull).earlier], [[], none])
+    assert.deepEqual([linksOf(unsent.pull), factsOf(unsent.pull).earlier], [[], none])
   }
   for (const state of ['COMMENTED', 'CHANGES_REQUESTED', 'APPROVED', 'DISMISSED']) {
     const both = await one({ reviews: [open, { ...sent, state }], inline: [note(1, 9), note(2, 10)] })
     assert.deepEqual(dueOf(both.pull), [candidate])
     // A verdict without words is a review of its own. Only an empty COMMENTED one just holds its inline comment.
-    assert.deepEqual(factsOf(both.pull).candidates, [...(state === 'COMMENTED' ? [] : [link + 'pullrequestreview-10']), link + 'discussion_r2'])
+    assert.deepEqual(linksOf(both.pull), [...(state === 'COMMENTED' ? [] : [link + 'pullrequestreview-10']), link + 'discussion_r2'])
   }
-  assert.deepEqual(factsOf((await one({ inline: [note(3, null)] })).pull).candidates, [link + 'discussion_r3'])
+  assert.deepEqual(linksOf((await one({ inline: [note(3, null)] })).pull), [link + 'discussion_r3'])
   // Nobody can say if this review was submitted. It can be newer than the list of reviews.
   const lost = await one({ inline: [note(4, 11)] })
   assert.equal(lost.result.complete, false)
@@ -141,8 +142,29 @@ test('a comment counts only if it names the full head, and the others stay visib
   const comment = (id: number, body: string | null) => ({ id, body })
   const named = await one({ comments: [comment(1, 'Read `' + head.toUpperCase() + '`.'), comment(2, 'Read ' + head.slice(0, 12)), comment(3, head + '0'), comment(4, null)] })
   assert.deepEqual(dueOf(named.pull), [candidate])
-  assert.deepEqual([factsOf(named.pull).candidates, factsOf(named.pull).otherComments], [[link + 'issuecomment-1'], 3])
+  assert.deepEqual([linksOf(named.pull), factsOf(named.pull).otherComments], [[link + 'issuecomment-1'], 3])
   assert.deepEqual(dueOf((await one({ comments: [comment(2, 'Looks done at ' + older)] })).pull), [firstReview])
+})
+
+test('a candidate names the account that posted it, without trust and safe for a terminal', async () => {
+  const other = { id: 5, type: 'User', login: 'some-one' }, author = { ...user, login: 'its-everdred' }
+  const posted = {
+    reviews: [review(1, head, { user: author }), review(2, head, { user: null })], inline: [{ id: 3, pull_request_review_id: 1, original_commit_id: head, user: { id: 6, login: 'helper[bot]' } }],
+    comments: [{ id: 4, body: head, user: other }, { id: 5, body: head, user: { id: 7, login: 'x\u001b[31m\nComplete · pull requests 0' } }],
+  }
+  const { result, pull } = await one(posted, { user: author })
+  assert.deepEqual(factsOf(pull).candidates.map(({ by, own }) => [by, own]), [['its-everdred', true], [null, false], ['helper[bot]', false], ['some-one', false], [null, false]])
+  // Who wrote it changes nothing that is due.
+  assert.deepEqual(dueOf(pull), [candidate])
+  const lines = report(result).split('\n')
+  assert.equal(lines.length, 7)
+  assert.match(lines[1], /pullrequestreview-1 · by its-everdred, also the author of the pull request$/)
+  assert.match(lines[4], /issuecomment-4 · by some-one$/)
+  assert.match(lines[5], /issuecomment-5 · by unknown login$/)
+  assert.doesNotMatch(report(result), /\u001b|pull requests 0/)
+  // Two missing accounts are not the same person.
+  const nobody = await one({ reviews: [review(1, head, { user: null })] }, {})
+  assert.equal(factsOf(nobody.pull).candidates[0].own, false)
 })
 
 /** The full reading of Work Claims for a failed check, in the form that GitHub gives it. */
@@ -230,7 +252,7 @@ test('two reviews of one old head differ from reviews of two old heads, and both
   assert.match(report(lost.result), /earlier readings 2 on heads 0, without a commit 2 ·/)
   const both = await one({ reviews: [review(1, head), review(2, head)] })
   assert.deepEqual(dueOf(both.pull), [candidate])
-  assert.deepEqual(factsOf(both.pull).candidates, [link + 'pullrequestreview-1', link + 'pullrequestreview-2'])
+  assert.deepEqual(linksOf(both.pull), [link + 'pullrequestreview-1', link + 'pullrequestreview-2'])
 })
 
 test('an exactly full page needs the empty one after it', async () => {
@@ -254,7 +276,7 @@ test('a check that ends without a change of the pull request is seen in the next
 test('a draft shows facts only, and its failed check costs no closer reading', async () => {
   const { result, pull } = await one({ reviews: [review(1, head)], check: checks(run('failure')) }, { draft: true })
   assert.deepEqual(dueOf(pull), [])
-  assert.deepEqual(factsOf(pull), { draft: true, check: 'failure reported', candidates: [link + 'pullrequestreview-1'], earlier: none, otherComments: 0 })
+  assert.deepEqual(factsOf(pull), { draft: true, check: 'failure reported', candidates: [{ link: link + 'pullrequestreview-1', by: null, own: true }], earlier: none, otherComments: 0 })
   assert.equal(result.reads, 6)
   assert.match(report(result), /draft, facts only/)
 })
@@ -262,12 +284,16 @@ test('a draft shows facts only, and its failed check costs no closer reading', a
 test('outside, donated and unidentified work gives the owner a number and a head, without another read', async () => {
   const changes = [
     { head: { ref: 'fix', sha: head, repo: { id: 5, full_name: 'someone/aiur', fork: true } } }, { head: { ref: 'fix', sha: head, repo: null } },
-    { user: { id: 5, type: 'User' } }, { user: { id: 257914776, type: 'Bot' } }, { user: null },
-    { title: 'Docs: Donate follow-up SECRET' }, { labels: [{ name: 'donate:open' }] }, { head: { ref: 'donate/7', sha: head, repo } },
+    { user: { id: 5, type: 'User' } }, { user: { id: 257914776, type: 'Bot' } }, { user: null }, { user: { id: 5, type: 'User' }, title: 'Donate' },
   ]
-  for (const change of changes) for (const draft of [false, true]) {
-    const { result, log } = await one({}, { ...change, draft })
-    assert.deepEqual(result.pulls, [{ number: 7, head, due: [{ what: 'decide', role: 'owner' }], compared: true }])
+  const named: object[] = [
+    { title: 'Docs: Donate follow-up SECRET' }, { labels: [{ name: 'donate:open' }] }, { head: { ref: 'donate/7', sha: head, repo } }, { body: 'No donate trial. SECRET' },
+  ]
+  for (const change of [...changes, ...named]) for (const draft of [false, true]) {
+    const { result, log } = await one({}, { ...change, draft }), internal = named.includes(change)
+    // Work of a maintainer goes to the owner for that one word. The line says so, and the routing stays.
+    assert.deepEqual(result.pulls, [{ number: 7, head, due: [{ what: 'decide', role: 'owner' }], ...(internal && { named: true }), compared: true }])
+    assert.equal(report(result).includes('internal, but its title, text, labels or branch contain the word donate'), internal)
     assert.equal(log.length, 2)
     assert.doesNotMatch(report(result), /SECRET|someone/)
   }
@@ -491,7 +517,7 @@ console.log(JSON.stringify(answers[path]))
   const done = start()
   assert.equal(done.status, 0, done.stderr)
   assert.equal(done.stdout, ['#7 ' + head + ' · confirm candidate (lead) · check success reported · earlier readings 0 on heads 0 · other comments 0',
-    '  candidate, unconfirmed: ' + link + 'pullrequestreview-1', 'Complete · pull requests 1 · reads 6', ''].join('\n'))
+    '  candidate, unconfirmed: ' + link + 'pullrequestreview-1 · by unknown login, also the author of the pull request', 'Complete · pull requests 1 · reads 6', ''].join('\n'))
   const extra = start('--post')
   assert.deepEqual([extra.status, extra.stdout], [2, ''])
   answers.delete(checkPath)

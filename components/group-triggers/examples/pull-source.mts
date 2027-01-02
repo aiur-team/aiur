@@ -13,19 +13,24 @@ const states: readonly unknown[] = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'
 export type Due = { what: 'decide' | 'repair' | 'look at the check' | 'confirm candidate' | 'read again' | 'first review', role: 'owner' | 'writer' | 'lead' | 'reader' }
 /** What GitHub reports for V1 verification on this head. Only `failed` was compared with its run and job. */
 export type Check = 'success reported' | 'failure reported' | 'failed' | 'pending' | 'missing' | 'unclear'
+/** What somebody posted for this head. `by` is the login that GitHub gives, or null. An account is no proof of who wrote it or whether it counts. */
+export type Candidate = { link: string, by: string | null, own: boolean }
 /** What was read for one internal pull request. */
 export type Facts = {
   draft: boolean, check: Check
-  /** Links to what was posted for this head. Nobody has confirmed what it says. */
-  candidates: string[]
+  /** Nobody has confirmed what they say. `own` marks the account of the pull request. */
+  candidates: Candidate[]
   /** Reviews and inline comments for other heads. Nothing here settles them. `heads` counts the different heads, and `lost` the ones whose commit GitHub no longer names. */
   earlier: { readings: number, heads: number, lost: number }
   /** Comments that do not name this head. */
   otherComments: number
 }
-/** `unknown` gives the reason why nothing can be said. `compared` is false if the pass ended before its second look. */
+/**
+ * `unknown` gives the reason why nothing can be said. `compared` is false if the pass ended before its second look.
+ * `named` is set if work of a maintainer goes to the owner only because it contains the word donate.
+ */
 export type Pull =
-  | { number: number, head: string, due: Due[], facts?: Facts, compared: boolean }
+  | { number: number, head: string, due: Due[], facts?: Facts, named?: true, compared: boolean }
   | { number: number | null, head: string | null, unknown: string }
 /** `complete` is false if anything is unknown. `reads` counts every request that was sent, also a refused one. */
 export type Pass = { complete: boolean, reads: number, reason?: string, pulls: Pull[] }
@@ -89,8 +94,14 @@ function stamp(pull: Row) {
     at(pull, 'user', 'id'), at(pull, 'user', 'type'), classify(pull, [])])
 }
 
+/** A login has only these characters. Anything else could move the cursor or fake a line. */
+function signed(row: Row, author: unknown) {
+  const login = at(row, 'user', 'login'), id = at(row, 'user', 'id')
+  return { by: typeof login === 'string' && /^[a-z\d-]{1,39}(\[bot\])?$/i.test(login) ? login : null, own: positive(id) && id === author }
+}
+
 /** Posted words for this head, and the number for another one. Only the commit counts, never what the words say. */
-async function readings(get: Read, number: number, head: string) {
+async function readings(get: Read, number: number, head: string, author: unknown) {
   const listed = await all(get, 'pulls/' + number + '/reviews')
   need(listed.every(({ state }) => states.includes(state)), 'a review has no known state')
   const comments = await all(get, 'issues/' + number + '/comments'), notes = await all(get, 'pulls/' + number + '/comments')
@@ -104,9 +115,9 @@ async function readings(get: Read, number: number, head: string) {
   const carriers = new Set(inline.map(row => row.pull_request_review_id))
   const carries = ({ id, state, body }: Row) => state === 'COMMENTED' && !String(body ?? '').trim() && carriers.has(id)
   const posted = [
-    ...reviews.filter(row => !carries(row)).map(({ id, commit_id }) => ({ link: '#pullrequestreview-' + id, commit: commit_id })),
+    ...reviews.filter(row => !carries(row)).map(row => ({ row, link: '#pullrequestreview-' + row.id, commit: row.commit_id })),
     // GitHub carries an inline comment to a later head in `commit_id`. The original one says where it was written.
-    ...inline.map(({ id, original_commit_id }) => ({ link: '#discussion_r' + id, commit: original_commit_id })),
+    ...inline.map(row => ({ row, link: '#discussion_r' + row.id, commit: row.original_commit_id })),
   ]
   // GitHub can lose the commit of an old review after a force push.
   need(posted.every(({ commit }) => commit === null || sha(commit)), 'a review names no commit')
@@ -114,9 +125,9 @@ async function readings(get: Read, number: number, head: string) {
   const here = comments.filter(({ body }) => names.test(String(body)))
   const current = posted.filter(({ commit }) => commit === head), past = posted.filter(({ commit }) => commit !== head)
   const named = past.filter(({ commit }) => commit !== null)
-  const links = [...current.map(({ link }) => link), ...here.map(({ id }) => '#issuecomment-' + id)]
+  const shown = [...current, ...here.map(row => ({ row, link: '#issuecomment-' + row.id }))]
   return {
-    candidates: links.map(link => 'https://github.com/' + repo + '/pull/' + number + link),
+    candidates: shown.map(({ row, link }) => ({ link: 'https://github.com/' + repo + '/pull/' + number + link, ...signed(row, author) })),
     earlier: { readings: past.length, heads: new Set(named.map(({ commit }) => commit)).size, lost: past.length - named.length },
     otherComments: comments.length - here.length,
   }
@@ -165,10 +176,10 @@ function dueFor({ draft, check, candidates, earlier }: Facts): Due[] {
   return due
 }
 
-/** Work of a maintainer on a branch of this repository. Everything else belongs to the owner and gets no further read. */
-function internal(pull: Row) {
-  const { origin, internalAuthor, donate } = classify(pull, [])
-  return origin === 'internal' && internalAuthor === true && donate === false
+/** Only work of a maintainer on a branch of this repository is read further. Everything else belongs to the owner. */
+function routed(pull: Row) {
+  const { origin, internalAuthor, donate } = classify(pull, []), own = origin === 'internal' && internalAuthor === true
+  return { internal: own && donate === false, ...(own && donate !== false && { named: true as const }) }
 }
 
 async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
@@ -178,8 +189,9 @@ async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
     typeof pull.title === 'string' && (pull.body === null || typeof pull.body === 'string') &&
     // GitHub was asked for open work on V1. The row itself has to say so: state, base repository and target.
     classify(pull, []).target === 'v1', 'the pull request is not readable')
-  if (!internal(pull)) return { number, head, due: [{ what: 'decide', role: 'owner' }], compared: false }
-  const posted = await readings(get, number, head)
+  const { internal, ...note } = routed(pull)
+  if (!internal) return { number, head, due: [{ what: 'decide', role: 'owner' }], ...note, compared: false }
+  const posted = await readings(get, number, head, at(pull, 'user', 'id'))
   let check = await reported(get, number, head)
   // A draft shows facts only, so a closer look at its check would change nothing.
   if (check === 'failure reported' && !pull.draft) check = await confirmed(get, pull, number, head)
@@ -237,11 +249,11 @@ export function report({ complete, reads, reason, pulls }: Pass) {
     if ('unknown' in pull) return [name + ' · UNKNOWN for the lead: ' + pull.unknown]
     const { due, facts } = pull, late = pull.compared ? '' : ' · not compared a second time'
     const what = due.map(row => row.what + ' (' + row.role + ')').join(', ') || 'draft, facts only'
-    if (!facts) return [name + ' · ' + what + late]
+    if (!facts) return [name + ' · ' + what + (pull.named ? ' · internal, but its title, text, labels or branch contain the word donate' : '') + late]
     const { check, candidates, earlier, otherComments } = facts
     return [name + ' · ' + what + ' · check ' + check + ' · earlier readings ' + earlier.readings + ' on heads ' + earlier.heads +
       (earlier.lost ? ', without a commit ' + earlier.lost : '') + ' · other comments ' + otherComments + late,
-      ...candidates.map(link => '  candidate, unconfirmed: ' + link)]
+      ...candidates.map(({ link, by, own }) => '  candidate, unconfirmed: ' + link + ' · by ' + (by ?? 'unknown login') + (own ? ', also the author of the pull request' : ''))]
   })
   return [...lines, ...(reason ? [reason] : []), (complete ? 'Complete' : 'PARTIAL') + ' · pull requests ' + pulls.length + ' · reads ' + reads].join('\n')
 }
