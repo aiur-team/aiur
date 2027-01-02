@@ -2,7 +2,6 @@
 // Nothing here reaches the network.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -10,67 +9,15 @@ import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openLead } from './desk.mts'
-import { begin, connect, Refused, run, turns, type Bounds, type GitHub, type Setting } from './host.mts'
+import { donate, github, load, queuePath, tasks, text, type Hooks, type Project } from './host-fixture.mts'
+import { begin, connect, Refused, run, turns, type Bounds, type Setting } from './host.mts'
 import { formatRequest, formatReturn, operationFor, prepare, readRequest } from './pickup.ts'
 // @ts-expect-error The existing helpers are plain JavaScript.
 import * as donor from './test-services.mjs'
 // @ts-expect-error The same plan as the donor's command line.
 import { root } from './plan.mjs'
 
-const queuePath = 'contents/docs/product-review/queue/queue.json'
-const load = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
-const text = (remote: string) => readFileSync(join(remote, 'queue.json'), 'utf8')
-type Checkout = { cwd: string, env: Record<string, string>, git(...args: string[]): string, run(...args: unknown[]): { ok: boolean, text: string } }
-type Project = { home: string, lead: string, common: Record<string, string>, write(file: string, text: string): void
-  checkout(name: string, issue: number, account: number): Checkout, desk(env: object, ...args: unknown[]): { ok: boolean, text: string } }
-type Hooks = { read?(path: string): void, write?(): void, written?(): void }
-
-/** GitHub as files. A second process sees the same state. Each write is one line in `writes`. */
-function github(remote: string, hooks: Hooks = {}): GitHub {
-  const sha = (value: string) => createHash('sha1').update(value).digest('hex')
-  const comments = () => readdirSync(join(remote, 'lines')).filter(name => name.endsWith('.json')).map(name => load(join(remote, 'lines', name)))
-  const requests = () => existsSync(join(remote, 'pulls.json')) ? load(join(remote, 'pulls.json')) as any[] : []
-  const answers: [RegExp, (...parts: string[]) => unknown][] = [
-    [/^issues\/comments\?sort=updated&direction=asc&per_page=100&since=(.+)$/, since => comments()
-      .filter(row => row.updated_at >= decodeURIComponent(since))
-      .sort((a, b) => a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.id - b.id).slice(0, 100)],
-    [/^issues\/(\d+)\/comments\?per_page=100&since=(.+)$/, (issue, since) => comments()
-      .filter(row => row.issue_url.endsWith('/' + issue) && row.updated_at >= decodeURIComponent(since)).slice(0, 100)],
-    [/^issues\/comments\/(\d+)$/, id => comments().find(row => row.id === Number(id))],
-    [/^git\/ref\/heads\/v1$/, () => ({ object: { sha: readFileSync(join(remote, 'base'), 'utf8') } })],
-    [/^contents\/docs\/product-review\/queue\/queue\.json\?ref=handoff%2Fv1-lead$/, () => ({ type: 'file', encoding: 'base64',
-      content: Buffer.from(text(remote)).toString('base64'), sha: sha(text(remote)) })],
-    [/^issues\/(\d+)$/, id => ({ number: Number(id), title: load(join(remote, 'queue.json')).donations[id]?.title, state: 'open', locked: false,
-      body: 'Fixture', updated_at: '2026-12-20T13:10:30Z', labels: [{ name: 'donate:open' }, { name: 'priority:1' }], assignees: [] })],
-    [/^issues\/\d+\/dependencies\/blocked_by\?per_page=100$/, () => []],
-    [/^pulls\?state=open&base=v1&per_page=100$/, () => requests().filter(pr => pr.state === 'open')],
-    [/^pulls\/(\d+)$/, id => requests().find(pr => pr.number === Number(id))],
-    [/^pulls\/(\d+)\/files\?per_page=100$/, id => requests().find(pr => pr.number === Number(id)).files],
-  ]
-  return {
-    get(path) {
-      hooks.read?.(path)
-      for (const [pattern, answer] of answers) {
-        const match = pattern.exec(path)
-        if (!match) continue
-        const found = answer(...match.slice(1))
-        if (found === undefined) throw new Refused(404, path)
-        return structuredClone(found)
-      }
-      throw Error('unexpected endpoint ' + path)
-    },
-    publish(content, expected) {
-      hooks.write?.()
-      if (sha(text(remote)) !== expected) throw new Refused(409, queuePath)
-      const next = Buffer.from(content, 'base64').toString('utf8')
-      // Every test relies on this. Nothing but the claims may ever change, not even the order or format of the rest.
-      assert.equal(next, JSON.stringify({ ...load(join(remote, 'queue.json')), claims: JSON.parse(next).claims }, null, 2) + '\n')
-      writeFileSync(join(remote, 'queue.json'), next)
-      writeFileSync(join(remote, 'writes'), 'x', { flag: 'a' })
-      hooks.written?.()
-    },
-  }
-}
+const [first, second, third] = tasks
 
 /** Whether the desk has saved a reservation that nobody acknowledged. It works while the desk itself is deciding. */
 function reserved(lead: string) {
@@ -87,12 +34,6 @@ if (process.argv[2] === '--host') {
     log: line => { if ((point === 'after the decision' && line.includes('confirmed')) || (point === 'after the return' && line.startsWith('Return'))) die() } })
   process.exit(0)
 }
-
-// Real queued tickets with simulated file names.
-const tasks = [[10238, 'group-tickets/examples/abandoned.test.mts'], [10153, 'group-testing/examples/coverage.md'],
-  [10376, 'dashboard/examples/build/keyboard.mjs']].map(([issue, file]) =>
-  ({ issue: Number(issue), title: 'Ticket ' + issue, caller: 'One bounded result for ' + issue, files: ['components/' + file], needs: [] as number[] }))
-const [first, second, third] = tasks
 
 function setup(t: TestContext) {
   const world: Project = donor.project(t, root, tasks), remote = join(world.home, 'remote')
@@ -147,39 +88,6 @@ async function internal(w: World, workKey: string, scopes: string[]) {
   assert(typeof assignment === 'object', String(assignment))
   assert(desk.acknowledge(assignment))
   return () => assert(desk.returnEvidence(assignment, 'e'.repeat(64)) && desk.release(assignment, 'e'.repeat(64)))
-}
-
-/** One donor in one checkout, as the Donate guide describes it. */
-function donate(w: World, name: string, account: number) {
-  const a = w.checkout(name, first.issue, account), pulled: object[] = []
-  const say = (...args: unknown[]) => { const got = a.run(...args); assert(got.ok, got.text); return got.text as string }
-  let issue = 0
-  return { a, pulled, get issue() { return issue },
-    request() {
-      issue = Number(/^Candidate #(\d+),/.exec(say('next'))?.[1])
-      a.env.ISSUE = String(issue)
-      assert.match(say('request', issue, '--post'), /Posted/)
-    },
-    /** Work on the confirmed ticket, open a draft and return it. */
-    deliver(pr: number, change: object = {}) {
-      const { files } = tasks.find(task => task.issue === issue)!
-      a.git('switch', '-C', 'donate/' + issue)
-      say('start', issue, '--spare-only')
-      w.write(join(a.cwd, files[0]), '// fixture\n')
-      a.git('add', '.')
-      a.git('commit', '-m', 'fixture')
-      say('ready', issue)
-      const head = a.git('rev-parse', 'HEAD')
-      pulled.push({ number: pr, state: 'open', draft: true, title: '[Donate]', body: '', user: { id: account, type: 'User' }, base: { ref: 'v1' },
-        head: { ref: 'donate/' + issue, sha: head }, files: files.map(filename => ({ filename, status: 'added' })), ...change })
-      w.pull(pulled)
-      say('stop')
-      Object.assign(a.env, { PUBLISHED: head, FILES: JSON.stringify(files) })
-      say('return', issue, pr, '--post')
-      // This simulated donor view knows one PR. The host sees all of them.
-      delete a.env.PUBLISHED
-      a.git('switch', '--detach', w.common.BASE)
-    } }
 }
 
 /** The bounded trial: one contributor and two pickups. */
@@ -981,6 +889,98 @@ test('a failing GitHub makes the host wait longer and then call a person', async
   let now = Date.now()
   const limit = await w.host([], { bounds: { minutes: 3 }, clock: () => now, stopping: () => false, sleep: async ms => { now += ms } })
   assert.deepEqual(limit, { person: false, reason: 'The time limit is reached.' })
+})
+
+const unverified = (w: World) => w.log.filter(line => line.startsWith('Confirmed pickup without a verified publication: '))
+const unverifiedLine = (issue: number) => `Confirmed pickup without a verified publication: #${issue}. Compare the desk with the page, which may already show it.`
+
+test('a run that ends names a confirmed pickup whose page it never read back, and only that', async t => {
+  const down = () => { throw new Refused(503, queuePath) }
+  for (const [minutes, reason, person] of [[3, 'The time limit is reached.', false], [1440, 'Ten passes failed in a row.', true]] as const)
+    for (const fault of ['refused', 'lost reply', 'verified', 'no request', 'retry']) {
+      const w = setup(t), note = fault + ', ' + reason
+      let off = fault === 'no request', tries = 0
+      if (!off) w.ask(1, 57)
+      const end = await w.host(Array(20).fill(() => { off ||= ['verified', 'retry'].includes(fault) && !!w.claims().length }), { bounds: { minutes }, hooks: {
+        read() { if (off) down() }, write() { if (fault === 'refused' || (fault === 'retry' && !tries++)) down() },
+        written() { if (fault === 'lost reply') { off = true; down() } } } })
+      assert.deepEqual(end, { person, reason }, note)
+      // The page can already be right after a lost reply. Both cases get the same words, and neither says that the write failed.
+      assert.deepEqual(unverified(w), ['refused', 'lost reply'].includes(fault) ? [unverifiedLine(first.issue)] : [], note)
+      assert.deepEqual([w.claims().length, w.desk().snapshot().outstanding.length], [Number(!['refused', 'no request'].includes(fault)), Number(fault !== 'no request')], note)
+    }
+})
+
+test('a verified page proves nothing for another ticket or a later pickup of the same one, and a broken desk hides no reason', async t => {
+  const w = setup(t), refuse = { write() { if (w.desk().snapshot().outstanding.length > 2) throw new Refused(409, queuePath) } }
+  w.ask(1, 57)
+  await w.host([async () => { await internal(w, '10999', third.files); w.ask(2, 58, second) }, () => {}], { bounds: { minutes: 9 }, hooks: refuse })
+  // The run only stopped. Its time passes meanwhile, so the next start ends it without any call, and a further one repeats the reason alone.
+  const late = { clock: () => Date.now() + 3_600_000, github: { get: () => assert.fail('a read'), publish: () => assert.fail('a write') } }
+  assert.deepEqual(unverified(w), [])
+  for (let i = 0; i < 2; i++) assert.deepEqual(await w.resume([], late), { person: false, reason: 'The time limit is reached.' })
+  assert.deepEqual(unverified(w), [unverifiedLine(second.issue)])
+  // A wrong clock at the end is not kept. Otherwise nobody could use this desk until then.
+  assert.equal(w.desk().snapshot().outstanding.length, 3)
+  // The lead frees the first pickup in the middle of a pass, and the same pass confirms the next one. The last verified page names only the first.
+  const v = setup(t)
+  v.ask(1, 57)
+  await v.host([() => {}, () => {}, () => {}], { bounds: { minutes: 3 }, hooks: { write() { if (v.claims().length) throw new Refused(409, queuePath) }, read(path) {
+    const held = v.desk(), row = path.startsWith('issues/comments?') && v.claims()[0] && held.lookup(v.claims()[0].op)
+    if (!row || row.status !== 'acknowledged') return
+    assert(held.reconcile(row.assignment, { workerStopped: true, checkoutChecked: true, digest: 'e'.repeat(64) }))
+    v.ask(2, 57)
+  } } })
+  assert.deepEqual([v.claims().map(row => row.generation), v.desk().snapshot().generation(String(first.issue)), unverified(v)], [['1'], '2', [unverifiedLine(first.issue)]])
+
+  // The desk is gone, or the lead has already freed the files. Then there is nothing to name.
+  for (const gone of [true, false]) {
+    const u = setup(t), { body } = u.ask(1, 57), free = () => u.desk().reconcile(u.desk().lookup(operationFor(57, readRequest(body)!))!.assignment,
+      { workerStopped: true, checkoutChecked: true, digest: 'e'.repeat(64) })
+    const end = await u.host([() => gone ? rmSync(u.location.file) : assert(free()), () => {}, () => {}], { bounds: { minutes: 3 }, hooks: { write() { throw new Refused(409, queuePath) } } })
+    assert.deepEqual([end, unverified(u)], [{ person: false, reason: 'The time limit is reached.' }, []])
+  }
+})
+
+test('a returned pickup still counts, a reservation alone does not, another packet proves nothing, and every other stop stays silent', async t => {
+  const refuse = { write() { throw new Refused(409, queuePath) } }, late = { clock: () => Date.now() + 3_600_000 }
+  const held = async () => {
+    const w = setup(t)
+    w.ask(1, 57)
+    await w.host([], { bounds: { minutes: 9 }, hooks: refuse })
+    const [row] = w.desk().snapshot().outstanding
+    assert.deepEqual([row.status, w.claims().length, unverified(w).length], ['acknowledged', 0, 0])
+    return { ...w, row, verified: (packet: string) => writeFileSync(join(w.lead, 'host.json'),
+      JSON.stringify({ ...load(join(w.lead, 'host.json')), published: [[first.issue, row.generation, packet]] })) }
+  }
+  const cases: [string, (w: Awaited<ReturnType<typeof held>>) => void, number][] = [
+    // The lead recorded the return by hand. Its files are still held, and nobody saw the claim on the page.
+    ['returned', w => assert(w.desk().returnEvidence(w.desk().lookup(w.row.op)!.assignment, 'e'.repeat(64))), 1],
+    ['the same packet', w => w.verified(w.row.packetDigest), 0],
+    // One desk never gives a generation to two packets. The saved page of another desk could.
+    ['another packet', w => w.verified('f'.repeat(64)), 1],
+  ]
+  for (const [name, change, lines] of cases) {
+    const w = await held()
+    change(w)
+    assert.deepEqual(await w.resume([], late), { person: false, reason: 'The time limit is reached.' }, name)
+    assert.deepEqual(unverified(w), Array(lines).fill(unverifiedLine(first.issue)), name)
+  }
+
+  // The host died after the reservation and before the desk confirmed it. The trial names this pickup, but the donor never had it.
+  const r = setup(t)
+  r.ask(1, 57)
+  assert.equal(r.child('inside the decision', { minutes: 9 }).signal, 'SIGKILL')
+  assert.deepEqual(await r.resume([], late), { person: false, reason: 'The time limit is reached. Still without a final answer: #' + first.issue + '.' })
+  assert.deepEqual([load(join(r.lead, 'host.trial.json')).pickups.length, r.desk().snapshot().outstanding.map(row => row.status), unverified(r)], [1, ['reserved'], []])
+
+  for (const [reason, change] of [[/^Stopped by a person/, () => {}], [/not open for pickup/, w => w.queue({ mode: 'planning' })],
+    [/^V1 moved/, w => writeFileSync(join(w.remote, 'base'), 'f'.repeat(40))]] as [RegExp, (w: World) => void][]) {
+    const w = await held()
+    change(w)
+    assert.match((await w.resume([], { hooks: refuse })).reason, reason)
+    assert.deepEqual(unverified(w), [], String(reason))
+  }
 })
 
 test('the host can write one file on one branch and nothing else', () => {
