@@ -11,7 +11,7 @@ import type { Observation } from '../repository-mirror/observe.ts'
 import { checkpointSweep } from '../repository-mirror/sweep.ts'
 import { openDesk } from '../work-claims/examples/desk.mts'
 import { openLead } from './desk.mts'
-import { operationFor, readRequest, readReturn } from './pickup.ts'
+import { answerName, operationFor, readRequest, readReturn } from './pickup.ts'
 // @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
 import * as plan from './plan.mjs'
 import { readOrderPage, type OrderPage, type Pick, type Standing } from './queue.ts'
@@ -90,6 +90,8 @@ class Over extends Error {}
 type Turn = { id: number, issue: number, account: number, pass: number, failed: number }
 const halt = (message: string): never => { throw new Halt(message) }
 const name = (row: Pick): Claim => [row.issue, row.generation, row.packetDigest]
+/** The Scheduler's reasons that say what it could not read. Every other one is a decision. */
+const unread = /^(?:cannot read |unknown |refresh queue$|missing history$|something moved )/
 const among = (rows: Claim[]) => {
   const keys = new Set(rows.map(row => row.join()))
   return (row: Claim) => keys.has(row.join())
@@ -230,6 +232,11 @@ export type Setting = {
   /** Becomes true when a person asks for the end. The current step still finishes. */
   stopping?: () => boolean
   sleep?(ms: number): Promise<unknown>, log?(line: string): void
+  /**
+   * Publish the lead's answer for each pickup from an earlier V1 commit. Only an offline replay sets this, and the command line never
+   * does. It is the lead's choice and no donor's agreement. The host then has to run from the root of the lead's checkout.
+   */
+  answers?: boolean
 }
 
 /**
@@ -240,7 +247,7 @@ export type Setting = {
  * @returns Why the run ended. `person` means that somebody has to look before the next start.
  */
 export async function run(dir: string, setting: Setting): Promise<End> {
-  const { github, head, clock = Date.now, stopping = () => false, sleep = delay, log = console.log } = setting
+  const { github, head, clock = Date.now, stopping = () => false, sleep = delay, log = console.log, answers = false } = setting
   const limits = { ...usual, ...setting.limits }
   using _lock = alone(dir)
   const saved = trialIn(dir)
@@ -318,9 +325,27 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     return { ...read, base }
   }
 
+  /**
+   * The desk's claims, each with the Scheduler's one answer for this V1 commit in its public name. Without evidence the published name
+   * stays, so nothing is allowed again, and an `allowed` for this commit ends.
+   */
+  async function answered({ page, base }: Awaited<ReturnType<typeof check>>) {
+    const { claims, waiting } = await lead.follow()
+    // V1 or the desk can move during the question. The write itself fails if the page does.
+    await check()
+    const plain = lead.claims()
+    if (claims.map(name).join(';') !== plain.map(name).join(';')) throw Error('The desk changed during the question.')
+    for (const { issue, decision, reason } of waiting) log('Pickup on #' + issue + ': ' + decision + ', ' + reason + '.')
+    return claims.map((row, i) => {
+      if (!waiting.some(({ issue, reason }) => issue === row.issue && unread.test(reason))) return row
+      const { op } = plain[i], shown = (page.claims ?? []).find(other => name(other).join() === name(row).join())?.op
+      return { ...row, op: shown === answerName(op, base, 'allowed') ? answerName(op, base, 'hold') : shown ?? op }
+    })
+  }
+
   async function publish() {
     // This list is another look at the desk. It fails as well if the clock has moved back since the check.
-    const checked = await check(), claims = lead.claims().sort((a, b) => a.issue - b.issue)
+    const checked = await check(), claims = (answers ? await answered(checked) : lead.claims()).sort((a, b) => a.issue - b.issue)
     await write(checked, claims)
     position.published = claims.map(name)
     save()
