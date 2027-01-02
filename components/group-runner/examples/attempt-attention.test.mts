@@ -2,10 +2,11 @@
 // Real: the reservation, the session opener, both saved records in SQLite files, and the admission, session and recovery reads.
 // Simulated: the provider, the worker's owner, access, the name of the history, the owner's word about all records and the display. No worker ran.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, StatementSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { reserveAttempt } from '../src/attempt.ts'
 import { recoverAttempt, type AdmissionRefusal, type Receipt } from '../src/recovery.ts'
@@ -263,7 +264,7 @@ function list(t: TestContext, names: readonly string[]) {
   }
   const bytes = () => files.map(path => readFileSync(path, 'hex'))
   return {
-    attempts, ids, owner, host, asked, files, admit, reserve,
+    attempts, sessions, ids, owner, host, asked, files, admit, reserve,
     /**
      * One request of a caller that keeps the earlier pages. It gives the joined result with keys in place of attempts, and what another
      * process would read of the caller's file. `own` is the page alone.
@@ -626,4 +627,134 @@ test('a page joins only the page that it follows, and a late reply replaces noth
   const wrong = addPage(addPage(start.kept, before.page), last.page), right = addPage(addPage(start.kept, after.page), last.page)
   assert.deepEqual([names(twice, wrong), wrong.gaps, wrong.complete], [[], [missing], false])
   assert.deepEqual([names(twice, right), right.gaps, right.complete], [['a0-open'], [], true])
+})
+
+/** Four starts: only admitted, opening saved, confirmed by the owner, and refused by the owner. Two of them are open. */
+function four(t: TestContext) {
+  const job = list(t, ['a-open', 'b-open', 'c-started', 'd-refused']), idOf = (key: string) => [...job.ids].find(([, name]) => name === key)![0]
+  const store = sessionStore(job.sessions), bindingOf = (key: string) => ({ attempt: idOf(key), route: 'local', account: 'A', model: 'M', role: 'worker' })
+  for (const [key, session] of [['b-open', undefined], ['c-started', 'S']] as const)
+    store.transact(idOf(key), () => ({ result: undefined, save: { binding: bindingOf(key), handle: 'H', ...session && { session }, turns: 0, turnOpen: false, delivered: [] } }))
+  const receipt: Receipt = { binding: bindingOf('c-started'), ...payload, session: 'S', turn: 0, disposition: 'Started', events: [] }
+  const lookup: Host['lookup'] = async ({ attempt }) => attempt === receipt.binding.attempt ? receipt : undefined
+  return { ...job, idOf, receipt, lookup, page: (saved?: Saved, limit?: number, change: Partial<ListHost> = {}) => job.page(saved, limit, { lookup, ...change }),
+    /** The saved text is no longer whole, or it is again. */
+    damage: (key: string) => { job.sessions.prepare("UPDATE sessions SET state='!'||state WHERE attempt=?").run(idOf(key)) },
+    repair: (key: string) => { job.sessions.prepare('UPDATE sessions SET state=substr(state,2) WHERE attempt=?').run(idOf(key)) } }
+}
+const brief = ({ open, texts, gaps, complete }: { open?: unknown, texts?: unknown, gaps?: unknown, complete?: boolean }) => [open, texts, gaps, complete]
+const healthy = [['a-open', 'b-open'], [admittedOnly, opening], [], true], all = ['a-open', 'b-open', 'c-started', 'd-refused']
+
+test('a session store that cannot be read is a gap, and not four open starts', async t => {
+  const job = four(t), none = new DatabaseSync(':memory:'), closed = new DatabaseSync(job.files[1], { readOnly: true })
+  t.after(() => none.close())
+  closed.close()
+  assert.deepEqual(brief(await job.page()), healthy)
+  for (const [name, sessions] of [['no table', none], ['a closed connection', closed]] as const) {
+    const now = await job.page(undefined, 200, { sessions })
+    assert.deepEqual([brief(now), now.own?.again, now.saved], [[all, all.map(() => unresolved), [damaged], false], false, undefined], name)
+  }
+  job.sessions.exec('BEGIN EXCLUSIVE')
+  assert.deepEqual(brief(await job.page()), [all, all.map(() => unresolved), [damaged], false])
+  job.sessions.exec('ROLLBACK')
+  // Missing reservations still end the request, and the next pass is as healthy as before.
+  const lost = await job.page(undefined, 200, { reservations: none })
+  assert.deepEqual([brief(lost), lost.own?.again], [[[], [], [unread], false], true])
+  assert.deepEqual(brief(await job.page()), healthy)
+})
+
+test('one damaged session is a gap, and the other starts keep their own text', async t => {
+  const job = four(t)
+  job.damage('c-started')
+  assert.deepEqual(brief(await job.page()), [['a-open', 'b-open', 'c-started'], [admittedOnly, opening, unresolved], [damaged], false])
+  job.repair('c-started')
+  assert.deepEqual(brief(await job.page()), healthy)
+})
+
+test('a session that can be read with an unknown start is a row and no gap', async t => {
+  const job = four(t), row = [['a-open', 'b-open', 'c-started'], [admittedOnly, opening, unresolved], [], true]
+  const answers: Host['lookup'][] = [async () => undefined, async () => { throw Error('offline') }, async () => ({ ...job.receipt, revision: 'other' })]
+  // The owner answers only for the started one, so the others stay as they are.
+  for (const answer of answers) assert.deepEqual(brief(await job.page(undefined, 200, { lookup: async (binding, ...rest) => binding.attempt === job.idOf('c-started') ? answer(binding, ...rest) : undefined })), row)
+  // Nobody can see from the files that a session is missing.
+  job.sessions.prepare('DELETE FROM sessions WHERE attempt=?').run(job.idOf('c-started'))
+  const refusal: Host['refusal'] = async attempt => attempt === job.idOf('c-started') ? undefined : job.host.refusal(attempt)
+  assert.deepEqual(brief(await job.page(undefined, 200, { refusal })), [['a-open', 'b-open', 'c-started'], [admittedOnly, opening, admittedOnly], [], true])
+})
+
+test('a lost session on any page makes the whole pass incomplete, also in another process, and the next pass repairs it', async t => {
+  const job = four(t), none = new DatabaseSync(':memory:')
+  t.after(() => none.close())
+  const early = await job.page(undefined, 2, { sessions: none })
+  assert.deepEqual([brief(early), early.own?.again, early.saved?.mark.gap], [[['a-open', 'b-open'], [unresolved, unresolved], [damaged], false], false, true])
+  const end = await job.page(early.saved, 2)
+  assert.deepEqual([brief(end), end.own?.gaps, end.own?.complete, end.saved], [[['a-open', 'b-open'], [unresolved, unresolved], [damaged], false], [], false, undefined])
+
+  const first = await job.page(undefined, 2), late = await job.page(first.saved, 2, { sessions: none })
+  assert.deepEqual([first.gaps, brief(late), late.saved], [[], [all, [admittedOnly, opening, unresolved, unresolved], [damaged], false], undefined])
+  assert.deepEqual(brief(await job.page((await job.page(undefined, 2)).saved, 2)), healthy)
+
+  // Another process reads the last page. It knows only the mark.
+  const last = (mark?: Mark): Page => JSON.parse(execFileSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', `
+    import { DatabaseSync } from 'node:sqlite'
+    const { showOpenAttempts } = await import(process.argv[1])
+    const [reservations, sessions] = process.argv.slice(2, 4).map(file => new DatabaseSync(file, { readOnly: true })), receipt = JSON.parse(process.argv[5])
+    await showOpenAttempts({ project: 'P', limit: 2, mark: JSON.parse(process.argv[4]) }, { viewer: 'V', reservations, sessions, list: () => true, access: () => 'status', history: () => 'h1',
+      view: () => ({ state: '${job.owner.state}', fromStart: true }), lookup: async () => receipt, refusal: async () => undefined }, page => { console.log(JSON.stringify(page)) })`,
+  new URL('attempt-attention.mts', import.meta.url).href, ...job.files, JSON.stringify(mark), JSON.stringify(job.receipt)], { encoding: 'utf8', timeout: 20_000 }))
+  const [sound, broken] = [first, early].map(({ saved }) => { const page = last(saved?.mark); return [page.open.map(({ attempt }) => job.ids.get(attempt)), page.gaps, page.complete, addPage(saved!.kept, page).complete] })
+  assert.deepEqual([sound, broken], [[['d-refused'], [], true, true], [['d-refused'], [], false, false]])
+})
+
+test('a viewer hears of a lost session only for an attempt that is still on its page', async t => {
+  const job = four(t), secret = job.idOf('c-started'), none = new DatabaseSync(':memory:')
+  t.after(() => none.close())
+  job.damage('c-started')
+  const hidden = { access: (_: string, attempt: string) => attempt === secret ? undefined : 'status' as const }
+  assert.deepEqual(brief(await job.page(undefined, 200, hidden)), healthy)
+  const nothing = await job.page(undefined, 200, { sessions: none, access: () => undefined })
+  assert.deepEqual(nothing.own, { pass: nothing.own?.pass, page: nothing.own?.page, open: [], gaps: [], again: false, complete: true })
+  // The access ends or fails after the attempt was read, while the owner of the last one is asked.
+  for (const [answer, gaps] of [[() => undefined, []], [() => { throw Error('offline') }, [unvouched]]] as const) {
+    let read = false
+    const now = await job.page(undefined, 200, { access: (_, attempt) => attempt === secret && read ? answer() : 'status', async refusal(attempt) { if (attempt === job.idOf('d-refused')) read = true; return job.host.refusal(attempt) } })
+    assert.deepEqual(brief(now), [['a-open', 'b-open'], [admittedOnly, opening], [...gaps], !gaps.length])
+  }
+})
+
+test('a session read that fails once is a gap only if it leaves the start unresolved', async t => {
+  const job = four(t), wrong = { ...job.receipt, revision: 'other' }
+  /** Let only the read number `nth` of this session fail. Zero lets none fail. */
+  async function once(nth: number, error: object, answer?: Receipt, key = 'c-started') {
+    const sessions = new DatabaseSync(job.files[1], { readOnly: true, timeout: 50 }), { get } = StatementSync.prototype
+    let reads = 0
+    // Only the session is looked up by nothing but the attempt. The reader can use a connection of its own, so this stands before all of them.
+    const mock = t.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...values: string[]) {
+      if (values.length === 1 && values[0] === job.idOf(key) && ++reads === nth) throw Object.assign(Error('failed'), error)
+      return get.apply(this, values as never)
+    })
+    try {
+      const { open, texts, gaps, complete } = await job.page(undefined, 200, { sessions, lookup: async ({ attempt }) => attempt === job.idOf(key) ? answer : undefined })
+      assert.equal(complete, !gaps!.length)
+      return { reads, found: open!.includes(key), text: texts![open!.indexOf(key)], gap: gaps!.length > 0 }
+    } finally { mock.mock.restore(); sessions.close() }
+  }
+  const locked = { errcode: 5 }
+  for (const [error, answer] of [[locked, job.receipt], [locked, wrong], [{}, job.receipt], [{}, wrong]] as const) {
+    const plain = await once(0, error, answer), seen = []
+    assert.deepEqual([plain.found, plain.gap], [answer === wrong, false])
+    for (let nth = 1; nth <= plain.reads; nth++) seen.push(await once(nth, error, answer))
+    // A confirmed start that turns unresolved because of the read never comes without a gap. Runner waits for some locks, and those leave none.
+    if (answer === job.receipt) assert.ok(seen.every(one => one.found === one.gap))
+    assert.ok(seen.every(one => one.found || !one.gap))
+    assert.deepEqual([seen.some(one => one.gap), seen.some(one => !one.gap)], [true, error === locked])
+  }
+  // The owner knows nothing of an opening that was saved. The reads around the question still agree, so its text holds without a gap.
+  const plain = await once(0, {}, undefined, 'b-open'), texts = new Set<unknown>()
+  for (let nth = 1; nth <= plain.reads; nth++) {
+    const one = await once(nth, {}, undefined, 'b-open')
+    assert.equal(one.gap, one.text === unresolved)
+    texts.add(one.text)
+  }
+  assert.deepEqual([plain.text, [...texts].sort()], [opening, [opening, unresolved]])
 })
