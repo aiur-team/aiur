@@ -70,7 +70,11 @@ class Desk {
     assert.ok(!('hold' in seen), JSON.stringify(seen))
     return seen
   }
-  answer(choice: 'accept' | 'decline' = 'accept', key = 'k1', actor = 'reader', checked = back) { return answerHandoff(this.as(actor), checked, { choice, key }) }
+  /** The reader answers the invitation of one revision, the first one unless a test says otherwise. */
+  answer(choice: 'accept' | 'decline' = 'accept', key = 'k1', actor = 'reader', checked = back, revision = 1) {
+    return answerHandoff(this.as(actor), checked, { choice, key, opening: this.opening(revision) })
+  }
+  opening(revision: number) { return this.edit(({ requests }) => [...requests.history.values()][0]?.[revision - 1]?.receipt.receipt ?? 'none') }
   push(current: CheckedReturn | null) { this.edit(state => { state.current = current }) }
   /** What is saved: revisions, answers, owner rows and notices. */
   count() {
@@ -322,10 +326,44 @@ test('a push ends the old check, keeps it as history, and an earlier head needs 
   assert.ok('receipt' in same)
   assert.deepEqual([same.revision, same.current], [1, false])
   assert.equal(desk.show().answer, null)
-  const again = desk.answer('accept', 'k3')
+  const again = desk.answer('accept', 'k3', 'reader', back, 3)
   assert.ok('receipt' in again)
   assert.deepEqual([again.revision, again.current], [3, true])
   assert.deepEqual(desk.count(), { requests: 1, revisions: 3, answers: 2, owners: 3, due: 3 })
+})
+
+test('a first answer that was delayed across two pushes does not count for the returned head', t => {
+  for (const choice of ['accept', 'decline'] as const) {
+    const { restart } = start(t), desk = restart(), seen = desk.show().opening
+    desk.push(pushed)
+    desk.show('second', pushed)
+    desk.push(back)
+    const third = desk.show()
+    assert.deepEqual([third.revision, third.answer], [3, null])
+    // The reader decided on the first invitation, and only now this arrives.
+    const late = { choice, key: 'K', opening: seen }
+    assert.deepEqual(answerHandoff(restart().as('reader'), back, late), { hold: 'older opening' }, choice)
+    assert.deepEqual(answerHandoff(restart().as('reader'), back, { ...late, opening: 'unknown' }), { hold: 'unknown opening' })
+    assert.deepEqual(answerHandoff(restart().as('reader'), back, { ...late, opening: ' ' }), { hold: 'invalid' })
+    assert.deepEqual(desk.show(), { ...third, status: 'recovered' })
+    assert.equal(desk.count().answers, 0)
+    // A fresh decision on the third one counts, also under the key that saved nothing.
+    const fresh = answerHandoff(restart().as('reader'), back, { ...late, opening: third.opening })
+    assert.ok('receipt' in fresh)
+    assert.deepEqual([fresh.revision, fresh.choice, fresh.current, desk.show().answer?.choice], [3, choice, true, choice])
+    assert.deepEqual(answerHandoff(restart().as('reader'), back, { ...late, opening: third.opening }), fresh)
+    assert.deepEqual(answerHandoff(restart().as('reader'), back, late), { hold: 'older opening' })
+  }
+  // A key that saved an answer once is no answer to another invitation.
+  const desk = start(t).restart()
+  desk.show()
+  assert.ok('receipt' in desk.answer())
+  for (const checked of [pushed, back]) {
+    desk.push(checked)
+    desk.show('first', checked)
+  }
+  assert.deepEqual(desk.answer('accept', 'k1', 'reader', back, 3), { hold: 'conflict' })
+  assert.equal(desk.show().answer, null)
 })
 
 test('the owner is never replaced silently, and the reader can answer without the case', t => {

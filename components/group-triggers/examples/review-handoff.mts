@@ -169,26 +169,31 @@ function show({ delivery, attempt, result }: Evidence, opening: string, reader: 
 export type Answered = { revision: number, choice: string, receipt: string, current: boolean }
 
 /**
- * Save the reader's explicit answer. The return is checked again in the lock that saves it.
- * @param answer - Repeat the same choice and key after a lost reply. That shows the saved answer before any check for a new one, also after a push.
+ * Save the reader's explicit answer to the invitation that the reader saw. The return is checked again in the lock that saves it.
+ * @param answer - `opening` is the opening receipt of that invitation, never one that is looked up when the answer arrives. Repeat all three
+ * after a lost reply. That shows the saved answer before any check for a new one, also after a push.
  */
-export function answerHandoff(host: HandoffHost, checked: CheckedReturn, answer: { choice: 'accept' | 'decline', key: string }): Answered | Held {
-  const back = structuredClone(checked), { choice, key } = answer
-  if (!fields.every(field => text(back[field])) || !text(key)) return { hold: 'invalid' }
+export function answerHandoff(host: HandoffHost, checked: CheckedReturn, answer: { choice: 'accept' | 'decline', key: string, opening: string }): Answered | Held {
+  const back = structuredClone(checked), { choice, key, opening } = answer
+  if (!fields.every(field => text(back[field])) || !text(key) || !text(opening)) return { hold: 'invalid' }
   return decide(host, back.project, view => {
     const { id, evidence } = work(back), found = newest(view, id)
     if (!found) refuse('unavailable')
     const { revision: last, evidenceHash } = found.question
-    const old = stale(back, view) ?? (evidenceHash === evidence ? undefined : 'not opened')
-    // `openHandoff` keeps a saved answer after a renewed grant. Only a new answer needs the present one.
-    const counts = !!view.current && work(view.current).evidence === evidenceHash
-    for (let revision = 1; revision <= last; revision++) {
-      const row = request.read(authority(view), id, revision, { choice, key })
-      if (typeof row === 'object' && row.submission === 'matched') return { revision, choice, receipt: row.command!.receipt, current: revision === last && counts }
+    const revision = view.requests.history.get(id)!.findIndex(({ receipt }) => receipt.receipt === opening) + 1
+    if (!revision) refuse('unknown opening')
+    const saved = request.read(authority(view), id, revision, { choice, key })
+    if (typeof saved === 'object' && saved.submission === 'matched') {
+      // `openHandoff` keeps a saved answer after a renewed grant. Only a new answer needs the present one.
+      const counts = !!view.current && work(view.current).evidence === evidenceHash
+      return { revision, choice, receipt: saved.command!.receipt, current: revision === last && counts }
     }
+    const old = stale(back, view) ?? (evidenceHash === evidence ? undefined : 'not opened')
     if (old) refuse(old)
+    // The same head can come back. A decision on its earlier invitation is not one on this.
+    if (revision !== last) refuse('older opening')
     if (!granted(view)) refuse('expired grant')
-    const saved = answers.respond({ project: view.project, transact: (_, run) => run(view.requests, { kind: 'user', id: view.actor }) }, { request_id: id, revision: last, choice, key })
-    return typeof saved === 'string' ? refuse(saved) : { revision: last, choice, receipt: saved.receipt, current: true }
+    const command = answers.respond({ project: view.project, transact: (_, run) => run(view.requests, { kind: 'user', id: view.actor }) }, { request_id: id, revision, choice, key })
+    return typeof command === 'string' ? refuse(command) : { revision, choice, receipt: command.receipt, current: true }
   })
 }
