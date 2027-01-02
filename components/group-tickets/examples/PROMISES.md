@@ -72,6 +72,28 @@ If a failed check later passes on the same head, the turn stays with the worker 
 
 Run `node --test components/group-tickets/examples/turnaround.test.mts`. The Request and the SQLite file are real. The workers, clock, pickup, submissions and answers are simulated.
 
+## Check what a successor still needs
+
+A worker asked you a question and stopped. You answered, and another worker took over. Your saved answer does not show that the new worker got it.
+
+The [successor example](successor.mts) reads one step for the worker that took it over. It shows each question, who owes the answer, whether this worker received it, and the open repairs with their heads.
+
+| Fact | Result |
+| --- | --- |
+| A question has no answer | `not ready`, with the person who owes it |
+| The answer went out, but this attempt has not read it | `not ready` |
+| The answer has no link to a message, or the link contradicts another one or names another attempt or head | `unknown` |
+| Nobody confirmed that the old worker stopped. An expired lease alone proves nothing | `unknown` |
+| The new attempt is not linked to its claim | `unknown` |
+| The published head is not the head of the PR, or the head changed since the finding | `unknown` |
+| The list of questions is missing, is not stated as complete at this ticket revision, or leaves out a question that Request has | `unknown` |
+
+`ready` permits nothing. Admission, claims and dispatch stay with their owners. An open repair stays visible beside `ready`, because it is the successor's work. `received` says that the turn got the answer, and not that the worker understood it. After the successor publishes another head, the old link no longer counts.
+
+**Two inputs are made up for this example.** No owner on V1 saves the link from an answer to its message, or the statement that a step's list of questions is complete. Never fill them in from IDs that happen to match. Read all facts at one moment. The desk saves its clock on each lookup, so that call writes to the desk's own file.
+
+Run `node --test components/group-tickets/examples/successor.test.mts`. Request, the desk, the delivery receipts and both SQLite files are real. The workers, the stop, the ticket, the links, the clock and the endpoint are simulated.
+
 ## Replay the handoff
 
 Run `node scripts/packages/check.mts group-tickets message-delivery` from the V1 root. The [installed caller](../../../scripts/packages/cases/interrupted-promises.handoff.test.mjs) holds a write lock on one connection while another tries the same notice. It revokes access before unlocking, then restores it for a retry whose reply is lost. A second login finds two promises, a checkpoint, then a branch and PR, and one queued notice. It also tries stale facts and a changed destination.
