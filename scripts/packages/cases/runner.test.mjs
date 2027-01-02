@@ -11,6 +11,12 @@ import { recoverAttempt } from '@aiur/group-runner/recovery'
 import { sessionStore } from '@aiur/group-runner/store'
 
 test('Runner recovers one admission and one lost Codex reply without extending the deadline', async t => {
+  await recovered(t)
+  await recovered(t, true)
+})
+
+// The same installed route twice. Approved credits need their own complete approval and stay metered.
+async function recovered(t, credits = false) {
   assert.deepEqual(Object.keys(session), ['openSession'])
   const dir = mkdtempSync(new URL('./runner-', import.meta.url))
   const file = join(dir, 'attempts.db')
@@ -45,6 +51,8 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   const grant = { ...task, sessionId: 'S', cwd: '/job', modelProvider: 'openai', tools, callsPerTurn: 2,
     authorized: true, fresh: true, durable: true, historyMode: 'legacy', promptDigest: hash('check'),
     billing: 'subscription', included: true, paidFallback: false }
+  const qualification = { reference: 'L', expiresMs: 500, funding: 'metered', maximum: 50, route: 'local', attempt }
+  if (credits) Object.assign(grant, { billing: 'metered', included: false })
   const run = { binding: task.binding, step: 'reproduce', revision: payload.revision, tools: { required: tools, permitted: tools },
     required: [], optional: [], maxGuideBytes: 0, hosted: false, progressIntervalMs: 0,
     limits: { turns: 1, callsPerTurn: 2, deadlineMs: payload.deadlineMs, spendCap: payload.limitRef } }
@@ -77,6 +85,11 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   const open = () => session.openSession(run, codexTurn(host).provider, sessions, host.now)
   assert.equal((await open()).kind, 'unsupported')
   assert.deepEqual(calls, [])
+  for (const approval of [undefined, { ...qualification, attempt: 'other' }, { ...qualification, expiresMs: 499 }]) {
+    host.grant = () => credits ? { ...grant, qualification: approval } : { ...grant, billing: 'metered', qualification: approval }
+    assert.equal((await open()).kind, 'unsupported')
+  }
+  if (credits) grant.qualification = qualification
   host.grant = () => grant
   const cancel = host.cancel
   delete host.cancel
@@ -104,8 +117,8 @@ test('Runner recovers one admission and one lost Codex reply without extending t
   assert.deepEqual(await recoverAttempt(intent.key, 0, recovery), { ...ended, exit: 0,
     outcome: 'answer', answerRef: 'file', outputDigest: hash('report') })
   assert.deepEqual(calls, ['turn/start', 'thread/read', 'thread/read'])
-  await changedResult(t)
-})
+  if (!credits) await changedResult(t)
+}
 
 // A saved result is withheld when another connection changes its admission or session.
 async function changedResult(t) {

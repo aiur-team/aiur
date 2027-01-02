@@ -7,7 +7,7 @@ import { connection, guardTurn, newThread, type Client } from './app-server.mts'
 import { reproduceFailure } from './delegate.mts'
 import { admission, fixture, observer, requireSavedTurn, stores, type Job } from './fixture-io.mts'
 import { responder } from './local-responses.mts'
-import { boundedClock, readPlan, type Subscription } from './supervised.mts'
+import { balanceChange, boundedClock, creditBalance, readApproval, readControls, readPlan, TrialHold, watchSettings, type Subscription } from './supervised.mts'
 
 type Scenario = 'finished' | 'cancelled' | 'deadline' | 'delivered'
 type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/codex.ts') & {
@@ -15,6 +15,8 @@ type Runner = Parameters<typeof reproduceFailure>[0] & typeof import('../src/cod
 }
 type Record = {
   job: Job, witness: CodexObservation, report?: ReturnType<ReturnType<typeof observer>['publication']>
+  /** The account's balance before an approved test. It stays in the private proof. */
+  credits?: string
 }
 
 // Pin the caller's exact input before starting. Changes to delegate.mts need an explicit recheck.
@@ -47,7 +49,7 @@ export function startReply(mode: 'delivered' | 'withheld') {
 
 async function submit(root: string, scenario: Scenario, runner: Runner, codex: Client, live?: Subscription) {
   if (live) assert.equal(scenario, 'finished')
-  const now = boundedClock()
+  const now = boundedClock(), began = now()
   const job = fixture(root)
   const state = stores(root, false, runner.sessionStore), work = join(root, 'work')
   const waiting = Promise.withResolvers<void>(), done = Promise.withResolvers<string>()
@@ -55,8 +57,12 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
   const finished = delivered || scenario === 'finished'
   const local = live ? undefined : await responder(finished ? undefined : waiting.resolve)
   const reply = startReply(delivered ? 'delivered' : 'withheld')
+  const approval = live?.approval
+  let before: string | undefined
   let issued = 0, turn = '', thread = '', complete = false
   let worker: ReturnType<typeof observer> | undefined
+  // Before the client starts. It could load a setting that is gone again when it is asked.
+  const watch = live && approval && watchSettings(live.profile)
   const server = await connection(root, live ?? local!.url, codex, {
     started({ threadId, turn: t }) {
       assert(issued === 1 && !worker && threadId === thread && t.id && t.status === 'inProgress')
@@ -78,15 +84,23 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
   let guard: ReturnType<typeof guardTurn> | undefined
   let calls = 0, status = '', exit: Awaited<ReturnType<typeof server.close>>
   try {
-    const plan = live ? await readPlan(server, 30_000, job.deadlineMs) : undefined
+    // Hashing a large client can take longer than the turn. Bound the setup on its own, then start the full turn limit.
+    if (now() - began > 60_000) throw new TrialHold('client setup took too long')
+    job.deadlineMs = now() + 30_000
+    // Ask for the settings first. The account check also lists tool servers, which might start one that is left in an existing setup.
+    const controls = live && watch && await readControls(server, work, live.profile, watch)
+    const plan = live ? await readPlan(server, 30_000, job.deadlineMs, approval) : undefined
     if (plan) {
-      job.account = 'dedicated-plan'
-      job.route = 'codex-subscription'
-      job.limitRef = 'included-only'
+      job.account = approval ? 'existing-setup' : 'dedicated-plan'
+      job.route = approval?.route ?? 'codex-subscription'
+      job.limitRef = approval?.limitRef ?? 'included-only'
       job.model = plan.model
     }
-    const scope = await newThread(server, work, plan?.model)
-    const current = () => !plan || plan.current()
+    before = plan?.credits
+    const scope = await newThread(server, work, plan?.model, !!approval)
+    if (live && controls && (await readControls(server, work, live.profile, watch)).digest !== controls.digest)
+      throw new TrialHold('settings changed')
+    const current = () => (!plan || plan.current()) && (!approval || approval.current()) && (!controls || controls.current())
     thread = scope.threadId
     if (scenario === 'deadline') job.deadlineMs = now() + 2500
     const host: CodexHost = {
@@ -95,7 +109,10 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
         if (!current() || now() >= job.deadlineMs) return
         return authorized = { ...admission(state.reservations, id, job), ...scope, promptDigest,
           tools: ['run:trim', 'write:report.txt'], callsPerTurn: 2, authorized: true, fresh: true,
-          durable: true, exclusive: true, historyMode: 'legacy', billing: 'subscription', included: true, paidFallback: false }
+          durable: true, exclusive: true, historyMode: 'legacy', billing: approval?.funding ?? 'subscription',
+          included: approval?.funding !== 'metered', paidFallback: false,
+          ...(approval && { qualification: { reference: approval.limitRef, expiresMs: approval.expiresMs,
+            funding: approval.funding, maximum: approval.maximum, route: approval.route, attempt: id } }) }
       },
       start(method, params) {
         assert(current() && authorized && !issued && params.threadId === thread && now() < job.deadlineMs)
@@ -153,10 +170,49 @@ async function submit(root: string, scenario: Scenario, runner: Runner, codex: C
     exclusive: true, fromStart: true, nextCursor: null,
     ...(report && { answerRef: 'local-report', outputDigest: report.digest }),
   }
-  reply.save(root, { job, witness, report })
+  reply.save(root, { job, witness, report, ...(before !== undefined && approval && { credits: before }) })
+  const usage = approval && { expected: approval.funding, actual: 'unknown', balanceChange: 'unknown' }
   return { submissions: issued, status, ...(delivered && { savedTurn: true }), ...(local && { exchanges: calls }), actions: worker.count(),
-    exits: 1, publications: report ? 1 : 0, sourceDigest: revision,
+    exits: 1, publications: report ? 1 : 0, sourceDigest: revision, ...(usage && { usage }),
     ...(report && { reportDigest: report.digest, testExit: report.subjectExit }) }
+}
+
+/** Ask a fresh client. The account can change for other reasons and with a delay, so this does not measure the turn. */
+async function laterBalance(root: string, codex: Client, live?: Subscription) {
+  assert(live?.approval)
+  const { credits }: Record = JSON.parse(readFileSync(join(root, 'proof'), 'utf8'))
+  const server = await connection(root, live, codex)
+  try { return { balanceChange: balanceChange(credits, await creditBalance(server)) } } finally { await server.close() }
+}
+
+/** Public source files and lines only. The rest of a log, including where the files are, can be private. */
+export const sourceLines = (text: string) =>
+  [...new Set(text.match(/\b(?:native|app-server|local-responses|fixture-io|supervised|delegate)\.mts:\d+(?::\d+)?/g))]
+
+/** What an operator may see of a failed attempt. */
+export const unverified = (error: unknown) => ({ kind: 'unverified', submissions: 'unknown', retry: false,
+  where: error instanceof Error ? sourceLines(error.message) : [] })
+
+type Action = 'start' | 'read' | 'balance'
+type Summary = globalThis.Record<string, unknown>
+
+/** What a step's own process works on. An approval must still be the exact one that passed the preflight. */
+export function target(env: NodeJS.ProcessEnv, action: Action): Subscription | undefined {
+  const { AIUR_RUNNER_PROFILE: profile, AIUR_RUNNER_APPROVAL: file, AIUR_RUNNER_APPROVAL_REF: checked } = env
+  if (!file) return profile ? { profile } : undefined
+  const found = readApproval(file, action === 'start' ? 'start' : 'read')
+  if (found.approval.limitRef !== checked) throw new TrialHold('approval changed')
+  return found
+}
+
+/** Every step has its own process and time limit. The balance comes last, so a failure there leaves it unknown and nothing else.
+ * The approval must still be the same after that. */
+export async function collect(run: (action: Action) => Summary | Promise<Summary>, env: NodeJS.ProcessEnv) {
+  const first = await run('start'), recovered = await run('read')
+  assert.deepEqual(await run('read'), recovered)
+  if (first.usage) try { first.usage = { ...first.usage, ...await run('balance') } } catch {}
+  target(env, 'read')
+  return { first, recovered }
 }
 
 async function recover(root: string, runner: Runner, scenario: Scenario, codex: Client, live?: Subscription) {
@@ -254,7 +310,8 @@ async function recover(root: string, runner: Runner, scenario: Scenario, codex: 
 }
 
 /** Called only in the temporary installed project. A reader has no start callback or writable database. */
-export async function client(runner: Runner, codex: Client, root: string, scenario: Scenario, action: 'start' | 'read', live?: Subscription) {
-  const answer = action === 'start' ? await submit(root, scenario, runner, codex, live) : await recover(root, runner, scenario, codex, live)
+export async function client(runner: Runner, codex: Client, root: string, scenario: Scenario, action: Action, live?: Subscription) {
+  const answer = action === 'start' ? await submit(root, scenario, runner, codex, live) :
+    action === 'balance' ? await laterBalance(root, codex, live) : await recover(root, runner, scenario, codex, live)
   console.log(JSON.stringify(answer))
 }

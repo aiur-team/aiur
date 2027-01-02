@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import fs, { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import * as attempt from '../src/attempt.ts'
+import * as codex from '../src/codex.ts'
+import { openSession } from '../src/public-session.ts'
+import { recoverAttempt } from '../src/recovery.ts'
 import { sessionStore } from '../src/store.ts'
 import { approvedClient, connection, guardTurn } from './app-server.mts'
 import { fixture, observer, requireSavedTurn, stores } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
-import { startReply } from './native.mts'
-import { availableProfile, claimRun, privateProfile, readPlan, TrialHold } from './supervised.mts'
+import { client, collect, sourceLines, startReply, target, unverified } from './native.mts'
+import { availableProfile, claimRun, privateProfile, readApproval, readControls, readPlan, TrialHold, watchSettings, type Subscription } from './supervised.mts'
 
 function trialData() {
   const account = { type: 'chatgpt', planType: 'pro' }
@@ -51,12 +55,12 @@ const installed = `
   import * as recovery from '@aiur/group-runner/recovery'
   import * as codex from '@aiur/group-runner/codex'
   import * as store from '@aiur/group-runner/store'
-  import { client } from './native.mts'
+  import { client, target } from './native.mts'
   const runner = { ...attempt, ...session, ...recovery, ...codex, ...store }
 `
 const entry = installed + `
-  const { AIUR_RUNNER_PROFILE: profile, AIUR_CODEX_EXECUTABLE: path, AIUR_CODEX_SHA256: sha256 } = process.env
-  await client(runner, { path, sha256 }, ...process.argv.slice(1), profile ? { profile } : undefined)
+  const { AIUR_CODEX_EXECUTABLE: path, AIUR_CODEX_SHA256: sha256 } = process.env, [root, scenario, action] = process.argv.slice(1)
+  await client(runner, { path, sha256 }, root, scenario, action, target(process.env, action))
 `
 
 // The operator selects the client. There is no default and no search on PATH.
@@ -74,13 +78,16 @@ function clientVersion() {
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
-async function probe(profile: string) {
+async function probe(live: Subscription) {
   clientVersion()
-  const dir = mkdtempSync(join(tmpdir(), 'aiur-plan-'))
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), 'aiur-plan-'))
   try {
     mkdirSync(join(dir, 'work'), { mode: 0o700 })
-    const server = await connection(dir, { profile }, selected)
-    try { await readPlan(server, 30_000) } finally { await server.close() }
+    const watch = live.approval && watchSettings(live.profile), server = await connection(dir, live, selected)
+    try {
+      if (watch) await readControls(server, join(dir, 'work'), live.profile, watch)
+      await readPlan(server, 30_000, 0, live.approval)
+    } finally { await server.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
@@ -99,7 +106,7 @@ async function installFixture(root: string) {
   return app
 }
 
-async function main(live?: { profile: string, directory: string }) {
+async function main(live?: { directory: string, env: Record<string, string> }) {
   const version = clientVersion()
   const { consumerRoot } = await import('../../../scripts/packages/isolated.mts')
   const root = consumerRoot()
@@ -112,19 +119,17 @@ async function main(live?: { profile: string, directory: string }) {
         mkdirSync(dir, { mode: 0o700 })
         mkdirSync(join(dir, 'profile'), { mode: 0o700 })
       }
-      const childEnv = live ? { ...env, AIUR_RUNNER_PROFILE: live.profile } : env
-      function run(action: 'start' | 'read') {
+      const childEnv = live ? { ...env, ...live.env } : env
+      function run(action: 'start' | 'read' | 'balance') {
         const result = spawnSync(process.execPath, ['--input-type=module', '-e', entry, dir, scenario, action],
-        { cwd: app, encoding: 'utf8', env: childEnv, timeout: 55_000, maxBuffer: 16_384 })
+        { cwd: app, encoding: 'utf8', env: childEnv, timeout: 150_000, maxBuffer: 16_384 })
         assert.ifError(result.error)
-        const where = result.stderr.match(/(?:native|app-server|local-responses|fixture-io)\.mts:\d+(:\d+)?/g)
-        assert.equal(result.status, 0, [scenario, action, 'failed', ...(where ?? [])].join(' '))
+        assert.equal(result.status, 0, [scenario, action, 'failed', ...sourceLines(result.stderr)].join(' '))
         return JSON.parse(result.stdout)
       }
       const start = performance.now()
-      const first = run('start'), recovered = run('read')
+      const { first, recovered } = await collect(run, childEnv)
       assert.equal(recovered.receipt, scenario === 'deadline' ? 'late-refused' : 'terminal')
-      assert.deepEqual(run('read'), recovered)
       console.log(JSON.stringify({ mode: live ? 'supervised' : 'offline', version, scenario,
         ...first, freshReads: 2, ...recovered, wallMs: Math.round(performance.now() - start) }))
     }
@@ -136,18 +141,22 @@ async function main(live?: { profile: string, directory: string }) {
 async function supervised(args: string[]) {
   let attempted = false
   try {
-    const check = args.length === 1 && args[0] === '--check-subscription'
-    const once = args.length === 2 && args[0] === '--supervised-once' && args[1] === '--no-paid-fallback'
+    const [mode, route, file] = args
+    const approved = args.length === 3 && route === '--approved-test' && !!file
+    const check = mode === '--check-subscription' && (args.length === 1 || approved)
+    const once = mode === '--supervised-once' && (approved || (args.length === 2 && route === '--no-paid-fallback'))
     if (!check && !once) throw new TrialHold('explicit mode required')
-    const profile = availableProfile(process.env.AIUR_RUNNER_PROFILE)
-    await probe(profile)
-    if (check) return console.log(JSON.stringify({ kind: 'eligible', submissions: 0 }))
-    const directory = claimRun(profile)
+    // The approval sits in its own private folder. The attempt is reserved next to it, never in the existing setup.
+    const given = approved ? readApproval(file) : undefined
+    const place = availableProfile(given ? given.folder : process.env.AIUR_RUNNER_PROFILE)
+    await probe(given ?? { profile: place })
+    if (check) return console.log(JSON.stringify({ kind: 'eligible', submissions: 0, ...(given && { expected: given.approval.funding }) }))
+    const directory = claimRun(place)
     attempted = true
-    await main({ profile, directory })
+    await main({ directory, env: given ? { AIUR_RUNNER_APPROVAL: file, AIUR_RUNNER_APPROVAL_REF: given.approval.limitRef } : { AIUR_RUNNER_PROFILE: place } })
   } catch (error) {
     if (attempted) {
-      console.log(JSON.stringify({ kind: 'unverified', submissions: 'unknown', retry: false }))
+      console.log(JSON.stringify(unverified(error)))
       process.exitCode = 1
     } else {
       const reason = error instanceof TrialHold ? error.message : 'preflight unavailable'
@@ -482,6 +491,331 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     const d = trialData()
     Object.assign(d.rateLimits.credits, { balance: null })
     await assert.rejects(() => readPlan(d.rpc, 5_000), /paid fallback/)
+  })
+
+  // An existing folder with ordinary settings, as the running client would report them under the exercise's own flags.
+  function existing(t: TestContext, funding: 'subscription' | 'metered' = 'metered') {
+    const trial = mkdtempSync(join(realpathSync(tmpdir()), 'approved-'))
+    t.after(() => rmSync(trial, { recursive: true, force: true }))
+    const folder = join(trial, 'approval'), home = join(trial, 'home'), profile = join(home, '.codex'), file = join(folder, 'approval.json')
+    for (const dir of [folder, home, profile]) mkdirSync(dir, { mode: 0o700 })
+    const settings = join(profile, 'config.toml')
+    writeFileSync(settings, 'model = "normal"\n')
+    const approval: Record<string, unknown> = { reference: 'owner 2027-01-02', route: funding === 'metered' ? 'codex-credits' : 'codex-subscription',
+      funding, maximumCredits: funding === 'metered' ? 50 : 0, automaticTopUp: false, expiresMs: Date.now() + 600_000, profile, folder }
+    const save = (change: object = {}) => writeFileSync(file, JSON.stringify({ ...approval, ...change }), { mode: 0o600 })
+    save()
+    const off = ['shell_tool', 'view_image', 'goals', 'apps', 'plugins', 'unified_exec', 'multi_agent', 'multi_agent_v2', 'hooks', 'memories', 'skill_mcp_dependency_install']
+    const config: Record<string, unknown> = { model: 'normal', review_model: null, model_provider: 'openai', forced_login_method: 'chatgpt',
+      web_search: 'disabled', mcp_servers: {}, project_doc_max_bytes: 0, analytics: { enabled: false }, check_for_update_on_startup: false,
+      tools: { web_search: null }, instructions: null, developer_instructions: null, tui: { theme: 'dark' }, projects: { '/private/place': { trust_level: 'trusted' } },
+      features: Object.fromEntries(off.map(name => [name, false])) }
+    const layers: Record<string, unknown>[] = [
+      { name: { type: 'sessionFlags' }, version: '1', config: {}, disabledReason: null },
+      { name: { type: 'user', file: settings, profile: null }, version: '1', config: {}, disabledReason: null },
+      { name: { type: 'system', file: '/etc/codex/config.toml' }, version: '1', config: {}, disabledReason: null },
+    ]
+    const d = trialData()
+    const entry = { cwd: '/work', hooks: [] as object[], warnings: [] as string[], errors: [] as object[] }
+    const skills = { cwd: '/work', skills: [{ name: 'built in', scope: 'system', enabled: true }] as object[], errors: [] as object[] }
+    Object.assign(d.answers, { 'configRequirements/read': { requirements: null }, 'config/read': { config, origins: {}, layers },
+      'hooks/list': { data: [entry] }, 'skills/list': { data: [skills] } })
+    if (funding === 'metered') Object.assign(d.rateLimits.credits, { hasCredits: true, balance: '12.5' })
+    return { ...d, approval, config, entry, file, folder, home, layers, profile, save, settings, skills, trial }
+  }
+
+  test('only a complete, private and current approval opens the separate test route', async t => {
+    const { approval, file, folder, profile, save, trial } = existing(t)
+    const found = readApproval(file)
+    assert.deepEqual({ ...found.approval, current: undefined }, { reference: 'owner 2027-01-02', route: 'codex-credits', funding: 'metered',
+      maximum: 50, expiresMs: approval.expiresMs, limitRef: found.approval.limitRef, current: undefined })
+    assert.match(found.approval.limitRef, /^test-approval:[a-f0-9]{64}$/)
+    assert.deepEqual([found.profile, found.folder, found.approval.current()], [profile, folder, true])
+    const held = (reason: RegExp) => assert.throws(() => readApproval(file), (e: Error) => e instanceof TrialHold && reason.test(e.message))
+    for (const change of [{ reference: ' ' }, { route: 'other' }, { route: 'codex-subscription' }, { funding: 'unknown' }, { funding: 'subscription' },
+      { maximumCredits: 0 }, { maximumCredits: null }, { maximumCredits: '50' }, { maximumCredits: -1 }, { automaticTopUp: true }, { automaticTopUp: undefined },
+      { expiresMs: 'later' }, { profile: '' }, { profile: 'relative' }, { folder: trial }, { extra: true }]) {
+      save(change)
+      held(/approval incomplete/)
+      assert.equal(found.approval.current(), false, 'a changed approval is no longer the one that was read')
+    }
+    for (const expiresMs of [Date.now() - 1, Date.now() + 90_000_000]) { save({ expiresMs }); held(/approval not current/) }
+    // A reader can still recover the original turn after the permission to start has ended.
+    save({ expiresMs: 1 })
+    assert.equal(readApproval(file, 'read').approval.current(), false)
+    save()
+    assert.equal(found.approval.current(), true)
+    chmodSync(file, 0o644)
+    held(/private approval/)
+    chmodSync(file, 0o600)
+    save({ profile: folder })
+    held(/approval incomplete/)
+    rmSync(file)
+    held(/private approval/)
+    assert.equal(found.approval.current(), false)
+    assert.throws(() => readApproval(undefined), TrialHold)
+    // The same folder stays refused on the default route.
+    await assert.rejects(() => connection(trial, { profile }, node), /isolated directory/)
+  })
+
+  test('approved credits never become included use and the default route still refuses them', async t => {
+    const paid = existing(t), { approval } = readApproval(paid.file)
+    assert.equal((await readPlan(paid.rpc, 5000, 0, approval)).credits, '12.5')
+    await assert.rejects(() => readPlan(paid.rpc, 5000), /paid fallback/)
+    for (const change of [{ hasCredits: false }, { hasCredits: null }, { unlimited: true }, { unlimited: null }, { balance: null }, { balance: '0.00' },
+      { balance: '50.01' }, { balance: '-1' }, { balance: 'many' }, { balance: '1e1' }, { balance: 12 }]) {
+      const d = existing(t)
+      Object.assign(d.rateLimits.credits, change)
+      await assert.rejects(() => readPlan(d.rpc, 5000, 0, approval), /approved credits/, JSON.stringify(change))
+    }
+    const same: ((x: typeof paid) => void)[] = [
+      x => x.account.type = 'apiKey', x => x.account.planType = 'unknown', x => x.answers['mcpServerStatus/list'] = { data: [{}], nextCursor: null },
+      x => x.rateLimits.primary.usedPercent = 80, x => x.rateLimits.spendControlReached = true, x => x.rateLimits.secondary = {},
+      x => Object.assign(x.answers['account/rateLimits/read'] as object, { ordinaryUsageAllowed: false }),
+    ]
+    for (const change of same) { const d = existing(t); change(d); await assert.rejects(() => readPlan(d.rpc, 5000, 0, approval), TrialHold, String(change)) }
+    const plain = existing(t, 'subscription'), included = readApproval(plain.file).approval
+    assert.equal((await readPlan(plain.rpc, 5000, 0, included)).credits, '0.00')
+    Object.assign(plain.rateLimits.credits, { hasCredits: true, balance: '1' })
+    await assert.rejects(() => readPlan(plain.rpc, 5000, 0, included), /paid fallback/)
+  })
+
+  test('an existing folder qualifies only when the running client proves every effective control', async t => {
+    const good = existing(t)
+    const controls = await readControls(good.rpc, '/work', good.profile)
+    assert.deepEqual(good.methods, ['configRequirements/read', 'config/read', 'hooks/list', 'skills/list'])
+    assert.equal(controls.current(), true)
+    assert.equal((await readControls(good.rpc, '/work', good.profile)).digest, controls.digest)
+    writeFileSync(good.settings, 'model = "other"\n')
+    assert.equal(controls.current(), false)
+    type Data = typeof good
+    const set = (name: string, value: unknown) => (x: Data) => { x.config[name] = value }
+    const feature = (name: string, value: unknown) => (x: Data) => { Object.assign(x.config.features as object, { [name]: value }) }
+    const reply = (name: string, value: unknown) => (x: Data) => { x.answers[name] = value }
+    const cases: [string, (x: Data) => void][] = [
+      ['model_provider', set('model_provider', 'other')], ['model_provider', set('model_provider', null)],
+      ['forced_login_method', set('forced_login_method', 'api')], ['web_search', set('web_search', 'live')], ['web_search', set('web_search', undefined)],
+      ['mcp_servers', set('mcp_servers', { 'secret name': { command: 'secret value' } })], ['project_doc_max_bytes', set('project_doc_max_bytes', 1)],
+      ['analytics', set('analytics', { enabled: true })], ['analytics', set('analytics', { enabled: false, extra: 'secret value' })], ['check_for_update_on_startup', set('check_for_update_on_startup', null)],
+      ['tui.later_command', set('tui', { later_command: 'secret value' })], ['tui.theme', set('tui', { theme: { a: { b: 1 } } })], ['tui', set('tui', 'secret value')], ['notice.later', set('notice', { later: 1 })],
+      ['sandbox_workspace_write.later', set('sandbox_workspace_write', { later: 1 })], ['projects', set('projects', { '/secret value': { trust_level: 'trusted', later: 1 } })], ['model', set('model', { later: 1 })],
+      ['notify', set('notify', ['secret value'])], ['instructions', set('instructions', 'secret value')], ['developer_instructions', set('developer_instructions', 'secret value')],
+      ['openai_base_url', set('openai_base_url', 'secret value')], ['chatgpt_base_url', set('chatgpt_base_url', 'secret value')], ['model_providers', set('model_providers', { openai: { base_url: 'secret value' } })],
+      ['service_tier', set('service_tier', 'secret value')], ['tools', set('tools', { web_search: { secret: 1 } })], ['history', set('history', { persistence: 'none' })], ['later_setting', set('later_setting', false)], ['a setting', set('secret name', 1)],
+      ['features.shell_tool', feature('shell_tool', true)], ['features.hooks', feature('hooks', undefined)], ['features.later', feature('later', true)], ['features.later', feature('later', { enabled: true })],
+      ['features', set('features', null)],
+      ['requirements', reply('configRequirements/read', { requirements: { modelProvider: 'secret value' } })], ['requirements', reply('configRequirements/read', {})],
+      ['layer', x => x.layers.push({ name: { type: 'project', dotCodexFolder: 'secret value' }, config: {}, disabledReason: null })],
+      ['layer', x => x.layers.push({ name: { type: 'mdm' }, config: {}, disabledReason: null })], ['layer', x => x.layers[2].config = { model: 'secret value' }],
+      ['layer', x => x.layers[1].name = { type: 'user', file: '/secret value', profile: null }], ['layer', x => x.layers[1].name = { type: 'user', file: x.settings, profile: 'secret value' }],
+      ['layer', x => x.layers[0].disabledReason = 'secret value'], ['layer', x => { x.layers.shift() }], ['layer', x => { x.layers.splice(1, 1) }],
+      ['layer', reply('config/read', { config: good.config, layers: null })],
+      ['hooks', x => x.entry.hooks.push({ enabled: true, command: 'secret value' })], ['hooks', x => x.entry.hooks.push({})], ['hooks', x => x.entry.errors.push({})], ['hooks', x => x.entry.warnings.push('secret value')],
+      ['hooks', x => x.entry.cwd = '/other'], ['hooks', reply('hooks/list', { data: [] })],
+      ['skills', x => x.skills.skills.push({ name: 'secret value', scope: 'user', enabled: true })], ['skills', x => x.skills.errors.push({})], ['skills', x => x.skills.cwd = '/other'],
+    ]
+    for (const [name, change] of cases) {
+      const d = existing(t)
+      change(d)
+      await assert.rejects(() => readControls(d.rpc, '/work', d.profile), new TrialHold('setting not verified: ' + name))
+    }
+    for (const name of ['configRequirements/read', 'config/read', 'hooks/list', 'skills/list']) for (const value of [undefined, null, [], 'text', {}]) {
+      const d = existing(t)
+      d.answers[name] = value
+      await assert.rejects(() => readControls(d.rpc, '/work', d.profile), TrialHold)
+    }
+    const fine = existing(t)
+    for (const change of [feature('later', false), set('later_setting', null)]) change(fine)
+    fine.entry.hooks.push({ enabled: false })
+    fine.skills.skills.push({ scope: 'user', enabled: false })
+    assert.equal((await readControls(fine.rpc, '/work', fine.profile)).current(), true)
+  })
+
+  // Node answers as the approved client. Real Runner exports, stores, tools and files. The replies and the clock are simulated.
+  async function exercise(t: TestContext, options: { funding?: 'subscription' | 'metered', approved?: boolean, hashMs?: number
+    spent?(calls: string[]): number, swap?(x: ReturnType<typeof existing>): void, later?: object, after?: string | null, change?(x: ReturnType<typeof existing>): void, during?: [string | number, (x: ReturnType<typeof existing>) => void] } = {}) {
+    const d = existing(t, options.funding), approved = options.approved !== false, root = join(d.trial, 'qualification')
+    const profile = approved ? d.profile : join(d.trial, 'codex')
+    mkdirSync(root, { mode: 0o700 })
+    if (!approved) mkdirSync(profile, { mode: 0o700 })
+    const state = join(d.trial, 'state.json'), log = join(d.trial, 'log'), work = join(root, 'work')
+    for (const entry of [d.entry, d.skills]) entry.cwd = work
+    options.change?.(d)
+    const script = `
+      const fs = require('node:fs'), state = ${JSON.stringify(state)}, log = ${JSON.stringify(log)}
+      fs.unlinkSync(__filename)
+      const saved = () => JSON.parse(fs.readFileSync(state, 'utf8')), write = x => fs.writeFileSync(state, JSON.stringify(x))
+      const send = x => process.stdout.write(JSON.stringify(x) + '\\n')
+      const turn = { id: 'turn', rootTurnId: 'turn', items: [], itemsView: 'notLoaded', status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null }
+      const use = (id, tool, args) => send({ id, method: 'item/tool/call', params: { threadId: 'thread', turnId: 'turn', callId: tool, tool, arguments: args } })
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const { id, method, params } = JSON.parse(line), now = saved()
+        if (!method) {
+          if (id === 'first') return use('second', 'write_report', { text: 'trim: failed\\n' })
+          return send({ method: 'turn/completed', params: { threadId: 'thread', turn: { ...turn, status: 'completed' } } })
+        }
+        fs.appendFileSync(log, method + '\\n')
+        if (id == null || method === 'initialize') return id && send({ id, result: {} })
+        if (method === 'thread/start') {
+          now.answers = now.next ?? now.answers
+          now.thread = { id: 'thread', sessionId: 'session', model: params.model, modelProvider: params.modelProvider, cwd: params.cwd, historyMode: 'legacy', ephemeral: false, environments: [], turns: [] }
+          write(now)
+          return send({ id, result: { model: params.model, modelProvider: params.modelProvider, approvalPolicy: 'never', sandbox: { type: 'readOnly', networkAccess: false }, instructionSources: now.sources, thread: now.thread } })
+        }
+        if (method === 'turn/start') {
+          now.turn = { ...turn, status: 'completed', itemsView: 'full', items: [{ type: 'userMessage', id: 'one', clientId: params.clientUserMessageId, content: params.input }, { type: 'agentMessage', id: 'two', text: 'Done' }] }
+          write(now)
+          send({ id, result: { turn } }); send({ method: 'turn/started', params: { threadId: 'thread', turn } })
+          return use('first', 'run_trim', {})
+        }
+        if (method === 'thread/read') return send({ id, result: { thread: { ...now.thread, status: { type: 'notLoaded' }, turns: [now.turn] } } })
+        if (method === 'account/rateLimits/read' && now.turn && now.after === null) return send({ id, error: { code: 1 } })
+        if (method === 'account/rateLimits/read' && now.turn && now.after) for (const x of [now.answers[method].rateLimits, now.answers[method].rateLimitsByLimitId.codex])
+          Object.assign(x.credits, { balance: now.after }, now.later)
+        send({ id, result: now.answers[method] })
+      })`
+    writeFileSync(state, JSON.stringify({ answers: d.answers, sources: [], after: options.after, later: options.later }))
+    const calls = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []
+    let shift = 0, seen = 0, changed = false
+    const wall = Date.now.bind(Date), steady = performance.now.bind(performance), read = fs.readFileSync
+    const jump = () => shift + (options.spent && existsSync(log) ? options.spent(String(read(log)).trim().split('\n')) : 0)
+    const bytes = read(node.path)
+    t.mock.method(Date, 'now', () => wall() + jump())
+    t.mock.method(performance, 'now', () => steady() + jump())
+    t.mock.method(fs, 'readFileSync', ((...args: Parameters<typeof read>) => {
+      if (args[0] === node.path) { writeFileSync(join(work, 'app-server'), script); shift += options.hashMs ?? 0 }
+      if (options.during && !changed && (args[0] === node.path ? options.during[0] === 'client' : args[0] === d.settings && [...calls(), ++seen].includes(options.during[0]))) {
+        changed = true; options.during[1](d)
+      }
+      return args[0] === node.path ? bytes : read(...args)
+    }) as typeof read)
+    syncBuiltinESMExports()
+    const printed: Record<string, unknown>[] = []
+    t.mock.method(console, 'log', (line: string) => { printed.push(JSON.parse(line)) })
+    try {
+      const env = approved ? { AIUR_RUNNER_APPROVAL: d.file, AIUR_RUNNER_APPROVAL_REF: readApproval(d.file).approval.limitRef } : { AIUR_RUNNER_PROFILE: profile }
+      options.swap?.(d)
+      // The caller discards everything from a process that takes longer than its 150 seconds.
+      const run = async (action: 'start' | 'read' | 'balance') => {
+        const began = Date.now()
+        await client({ ...attempt, ...codex, openSession, recoverAttempt, sessionStore }, node, root, 'finished', action, target(env, action))
+        assert(Date.now() - began < 150_000, action + ' was stopped')
+        return printed.at(-1)!
+      }
+      const { found, error } = await collect(run, env).then(found => ({ found, error: undefined }), error => ({ found: undefined, error }))
+      const submissions = calls().filter(x => x === 'turn/start').length
+      const proof = existsSync(join(root, 'proof')) ? JSON.parse(String(read(join(root, 'proof')))) : undefined
+      return { calls: calls(), error, submissions, started: found?.first, read: found?.recovered.result, proof }
+    } finally { t.mock.restoreAll(); syncBuiltinESMExports() }
+  }
+
+  test('the default, the included test and the credit test each keep their own funding from preflight to recovery', async t => {
+    const change = (x: ReturnType<typeof existing>) => { x.config.tui = { keymap: { global: 'x' } } }
+    // A display setting that an approved test refuses changes nothing for the default, which never asks for it.
+    const plain = await exercise(t, { funding: 'subscription', approved: false, change }), held = await exercise(t, { change })
+    assert.deepEqual([held.submissions, String(held.error)], [0, 'Error: setting not verified: tui.keymap'])
+    assert.deepEqual([plain.error, plain.submissions, plain.started?.usage, plain.read], [undefined, 1, undefined, 'verified'])
+    assert.deepEqual([plain.proof.job.account, plain.proof.job.route, plain.proof.job.limitRef], ['dedicated-plan', 'codex-subscription', 'included-only'])
+    assert.equal(plain.calls.some(x => /^config|^hooks|^skills/.test(x)), false, 'no new question on the default route')
+    for (const [funding, route, after, balanceChange, later] of [
+      ['subscription', 'codex-subscription', undefined, '0'], ['metered', 'codex-credits', '12.25', '-0.25'], ['metered', 'codex-credits', null, 'unknown'],
+      ['metered', 'codex-credits', '0', 'unknown', { unlimited: true }], ['metered', 'codex-credits', '0', '-12.5', { hasCredits: false }],
+    ] as const) {
+      const run = await exercise(t, { funding, after, later })
+      assert.deepEqual([run.error, run.submissions, run.read], [undefined, 1, 'verified'])
+      assert.deepEqual(run.started?.usage, { expected: funding, actual: 'unknown', balanceChange })
+      assert.deepEqual([run.proof.job.account, run.proof.job.route, run.proof.witness.limitRef], ['existing-setup', route, run.proof.job.limitRef])
+      assert.match(run.proof.job.limitRef, /^test-approval:[a-f0-9]{64}$/)
+    }
+  })
+
+  test('a slow client hash leaves the whole turn and time lost after the connection does not', async t => {
+    for (const approved of [false, true]) {
+      const funding = approved ? 'metered' : 'subscription'
+      const slow = await exercise(t, { approved, funding, hashMs: 31_000 })
+      assert.ifError(slow.error)
+      assert.equal(slow.submissions, 1)
+      const lost = await exercise(t, { approved, funding, spent: calls => calls.includes('thread/start') ? 31_000 : 0 })
+      assert(lost.error)
+      assert.deepEqual([lost.calls.includes('thread/start'), lost.submissions, lost.proof], [true, 0, undefined])
+      const stuck = await exercise(t, { approved, funding, hashMs: 61_000 })
+      assert(stuck.error)
+      assert.deepEqual([stuck.calls.includes('account/read'), stuck.submissions], [false, 0])
+    }
+  })
+
+  test('a slow or stuck balance read after the saved proof costs only the balance', async t => {
+    // Hash 55 s, connect 1 s, turn 28 s, hash 55 s again and the later read: one process could not do all of it.
+    for (const [lateMs, balanceChange] of [[15_000, '-0.25'], [100_000, 'unknown']] as const) {
+      const run = await exercise(t, { hashMs: 55_000, after: '12.25', spent: calls => calls.filter(x => x === 'initialize').length * 1000 +
+        (calls.includes('turn/start') ? 28_000 + (calls.lastIndexOf('account/rateLimits/read') > calls.indexOf('turn/start') ? lateMs : 0) : 0) })
+      assert.ifError(run.error)
+      assert.deepEqual([run.submissions, run.read, !!run.proof, run.started?.usage], [1, 'verified', true, { expected: 'metered', actual: 'unknown', balanceChange }])
+    }
+  })
+
+  test('the writer only accepts the approval that passed the preflight', async t => {
+    const credits = { route: 'codex-credits', funding: 'metered', maximumCredits: 50 }
+    for (const [funding, change] of [['subscription', credits], ['metered', { maximumCredits: 5000 }], ['metered', { reference: 'another' }]] as const) {
+      const run = await exercise(t, { funding, swap: x => {
+        x.save(change)
+        if (funding === 'subscription') Object.assign(x.rateLimits.credits, { hasCredits: true, balance: '12.5' })
+        writeFileSync(join(x.trial, 'state.json'), JSON.stringify({ answers: x.answers, sources: [] }))
+      } })
+      assert.deepEqual([run.submissions, run.calls, String(run.error)], [0, [], 'Error: approval changed'])
+    }
+    assert.throws(() => target({ AIUR_RUNNER_APPROVAL: existing(t).file }, 'start'), /approval changed/)
+  })
+
+  test('a setting, instruction file or approval that changes before the send leaves no submission', async t => {
+    type Data = ReturnType<typeof existing>
+    const state = (x: Data, change: object) => {
+      const path = join(x.trial, 'state.json')
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), ...change }))
+    }
+    // The client reports another setting once the thread is open.
+    const next = (change: object) => (x: Data) => state(x, { next: { ...x.answers, 'config/read': { config: { ...x.config, ...change }, origins: {}, layers: x.layers } } })
+    for (const [name, at, change] of [
+      // The client starts with a setting that is put back before anyone asks. The bytes are the same again.
+      ['restored', 'client', x => { const old = readFileSync(x.settings); writeFileSync(x.settings, 'chatgpt_base_url = "x"'); writeFileSync(x.settings, old) }],
+      ['rules', 'thread/start', x => mkdirSync(join(x.profile, 'rules'))],
+      // The fourth read of the file is the first one after both complete checks.
+      ...['thread/start', 4].map(at => ['settings file', at, (x: Data) => writeFileSync(x.settings, 'notify = ["other"]\n')]),
+      ['effective reply', 'config/read', next({ tui: { theme: 'light' } })], ['new server', 'config/read', next({ mcp_servers: { other: { url: 'x' } } })],
+      ['instructions', 'config/read', x => state(x, { sources: ['/private/AGENTS.md'] })],
+      ['approval', 'thread/start', x => x.save({ maximumCredits: 60 })], ['withdrawn', 'thread/start', x => rmSync(x.file)],
+    ] as [string, string | number, (x: Data) => void][]) {
+      const run = await exercise(t, { during: [at, change] })
+      assert.deepEqual([!!run.error, run.submissions], [true, 0], name)
+    }
+    const expiring = await exercise(t, { change: x => x.save({ expiresMs: Date.now() + 20_000 }) })
+    assert(expiring.error)
+    assert.equal(expiring.submissions, 0, 'the approval must cover the whole turn')
+  })
+
+  test('the approved command holds before any start without a usable approval and never falls back to the default', t => {
+    const { file, folder, save, trial } = existing(t), { PATH, touched } = trap(t)
+    const call = (...args: string[]) => {
+      const result = spawnSync(process.execPath, [import.meta.filename, ...args], { encoding: 'utf8', timeout: 5000, env: { PATH, AIUR_RUNNER_APPROVAL: file } })
+      assert.equal(result.status, 2)
+      return JSON.parse(result.stdout)
+    }
+    const held = (reason: string) => ({ kind: 'held', reason, submissions: 0 })
+    for (const mode of ['--check-subscription', '--supervised-once']) {
+      save()
+      assert.deepEqual(call(mode, '--approved-test', file), held(hold))
+      save({ expiresMs: 1 })
+      assert.deepEqual(call(mode, '--approved-test', file), held('approval not current'))
+      assert.deepEqual(call(mode, '--approved-test', join(folder, 'missing')), held('private approval required'))
+      assert.deepEqual(call(mode, '--approved-test'), held('explicit mode required'))
+      assert.deepEqual(call(mode, '--no-paid-fallback', '--approved-test', file), held('explicit mode required'))
+    }
+    assert.deepEqual(call('--supervised-once'), held('explicit mode required'))
+    assert.equal(existsSync(join(trial, 'qualification')), false)
+    save()
+    claimRun(folder)
+    assert.deepEqual(call('--supervised-once', '--approved-test', file), held('attempt already reserved'))
+    assert.equal(touched(), false)
   })
 
   test('a backward wall clock cannot extend permission before or after an account check', async t => {

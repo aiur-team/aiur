@@ -12,6 +12,12 @@ export type CodexGrant = Admission & {
   promptDigest: string, tools: readonly string[], callsPerTurn: number
   authorized: boolean, fresh: boolean, durable: boolean, exclusive: boolean, historyMode: 'legacy' | 'paginated'
   billing: 'subscription' | 'metered' | 'unknown', included: boolean, paidFallback: boolean
+  /** Explicit approval of one test on this route and attempt. Omit it for ordinary work, which stays included only.
+   * The reference is this admission's limitRef. Funding equals billing. Maximum is the approved credits, zero without any.
+   * Runner checks that it is complete and current. It can neither authenticate it nor cap what one turn uses. */
+  qualification?: {
+    reference: string, expiresMs: number, funding: 'subscription' | 'metered', maximum: number, route: string, attempt: string
+  }
 }
 
 /** Independent worker evidence. End time is Unix ms. Only observed artifact publication supplies the answer reference and digest. */
@@ -42,10 +48,21 @@ export type CodexHost = Pick<Recovery, 'reservations' | 'sessions' | 'access' | 
   observe(attempt: string): CodexObservation | undefined | Promise<CodexObservation | undefined>
 }
 
+// Without an approval only included use passes. An approved credit test is never relabeled as included.
+function funded({ billing, included, paidFallback, qualification: test, limitRef, deadlineMs }: CodexGrant, binding: Binding) {
+  if (paidFallback !== false) return false
+  if (test === undefined) return billing === 'subscription' && included === true
+  const credits = test?.funding === 'metered'
+  return !!test && (credits || test.funding === 'subscription') && billing === test.funding && included === !credits &&
+    test.reference === limitRef && test.route === binding.route && test.attempt === binding.attempt &&
+    Number.isSafeInteger(test.expiresMs) && test.expiresMs >= deadlineMs &&
+    Number.isFinite(test.maximum) && (credits ? test.maximum > 0 : test.maximum === 0)
+}
+
 function authorized(grant: CodexGrant | undefined, binding: Binding): grant is CodexGrant {
   return !!grant && grant.authorized === true && grant.fresh === true && grant.exclusive === true &&
     grant.durable === true && grant.historyMode === 'legacy' &&
-    grant.billing === 'subscription' && grant.included === true && grant.paidFallback === false &&
+    funded(grant, binding) &&
     binding.generation === undefined && binding.funding === undefined && sameBinding(grant.binding, binding) &&
     validAdmission(grant) && [grant.threadId, grant.sessionId, grant.cwd, grant.modelProvider].every(validAttemptKey) &&
     /^[0-9a-f]{64}$/.test(grant.promptDigest) && Array.isArray(grant.tools) && grant.tools.every(storedText) &&
