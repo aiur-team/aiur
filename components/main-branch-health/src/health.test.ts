@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { latestChecks } from '../../pr-evidence-check/src/checks.ts'
 import { health, type Snapshot } from './health.ts'
 
 // Simulated repository reader. The panel receives a saved, policy-scoped listing.
@@ -123,4 +124,111 @@ test('one attempt with conflicting trigger identities cannot establish a pass', 
   assert.equal(branch([passed, { ...passed, trigger: { ref: push.ref, event: push.event, workflow: push.workflow } }]).verdict, 'pass')
   const tag = { ...passed, trigger: { ...push, ref: 'refs/tags/main' } }
   assert.equal(branch([tag]).verdict, 'missing')
+})
+
+type Row = Snapshot['observations'][number]
+const lost = undefined as never
+/** Both rules, with and without a trigger, in both row orders. */
+function both(rows: Row[], named: string, native = named, why = JSON.stringify(rows)) {
+  for (const list of [rows, rows.toReversed()]) {
+    assert.equal(branch(list).verdict, named, 'named trigger: ' + why)
+    assert.equal(health({ ...snapshot, required: [A], observations: list }).verdict, native, 'no trigger: ' + why)
+  }
+}
+
+test('a negative order is unknown here too', () => {
+  both([{ ...passed, order: -1 }], 'unknown')
+  both([passed, { ...passed, attempt: 'next', order: -2, result: 'failure' }], 'unknown')
+})
+
+test('one attempt reported on two commits cannot establish a pass', () => {
+  // Another attempt on another commit says nothing.
+  both([passed, { ...passed, sha: 'G' }], 'unknown')
+  both([passed, { ...passed, sha: 'G', trigger: lost }], 'unknown')
+  both([passed, { ...passed, sha: 'G', attempt: 'next', order: 9, result: 'failure' }], 'pass')
+})
+
+test('a newer run that lost its commit, producer or name could be ours', () => {
+  // An older one could not change the answer.
+  for (const gone of [{ sha: lost }, { producer: lost }, { context: lost }]) {
+    both([passed, { ...passed, ...gone, attempt: 'next', order: 2, result: 'failure' }], 'unknown')
+    both([{ ...passed, order: 2 }, { ...passed, ...gone, attempt: 'early', order: 1, result: 'failure' }], 'pass')
+  }
+})
+
+test('a run without its full trigger keeps the answer unknown, whatever its result or order', () => {
+  for (const trigger of [lost, {}, { event: 'merge_group', ref: push.ref }, { ...push, workflow: ' ' }, { workflow: 'ci-2' }] as never[]) {
+    for (const result of ['success', 'failure', 'queued', 'unrecognized']) for (const order of [1, 3, undefined]) {
+      const row = { ...passed, attempt: 'other', order, result, trigger }
+      assert.equal(branch([{ ...passed, order: 2 }, row]).verdict, 'unknown')
+      assert.equal(branch([row, { ...passed, order: 2 }]).verdict, 'unknown')
+      // It cannot be a run of this check on this commit.
+      for (const elsewhere of [{ sha: 'G' }, { context: 'B' }, { producer: 'app-Y' }, { kind: 'status' as const }])
+        assert.equal(branch([{ ...passed, order: 2 }, { ...row, ...elsewhere }]).verdict, 'pass')
+    }
+  }
+  // It lost its commit, producer or name as well, so it could be one.
+  for (const gone of [{ sha: lost }, { producer: lost }, { context: ' ' }])
+    assert.equal(branch([{ ...passed, order: 2 }, { ...passed, ...gone, attempt: 'other', order: 1, trigger: lost }]).verdict, 'unknown')
+  // Only a complete other trigger is somebody else's run.
+  assert.equal(branch([passed, { ...queue, result: 'failure' }]).verdict, 'pass')
+})
+
+test('the trigger of a run plays no part if the rule names none', () => {
+  for (const trigger of [queue.trigger, lost]) {
+    both([passed, { ...passed, trigger }], 'unknown', 'pass')
+    both([passed, { ...passed, trigger, result: 'failure' }], 'unknown')
+  }
+  both([passed, { ...queue, result: 'failure' }], 'pass', 'fail')
+  // Here a failed push is older than a passed queue run, because one order counts for both.
+  both([{ ...passed, order: 3, result: 'failure' }, { ...queue, order: 9 }], 'fail', 'pass')
+  // Details that Branch Health does not know cannot split one run into two.
+  both([passed, { ...passed, checkRef: 'copy', pr: 7 } as Row], 'pass')
+})
+
+test('each rule is read alone, so no rule, a doubled rule and two rules on one commit stay apart', () => {
+  const read = (required: Snapshot['required'], observations: Row[]) => health({ ...snapshot, required, observations })
+  assert.equal(read([], []).verdict, 'pass')
+  assert.equal(read([target, target], [passed]).verdict, 'pass')
+  const queued = { ...A, trigger: queue.trigger }, failed = { ...queue, result: 'failure' }
+  assert.equal(read([target, queued], [passed, queue]).verdict, 'pass')
+  assert.deepEqual(read([target, queued], [passed, failed]).reasons, ['check A (app-X ci-1 merge_group refs/heads/main) fail'])
+  // The second rule names no trigger and reads both runs.
+  assert.deepEqual(read([target, A], [passed, failed]).reasons, ['check A (app-X) fail'])
+})
+
+test('a host that gives the rerun number as order gets a wrong green', () => {
+  // Limit: run 9 is newer than run 8, but nothing in these rows says so.
+  const run8 = { ...passed, attempt: 'run 8', order: 2 }, run9 = { ...passed, attempt: 'run 9', order: 1, result: 'failure' }
+  both([run8, run9], 'pass')
+  both([{ ...run8, order: 82 }, { ...run9, order: 91 }], 'fail')
+})
+
+test('Branch Health and PR Evidence agree on every complete history of up to three runs', () => {
+  const verdicts: Record<string, string> = { success: 'pass', failure: 'fail', queued: 'pending' }
+  const runs = [1, 2, 3].flatMap(order => Object.keys(verdicts).flatMap(result => [push, queue.trigger].map(trigger => ({ ...A, sha: 'H', order, result, trigger }))))
+  const orders = [[[0]], [[0, 1], [1, 0]], [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]]
+  let compared = 0
+  function compare(history: Row[]) {
+    const ours = history.filter(row => row.trigger!.event === 'push').sort((a, b) => b.order! - a.order!)
+    const expected = !ours.length ? 'missing' : new Set(ours.map(row => row.order)).size < ours.length ? 'unknown' : verdicts[ours[0].result]
+    for (const order of orders[history.length - 1]) {
+      const rows = order.map(i => history[i])
+      const checks = latestChecks({ repo: snapshot.repo, head: 'H', required: [{ context: 'A', producer: 'app-X', trigger: push }],
+        pages: [{ runs: rows.map(({ kind: _, ...row }) => ({ ...row, repo: snapshot.repo })) }] })
+      assert.ok(checks !== 'invalidEvidence')
+      const [{ unknown, latest }] = checks
+      const other = unknown ? 'unknown' : latest ? verdicts[latest.result] : 'missing'
+      if (branch(rows).verdict !== expected || other !== expected) assert.deepEqual([branch(rows).verdict, other], [expected, expected], JSON.stringify(rows))
+      compared++
+    }
+  }
+  for (const a of runs) {
+    compare([{ ...a, attempt: 'a' }])
+    for (const b of runs) {
+      compare([{ ...a, attempt: 'a' }, { ...b, attempt: 'b' }])
+      for (const c of runs) compare([{ ...a, attempt: 'a' }, { ...b, attempt: 'b' }, { ...c, attempt: 'c' }])
+    }
+  }
+  assert.equal(compared, 18 + 2 * 18 ** 2 + 6 * 18 ** 3)
 })

@@ -1,8 +1,15 @@
+import { latestChecks } from '../../pr-evidence-check/src/checks.ts'
+
 type Trigger = { workflow: string, event: string, ref: string }
 type Requirement = { kind: 'check' | 'status', context: string, producer: string, trigger?: Trigger }
 type Observation = Requirement & {
   sha: string
   attempt: string
+  /**
+   * Rank of this run among all runs of the check that the rule reads, newest highest. Never the rerun number inside one run.
+   * A rule without a trigger reads the runs of every workflow and event together. If the host counts them apart, an old pass can hide a new failure.
+   * Omit it if the host does not know.
+   */
   order?: number
   result: string
 }
@@ -27,52 +34,25 @@ export type Snapshot = {
 const priority = ['pass', 'pending', 'missing', 'unknown', 'fail'] as const
 type Verdict = typeof priority[number]
 
-function source(row: Requirement) {
-  return JSON.stringify([row.kind, row.context, row.producer])
-}
-
 function triggerKey(trigger?: Trigger) {
   const fields = [trigger?.workflow, trigger?.event, trigger?.ref]
   return fields.every(s => typeof s === 'string' && s.trim()) ? JSON.stringify(fields) : undefined
 }
 
-// A queue and the subsequent push can share a commit. They have separate attempt histories.
-function evaluate(rule: Requirement, rows: Observation[]): Verdict {
-  if (!rule.trigger) return resolve(rows)
-  const required = triggerKey(rule.trigger)
-  const origins = new Map<string, string>()
-  const matching: Observation[] = []
-  for (const row of rows) {
-    const key = triggerKey(row.trigger)
-    const prior = origins.get(row.attempt)
-    if (!key || (prior && prior !== key)) return 'unknown'
-    origins.set(row.attempt, key)
-    if (key === required) matching.push(row)
-  }
-  return resolve(matching)
-}
-
-// Attempt IDs are opaque. Only a confirmed order can break a tie between runs.
-function resolve(rows: Observation[]): Verdict {
-  if (!rows.length) return 'missing'
-  const attempts = new Map<string, Observation>()
-  for (const row of rows) {
-    if (!row.attempt?.trim() || (row.order !== undefined && !Number.isSafeInteger(row.order))) return 'unknown'
-    const prior = attempts.get(row.attempt)
-    if (prior && (prior.order !== row.order || prior.result !== row.result)) return 'unknown'
-    attempts.set(row.attempt, row)
-  }
-
-  let latest = rows[0]
-  if (attempts.size > 1) {
-    const orders = new Set<number>()
-    for (const row of attempts.values()) {
-      if (row.order === undefined || orders.has(row.order)) return 'unknown'
-      orders.add(row.order)
-      if (latest.order === undefined || row.order > latest.order) latest = row
-    }
-  }
-
+// PR Evidence decides which run is newest. Branch Health reads the result of that run.
+function evaluate({ kind, context, producer, trigger }: Requirement, { repo, tip, observations }: Snapshot): Verdict {
+  const rows = observations.filter(row => row.kind === kind)
+  const may = (value: unknown, wanted: string) => typeof value !== 'string' || !value.trim() || value === wanted
+  // PR Evidence can pass beside an older run without its full trigger. For a branch, such a run keeps the answer unknown.
+  if (trigger && rows.some(row => !triggerKey(row.trigger) && may(row.sha, tip) && may(row.context, context) && may(row.producer, producer))) return 'unknown'
+  const found = latestChecks({ repo, head: tip, required: [{ context, producer, ...(trigger && { trigger }) }], pages: [{
+    runs: rows.map(({ sha, context, producer, attempt, order, result, trigger: seen }) =>
+      // Copies of one run can name different triggers. They matter only if the rule names one.
+      ({ repo, sha, context, producer, attempt, order, result, ...(trigger && { trigger: seen }) })),
+  }] })
+  if (found === 'invalidEvidence' || found[0].unknown) return 'unknown'
+  const { latest } = found[0]
+  if (!latest) return 'missing'
   switch (latest.result) {
     case 'success': return 'pass'
     case 'pending': case 'queued': case 'in_progress': case 'waiting': case 'requested':
@@ -101,19 +81,10 @@ export function health(snapshot: Snapshot) {
     return { ...scope, verdict: 'unknown', reasons: ['Incomplete target snapshot'] } as const
   }
 
-  const grouped = new Map<string, Observation[]>()
-  for (const row of snapshot.observations) {
-    if (row.sha !== tip) continue
-    const key = source(row)
-    const group = grouped.get(key)
-    if (group) group.push(row)
-    else grouped.set(key, [row])
-  }
-
   const reasons: string[] = []
   let verdict: Verdict = 'pass'
   for (const check of required) {
-    const result = evaluate(check, grouped.get(source(check)) ?? [])
+    const result = evaluate(check, snapshot)
     if (result === 'pass') continue
     const { workflow, event, ref } = check.trigger ?? {}
     const detail = check.trigger ? ` ${workflow} ${event} ${ref}` : ''
