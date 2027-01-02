@@ -163,3 +163,29 @@ test('the mounted board gets the same closure as the planner, only from the pinn
   read.tracker.grant = 'expired'
   assert.deepEqual(projectActivity(planningInput(read)).rows, [])
 })
+
+test('a start after the page was read belongs to a later page, as a closure does', async () => {
+  const a = await fixture(), cutoff = a.tracker.observedMs, iso = (ms: number) => new Date(ms).toISOString()
+  /** Ticket 5 runs, 6 is closed and 1 is open. Give one of them this launch and these start entries. */
+  function started(id: string, launch: string, starts: readonly unknown[]) {
+    const read = structuredClone(a), row = read.tracker.data.find(row => row.ref === a.current.members.find(member => member.id === id)!.ref)!
+    const history = (row.history ?? []).filter(item => !String((item as { event?: unknown }).event).startsWith('launch-'))
+    Object.assign(row, { values: { ...row.values, launch }, history: [...history, ...starts] })
+    return read
+  }
+  const entry = (at: unknown, event = 'launch-confirmed') => ({ id: 'created', event, at })
+  const cases = [['5', 'confirmed'], ['6', 'confirmed'], ['6', 'previous'], ['1', 'previous']] as const
+  for (const [id, launch] of cases) {
+    const name = id + ' ' + launch, before = show(started(id, launch, [entry(iso(cutoff - 1))]))
+    // The moment of the read still counts. So does a tracker that saves no start entry, as before.
+    for (const starts of [[entry(iso(cutoff))], []]) assert.deepEqual(show(started(id, launch, starts)), before, name)
+    for (const starts of [[entry(iso(cutoff + 1))], [entry(iso(cutoff + 3_600_000))], [entry('soon')], [entry(undefined)], [entry('2026-12-22T09:00:00')],
+      [entry(iso(cutoff + 1)), entry(iso(cutoff - 1))], [entry(iso(cutoff - 1)), entry(iso(cutoff + 1), 'launch-uncertain')]]) {
+      const read = started(id, launch, starts)
+      assert.deepEqual(projectPlanning(read), { kind: 'unavailable' }, name + ' ' + JSON.stringify(starts))
+      assert.deepEqual(planningInput(read).snapshots, [], name)
+    }
+  }
+  // Without a launch there is no start to check, and other history does not count as one.
+  assert.deepEqual(show(started('1', 'none', [{ id: '9', event: 'labeled', at: iso(cutoff + 1) }])), show(a))
+})

@@ -77,11 +77,22 @@ function index<T>(items: readonly T[], key: (item: T) => string) {
   return byKey
 }
 
+type Entry = { event?: unknown, at?: unknown }
+const entries = (history: readonly unknown[] | undefined) => (history ?? []).filter((item): item is Entry => typeof item === 'object' && item !== null)
+const instant = ({ at }: Entry) => typeof at === 'string' && /T.*(?:Z|[+-]\d\d:\d\d)$/.test(at) ? Date.parse(at) : undefined
+
 function closedAt(history: readonly unknown[] | undefined) {
-  const turn = history?.findLast(item => typeof item === 'object' && item !== null && 'event' in item &&
-    (item.event === 'closed' || item.event === 'reopened'))
-  if (turn && typeof turn === 'object' && 'event' in turn && turn.event === 'closed' && 'at' in turn &&
-      typeof turn.at === 'string' && /T.*(?:Z|[+-]\d\d:\d\d)$/.test(turn.at)) return Date.parse(turn.at)
+  const turn = entries(history).findLast(({ event }) => event === 'closed' || event === 'reopened')
+  if (turn?.event === 'closed') return instant(turn)
+}
+
+// The tracker puts the start that it used into the history. One after this page was read belongs to a later page.
+function startsLater(history: readonly unknown[] | undefined, observedMs: number) {
+  return entries(history).some(item => {
+    if (item.event !== 'launch-confirmed' && item.event !== 'launch-uncertain') return false
+    const at = instant(item)
+    return !time(at) || at > observedMs
+  })
 }
 
 function membership(pin: Authority, { data: reads, observedMs }: PlanningRead['tracker']) {
@@ -96,7 +107,8 @@ function membership(pin: Authority, { data: reads, observedMs }: PlanningRead['t
         typeof row.values.ready !== 'boolean' || !['Open', 'Active', 'Done'].includes(row.lifecycle)) return
     const launch = row.values.launch
     if ((launch !== 'confirmed' && launch !== 'previous' && launch !== 'none') ||
-        (row.lifecycle !== 'Done' && (row.lifecycle === 'Active') !== (launch === 'confirmed'))) return
+        (row.lifecycle !== 'Done' && (row.lifecycle === 'Active') !== (launch === 'confirmed')) ||
+        (launch !== 'none' && startsLater(row.history, observedMs))) return
     if (row.lifecycle === 'Done') {
       const at = closedAt(row.history)
       if (!time(at) || at > observedMs) return
