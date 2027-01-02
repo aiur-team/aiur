@@ -239,9 +239,8 @@ const work = 'components/a/work.ts', own = 'components/a/case.test.ts', page = '
 const undeclared = 'hold inputs that nobody declared or recorded, '
 
 test('a confirmed assignment records its own tests, and only for its own operation, files and first commit', async t => {
-  const w = assigned(t, [work, own, page])
+  const w = assigned(t, [work, own])
   w.write(work, 'export const value = 1 // better\n')
-  w.write(page, 'better\n')
   const note = await w.note()
   assert.deepEqual([note.state, note.gaps, note.selection, note.reads], ['complete', [], [own], [own, 'components/a/package.json', work]])
   assert.equal(await w.ask(note), 'continue')
@@ -273,58 +272,44 @@ test('what an assigned test does beside its declared reads still holds the work'
     assert.deepEqual([note.state, note.gaps], ['incomplete', [gap]])
     assert.ok((await w.ask(note)).startsWith(undeclared) && (await w.ask(note)).includes(gap))
   }
-  // Assigned data that its tests never open was not checked. A test beside it does not change that.
-  const data = 'components/a/data.json', w = assigned(t, [data, own]), idle = await w.note()
-  assert.deepEqual([idle.state, idle.gaps], ['incomplete', ['not read by its tests: ' + data]])
-  assert.equal(await w.ask(idle), undeclared + idle.gaps[0])
+  // Assigned code that its tests never load was not checked.
+  const idle = 'components/a/idle.ts', w = assigned(t, [idle, own], { [idle]: 'export {}\n' }), note = await w.note()
+  assert.deepEqual([note.state, note.gaps], ['incomplete', ['not read by its tests: ' + idle]])
+  assert.equal(await w.ask(note), undeclared + idle + ' was not opened, ' + note.gaps[0])
 })
 
-test('a guide that CI ties to no test gets a complete empty record, and nothing else does', async t => {
-  const w = assigned(t, [page])
-  w.write(page, 'better\n')
-  const note = await w.note(), file = join(w.root, '..', w.root.split('/').at(-1) + '.guide.json')
-  t.after(() => rmSync(file, { force: true }))
-  assert.deepEqual([note.state, note.gaps, note.selection, note.reads], ['complete', [], [], []])
-  saveChecks(file, note)
-  assert.deepEqual(loadChecks(file), note)
-  assert.equal(await w.ask(loadChecks(file)), 'continue')
-  assert.equal(await w.ask(note, 'op-2'), 'hold the checks ran on other work')
-  // A read without a test, or a test without a read, is damage.
-  for (const change of [{ reads: [page] }, { selection: [own] }, { selection: undefined }, { gaps: ['program git'] }]) {
-    writeFileSync(file, JSON.stringify({ ...note, ...change }))
-    assert.equal(loadChecks(file), undefined)
+test('a guide, data and instructions always hold the work, because nothing here shows who reads them', async t => {
+  const gap = 'no evidence of its readers: ' + page, parts = "import fs from 'node:fs'\nimport { join } from 'node:path'\nfs.readFileSync(join('components', 'a', 'GUIDE.md'))\n"
+  // No script names it, one reads it by the parts of its path, it comes with code and a passing test, and that test reads it.
+  // CI's graph sees a read by URL, so that one is declared. Another test may still read the same file by a plain path.
+  const rows: [string[], Record<string, string>, string[]][] = [[[page], {}, [gap]], [[page], { 'checks/a.test.mjs': parts }, [gap]], [[work, own, page], {}, [gap]],
+    [[work, own, page], { [own]: start + passing + "fs.readFileSync('components/a/GUIDE.md')\n" }, [gap, 'undeclared ' + page]]]
+  for (const path of ['components/a/data.json', 'components/a/SKILL.md', 'components/a/AGENTS.md', 'components/a/CLAUDE.md', 'components/a/page.mdx', 'components/a/list.txt', 'README.md'])
+    rows.push([[path, work, own].sort(), { [path]: '{}', [own]: start + passing + `fs.readFileSync(new URL('${path.startsWith('components/a/') ? './' + path.slice(13) : '../../' + path}', import.meta.url))\n`,
+      'components/a/more.test.ts': `import fs from 'node:fs'\nfs.readFileSync('${path}')\n` }, ['no evidence of its readers: ' + path]])
+  for (const [files, change, gaps] of rows) {
+    const w = assigned(t, files, change), saved = join(w.root, '..', w.root.split('/').at(-1) + '.guide.json')
+    t.after(() => rmSync(saved, { force: true }))
+    for (const path of files) if (!path.endsWith('.ts')) w.write(path, '{ }')
+    const note = await w.note()
+    assert.deepEqual([note.state, note.gaps, note.selection], ['incomplete', gaps, files.filter(path => path === own)])
+    saveChecks(saved, note)
+    assert.equal(await w.ask(loadChecks(saved)), undeclared + gaps.join(', '))
+    // A complete record without a read or without a test is damage.
+    for (const change of [{ reads: [], selection: [] }, { reads: [], selection: [own] }, { reads: [own], selection: [] }, { reads: [own], selection: undefined }]) {
+      writeFileSync(saved, JSON.stringify({ ...note, state: 'complete', gaps: [], ...change }))
+      assert.equal(loadChecks(saved), undefined)
+    }
   }
-  w.write(work, 'export const value = 2\n')
-  assert.deepEqual((await w.note()).gaps, ['another changed file ' + work])
-  rmSync(join(w.root, work))
-  assert.deepEqual((await w.note()).gaps, ['another changed file ' + work])
-
-  // CI declares that this test reads that guide.
-  const embed = 'components/documentation-site/examples/embed.md', site = 'components/documentation-site/test/public-site.spec.ts'
-  const read = assigned(t, [embed], { [embed]: 'guide\n', [site]: 'export {}\n' }), found = await read.note()
-  assert.deepEqual([found.state, found.gaps], ['incomplete', ['not run: ' + site + ' can read ' + embed]])
-  assert.equal(await read.ask(found), undeclared + found.gaps[0])
-
-  // Nothing declares these reads, and CI's graph does not see them.
-  const lines = ["fs.readFileSync('components/a/GUIDE.md')", "fs.readFileSync(new URL('GUIDE' + '.md', import.meta.url))", "fs.readFileSync(new URL('GUIDE.md', import.meta.url))", "fs.readdirSync(import.meta.dirname)", "fs.cpSync(import.meta.dirname, process.env.TMPDIR)", "fs.globSync('**/*.txt')", "'git ls-files'"]
-  for (const [reader, line] of [...lines.map(line => ['components/a/more.test.ts', line]), ['components/a/helper.ts', lines[0]], ['checks/a.test.mjs', lines[0]], ...["readdirSync('components/a')", "globSync('components/a/**')", "readFileSync(import.meta.dirname + '/../a/GUIDE.md')"].map(line => ['components/d/all.test.ts', 'fs.' + line])]) {
-    const hidden = assigned(t, [page], { [reader]: "import fs from 'node:fs'\n" + line + '\n' }), seen = await hidden.note()
-    assert.deepEqual([seen.state, seen.gaps], ['incomplete', ['not run: ' + reader + ' can read ' + page]], line)
-    assert.equal(await hidden.ask(seen), undeclared + seen.gaps[0])
-  }
-
-  const general = { 'checks/links.test.mjs': "'git ls-files *.md'\n", 'components/d/copy.test.ts': "'git ls-files components'\n", 'components/d/file.test.ts': "'git ls-files'; 'components/a/data.json'\n", 'components/a/merge.ts': "git('ls-files', '--unmerged')\n" }
-  assert.equal((await assigned(t, [page], general).note()).state, 'complete')
-
-  // Code, data, agent instructions or a guide that is not written yet.
-  for (const [files, gap] of [[[work], 'no test selected'], [['components/a/data.json'], 'no test selected'], [[page, work], 'no test selected'], [['components/a/SKILL.md'], 'no test selected'],
-    [['README.md'], 'no test selected'], [[], 'no test selected'], [['components/a/LATER.md'], 'no file components/a/LATER.md']] as [string[], string][]) {
-    const none = await assigned(t, files, { 'README.md': 'x\n' }).note()
-    assert.ok(none.state !== 'complete' && none.gaps.includes(gap), files.join())
+  // Each of them is named, also one that is not written yet. Code still needs a test.
+  const later = 'components/a/LATER.md', none = 'no test selected', unread = 'not read by its tests: '
+  for (const [files, gaps] of [[[page, later], [gap, 'no evidence of its readers: ' + later]], [[work], [none, unread + work]], [[page, work], [gap, none, unread + work]], [[], [none]]] as [string[], string[]][]) {
+    const note = await assigned(t, files).note()
+    assert.deepEqual([note.state, note.gaps], [gaps.includes(none) ? 'inconclusive' : 'incomplete', gaps.sort()], files.join())
   }
 })
 
-test('an empty record, no check yet, a skipped and a failed check stay four different answers, also when saved', async t => {
+test('a guide, no check yet, a skipped and a failed check stay four different answers, also when saved', async t => {
   const guided = assigned(t, [page]), file = join(guided.root, '..', guided.root.split('/').at(-1) + '.four.json')
   t.after(() => rmSync(file, { force: true }))
   const rows: [Awaited<ReturnType<typeof guided.note>> | Checks, typeof guided][] = [[await guided.note(), guided], [notYet(), guided]]
@@ -345,5 +330,5 @@ test('an empty record, no check yet, a skipped and a failed check stay four diff
     answers.push(await w.ask(loadChecks(file)))
   }
   const full = 'no full count of passed tests in ' + own
-  assert.deepEqual(answers, ['continue', 'hold no check has run yet', undeclared + full, undeclared + full + ', no pass in this recording of ' + own])
+  assert.deepEqual(answers, [undeclared + 'no evidence of its readers: ' + page, 'hold no check has run yet', undeclared + full, undeclared + full + ', no pass in this recording of ' + own])
 })
