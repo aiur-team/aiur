@@ -99,19 +99,27 @@ type Machine = ReturnType<typeof machine>
 
 // Simulate a single authorized owner read. Project only matching decision references
 // for the previous panel, never the choice, question, private evidence or retry key.
-function requestPage(host: Machine, previous: Row[], confirmed: Map<string, string>): CasePage | 'forbidden' {
+// `retired` has the command of each decision, and null for a card that was replaced without one.
+function requestPage(host: Machine, previous: Row[], retired: Map<string, string | null>): CasePage | 'forbidden' {
+  const replaced: [old: string, current: string][] = []
   const page = request.list({
     project,
     transact(permission, decide) {
       return host.authority.transact(permission, (owner, ...session) => {
-        // Request reads each earlier revision from this same snapshot. It answers nothing for a damaged or lost decision.
+        // Request reads both revisions from this same snapshot. It answers nothing for a damaged or lost decision.
         const snapshot: Authority = { project, transact: (_, read) => read(owner, ...session) }
         for (const { link } of previous) {
           if (link.source !== 'requests' || link.project !== project) continue
           const exact = request.read(snapshot, link.object, link.revision)
           if (typeof exact === 'string' || exact.request_id !== link.object || exact.revision !== link.revision) continue
           const decision = exact.command ?? exact.reviewCommand
-          if (decision?.command_id) confirmed.set(key(link), decision.command_id)
+          if (decision?.command_id) retired.set(key(link), decision.command_id)
+          if (decision) continue
+          const current = request.read(snapshot, link.object)
+          if (typeof current === 'string' || current.request_id !== link.object || current.revision <= link.revision) continue
+          // Nobody can answer the old revision any more. An answer to the current one is not an answer to it.
+          if (current.command ?? current.reviewCommand) retired.set(key(link), null)
+          else replaced.push([key(link), key(requestLink(link.object, current.revision))])
         }
         return decide(owner, ...session)
       })
@@ -119,9 +127,11 @@ function requestPage(host: Machine, previous: Row[], confirmed: Map<string, stri
   }, { limit: host.status.pageSize })
   if (page === 'forbidden') return page
   if (typeof page === 'string') return { complete: false, items: [] }
-  return { complete: page.coverage.complete && !page.next, items: page.items.map(item => ({
-    ...requestLink(item.request_id, item.revision), createdMs: item.createdMs, open: true,
-  })) }
+  const items = page.items.map(item => ({ ...requestLink(item.request_id, item.revision), createdMs: item.createdMs, open: true }))
+  // A cut page can miss the current revision. The old card then still stands for the open request.
+  const listed = new Set(items.map(key))
+  for (const [old, current] of replaced) if (listed.has(current)) retired.set(old, null)
+  return { complete: page.coverage.complete && !page.next, items }
 }
 
 // An episode opens once. Only retained owner evidence of its closure retires an old card.
@@ -164,20 +174,20 @@ function handlers(host: Machine, rows: Listing['rows']) {
 export function restoreCases(host: Machine, before?: View): View | undefined {
   const { status, reads } = host
   if (!status.visible) return
-  const confirmed = new Map<string, string>()
+  const retired = new Map<string, string | null>()
   const previous = before?.rows ?? []
   function retain(source: CaseLink['source'], page: CasePage | 'forbidden'): CasePage | 'forbidden' {
     if (page === 'forbidden') return page
     const seen = new Set(page.items.map(key))
     const items = [...page.items]
     for (const { link, ageMs } of previous) {
-      if (link.source !== source || seen.has(key(link)) || confirmed.has(key(link))) continue
+      if (link.source !== source || seen.has(key(link)) || retired.has(key(link))) continue
       items.push({ ...link, open: true, createdMs: ageMs === null ? null : before!.at - ageMs })
     }
     return { items, complete: page.complete && items.length === page.items.length }
   }
   const cases = inbox({ projects: [project], sources: ['requests','incidents'], nowMs: status.now, limit }, {
-    requests: () => retain('requests', requestPage(host, previous, confirmed)),
+    requests: () => retain('requests', requestPage(host, previous, retired)),
     incidents: () => retain('incidents', incidentPage(host, previous)),
   })
   if (cases === 'denied' || !status.visible) return
@@ -191,7 +201,7 @@ export function restoreCases(host: Machine, before?: View): View | undefined {
   } } })
   const routes = handlers(host, cases.rows)
   const rows = cases.rows.map(row => ({ ...row, handler: routes.get(key(row.link)) ?? null }))
-  return permitted(host, { rows, gaps: cases.gaps, chat, at: status.now, decisions: [...confirmed.values()] })
+  return permitted(host, { rows, gaps: cases.gaps, chat, at: status.now, decisions: [...retired.values()].flatMap(command => command ?? []) })
 }
 
 // A revocation can arrive during the last owner read, before its snapshot replaces the old one.
@@ -522,25 +532,195 @@ test('a decision that Request cannot read back retires nothing', () => {
       const rows = history.get(object)!
       if (wrong !== 'nothing') rows[0] = wrong === 'another request' ? history.get(other)![0] : rows[1]
     }
-    const view = client.refresh()
-    assert.deepEqual([objects(view), view?.gaps, view?.decisions], [['A@1', 'B@1'], [gap('requests')], []], wrong)
+    const view = client.refresh(), replaced = wrong === 'nothing'
+    assert.deepEqual([objects(view), view?.gaps, view?.decisions], [replaced ? [] : ['A@1', 'B@1'], replaced ? [] : [gap('requests')], []], wrong)
     client.close()
   }
 })
 
-// Present limit: nothing was decided, so a new revision alone confirms nothing. Only a fresh panel drops the old card.
-test('a revision replaced without an answer stays in an open panel beside the new one', () => {
+test('a request replaced without an answer leaves an open panel, which then shows what a fresh one does', () => {
+  let host = machine(), client = panel(host)
+  for (const object of ['A', 'C', 'E']) host.open(object)
+  for (const object of ['B', 'D', 'F']) host.openReview(object)
+  const late = panel(host)
+  for (const open of [client, late]) assert.equal(objects(open.refresh())?.length, 6)
+  // A and B are replaced. C and D get their answer first. E and F are replaced twice, and only the last revision is answered.
+  const answers = [host.respond('C'), host.review('D')].map(answer => typeof answer === 'object' && answer.command_id)
+  for (const object of ['A', 'C', 'E']) host.open(object, 2)
+  for (const object of ['B', 'D', 'F']) host.openReview(object, 2)
+  host.open('E', 3)
+  host.openReview('F', 3)
+  assert.ok(typeof host.respond('E', 3) === 'object' && typeof host.review('F', 3) === 'object')
+  assert.deepEqual([host.respond('A'), host.review('B'), host.respond('E', 2), host.review('F', 2)], ['stale', 'stale', 'stale', 'stale'])
+
+  const fresh = panel(host), expected = fresh.refresh(), view = client.refresh()
+  assert.deepEqual([objects(expected), expected?.gaps], [['A@2', 'B@2', 'C@2', 'D@2'], []])
+  assert.deepEqual(shown(view), shown(expected))
+  // Only the real answers are reported, and only once. Nobody answered A, B, E or F at the revision that this panel had.
+  assert.deepEqual([new Set(view?.decisions), view?.decisions.length], [new Set(answers), 2])
+  assert.deepEqual([shown(client.refresh()), client.paint()?.decisions], [shown(expected), []])
+  host.status.alerts = false
+  const partial = late.refresh()
+  assert.deepEqual([objects(partial), partial?.gaps, partial?.decisions.length], [objects(expected), [gap('incidents')], 2])
+  host.status.alerts = true
+  for (const open of [client, late, fresh]) open.close()
+  host = restart(host)
+  client = panel(host)
+  assert.deepEqual(shown(client.refresh()), shown(expected))
+  client.close()
+})
+
+test('two snapshots can miss an answer between them. The panel reads both revisions from one', () => {
   const host = machine(), client = panel(host)
   host.open('A')
   host.openReview('B')
   client.refresh()
+  const before = ['A', 'B'].map(object => request.read(host.authority, object, 1))
+  const answers = [host.respond('A'), host.review('B')].map(answer => typeof answer === 'object' && answer.command_id)
   host.open('A', 2)
   host.openReview('B', 2)
-  const view = client.refresh(), fresh = panel(host)
-  assert.deepEqual([objects(view), view?.gaps, view?.decisions], [['A@1', 'A@2', 'B@1', 'B@2'],
-    [gap('requests'), ...['A', 'B'].map(object => ({ kind: 'conflict', link: requestLink(object) }))], []])
-  assert.deepEqual([objects(fresh.refresh()), fresh.paint()?.gaps], [['A@2', 'B@2'], []])
-  for (const open of [client, fresh]) open.close()
+  const after = ['A', 'B'].map(object => request.read(host.authority, object))
+  // Together these reads look like a replacement without an answer.
+  assert.ok(before.every(row => typeof row === 'object' && !row.command && !row.reviewCommand))
+  assert.ok(after.every(row => typeof row === 'object' && row.revision === 2))
+  const reads = host.reads.requests, view = client.refresh()
+  assert.deepEqual([objects(view), view?.gaps, new Set(view?.decisions)], [['A@2', 'B@2'], [], new Set(answers)])
+  assert.equal(host.reads.requests - reads, 1)
+  client.close()
+})
+
+test('the old card stays while Request cannot prove that it was replaced without an answer', () => {
+  /** Lose what was saved for the answer to revision 1. Its opening stays. */
+  const lose = (owner: Project, ...stores: ('receipts' | 'notifications')[]) => {
+    for (const object of ['A', 'B']) {
+      const entry = owner.history.get(object)![0]
+      delete entry.command
+      delete entry.reviewCommand
+      for (const store of stores) for (const [id, row] of owner[store])
+        if (row.request_id === object && row.revision === 1 && row.receipt !== entry.receipt.receipt) owner[store].delete(id)
+    }
+  }
+  const old = ['A@1', 'B@1'], both = ['A@1', 'A@2', 'B@1', 'B@2']
+  type Doubt = [string, answered: boolean, (host: Machine) => void, rows: string[]]
+  const doubts: Doubt[] = [
+    ['a gap in the history', false, host => { host.saved.questions.gaps.push('partial history') }, both],
+    ['no answer from Request', false, host => { host.status.online = false }, old],
+    ['a cut page without the current revisions', false, host => { host.open('0'); host.status.pageSize = 1 }, ['0@1', ...old]],
+    ['a lost answer with its receipt and notice', true, host => lose(host.saved.questions), both],
+    ['a lost answer with its receipt', true, host => lose(host.saved.questions, 'notifications'), both],
+    ['a lost answer with its notice', true, host => lose(host.saved.questions, 'receipts'), both],
+    ['an answer without an identity', true, host => {
+      const { history } = host.saved.questions
+      history.get('A')![0].command!.command_id = ''
+      history.get('B')![0].reviewCommand!.command_id = ''
+    }, both],
+    ['lost histories', false, host => { host.saved.questions.history.clear() }, old],
+    ['a lost answer to the current revision', false, host => {
+      assert.ok(typeof host.respond('A', 2) === 'object' && typeof host.review('B', 2) === 'object')
+      for (const object of ['A', 'B']) { const entry = host.saved.questions.history.get(object)![1]; delete entry.command; delete entry.reviewCommand }
+    }, both],
+    ...[false, true].map((settled): Doubt => [`another ${settled ? 'answered' : 'open'} request in the place of the current one`, false, host => {
+      host.open('X')
+      host.open('X', 2)
+      host.openReview('Y')
+      host.openReview('Y', 2)
+      if (settled) assert.ok(typeof host.respond('X', 2) === 'object' && typeof host.review('Y', 2) === 'object')
+      const { history } = host.saved.questions
+      for (const [object, other] of [['A', 'X'], ['B', 'Y']]) history.get(object)![1] = history.get(other)![1]
+    }, old]),
+  ]
+  for (const [name, answered, act, rows] of doubts) {
+    const host = machine(), client = panel(host)
+    host.open('A')
+    host.openReview('B')
+    client.refresh()
+    if (answered) assert.ok(typeof host.respond('A') === 'object' && typeof host.review('B') === 'object')
+    host.open('A', 2)
+    host.openReview('B', 2)
+    act(host)
+    for (let i = 0; i < 2; i++) {
+      const view = client.refresh()
+      assert.deepEqual([objects(view), view?.decisions], [rows, []], name)
+      assert.ok(view?.gaps.some(row => row.kind === 'source' && row.source === 'requests'), name)
+    }
+    client.close()
+  }
+
+  // An older answered revision in the place of the current one proves no newer one.
+  const mixed = machine(), seen = panel(mixed)
+  mixed.open('A')
+  assert.ok(typeof mixed.respond('A') === 'object')
+  mixed.open('A', 2)
+  assert.deepEqual(objects(seen.refresh()), ['A@2'])
+  mixed.open('A', 3)
+  const saved = mixed.saved.questions.history.get('A')!
+  saved[2] = saved[0]
+  const doubtful = seen.refresh()
+  assert.deepEqual([objects(doubtful), doubtful?.gaps, doubtful?.decisions], [['A@2'], [gap('requests')], []])
+  seen.close()
+
+  // An answered copy of the same revision in that place is no newer one either. Its receipt and its notice are gone.
+  const same = machine(), watching = panel(same)
+  same.open('A')
+  watching.refresh()
+  const { history, receipts, notifications } = same.saved.questions
+  const unanswered = structuredClone(history.get('A')![0])
+  assert.ok(typeof same.respond('A') === 'object')
+  history.set('A', [unanswered, history.get('A')![0]])
+  for (const store of [receipts, notifications]) for (const [id, row] of store)
+    if (row.receipt !== unanswered.receipt.receipt) store.delete(id)
+  const copied = watching.refresh()
+  assert.deepEqual([objects(copied), copied?.gaps, copied?.decisions], [['A@1'], [gap('requests')], []])
+  watching.close()
+
+  // The name of a request says nothing about its project. Only the cards of this one are compared.
+  const other = machine(), far = { ...requestLink('A'), project: 'neighbor' }
+  other.open('A')
+  other.open('A', 2)
+  const view = restoreCases(other, { rows: [{ link: far, ageMs: null, handler: null }], gaps: [], at: 100, chat: { count: 0, rows: [], gaps: [] }, decisions: [] })
+  assert.deepEqual([objects(view), view?.gaps, view?.decisions], [['A@2'], [gap('requests')], []])
+
+  // Known limit: if the answer, its receipt and its notice are all gone without a gap, nothing is left that could raise a doubt.
+  const host = machine(), client = panel(host)
+  host.open('A')
+  host.openReview('B')
+  client.refresh()
+  assert.ok(typeof host.respond('A') === 'object' && typeof host.review('B') === 'object')
+  host.open('A', 2)
+  host.openReview('B', 2)
+  lose(host.saved.questions, 'receipts', 'notifications')
+  const blind = client.refresh()
+  assert.deepEqual([objects(blind), blind?.gaps, blind?.decisions], [['A@2', 'B@2'], [], []])
+  client.close()
+})
+
+// Unlike a cut page, Request lists the current revision here. Only the panel's own limit hides it, and no stale card fills the view.
+for (const kind of ['open', 'openReview'] as const) test(`a full panel drops a replaced card and shows its new revision once there is space (${kind})`, () => {
+  const host = machine(), client = panel(host)
+  const rest = Array.from({ length: limit - 1 }, (_, i) => 'R' + String(i + 1).padStart(3, '0'))
+  host[kind]('R000')
+  for (const object of rest) host.open(object)
+  assert.deepEqual([client.refresh()?.rows.length, client.paint()?.gaps], [limit, []])
+  // A new request comes first on Request's page, so the page cuts off R511. The panel keeps that card and has one row too many.
+  host.status.now++
+  host.open('A')
+  host.status.now++
+  host[kind]('R000', 2)
+  const page = request.list(host.authority, { limit })
+  assert.ok(typeof page === 'object' && page.next && page.items.some(row => row.request_id === 'R000' && row.revision === 2))
+  for (let i = 0; i < 2; i++) {
+    const full = client.refresh()
+    assert.deepEqual(objects(full), ['A', ...rest].map(object => object + '@1'))
+    assert.deepEqual([full?.gaps, full?.decisions], [[gap('requests'), { kind: 'more' }], []])
+  }
+
+  const answer = client.answer(requestLink('R001'))
+  assert.ok(typeof answer === 'object')
+  const next = client.refresh()
+  assert.deepEqual(objects(next), ['A@1', 'R000@2', ...rest.slice(1).map(object => object + '@1')])
+  // The only decision is the answer that made the space.
+  assert.deepEqual([next?.gaps, next?.decisions], [[], [answer.command_id]])
+  client.close()
 })
 
 test('25 answers reach both full panels once across a restart without retiring a newer revision', () => {
