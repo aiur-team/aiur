@@ -47,6 +47,31 @@ For an external sender, persist issuance before dispatch. If the endpoint accept
 
 Before reconciling an uncertain result, recheck access to the saved recipient and direction. Require authenticated endpoint evidence for the original key. Without it, keep the receipt unknown and do not resend.
 
+## Tell a slow worker from one who waits for you
+
+A worker agreed to 30 minutes, with 10 minutes of grace, and submitted after 10. The review took 20. At minute 45 they used 25 minutes of their own, so nobody needs to ask yet. That changes at minute 60. Without the submission it would be minute 40.
+
+The [turnaround example](turnaround.mts) reads this for one ticket, attempt and claim generation. It needs the agreement from pickup, the revisions and what the project saved about submissions, heads and blocking Requests. An internal and an outside worker get the same answer.
+
+| Fact | Effect |
+| --- | --- |
+| The project saved a blocking submission for an exact head | The wait starts, also if nobody ever answers. Sending the same head again keeps the first time. |
+| Receipt, acceptance, approval or a passed check | None. Receipt and acceptance are shown beside the wait. |
+| Findings or a failed required check on that head, landing, withdrawal or a newer head | The wait ends at the time the project saved it. |
+| A blocking Request | Counts from its saved time until its saved end. Waits that overlap count once. |
+| A new estimate with a reason | Replaces the estimate for the whole work since pickup. This is also how a worker reports a blocker that the project did not save. |
+| A poll, or a milestone without a new estimate and a reason | None. |
+
+- `within` means that the agreed time is not used up. An open wait freezes the time that is left, so `dueMs` is null and an unanswered submission can stay `within` without limit. Work that was due before the wait stays `due`. Somebody has to watch the open waits. This example names nobody. The host has to.
+- `due` asks for a check. It never says that the worker stopped, and it changes no claim, deadline or message. A claim can expire during a review, because Work Claims does not know about these waits.
+- `unknown` names the source and the reason. A missing time that it needs, an incomplete list, a clock behind any saved time, rows that contradict each other or an old head that came back gives no other answer. This also holds for a receipt or an approval that moves nothing. Show it as unknown, never as late. It can last, for example after an old head came back. Somebody has to look at it then. This example names nobody, so the host has to.
+
+Each owner saves its own times. Never fill in a missing one from a worker's message or from the time you read it. Request saves when a question was asked, but not yet when it was answered. So an answered blocking Request gives `unknown` today. Request also names no attempt, so the host has to join the two. Give each revision one row, and close an unanswered one at the time of the next. Two different rows for one revision give `unknown`.
+
+If a failed check later passes on the same head, the turn stays with the worker until a newer head arrives, so `due` can come too early. The same happens if the check failed and passed again before the submission. For example, failed at 8, passed at 9, submitted at 10 and never answered is due at 40. Show the waits beside the result, so that a reader can see why. They show a receipt from before its submission, or an acceptance from before its receipt, just as it was saved. Save the newest time you showed as `lastMs`. A clock that goes back further than that is then noticed. Rows of other claims are not checked for this, so `lastMs` has to cover the whole ticket. Ask only about open promises. Landed work needs no check.
+
+Run `node --test components/group-tickets/examples/turnaround.test.mts`. The Request and the SQLite file are real. The workers, clock, pickup, submissions and answers are simulated.
+
 ## Replay the handoff
 
 Run `node scripts/packages/check.mts group-tickets message-delivery` from the V1 root. The [installed caller](../../../scripts/packages/cases/interrupted-promises.handoff.test.mjs) holds a write lock on one connection while another tries the same notice. It revokes access before unlocking, then restores it for a retry whose reply is lost. A second login finds two promises, a checkpoint, then a branch and PR, and one queued notice. It also tries stale facts and a changed destination.
