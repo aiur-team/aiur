@@ -295,7 +295,7 @@ test('the lead confirms only the ticket that comes first at that moment', t => {
   assert.match(stuck,/no ticket can start now\. It stays open/)
   delete a.env.LABELS
   w.set({holds:[]})
-  assert.match(told,/Your request for #10238 has no answer, and #10153 comes first now\. Do not edit\.[^]*\nNext: .* return 10238 --post$/m)
+  assert.match(told,/#10153 comes first on the page now, but that does not end your request\.[^]*\nNext: wait a few minutes, then run: .* next$/m)
   // A live hold on the other ticket makes room again. Nothing was decided, so the open request can still win.
   w.page.donations[second.issue].holds = ['waiting · review']
   w.set()
@@ -312,6 +312,67 @@ test('the lead confirms only the ticket that comes first at that moment', t => {
   b.env.ISSUE = String(third.issue)
   assert(b.run('request',third.issue,'--post').ok)
   assert.equal(w.desk('take',w.requests(third.issue)[0]).value.result,'confirmed')
+})
+
+test('another order on the page never ends a posted request, whether the lead has answered or not', t => {
+  for (const answered of [false,true]) {
+    const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',first.issue)
+    w.branch(a,first.issue)
+    assert(a.run('request',first.issue,'--post').ok)
+    const [id] = w.requests(first.issue), file = join(a.cwd,'.git/aiur-donate-pickup.json'), saved = readFileSync(file,'utf8')
+    if (answered) assert.equal(w.desk('take',id).value.result,'confirmed')
+    // The page gets a new order. It does not show the lead's answer.
+    w.front(second)
+    assert.deepEqual(w.page.claims,[])
+    const told = []
+    // Every read is a new process, and the last ones come 15 minutes later.
+    for (const shift of [0,0,hour/4,hour/4]) {
+      a.env.SHIFT = String(shift)
+      const got = a.run('next')
+      assert(got.ok,got.text)
+      told.push(got.text)
+    }
+    delete a.env.SHIFT
+    assert.equal(new Set(told).size,1)
+    assert.match(told[0],/#10153 comes first on the page now, but that does not end your request\. It may already be confirmed/)
+    assert.match(told[0],/After an hour without an answer[^]* return 10238 --post\. That also gives up a pickup that was confirmed but never shown\./)
+    assert.deepEqual(told[0].match(/^Next: .*$/gm),['Next: wait a few minutes, then run: node components/donate/donate.mjs next'])
+    // The printed step, a second request and an early start leave the request as it is.
+    assert.equal(a.follow(told[0]).text,told[0])
+    assert.equal(a.run('request',first.issue,'--post').text.split('\n').slice(2).join('\n'),told[0])
+    for (const args of [begin(first.issue),['verify',first.issue]]) assert(!a.run(...args).ok)
+    assert(a.run(...begin(first.issue)).text.includes(told[0].trim()))
+    assert.equal(w.comments().length,1)
+    assert.equal(readFileSync(file,'utf8'),saved)
+    if (!answered) {
+      assert.equal(w.desk('take',id).value.result,'refresh queue')
+      w.front(first)
+      assert.equal(w.desk('take',id).value.result,'confirmed')
+      w.front(second)
+    }
+    // Only the published pickup opens a start, and only in its own checkout.
+    assert(!a.run(...begin(first.issue)).ok)
+    w.publish()
+    w.branch(b,first.issue)
+    assert(!b.run(...begin(first.issue)).ok)
+    assert(a.follow(a.run('next').text).ok)
+  }
+})
+
+test('a hold on the requested ticket alone is a wait, and another pickup of it or its file still ends the request', t => {
+  const w = setup(t), a = w.checkout('a',first.issue)
+  assert(a.run('request',first.issue,'--post').ok)
+  w.page.donations[first.issue].holds = ['waiting · review']
+  const claim = {op:'1'.repeat(64),generation:'1',expiresAtMs:Date.now()+hour,packetDigest:'2'.repeat(64)}
+  for (const [claims,expected] of [
+    [[],/#10153 comes first on the page now, but that does not end your request\.[^]*\nNext: wait a few minutes, then run: .* next$/m],
+    [[{...claim,issue:first.issue,files:first.files}],/did not win or has ended\.[^]*\nNext: .* return 10238 --post$/m],
+    [[{...claim,issue:third.issue,files:first.files}],/did not win or has ended\.[^]*\nNext: .* return 10238 --post$/m],
+  ]) {
+    w.set({claims})
+    assert.match(a.run('next').text,expected)
+  }
+  assert.equal(w.comments().length,1)
 })
 
 test('a ticket waits while its partner has an open PR, and the PR’s author can still revise it', t => {

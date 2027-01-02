@@ -83,18 +83,22 @@ export function pickups({ git, get, send, user }) {
     requireThat(first === issue, (first ? '#' + first + ' comes before #' + issue + ' now.' : 'No ticket can start now.') + ' Nothing posted.\nNext: ' + next)
   }
 
+  const asOf = ({ issue, at }) => 'Your request for #' + issue + ' of ' + new Date(at).toISOString().slice(0,16).replace('T',' ') + ' UTC is on its ticket'
   /** One text for every command while the lead has not answered. Silence is no refusal. */
-  const waiting = ({ issue, at, pr, base }) => 'Your request for #' + issue + ' of ' + new Date(at).toISOString().slice(0,16).replace('T',' ') +
-    ' UTC is on its ticket and has no answer yet. Do not edit, and do not post again. Ask for no other ticket meanwhile. ' +
+  const waiting = ({ issue, at, pr, base }) => asOf({issue,at}) +
+    ' and has no answer yet. Do not edit, and do not post again. Ask for no other ticket meanwhile. ' +
     'The project usually answers within a few minutes, but its host may be stopped, and a refusal may not be shown here. ' +
     'Time alone ends nothing. After an hour without an answer, or earlier to give it up, run ' + end({issue,pr}) + '. This checkout can then never start on it, even if a confirmation comes later.\nNext: ' + (worked({pr,base}) ? begin({issue,pr,base}) : 'wait a few minutes, then run: ' + begin({issue,pr,base}))
-  /** Waiting is useless once another ticket comes first. Only a visible return ends the request. */
+  /** Another order says nothing about the lead's answer, and the page can show that answer later. Only a visible return ends the request. */
   async function outlook(saved, page) {
     const first = saved.pr ? undefined : (await nextOffer(user, get, policy, page))?.task.issue
     if (!saved.pr && !first) return 'Your request for #' + saved.issue + ' is on its ticket, but no ticket can start now. It stays open and can still be confirmed later. ' +
       'Do not edit. Keep it, or give it up with ' + end(saved) + '.\nNext: wait a few minutes, then run: ' + helper + 'next'
-    return !first || first === saved.issue ? waiting(saved) : 'Your request for #' + saved.issue + ' has no answer, and #' + first +
-      ' comes first now. Do not edit. Return your request, then run next.\nNext: ' + end(saved)
+    return !first || first === saved.issue ? waiting(saved) : asOf(saved) + '. #' + first +
+      ' comes first on the page now, but that does not end your request. It may already be confirmed, and the page cannot show that yet. ' +
+      'Do not edit, do not post again, and do not return it because of the order. Ask for no other ticket meanwhile. ' +
+      'After an hour without an answer, or earlier to give it up, run ' + end(saved) + '. That also gives up a pickup that was confirmed but never shown.' +
+      '\nNext: wait a few minutes, then run: ' + helper + 'next'
   }
   const holds = (queue, issue, files = []) => queue.claims.some(pick => pick.issue === issue || pick.files.some(name => files.includes(name)))
 
