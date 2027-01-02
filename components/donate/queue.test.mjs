@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eligible, nextOffer, offers, policy, units, worksOn } from './plan.mjs'
+import { eligible, free, nextOffer, offers, policy, units, worksOn } from './plan.mjs'
 import { openLead } from './desk.mts'
 import { readOrderPage } from './queue.ts'
 import { formatReturn, operationFor, readRequest } from './pickup.ts'
@@ -75,6 +75,19 @@ test('the shared order keeps each local check and every reason of a contributor'
   for (const change of [{mode:'open'},{queue:'different'},{project:'other'},{donations:undefined},{donations:[]},{claims:undefined},
     {claims:[mine,{...partner,op:mine.op}]},{claims:[mine,{...partner,files:a.files}]},{claims:[mine,{...mine,op:partner.op,files:c.files}]},{claims:[{...mine,op:'x'}]}])
     assert.throws(()=>units({...held,...change}),{message:broken},JSON.stringify(change))
+})
+
+test('tickets with numbers of different lengths keep the written order, and a held or missing one says why', async () => {
+  // Written by hand. The order follows neither the numbers nor the text.
+  const order = ['10457','9179','10238','10300','10301'], good = {title:'T',outcome:'O',files:['components/group-tickets/examples/result.md'],needs:{},offered:true,holds:[]}
+  const queue = units({...menu,order,holds:['10300'],priorities:{10457:1,9179:1,10238:1,10300:1,10301:1},dependencies:{10238:[9179,10457,9179]},
+    donations:{10457:good,9179:good,10238:good,10300:good}})
+  assert.deepEqual(queue.issues,[10457,9179,10238,10300,10301])
+  assert.deepEqual(queue.issues.map(n=>queue.find(n).position),[1,2,3,4,5])
+  // A donor always saw prerequisites sorted as text, so 10457 comes before 9179.
+  const reasons = {10238:'Waiting in the Build Queue. Needs #10457, #9179.',10300:'Waiting in the Build Queue. Held in the queue.',
+    10301:'Waiting in the Build Queue. No contribution is described.',10999:'This ticket is not in the Build Queue.'}
+  for (const [issue,message] of Object.entries(reasons)) await assert.rejects(free(queue,Number(issue),host()),{message})
 })
 
 test('the only existing pull changes a listed file without mentioning the issue',async ()=>{
