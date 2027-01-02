@@ -130,11 +130,12 @@ export function listWaits(host: WaitAuthority) {
   })
 }
 
-/** A saved answer ends the check only if its question offered that choice and the Command has an ID. */
+/** A saved answer ends the check only if the question, as it was opened, offered that choice and the Command has an ID. */
 function answered(s: WaitContext, entry: Entry) {
-  const { input: q, command, reviewCommand } = entry
+  const { input: q, command, reviewCommand, optionsHash } = entry
   if (q.review !== undefined || reviewCommand !== undefined) return reviewCommand !== undefined && intact(s.project, entry)
-  return text(command?.command_id) && Array.isArray(q.options) && q.options.includes(command!.choice)
+  return text(command?.command_id) && Array.isArray(q.options) && q.options.every(text) && q.options.includes(command!.choice) &&
+    createHash('sha256').update(JSON.stringify(q.options)).digest('hex') === optionsHash
 }
 
 /** Nothing suggests that an answer existed, and the opening is the one that was saved. */

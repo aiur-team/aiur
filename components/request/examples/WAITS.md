@@ -46,7 +46,14 @@ const overdue = typeof page === 'object' ? page.items.filter(check => check.due)
 - **Incomplete for the checker only** · The time is missing. The row has `dueAtMs: null`.
 - **No rights** · A check lets nobody answer, approve, remind or release a step. Read the question through its owner with your own permission.
 
-A lost answer that left no receipt, notice or declared gap cannot be detected. The question then looks unanswered and stays due. Nothing calls this list by itself. A host has to read it on a schedule.
+- **Unavailable for everyone** · One question is malformed, for example in its revision number. That counts for an optional or answered question too, because it could hide an open one.
+
+Two losses cannot be detected, so the host must declare the gap:
+
+- A lost answer that left no receipt or notice. The question looks unanswered and stays due.
+- A lost question, even if its receipt and notice remain. Nobody sees it, and the page can be complete. That is also true if only the newest revision is lost after an answered one.
+
+Nothing calls this list by itself. A host has to read it on a schedule.
 
 ## Find a changed provisional answer
 

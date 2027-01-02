@@ -385,6 +385,15 @@ test('a lost or damaged answer and a doubtful opening keep the check, and every 
     'a history gap': f => { f.requests.gaps.push('private gap') },
     'an answer lost before its receipt': f => { respond(f); delete f.entry.command },
     'a choice that was never offered': f => { respond(f); f.entry.command!.choice = 'other' },
+    'an answer to options that changed later': f => { respond(f); f.entry.input.options = ['compact', 'wide', 'other'] },
+    'a choice and options that were never offered': f => { respond(f); f.entry.command!.choice = 'other'; f.entry.input.options = ['compact', 'other'] },
+    'options that are no text beside the saved choice': f => { respond(f); f.entry.input.options = ['compact', 'wide', 1n as unknown as string] },
+    'an answer lost before its notice': f => {
+      respond(f)
+      const { receipt } = f.entry.command!
+      delete f.entry.command
+      for (const [key, row] of f.requests.receipts) if (row.receipt === receipt) f.requests.receipts.delete(key)
+    },
     'an answer without an ID': f => { respond(f); f.entry.command!.command_id = ' ' },
     'an opening receipt of another question': f => { f.entry.receipt = { ...f.entry.receipt, request_id: 'elsewhere' } },
     'options that are not the opened ones': f => { f.entry.input.options = ['compact', 'other'] },
@@ -420,8 +429,13 @@ test('a creator review is checked until its exact answer is saved', () => {
   })
   assert.ok(typeof saved === 'object')
   assert.deepEqual(see(), [true, false])
+  const kept = structuredClone(row.reviewCommand!)
   row.reviewCommand!.command_id = ''
   assert.deepEqual(see(), [false, true])
+  row.reviewCommand = { ...kept, responder: 'stranger' }
+  assert.deepEqual(see(), [false, true])
+  row.reviewCommand = kept
+  assert.deepEqual(see(), [true, false])
 })
 
 test('the checker gets no right to answer, and the page repeats nothing private', () => {
