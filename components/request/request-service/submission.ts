@@ -1,5 +1,39 @@
-import type { Project } from './open.ts'
+import { createHash } from 'node:crypto'
+import type { Project, Question } from './open.ts'
 import type { Responder } from './respond.ts'
+import { reviewHash } from './review.ts'
+
+const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
+
+/** @internal The address of one revision and the retry key of its author. */
+export const addressed = ({ request_id, key, revision }: Question) =>
+  text(request_id) && text(key) && Number.isSafeInteger(revision) && revision >= 1
+
+/** @internal The fingerprint of the options of an ordinary question. */
+export const hashOptions = (options: Question['options']) => createHash('sha256').update(JSON.stringify(options)).digest('hex')
+
+/**
+ * @internal The one definition of a question that Request can open. Opening saves the returned fingerprint. A reader compares it
+ * with the saved one. Undefined means that the contents are invalid.
+ */
+export function questionHash(project: string | undefined, input: Question) {
+  const { question, evidenceHash, responder, options, blocking, requiredEffect, provisionalOption, review } = input
+  if (!text(question) || !text(evidenceHash) || !text(responder?.user) ||
+      (responder.executor !== undefined && !text(responder.executor)) ||
+      !Array.isArray(options) || (!options.length && review === undefined) || ![...options].every(text) ||
+      new Set(options).size !== options.length || typeof blocking !== 'boolean') return
+  if (blocking) {
+    if (!text(requiredEffect?.step) || !text(requiredEffect?.reason) || provisionalOption !== undefined) return
+  } else if (requiredEffect !== undefined || !text(provisionalOption) || !options.includes(provisionalOption)) return
+  return review === undefined ? hashOptions(options) : reviewHash(project, input)
+}
+
+/** @internal A receipt or notice that fits no saved revision means that one is lost or the record is damaged. */
+export function lostQuestions({ history, receipts, notifications }: Project) {
+  return new Set([...receipts.values(), ...notifications.values()]
+    .filter(row => !row || !Number.isSafeInteger(row.revision) || row.revision <= 0 ||
+      row.revision > (history.get(row.request_id)?.length ?? 0)).map(row => row?.request_id))
+}
 
 type Revision = NonNullable<ReturnType<Project['history']['get']>>[number]
 

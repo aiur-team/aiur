@@ -387,7 +387,8 @@ test('a lost or damaged answer and a doubtful opening keep the check, and every 
     'a choice that was never offered': f => { respond(f); f.entry.command!.choice = 'other' },
     'an answer to options that changed later': f => { respond(f); f.entry.input.options = ['compact', 'wide', 'other'] },
     'a choice and options that were never offered': f => { respond(f); f.entry.command!.choice = 'other'; f.entry.input.options = ['compact', 'other'] },
-    'options that are no text beside the saved choice': f => { respond(f); f.entry.input.options = ['compact', 'wide', 1n as unknown as string] },
+    'an answer of somebody who was not asked': f => { respond(f); f.entry.command!.responder = 'stranger' },
+    'an answer without a receipt': f => { respond(f); f.entry.command!.receipt = '' },
     'an answer lost before its notice': f => {
       respond(f)
       const { receipt } = f.entry.command!
@@ -436,6 +437,14 @@ test('a creator review is checked until its exact answer is saved', () => {
   assert.deepEqual(see(), [false, true])
   row.reviewCommand = kept
   assert.deepEqual(see(), [true, false])
+
+  // A review that now looks like an optional question no longer matches its opening.
+  const { review: deck, requiredEffect, ...rest } = row.input
+  row.input = { ...rest, options: ['a', 'b'], blocking: false, provisionalOption: 'a' }
+  assert.deepEqual(see(), [false, false])
+  // A review with a broken deck cannot be read at all.
+  row.input = { ...rest, requiredEffect, review: { ...deck!, cards: [] } }
+  assert.equal(listChecks({ transact: (_, run) => run({ ...f.scope, user: 'lead' }) }), 'unavailable')
 })
 
 test('the checker gets no right to answer, and the page repeats nothing private', () => {
@@ -455,6 +464,54 @@ test('the checker gets no right to answer, and the page repeats nothing private'
   assert.doesNotMatch(JSON.stringify(waits), /lead/)
 })
 
+test('a receipt or notice of a lost question makes every page incomplete', () => {
+  for (const kept of ['receipts', 'notifications', 'both'] as const) for (const lose of ['question', 'newest revision']) {
+    const f = silent()
+    // Revision 1 was replaced without an answer, and revision 2 was answered. Both are ordinary history.
+    f.add({ revision: 2, key: 'second' })
+    assert.ok(typeof answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) },
+      { request_id: target.object, revision: 2, choice: 'wide', key: 'human' }) === 'object')
+    Object.assign(f.add({ revision: 3, key: 'third' }).policy, { checker: 'lead', remindAtMs: 20 })
+    assert.deepEqual([f.see(), f.see('backup')], [{ complete: true, items: [{ ...f.check, revision: 3 }] }, clear])
+    if (lose === 'question') f.requests.history.delete(target.object)
+    else f.requests.history.get(target.object)!.pop()
+    if (kept === 'receipts') f.requests.notifications.clear()
+    if (kept === 'notifications') f.requests.receipts.clear()
+    for (const user of ['lead', 'backup']) assert.deepEqual(f.see(user), unsure, kept + ' ' + lose)
+  }
+})
+
+// Opening and `listChecks` share one definition of a question. This fails if either one leaves out a part of it.
+test('a saved question is readable exactly if Request would open it', () => {
+  const { requiredEffect, ...base } = question
+  const kinds: Question[] = [question, { ...base, blocking: false, provisionalOption: 'wide' },
+    { ...question, options: [], review: { mode: 'single', cards: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] } }]
+  const review = kinds[2].review!
+  const values: Record<string, unknown[]> = {
+    key: ['', ' ', 1], question: ['', ' ', 1], evidenceHash: ['', ' ', 1], blocking: [true, false, 1, 'yes'],
+    options: [[], ['wide'], ['compact', ''], ['compact', 1], ['wide', 'wide'], 'wide', ['compact', 'wide', 'other']],
+    responder: [{}, { user: ' ' }, { user: 1 }, { user: 'a' }, { user: 'a', executor: '' }, { user: 'a', executor: null }, { user: 'a', executor: 'b' }],
+    provisionalOption: ['wide', 'compact', 'other', ''],
+    requiredEffect: [{}, requiredEffect, { step: 'style' }, { reason: 'why' }, { step: ' ', reason: 'why' }, { step: 'style', reason: '' }],
+    review: [review, {}, { ...review, mode: 'any' }, { ...review, cards: [] }, { ...review, cards: [{ id: 'a', label: '' }] },
+      { ...review, cards: [review.cards[0], review.cards[0]] }, { ...review, extra: 1 }],
+  }
+  const seen = { readable: 0, refused: 0 }
+  for (const kind of kinds) for (const [one, first] of Object.entries(values)) for (const [two, second] of Object.entries(values))
+    for (const a of [undefined, null, ...first]) for (const b of one === two ? [a] : [undefined, null, ...second]) {
+      const changed = Object.fromEntries(Object.entries({ ...kind, [one]: a, [two]: b }).filter(([, value]) => value !== undefined)) as Question
+      const store = (requests: Project) => ({ project: target.project, transact: <T,>(_: string, run: (p: Project, actor: string, now: number) => T) => run(requests, 'worker', 5) })
+      const empty = (): Project => ({ history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] })
+      const opened = request.open(store(empty()), changed), saved = empty()
+      assert.ok(typeof request.open(store(saved), kind) === 'object')
+      saved.history.get(target.object)![0].input = changed
+      const page = listChecks({ transact: (_, run) => run({ project: target.project, user: 'lead', nowMs: 25, requests: saved, followUps: new Map() }) })
+      assert.equal(page === 'unavailable', opened === 'invalid', JSON.stringify([changed, opened, page]))
+      seen[page === 'unavailable' ? 'refused' : 'readable']++
+    }
+  assert.ok(seen.readable > 100 && seen.refused > 1_000, JSON.stringify(seen))
+})
+
 test('a refused read, an unknown reader and a malformed Request never look like an empty page', () => {
   for (const refusal of ['forbidden', 'unavailable'] as const) assert.equal(listChecks({ transact: () => refusal }), refusal)
   const asked: string[] = []
@@ -464,6 +521,13 @@ test('a refused read, an unknown reader and a malformed Request never look like 
     const f = silent()
     assert.equal(listChecks({ transact: (_, run) => run({ ...f.scope, user: 'lead', ...patch }) }), 'unavailable')
   }
+  const settle = (f: ReturnType<typeof silent>) => assert.ok(typeof answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) },
+    { request_id: target.object, revision: 1, choice: 'wide', key: 'human' }) === 'object')
+  // The same kinds of question stay quiet when they are sound.
+  const sound = silent()
+  settle(sound)
+  sound.add({ request_id: 'pref', key: 'pref', blocking: false, provisionalOption: 'wide', requiredEffect: undefined })
+  for (const user of ['lead', 'backup']) assert.deepEqual(sound.see(user), clear)
   const damage: Record<string, (f: ReturnType<typeof silent>) => void> = {
     'no revision': f => { f.requests.history.set('empty', []) },
     'another question in its place': f => { f.entry.input.request_id = 'elsewhere' },
@@ -471,6 +535,27 @@ test('a refused read, an unknown reader and a malformed Request never look like 
     'not clear if it blocks': f => { f.entry.input.blocking = undefined as unknown as boolean },
     'no step': f => { f.entry.input.requiredEffect = undefined },
     'no responder': f => { f.entry.input.responder = undefined as unknown as Question['responder'] },
+    'a required step on a question that blocks nothing': f => { f.entry.input.blocking = false },
+    'nothing provisional on a question that blocks nothing': f => { f.entry.input.blocking = false; f.entry.input.requiredEffect = undefined },
+    'a provisional choice on a question that blocks': f => { f.entry.input.provisionalOption = 'wide' },
+    'an answer without a responder': f => { settle(f); f.entry.input.responder = undefined as unknown as Question['responder'] },
+    'an answer without a step': f => { settle(f); f.entry.input.requiredEffect = undefined },
+    'an answer to options that are no text': f => { settle(f); f.entry.input.options = ['compact', 'wide', 1n as unknown as string] },
+    'an answer to options that repeat': f => { settle(f); f.entry.input.options = ['compact', 'wide', 'wide'] },
+    'an answer without the question': f => { settle(f); f.entry.input.question = '' },
+    'an answer without the evidence': f => { settle(f); f.entry.input.evidenceHash = ' ' },
+    'an answer without a reason': f => { settle(f); f.entry.input.requiredEffect!.reason = '' },
+    'an answer without any option': f => { settle(f); f.entry.input.options = [] },
+    'an answer with a blank step': f => { settle(f); f.entry.input.requiredEffect!.step = ' ' },
+    'an optional question that does not say so': f => {
+      Object.assign(f.entry.input, { blocking: undefined, requiredEffect: undefined, provisionalOption: 'wide' })
+    },
+    'an Executor without a name': f => { settle(f); f.entry.input.responder.executor = '' },
+    'a provisional choice that was never offered': f => { Object.assign(f.entry.input, { blocking: false, requiredEffect: undefined, provisionalOption: 'other' }) },
+    'an optional question without a responder': f => {
+      f.add({ request_id: 'pref', key: 'pref', blocking: false, provisionalOption: 'wide', requiredEffect: undefined })
+      f.requests.history.get('pref')![0].input.responder = { user: ' ' }
+    },
     'no opening': f => { f.entry.receipt = undefined as unknown as typeof f.entry.receipt },
   }
   for (const [name, act] of Object.entries(damage)) {

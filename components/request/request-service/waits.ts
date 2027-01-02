@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { request as questions, type Project } from './open.ts'
 import { request as commands, type Command, type Responder } from './respond.ts'
 import { intact } from './review.ts'
-import { missingAnswer, missingAnswers, snapshot } from './submission.ts'
+import { addressed, lostQuestions, missingAnswer, missingAnswers, questionHash, snapshot } from './submission.ts'
 
 /** One addressed revision. The caller supplies no answer, policy or authority. */
 export type WaitKey = { project: string, user: string, object: string, revision: number }
@@ -130,12 +130,12 @@ export function listWaits(host: WaitAuthority) {
   })
 }
 
-/** A saved answer ends the check only if the question, as it was opened, offered that choice and the Command has an ID. */
-function answered(s: WaitContext, entry: Entry) {
+/** A saved answer ends the check only if the opened question offered that choice and a permitted person or Executor gave it. */
+function answered(s: WaitContext, entry: Entry, contents: string) {
   const { input: q, command, reviewCommand, optionsHash } = entry
   if (q.review !== undefined || reviewCommand !== undefined) return reviewCommand !== undefined && intact(s.project, entry)
-  return text(command?.command_id) && Array.isArray(q.options) && q.options.every(text) && q.options.includes(command!.choice) &&
-    createHash('sha256').update(JSON.stringify(q.options)).digest('hex') === optionsHash
+  return text(command?.command_id) && text(command!.receipt) && [q.responder.user, q.responder.executor].includes(command!.responder) &&
+    q.options.includes(command!.choice) && contents === optionsHash
 }
 
 /** Nothing suggests that an answer existed, and the opening is the one that was saved. */
@@ -154,14 +154,21 @@ export function listChecks(host: WaitAuthority) {
   return host.transact('request:read', (s): { complete: boolean, items: Check[] } | 'unavailable' => {
     if (!identified(s)) return 'unavailable'
     const missing = missingAnswers(s.requests), items: Check[] = []
-    let complete = !s.requests.gaps.length
+    let complete = !s.requests.gaps.length && !lostQuestions(s.requests).size
     // The general list leaves out a question with a damaged answer, so look at every saved question.
     for (const [object, rows] of [...s.requests.history].sort(([a], [b]) => a < b ? -1 : 1)) {
       const entry = rows.at(-1), q = entry?.input
-      if (!entry || !q || q.request_id !== object || q.revision !== rows.length || typeof q.blocking !== 'boolean') return 'unavailable'
-      if (!q.blocking || answered(s, entry)) continue
-      const step = q.requiredEffect?.step, responder = q.responder?.user
-      if (!step || !text(step) || !text(responder) || !text(entry.receipt?.receipt)) return 'unavailable'
+      // Check every question before one is left out, because a damaged one could hide an open wait.
+      if (!entry || !q || q.request_id !== object || q.revision !== rows.length || !addressed(q) || !text(entry.receipt?.receipt)) return 'unavailable'
+      const contents = questionHash(s.project, q)
+      if (!contents) return 'unavailable'
+      const { step } = q.requiredEffect ?? {}, responder = q.responder.user
+      if (!step) {
+        // A question that now looks optional but was opened with other contents could have been a blocking one.
+        if (contents !== entry.optionsHash) complete = false
+        continue
+      }
+      if (answered(s, entry, contents)) continue
       const policy = s.followUps.get(entry.receipt.receipt), checker = policy?.checker
       const independent = text(checker) && checker !== responder && checker !== q.responder.executor
       if (!independent || !plainlyOpen(s, entry, missing)) complete = false

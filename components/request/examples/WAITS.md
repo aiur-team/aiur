@@ -42,16 +42,16 @@ const overdue = typeof page === 'object' ? page.items.filter(check => check.due)
 - **Who** · Resolve the checker under the Request lock on every read. Use the [Attention Inbox](../../attention-inbox/src/assignment.ts) handler if there is one who is neither the responder nor the Executor named in the question. Otherwise use the present holder of the project's follow-up role. Save no second owner.
 - **All facts** · Supply the follow-up facts of every open question in the project. With the facts of one person only, the other questions look as if nobody checks them.
 - **Complete** · It means that this person has nothing else to check. It does not mean that nothing is overdue in the project. If the checker ignores the list too, another lead still gets a complete empty page. A backup sees the question only once the host names them.
-- **Incomplete for everyone** · A question has no checker, or only its responder or named Executor. Or its record is in doubt: a history gap, a lost or damaged answer, or an opening that does not match or lies in the future. The page never says which question it is. A checker keeps their own row, and it stays due.
+- **Incomplete for everyone** · A question has no checker, or only its responder or named Executor. Or its record is in doubt: a history gap, a lost or damaged answer, an opening that does not match or lies in the future, or a receipt or notice of a question or revision that is gone. The page never says which question it is. A checker keeps their own row, and it stays due.
 - **Incomplete for the checker only** · The time is missing. The row has `dueAtMs: null`.
 - **No rights** · A check lets nobody answer, approve, remind or release a step. Read the question through its owner with your own permission.
+- **Unavailable for everyone** · One saved question is malformed: Request would not open it like that. That counts for an optional or answered question too, because it could hide an open one.
 
-- **Unavailable for everyone** · One question is malformed, for example in its revision number. That counts for an optional or answered question too, because it could hide an open one.
-
-Two losses cannot be detected, so the host must declare the gap:
+Three cases cannot be detected, so the host must declare the gap:
 
 - A lost answer that left no receipt or notice. The question looks unanswered and stays due.
-- A lost question, even if its receipt and notice remain. Nobody sees it, and the page can be complete. That is also true if only the newest revision is lost after an answered one.
+- A lost question or revision that left no receipt or notice. Nobody sees it, and the page can be complete.
+- An ordinary blocking question that was rewritten into a valid optional one with the same options. Its saved hash covers only the options. The hash of a review covers the whole question.
 
 Nothing calls this list by itself. A host has to read it on a schedule.
 
