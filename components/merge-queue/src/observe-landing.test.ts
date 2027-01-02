@@ -454,8 +454,7 @@ test('without the list of admissions only the first member can use its own evide
   const { mappings, history, admissions } = chained(3)
   assert.deepEqual(landings(admissions, { mappings, history }), ['landed S0', held, held])
   assert.deepEqual(landings(admissions, { mappings: mappings.slice(1), history }), [held, held, held])
-  const route = { kind: 'group' as const, sha: 'G1', entries: ['E1', 'E0'] }
-  mappings[1].test.route = mappings[1].association.route = route
+  mappings[1].test.route = mappings[1].association.route = { kind: 'group', sha: 'G1', entries: ['E1', 'E0'] }
   assert.deepEqual(landings(admissions, { mappings, history }), [held, held, held])
 })
 
@@ -477,7 +476,7 @@ function journal(given = '[]') {
           review: { ...revision, approved: true, independentHuman: true }, checks: [{ ...revision, ...check, result: 'success' }] }] } }
   }
   /** Each open request asks the provider. Without an answer nothing is known. */
-  async function observe(answer: (key: string, plans: Submission[]) => LandingRead | undefined = () => undefined, next: ReviewRequest[] = []) {
+  async function observe(answer: (key: string, plans: Submission[]) => LandingRead | undefined | Promise<LandingRead | undefined> = () => undefined, next: ReviewRequest[] = []) {
     const lines = await resumeQueue(store, {
       provider: 'native', atomic: true, async lookup() { return undefined },
       async enqueue(intent, allowed) {
@@ -542,6 +541,7 @@ test('the saved queue credits each member once, and a replay changes nothing', a
     const before = q.saved()
     assert.deepEqual(await q.observe(() => report(plans)), expected)
     assert.equal(q.saved(), before)
+    assert.deepEqual(await journal(before).observe(), expected) // A finished landing needs no new read.
     assert.deepEqual(q.sent, ['8', '9', '10'])
   }
 })
@@ -552,13 +552,9 @@ test('a red second member stays visible and reserved, and a later green report a
   const expected = ['8 landed S0 success', '9 queued failure', '10 queued success after 9']
   assert.deepEqual(await q.observe(red), expected)
   // A later exit cannot free work that the target already names.
-  const exit = (key: string): LandingRead => {
-    const plan = plans.find(item => item.key === key)!
-    return { history: report(plans).history, mappings: [], exit: { request: plan, tip: 'S2', complete: true, active: [], open: true, removedWithoutLanding: true, reason: 'removed' } }
-  }
   const other = journal(), same = await other.start(8, 9, 10)
   await other.observe(() => report(same, x => { x.mappings[1].test.result = 'failure' }))
-  assert.deepEqual((await other.observe(key => key === '9' ? exit(key) : undefined, [other.ask(9, '9b')])).filter(line => line.startsWith('9')),
+  assert.deepEqual((await other.observe(key => key === '9' ? departed(same, key) : undefined, [other.ask(9, '9b')])).filter(line => line.startsWith('9')),
     ['9 contested failure', '9b blocked'])
   assert.deepEqual(brief(await q.observe(() => report(plans), [q.ask(5)])), ['8 landed', '9 contested', '10 contested', '5 queued'])
 })
@@ -573,12 +569,15 @@ test('an admission that this record does not hold stops the credit at its place'
 const receipts = (q: ReturnType<typeof journal>) => (JSON.parse(q.saved()) as [string, { settlement?: { kind: string } }][])
   .filter(([, row]) => row.settlement?.kind === 'landed').map(([key]) => key)
 
-/** The same group on another history: the member at `place` has landed as another commit. */
-function rival(plans: Submission[], place: number) {
-  return report(plans.slice(0, place + 1), x => {
-    x.history.path[place].commit = x.history.tip = x.mappings[place].association.commit = 'R'
-  })
+/** Give each commit from this place on another name. */
+function branchOff(x: Chain, from: number) {
+  x.history.path.forEach((row, i) => { if (i >= from) row.commit = 'R' + i; if (i) row.parent = x.history.path[i - 1].commit })
+  x.mappings.forEach((row, i) => { row.association.commit = x.history.path[i].commit })
+  x.history.tip = x.history.path.at(-1)!.commit
 }
+
+/** The same group on another history: the member at `place` has landed as another commit. */
+const rival = (plans: Submission[], place: number) => report(plans.slice(0, place + 1), x => branchOff(x, place))
 
 test('a competing receipt holds its member and all after it, and those before it keep their credit, in both orders', async () => {
   for (const [place, expected] of [[0, ['8 contested', '9 contested', '10 contested']], [1, ['8 landed', '9 contested', '10 contested']]] as const) {
@@ -665,7 +664,7 @@ test('a saved exit stays when the group list still names it, and a later landing
 
 test('red and green reports of one commit are a disagreement, in both orders and in one pass', async () => {
   const expected = ['8 landed S0 success', '9 contested S1', '10 contested S2', '11 contested']
-  for (const bad of ['failure', 'cancelled']) for (const order of ['green red', 'red green', 'together']) {
+  for (const bad of ['failure', 'timed_out', 'unknown']) for (const order of ['green red', 'red green', 'together']) {
     const q = journal(), plans = await q.start(8, 9, 10, 11)
     const answer = (result: string) => report(plans, x => { x.mappings[1].test.result = result; x.mappings.pop() })
     if (order === 'together') await q.observe(key => answer(key === '11' ? bad : 'success'))
@@ -679,15 +678,9 @@ test('red and green reports of one commit are a disagreement, in both orders and
 
 test('another later history disputes every member that it names elsewhere, also without a check', async () => {
   for (const result of ['failure', 'missing', 'success']) for (const place of [0, 1]) for (const late of [true, false]) {
-    const q = journal(), plans = await q.start(8, 9, 10, 11)
-    const first = () => report(plans, x => { x.mappings.pop() })
+    const q = journal(), plans = await q.start(8, 9, 10, 11), first = () => report(plans, x => { x.mappings.pop() })
     const second = () => report(plans, x => {
-      for (let i = place; i < 4; i++) {
-        const commit = 'R' + i
-        x.history.path[i].commit = x.mappings[i].association.commit = commit
-        if (i < 3) x.history.path[i + 1].parent = commit
-      }
-      x.history.tip = 'R3'
+      branchOff(x, place)
       if (result === 'missing') x.mappings[place] = { association: x.mappings[place].association } as Mapping
       else x.mappings[place].test.result = result
       x.mappings.pop()
@@ -701,38 +694,23 @@ test('another later history disputes every member that it names elsewhere, also 
 test('two open members in doubt still prove the one before them, also after a restart', async () => {
   for (const order of [['9', '10'], ['10', '9']]) for (const restart of [true, false]) {
     let q = journal()
-    const plans = await q.start(8, 9, 10)
-    const turned = () => report(plans, x => {
-      x.history.path[1].commit = x.history.path[2].parent = x.mappings[1].association.commit = 'R1'
-      x.history.path[2].commit = x.history.tip = x.mappings[2].association.commit = 'R2'
-    })
-    const answer = (key: string) => key === order[0] ? report(plans) : key === order[1] ? turned() : undefined
-    if (restart) {
-      // The first observer stops after one report is saved and before anything is settled.
-      let cut = ''
-      await q.observe(key => { if (key === '10') cut = q.saved(); return answer(key) })
-      q = journal(cut)
-      assert.deepEqual(receipts(q), [])
-    }
-    const lines = await q.observe(answer)
-    assert.deepEqual(brief(lines), ['8 landed', '9 contested', '10 contested'])
+    const plans = await q.start(8, 9, 10), answer = (key: string) => key === order[0] ? report(plans) : key === order[1] ? report(plans, x => branchOff(x, 1)) : undefined
+    if (restart) q = await cut(q, answer)
+    if (restart) assert.deepEqual(receipts(q), [])
+    assert.deepEqual(brief(await q.observe(answer)), ['8 landed', '9 contested', '10 contested'])
     assert.deepEqual(receipts(q), ['8'])
   }
 })
 
 test('a member that landed before its group was known is disputed like any other, in both orders', async () => {
   const bare = (x: Chain, i: number) => { x.mappings[i] = { association: x.mappings[i].association } as Mapping }
-  const rename = (x: Chain) => x.mappings.forEach((row, i) => {
-    x.history.path[i].commit = x.history.tip = row.association.commit = 'R' + i
-    if (i) x.history.path[i].parent = 'R' + (i - 1)
-  })
   const alone = (plans: Submission[]) => ({ ...report(plans.slice(0, 1)), admissions: undefined })
   // Only two observations, then the same with a complete report after them.
   for (const order of [[0, 1], [1, 0]]) for (const red of [false, true]) {
     const q = journal(), plans = await q.start(8, 9)
     const steps = [(key: string) => key === '8' ? alone(plans) : undefined, (key: string) => key !== '9' ? undefined : report(plans, x => {
       if (red) x.mappings[0].test.result = 'failure'
-      else { rename(x); bare(x, 0) }
+      else { branchOff(x, 0); bare(x, 0) }
     })]
     let lines: string[] = []
     for (const i of order) lines = await q.observe(steps[i])
@@ -760,8 +738,7 @@ test('a red check counts in any incomplete form, whoever reports it', async () =
 
 test('a list in another order than the commits disputes the group, also if its reader is not in it', async () => {
   for (const late of [true, false]) {
-    const q = journal(), plans = await q.start(8, 9, 10, 11)
-    const green = (key: string) => key === '8' ? report(plans.slice(0, 3)) : undefined
+    const q = journal(), plans = await q.start(8, 9, 10, 11), green = (key: string) => key === '8' ? report(plans.slice(0, 3)) : undefined
     const turned = (key: string) => key !== '11' ? undefined : report(plans.slice(0, 3), x => { x.admissions = [plans[1], plans[0], plans[2]] })
     for (const step of late ? [green, turned] : [turned, green]) await q.observe(step)
     assert.deepEqual(brief(await q.observe()), ['8 contested', '9 contested', '10 contested', '11 queued'])
@@ -795,11 +772,10 @@ test('another path to the place of a member disputes it and all after it, and a 
       const whole = (key: string) => key === '8' ? report(plans.slice(0, 3)) : undefined
       // Only the last commit of this path names anybody.
       const other = (key: string) => key !== '11' ? undefined : report(plans.slice(0, 3), x => {
-        x.history.path.forEach((row, i) => { if (i >= from) row.commit = 'R' + i; if (i) row.parent = x.history.path[i - 1].commit })
-        x.history.path.length = length
-        x.history.tip = x.history.path.at(-1)!.commit
-        x.mappings = x.mappings.slice(length - 1, length)
-        x.mappings[0].association.commit = x.history.tip
+        branchOff(x, from)
+        x.history.path = x.history.path.slice(0, length)
+        x.history.tip = x.history.path[length - 1].commit
+        x.mappings = [x.mappings[length - 1]]
       })
       for (const step of late ? [whole, other] : [other, whole]) await q.observe(step)
       assert.deepEqual(brief(await q.observe()).slice(0, 3), expected, [from, length, late].join())
@@ -809,8 +785,7 @@ test('another path to the place of a member disputes it and all after it, and a 
 
 test('a first commit alone is a path too, and a squash stays beside an unproven path', async () => {
   const other = (plans: Submission[]) => report(plans.slice(0, 2), x => {
-    x.history.path[0].commit = x.history.path[1].parent = 'R0'
-    x.history.path[1].commit = x.history.tip = x.mappings[1].association.commit = 'R1'
+    branchOff(x, 0)
     x.mappings.splice(0, 1)
   })
   for (const late of [true, false]) for (const shared of [true, false]) {
@@ -856,8 +831,16 @@ test('a longer report counts although a shorter one in the same pass settles its
     let q = journal()
     const plans = await q.start(8, 9, 10, 11), answer = (key: string) => key === short ? report(plans.slice(0, 2)) : key === long ? report(plans.slice(0, 3)) : undefined
     if (stop) q = await cut(q, answer)
-    assert.deepEqual(await q.observe(stop ? undefined : answer), ['8 landed S0 success', '9 landed S1 success', '10 landed S2 success', '11 queued'])
+    assert.deepEqual(await q.observe(stop ? undefined : answer), [...stop ? ['8 queued success', '9 queued success', '10 queued success'] : ['8 landed S0 success', '9 landed S1 success', '10 landed S2 success'], '11 queued'])
     assert.deepEqual(q.sent, stop ? [] : ['8', '9', '10', '11'])
+  }
+})
+
+test('a check without a verdict is not green and speaks against nothing, in both orders', async () => {
+  for (const word of ['queued', 'pending', 'in_progress', 'running', 'waiting', 'requested', 'cancelled', 'skipped', 'neutral']) for (const order of [[word, 'success'], ['success', word]]) {
+    const q = journal(), plans = await q.start(8, 9, 10, 11), seen: string[] = []
+    for (const result of order) seen.push((await q.observe(() => report(plans, x => { x.mappings[1].test.result = result; x.mappings.pop() })))[1])
+    assert.deepEqual(seen, [word === order[0] ? '9 queued ' + word : '9 landed S1 success', '9 landed S1 success'])
   }
 })
 
@@ -869,25 +852,44 @@ test('an empty result hides no failure, in both orders', async () => {
   }
 })
 
-test('after a restart without a new answer only a complete, current and undisputed report gives credit', async () => {
-  const gone = (plans: Submission[], upTo = 0) => departed(plans, '9', upTo)
+test('after a restart without a new answer no saved report gives credit, and a complete one only waits for an own read', async () => {
   const cases: [string, string[], (plans: Submission[]) => Record<string, LandingRead>][] = [
-    ['complete', ['8 landed S0 success', '9 landed S1 success', '10 landed S2 success'], p => ({ 8: report(p) })],
-    ['failed', ['8 landed S0 success', '9 queued failure', '10 queued success after 9'], p => ({ 8: report(p, x => { x.mappings[1].test.result = 'failure' }) })],
-    ['no result', ['8 landed S0 success', '9 queued missing', '10 queued success after 9'], p => ({ 8: report(p, x => { x.mappings[1].test.result = '' }) })],
-    ['another approval', ['8 landed S0 success', '9 queued', '10 queued success after 9'], p => ({ 8: report([p[0], { ...p[1], proofRefs: ['older'] }, p[2]]) })],
-    ['conflicting', ['8 landed S0 success', '9 contested', '10 contested'], p => ({ 8: report(p), 9: rival(p, 1) })],
-    ['failed elsewhere', ['8 landed S0 success', '9 contested', '10 contested'], p => ({ 8: report(p), 9: report(p, x => { x.mappings[1].test.result = 'failure' }) })],
-    ['left and landed', ['8 landed S0 success', '9 contested', '10 contested'], p => ({ 8: report(p), 9: gone(p) })],
+    ['complete', ['8 queued success', '9 queued success', '10 queued success'], p => ({ 8: report(p) })],
+    ['failed', ['8 queued success', '9 queued failure', '10 queued success after 9'], p => ({ 8: report(p, x => { x.mappings[1].test.result = 'failure' }) })],
+    ['no result', ['8 queued success', '9 queued missing', '10 queued success after 9'], p => ({ 8: report(p, x => { x.mappings[1].test.result = '' }) })],
+    ['another approval', ['8 queued success', '9 queued', '10 queued success after 9'], p => ({ 8: report([p[0], { ...p[1], proofRefs: ['older'] }, p[2]]) })],
+    ['conflicting', ['8 queued success', '9 contested', '10 contested'], p => ({ 8: report(p), 9: rival(p, 1) })],
+    ['failed elsewhere', ['8 queued success', '9 contested', '10 contested'], p => ({ 8: report(p), 9: report(p, x => { x.mappings[1].test.result = 'failure' }) })],
+    ['complete beside an unfinished one', ['8 queued success', '9 queued success', '10 queued success'], p => ({ 8: report(p, x => { x.mappings[1].test.result = 'pending' }), 9: report(p) })],
+    ['left in the same report', ['8 queued success', '9 queued unverified', '10 queued success after 9'], p => ({ 8: { ...report(p), exit: departed(p, '9').exit } })],
+    ['left and landed', ['8 queued success', '9 contested', '10 contested'], p => ({ 8: report(p), 9: departed(p, '9', 0) })],
   ]
   for (const [name, expected, reports] of cases) {
-    const q = journal(), plans = await q.start(8, 9, 10, 11), given = reports(plans.slice(0, 3)), again = await cut(q, key => given[key])
-    const lines = await again.observe()
-    lines.slice(0, 3).forEach((line, i) => assert.ok(line === expected[i] || line.startsWith(expected[i] + ' '), name + ': ' + line))
+    const q = journal(), plans = await q.start(8, 9, 10, 11), given = reports(plans.slice(0, 3)), again = await cut(q, key => given[key]), lines = await again.observe()
+    lines.slice(0, 3).forEach((line, i) => assert.ok(line === expected[i] || (expected[i].endsWith('contested') && line.startsWith(expected[i] + ' ')), name + ': ' + line))
     assert.deepEqual([again.sent, receipts(again)], [[], expected.filter(line => line.includes('landed')).map(line => line.split(' ')[0])], name)
     const saved = again.saved()
-    await again.observe()
+    await again.observe(undefined, name === 'complete' ? [again.ask(9, '9b', 'S1')] : []).then(() => assert.deepEqual(again.sent, [], name))
     if (name !== 'left and landed') assert.equal(again.saved(), saved, name)
+    if (name !== 'complete') continue
+    const bare = journal(saved), alone = { ...report(plans.slice(0, 1)), admissions: undefined }
+    assert.deepEqual(brief(await bare.observe(key => key === '8' ? alone : undefined, [bare.ask(8, '8b', 'S1'), bare.ask(9, '9b', 'S1')])), ['8 landed', '9 queued', '10 queued', '11 queued', '8b queued', '9b blocked'])
+    assert.match((await again.observe(() => report(plans.slice(0, 3)), [again.ask(9, '9b', 'S1')])).at(-1)!, /^9b queued/)
+  }
+})
+
+test('a caller sends nothing for a landing that its own reads do not prove, and a later conflict still counts', async () => {
+  for (const [late, state] of [['failure', 'contested'], ['success', 'landed']]) for (const older of [false, true]) {
+    const q = journal(), plans = await q.start(8, 9, 10), other = report([plans[0], { ...plans[1], proofRefs: ['older'] }, plans[2]])
+    let second: string[] = []
+    // The first caller still waits for the answer to 9. The second one gets no answer, or one for an older approval of 9.
+    await q.observe(async key => {
+      if (key === '9') second = brief(await q.observe(() => older ? other : undefined, [q.ask(9, '9b', 'S1'), q.ask(7)]))
+      return key === '8' ? report(plans) : key === '9' ? report(plans, x => { x.mappings[1].test.result = late }) : undefined
+    })
+    assert.deepEqual(second, [older ? '8 landed' : '8 queued', '9 queued', '10 queued', '7 queued', '9b blocked'])
+    assert.deepEqual(brief(await q.observe(undefined, [q.ask(9, '9b', 'S1')])).slice(0, 3), ['8 landed', '9 ' + state, '10 ' + state])
+    assert.equal(q.sent.includes('9b'), late === 'success')
   }
 })
 
@@ -897,8 +899,8 @@ test('a saved report of an earlier admission credits no later one of the same pu
     await q.observe(key => key === '9' ? departed(plans, '9', 0) : undefined)
     assert.ok((await q.observe(undefined, [next, q.ask(11)])).includes('9b queued'), name)
     const again = await cut(q, key => key === '8' ? report(plans) : undefined)
-    assert.deepEqual(brief(await again.observe()), ['8 landed', '9 contested', '10 contested', '9b queued', '11 queued'], name)
-    assert.deepEqual([again.sent, receipts(again)], [[], ['8']], name)
+    assert.deepEqual(brief(await again.observe()), ['8 queued', '9 contested', '10 contested', '9b queued', '11 queued'], name)
+    assert.deepEqual([again.sent, receipts(again)], [[], []], name)
   }
 })
 
@@ -950,6 +952,7 @@ test('a path counts without any name on it, and only for its own base', async ()
   const q = journal(), plans = await q.start(8, 9)
   await q.observe(() => report(plans))
   await q.observe(undefined, [q.ask(6, '6', 'S1'), q.ask(7, '7', 'S1')])
+  for (const members of ['x', 0]) await q.observe(() => ({ ...report(plans), admissions: [{ ...plans[0], members }, plans[1]] } as unknown as LandingRead))
   const later = (await q.plans()).values().toArray().slice(2), rename = (text: string) => text.replaceAll('"S', '"Q').replaceAll('"base":"base"', '"base":"S1"').replaceAll('"parent":"base"', '"parent":"S1"').replaceAll('"Q1","policyRev', '"S1","policyRev')
   assert.deepEqual(brief(await q.observe(() => JSON.parse(rename(JSON.stringify(report(later)))))), ['8 landed', '9 landed', '6 landed', '7 landed'])
 })

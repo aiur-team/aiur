@@ -153,6 +153,10 @@ function joinedGroup(plan: Submission, result: Commit, mappings: Mapping[], admi
     rows.every(m => same(m.test.route, route) && passed(m.test.request, result, m) && same(m.association.members, members))
 }
 
+/** A check that has not finished, or ended without a verdict. It is not green, and it says nothing against its commit. @internal */
+export const undecided = (result?: string) =>
+  ['queued', 'pending', 'in_progress', 'running', 'waiting', 'requested', 'cancelled', 'skipped', 'neutral'].includes(result!)
+
 /** Do two reports put the same two entries in opposite order? A shorter or incomplete list is no contradiction. @internal */
 export function reordered(a: readonly string[], b: readonly string[]) {
   const places = a.filter(entry => b.includes(entry)).map(entry => b.indexOf(entry))
@@ -166,7 +170,7 @@ const about = (plan: Target & { base: string }, x?: Mapping['association']) =>
 /**
  * List what a report says about a group with one commit per pull request, also if the report is incomplete or contradicts itself.
  * @returns `names` has each commit with a PR that it names. `against` has each check that speaks against its own request and commit.
- * A missing result does not. `path` has the commits from the base. `orders` has every order of queue entries, and none for a shared landing. Its own rules decide.
+ * A missing or undecided result does not. `open` has each commit with a check that is not green, and `bare` each PR that is named without any check. `path` has the commits from the base. `orders` has every order of queue entries, and none for a shared landing. Its own rules decide.
  * @internal
  */
 export function readFacts(plan: Submission, { history, mappings, admissions }: LandingRead) {
@@ -176,10 +180,12 @@ export function readFacts(plan: Submission, { history, mappings, admissions }: L
   const names = rows.flatMap(({ association: { commit, members } }) => members.filter(member).map(({ pr }) => ({ commit, pr })))
   const against = rows.flatMap(m => {
     const { request, result } = m.test ?? {}, { commit } = m.association, row = path[place(m)]
-    if (!text(result) || (result === 'success' && !request) || (row ? request && passed(request, row, m) : result === 'success')) return []
+    if (!text(result) || undecided(result) || (result === 'success' && !request) || (row ? request && passed(request, row, m) : result === 'success')) return []
     return [{ commit, result: result === 'success' ? 'unverified' : result! }]
   })
-  if (rows.some(m => place(m) === 0 && m.association.members.length > 1)) return { names, against, path: path.map(row => row.commit), orders: [] }
+  const open = [...new Set(rows.filter(({ test }) => test && test.result !== 'success').map(m => m.association.commit))]
+  const bare = names.map(({ pr }) => pr).filter(pr => !rows.some(m => m.test && m.association.members.some(a => a?.pr === pr)))
+  if (rows.some(m => place(m) === 0 && m.association.members.length > 1)) return { names, against, open, bare, path: path.map(row => row.commit), orders: [] }
 
   const ours = (a?: Submission) => a?.provider === plan.provider && a.generation === plan.generation && text(a.entry)
   const checks = rows.filter(m => place(m) >= 0 && ours(m.test?.request)).sort((a, b) => place(a) - place(b))
@@ -189,9 +195,9 @@ export function readFacts(plan: Submission, { history, mappings, admissions }: L
   const lists = checks.map(({ test: { route } }) => route?.kind === 'group' && Array.isArray(route.entries) ? route.entries : [])
   // Before one of them has landed, the queue can still change its order.
   const group = Array.isArray(admissions) ? admissions.filter(ours) : []
-  const listed = names.some(({ pr }) => group.some(a => a.members?.some((m: Member) => m?.pr === pr))) ? group.map(a => a.entry!) : []
+  const listed = names.some(({ pr }) => group.some(a => Array.isArray(a.members) && a.members.some((m: Member) => m?.pr === pr))) ? group.map(a => a.entry!) : []
   const orders = [listed, [...new Set(single.map(m => m.test.request.entry!))], ...lists].map(order => order.filter(text))
-  return { names, against, path: path.map(row => row.commit), orders: orders.filter(order => order.length > 1) }
+  return { names, against, open, bare, path: path.map(row => row.commit), orders: orders.filter(order => order.length > 1) }
 }
 
 /**
@@ -211,7 +217,8 @@ export function readChain(plan: Submission, read: LandingRead) {
   let open = !disputed, after: string | undefined
   return admissions.map((request, i) => {
     const { pr } = members[i], result = path[i], at = mappings.filter((m: Mapping) => result && m?.association?.commit === result.commit)
-    const own = names.every(name => name.pr !== pr || name.commit === result?.commit) && at.length > 0 && at.every((m: Mapping) => {
+    // A report that also proves the exit of this member contradicts itself.
+    const own = !exitReceipt(request, read) && names.every(name => name.pr !== pr || name.commit === result?.commit) && at.length > 0 && at.every((m: Mapping) => {
       const { test, association } = m
       return linked(plan, result, association) && passed(request, result, m) && test.route.kind === 'group' && text(test.route.sha) &&
         same(test.members, members.slice(0, i + 1)) && same(test.route.entries, entries.slice(0, i + 1)) &&

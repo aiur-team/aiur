@@ -1,6 +1,6 @@
 import { isDeepStrictEqual as same } from 'node:util'
 import { enqueueReviewed, type ProtectedQueue, type QueueJournal, type ReviewRequest } from './enqueue.ts'
-import { confirmLanding, laterHeads, observedHeads, readChain, readFacts, reordered, type LandingRead, type Submission } from './observe-landing.ts'
+import { confirmLanding, laterHeads, observedHeads, readChain, readFacts, reordered, undecided, type LandingRead, type Submission } from './observe-landing.ts'
 
 type Observation = QueueJournal extends Map<string, infer Row> ? Row : never
 type Queued = Extract<Observation, { kind: 'queued' }>
@@ -10,9 +10,9 @@ type Claim = { commit: string, keys: readonly string[], members: Submission['mem
 type Association = { commit: string, members: Submission['members'] }
 type Against = { commit: string, result: string }
 type Order = readonly string[] // Queue entries
-// What one report said. A result without a key speaks against its commit, whoever it names. `proven` needs every earlier member and a reader in the group.
+// What one report said. A result without a key speaks against its commit, whoever it names.
 type Fact = { order: Order } | { base: string, path: readonly string[] } | { key: string, commit: string } | { commit: string, result: string } |
-  { key: string, check: NonNullable<Resolution['check']>, proven: boolean }
+  { key: string, check: NonNullable<Resolution['check']> }
 type Contest = { claims: readonly Claim[], associatedAt?: string, reserved?: Submission['members'], orders?: readonly Order[], results?: readonly Against[], after?: string }
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
@@ -248,31 +248,55 @@ function savedGroup(operations: QueueRecord['operations'], original: Submission,
   if (group.has(original.key)) return group
 }
 
-// Credit each member from the saved facts, like every doubt. So neither a reader that has settled since nor a restart can lose a report.
-function settleChains(operations: QueueRecord['operations'], contested: ReadonlyMap<string, Contest>) {
-  const steps = Map.groupBy([...operations.values()].flatMap(row => (row.heard ?? []).flatMap(fact => 'check' in fact ? [fact] : [])), ({ key }) => key)
-  for (const [key, facts] of steps) {
-    const row = operations.get(key)
-    if (row?.observation.kind !== 'queued') continue
-    const prior = resolution(row), proof = facts.find(({ proven }) => proven)?.check
-    if (prior && prior.kind !== 'uncertain') continue
-    const request = submission(row.observation), base = { request, target: request.branch }
+// Judge the listed members against this record. An admission that it does not hold, or only in another version, stops the proof at its place.
+function stepsOf(operations: QueueRecord['operations'], { original, read }: Pick<Seen, 'original' | 'read'>, held?: Held) {
+  let after: string | undefined
+  return (readChain(original, read) ?? []).flatMap(({ request, check, proven }) => {
+    const row = operations.get(request.key)
+    if (row?.observation.kind !== 'queued' || !same(submission(row.observation), request) || held?.(request, check.commit)) after ??= request.key
+    return after === request.key ? [] : [{ key: request.key, proven: proven && !after, check: { ...check, ...(after && { after }) } }]
+  })
+}
+
+// Find each request that one of this caller's own reads does not show green, at the commit that would credit it or at one that names it.
+// A missing check counts only in a report that also names or lists the request it was read for. Any other report can name what landed before.
+function holds(seen: readonly Seen[]) {
+  const reads = seen.flatMap(({ original, read }) => {
+    const facts = readFacts(original, read)
+    const member = facts?.names.some(({ pr }) => original.members.some(m => m.pr === pr)) || (Array.isArray(read.admissions) && read.admissions.some(a => same(a, original)))
+    return facts ? [{ ...facts, original, bare: member ? facts.bare : [] }] : []
+  })
+  return (plan: Submission, commit?: string) => reads.some(({ original, names, open, bare }) => targetOf(original) === targetOf(plan) &&
+    (open.includes(commit!) || (original.base === plan.base && names.some(name => plan.members.some(m => m.pr === name.pr) && (open.includes(name.commit) || bare.includes(name.pr))))))
+}
+type Held = ReturnType<typeof holds>
+
+// Settle each member that one of this caller's own reads proves, also if that reader has settled in the same pass.
+// A report that only the record holds shows its check and credits nothing.
+function settleChains(operations: QueueRecord['operations'], contested: ReadonlyMap<string, Contest>, seen: readonly Seen[], held: Held) {
+  const proofs = new Map(seen.flatMap(item => stepsOf(operations, item, held)).filter(step => step.proven).map(({ key, check }) => [key, check]))
+  const heard = Map.groupBy([...operations.values()].flatMap(row => (row.heard ?? []).flatMap(fact => 'check' in fact ? [fact] : [])), ({ key }) => key)
+  for (const [key, facts] of heard) {
+    const row = operations.get(key), prior = row && resolution(row)
+    if (row?.observation.kind !== 'queued' || (prior && prior.kind !== 'uncertain')) continue
+    const request = submission(row.observation), base = { request, target: request.branch }, proof = proofs.get(key)
     if (proof?.commit && !contested.has(key)) row.settlement = { ...base, kind: 'landed', commit: proof.commit, verifiedMembers: request.members, unresolved: [], check: proof }
     else {
-      const check = worst(facts.map(fact => fact.check))
+      const check = worst(facts.map(fact => fact.check), held(request))
       row.settlement = { ...base, kind: 'uncertain', verifiedMembers: [], unresolved: request.members, check,
         ...(check.commit && { observed: { commit: check.commit, members: request.members } }) }
     }
   }
 }
 
-// An empty result never hides a failed one.
-function worst(checks: readonly NonNullable<Resolution['check']>[]) {
-  const rank = ({ result }: { result: string }) => ['missing', 'success', 'unverified'].indexOf(result)
-  return unique(checks).sort((a, b) => (rank(a) < 0 ? -1 : 3 - rank(a)) - (rank(b) < 0 ? -1 : 3 - rank(b)))[0]
+// A failed or unfit check is never hidden, nor one that holds this pass. Otherwise show the furthest one: a success, then an undecided check, then none.
+function worst(checks: readonly NonNullable<Resolution['check']>[], held: boolean) {
+  const rank = ({ result, after }: NonNullable<Resolution['check']>) => result === 'success' ? after ? 3 : 2
+    : !undecided(result) && result !== 'missing' ? 0 : held ? 1 : result === 'missing' ? 5 : 4
+  return unique(checks).sort((a, b) => rank(a) - rank(b))[0]
 }
 
-function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead, admissions: readonly Submission[]) {
+function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead, admissions: readonly Submission[], held: Held) {
   const group = savedGroup(operations, original, admissions)
   if (!group) return
   const current = group.get(original.key)!
@@ -292,7 +316,7 @@ function settleGroup(operations: QueueRecord['operations'], original: Submission
     const prior = resolution(sibling)
     if (prior?.kind === 'left') return
     const result = confirmLanding(item, read, prior)
-    if (result.kind !== 'landed' || result.commit !== read.history?.path?.[0]?.commit) return
+    if (result.kind !== 'landed' || result.commit !== read.history?.path?.[0]?.commit || held(item, result.commit)) return
     updates.set(sibling, result)
   }
   for (const [row, result] of updates) row.settlement = result
@@ -386,14 +410,8 @@ function rememberFacts(operations: QueueRecord['operations'], original: Submissi
   // No member of a group stands further from the base than the group is long. Keep a name further out with its path too.
   const named = facts.path.findLastIndex(commit => facts.names.some(name => name.commit === commit && known.some(({ intent }) => intent.members.some(m => m.pr === name.pr))))
   const path = facts.path.slice(0, Math.max(known.length, named + 1, Array.isArray(read.admissions) ? read.admissions.length : 0))
-  // Only a reader in the group credits it. An admission that this record does not hold stops the credit at its place.
-  let after: string | undefined
-  const steps = (readChain(original, read) ?? []).flatMap(({ request, check, proven }) => {
-    if (!known.some(item => same(submission(item), request))) after ??= request.key
-    return after === request.key ? [] : [{ key: request.key, proven: proven && !after, check: { ...check, ...(after && { after }) } }]
-  })
   const said: Fact[] = [
-    ...steps,
+    ...stepsOf(operations, { original, read }).map(({ key, check }) => ({ key, check })),
     ...(path.length > 1 || (path.length && !firsts(row).includes(path[0])) ? [{ base: original.base, path }] : []),
     ...facts.orders.map(order => ({ order })),
     ...facts.names.flatMap(({ commit, pr }) => known.filter(({ key, intent }) => intent.members.some(m => m.pr === pr) && !kept(key, commit)).map(({ key }) => ({ key, commit }))),
@@ -419,17 +437,18 @@ function rememberExit(operations: QueueRecord['operations'], row: Operation, { o
   if (result.kind === 'left') row.departure = result
 }
 
-function credit(operations: QueueRecord['operations'], current: Operation, { original, read }: Seen, contested: ReadonlyMap<string, Contest>) {
+function credit(operations: QueueRecord['operations'], current: Operation, { original, read }: Seen, contested: ReadonlyMap<string, Contest>, held: Held) {
   const { admissions } = read, chain = readChain(original, read)
   // Its members are credited from the saved facts.
   if (chain) return
   if (contested.has(original.key)) return
   if (admissions !== undefined) {
     if (!Array.isArray(admissions)) return
-    if (admissions.length > 1) return settleGroup(operations, original, read, admissions)
+    if (admissions.length > 1) return settleGroup(operations, original, read, admissions, held)
     if (admissions.length === 1 && !same(admissions[0], original)) return
   }
   const result = confirmLanding(original, read, resolution(current))
+  if ('commit' in result && held(original, result.commit)) return
   if (result.kind !== 'left' || !current.associatedAt) current.settlement = result
 }
 
@@ -465,10 +484,10 @@ function settle(store: QueueStore, provider: string, seen: readonly Seen[], pass
         delete row.departure
       } else row.passed = true
     }
-    const contested = contests(operations)
-    settleChains(operations, contested)
+    const contested = contests(operations), held = holds(seen)
+    settleChains(operations, contested, seen, held)
     for (const { item, row } of current)
-      if (!settled(row)) credit(operations, row, item, contested)
+      if (!settled(row)) credit(operations, row, item, contested, held)
   })
 }
 
