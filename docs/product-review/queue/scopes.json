@@ -388,7 +388,7 @@
       "10724": 10742,
       "10738": 10766
     },
-    "ownerAction": "Original author of #10804 and independent reader. Retain the current-pass boundary. No change to continuation."
+    "ownerAction": "First-pass repair returned and landed. No further assignment here. Preserve the remaining #10488 checks and the pause on #10797."
   },
   "10764": {
     "files": [
