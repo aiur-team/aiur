@@ -231,6 +231,68 @@ test('another reader for the same head is no silent second review', t => {
   assert.deepEqual([fresh.status, fresh.revision, fresh.answer], ['opened', 2, null])
 })
 
+test('a lost answer is still current for its reader after the grant was renewed, and only a new answer needs the new grant', t => {
+  const { restart } = start(t), desk = restart(), renewed = { ...back, grant: 'G2' }
+  desk.show()
+  desk.lose = true
+  assert.deepEqual(desk.answer(), { hold: 'uncertain' })
+  desk.push(renewed)
+  // Reader and lead must see the same: this answer counts.
+  for (const checked of [back, renewed]) {
+    const retry = restart().answer('accept', 'k1', 'reader', checked)
+    assert.ok('receipt' in retry)
+    assert.deepEqual([retry.revision, retry.current], [1, true], checked.grant)
+  }
+  assert.deepEqual(plain(desk.show('second', renewed)), { status: 'recovered', ...accepted, next: { check: 'result', overdue: false } })
+  // Anything else that changed beside the grant ends it.
+  for (const field of ['project', 'ticket', 'generation', 'claim', 'pull', 'base', 'head', 'audience', 'reader']) {
+    desk.push({ ...renewed, [field]: 'changed' })
+    const retry = desk.answer()
+    assert.ok('receipt' in retry)
+    assert.deepEqual([retry.revision, retry.current], [1, false], field)
+  }
+  const other = start(t).restart()
+  other.show()
+  other.push(renewed)
+  assert.deepEqual(other.answer(), { hold: 'stale grant' })
+  assert.ok('receipt' in other.answer('accept', 'k1', 'reader', renewed))
+})
+
+test('an unknown time of the grant or the clock opens and answers nothing', t => {
+  for (const until of [NaN, undefined, '90']) {
+    const desk = start(t).restart(), unknown = () => desk.edit(state => { state.grantUntilMs = until as number })
+    unknown()
+    assert.deepEqual(desk.open(), { hold: 'expired grant' })
+    desk.edit(state => { state.grantUntilMs = 90 })
+    desk.show()
+    unknown()
+    assert.deepEqual(desk.answer(), { hold: 'expired grant' })
+    assert.equal(desk.show().grant, 'expired')
+    desk.ms = NaN
+    assert.deepEqual([desk.open(), desk.answer()], [{ hold: 'unavailable' }, { hold: 'unavailable' }])
+    assert.deepEqual(desk.count(), one)
+  }
+})
+
+test('a declined invitation stays owed by its owner, and only a person can name another reader', t => {
+  const { restart } = start(t), desk = restart(), other = { ...back, reader: 'other', grant: 'G2' }
+  desk.show()
+  assert.ok('receipt' in desk.answer('decline'))
+  const declined = { ...waiting, answer: { choice: 'decline', inTime: 'unknown' } }
+  assert.deepEqual(plain(restart(25).show('second')), { status: 'recovered', ...declined, next: { check: 'another reader', overdue: true } })
+  for (const claim of ['5', '6']) {
+    desk.push({ ...other, claim })
+    assert.deepEqual(desk.open('second', { ...other, claim }), { hold: 'another reader' })
+  }
+  desk.push(back)
+  assert.deepEqual(plain(desk.show('second')), { status: 'recovered', ...declined, next: { check: 'another reader', overdue: false } })
+  assert.deepEqual(desk.count(), { ...one, answers: 1 })
+  // Under a new claim only the same reader can be asked again. The refusal stays in the history.
+  const claimed = { ...back, claim: '6' }
+  desk.push(claimed)
+  assert.deepEqual(plain(desk.show('second', claimed)), { status: 'opened', ...waiting, revision: 2, owner: 'second', next: { check: 'answer', overdue: false } })
+})
+
 test('a push ends the old check, keeps it as history, and an earlier head needs a fresh answer', t => {
   const { restart } = start(t), desk = restart(), first = desk.show()
   desk.lose = true

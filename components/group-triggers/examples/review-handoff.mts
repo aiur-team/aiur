@@ -37,7 +37,9 @@ export type HandoffView = {
  */
 export type HandoffHost = { transact<T>(project: string, run: (view: HandoffView) => T): T | 'forbidden' | 'unavailable' }
 
-/** One step that is owed for the newest opening. `overdue` follows the clock only, so it is also true if no reminder can reach the reader. */
+/**
+ * One step that is owed by `owner` for the newest opening. After a refusal a person must decide on `another reader`, and nobody is asked instead. `overdue` follows the clock only, so it is also true if no reminder can reach the reader.
+ */
 type Next = { check: 'answer' | 'result' | 'another reader', overdue: boolean }
 /** `reassign` means that the saved owner lost the right. An operator moves the case, and after an answer the Inbox cannot. */
 export type Handoff = {
@@ -60,7 +62,7 @@ function refuse(reason: string): never { throw new Refused(reason) }
 
 function decide<T extends object>(host: HandoffHost, project: string, run: (view: HandoffView) => T): T | Held {
   try {
-    const answer = host.transact(project, view => view.project === project ? run(view) : refuse('unavailable'))
+    const answer = host.transact(project, view => view.project === project && time(view.nowMs) ? run(view) : refuse('unavailable'))
     return typeof answer === 'string' ? { hold: answer } : answer
   } catch (error) { return { hold: error instanceof Refused ? error.message : 'uncertain' } }
 }
@@ -78,6 +80,9 @@ function stale(checked: CheckedReturn, { current }: HandoffView) {
   const other = fields.find(field => checked[field] !== current[field])
   return other && 'stale ' + other
 }
+
+/** An unknown time is no permission. */
+const granted = ({ nowMs, grantUntilMs }: HandoffView) => time(grantUntilMs) && nowMs < grantUntilMs
 
 const authority = ({ project, requests, actor, nowMs }: HandoffView) => ({ project,
   transact: <T,>(_: string, run: (requests: Project, actor: string, now: number, signer: { kind: 'user', id: string }) => T) => run(requests, actor, nowMs, { kind: 'user', id: actor }) })
@@ -113,7 +118,7 @@ export function openHandoff(host: HandoffHost, checked: CheckedReturn, dueMs: nu
   const back = structuredClone(checked)
   if (!fields.every(field => text(back[field])) || !time(dueMs)) return { hold: 'invalid' }
   return decide(host, back.project, view => {
-    const { actor, nowMs, followUps, routes } = view, { id, step, evidence } = work(back), grant = nowMs < view.grantUntilMs ? 'current' : 'expired'
+    const { actor, nowMs, followUps, routes } = view, { id, step, evidence } = work(back), grant = granted(view) ? 'current' : 'expired'
     if (view.mayLead(actor) !== true) refuse('forbidden')
     const old = stale(back, view)
     if (old) refuse(old)
@@ -165,7 +170,7 @@ export type Answered = { revision: number, choice: string, receipt: string, curr
 
 /**
  * Save the reader's explicit answer. The return is checked again in the lock that saves it.
- * @param answer - Repeat the same choice and key after a lost reply. That shows the saved answer, also after a push.
+ * @param answer - Repeat the same choice and key after a lost reply. That shows the saved answer before any check for a new one, also after a push.
  */
 export function answerHandoff(host: HandoffHost, checked: CheckedReturn, answer: { choice: 'accept' | 'decline', key: string }): Answered | Held {
   const back = structuredClone(checked), { choice, key } = answer
@@ -175,12 +180,14 @@ export function answerHandoff(host: HandoffHost, checked: CheckedReturn, answer:
     if (!found) refuse('unavailable')
     const { revision: last, evidenceHash } = found.question
     const old = stale(back, view) ?? (evidenceHash === evidence ? undefined : 'not opened')
+    // `openHandoff` keeps a saved answer after a renewed grant. Only a new answer needs the present one.
+    const counts = !!view.current && work(view.current).evidence === evidenceHash
     for (let revision = 1; revision <= last; revision++) {
       const row = request.read(authority(view), id, revision, { choice, key })
-      if (typeof row === 'object' && row.submission === 'matched') return { revision, choice, receipt: row.command!.receipt, current: revision === last && !old }
+      if (typeof row === 'object' && row.submission === 'matched') return { revision, choice, receipt: row.command!.receipt, current: revision === last && counts }
     }
     if (old) refuse(old)
-    if (view.nowMs >= view.grantUntilMs) refuse('expired grant')
+    if (!granted(view)) refuse('expired grant')
     const saved = answers.respond({ project: view.project, transact: (_, run) => run(view.requests, { kind: 'user', id: view.actor }) }, { request_id: id, revision: last, choice, key })
     return typeof saved === 'string' ? refuse(saved) : { revision: last, choice, receipt: saved.receipt, current: true }
   })
