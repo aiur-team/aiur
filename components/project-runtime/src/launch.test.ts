@@ -185,6 +185,31 @@ test('accepted launch loses its reply, then a caller after reload reconciles onl
   assert.equal(starts.length, 1)
 })
 
+test('a saved launch of another key, intent, host, project or instance is neither looked up nor disclosed', async t => {
+  const { ports, scope, starts, slots, stages } = machine(t, 2)
+  const first = await bindAttempt(scope(), task, ports)
+  const [own] = starts, find = ports.runner.find, before = stages.slice(), held = [...slots]
+  const looked: Launch[] = []
+  // The foreign worker reports an exact stop, so a wrong match would also free its slot.
+  ports.runner.lookup = async job => { looked.push(job); return { attempt: job.attempt, grant: job.grant, status: 'stopped' } }
+  for (const change of [
+    { intent: { ...own.intent, key: 'other' } }, { intent: { ...own.intent, intentDigest: 'other' } },
+    { host: 'other' }, { project: 'B' }, { instance: 'other' },
+  ]) {
+    ports.runner.find = () => ({ ...own, ...change })
+    assert.equal(await bindAttempt(scope(), task, ports), 'conflict', JSON.stringify(change))
+  }
+  assert.deepEqual(looked, [])
+  assert.deepEqual([...slots], held)
+  // A later generation of the same instance still recovers the exact launch.
+  ports.runner.find = intent => ({ ...find(intent)!, generation: '2' })
+  assert.deepEqual(await bindAttempt(scope(), task, ports), { ...first as object, kind: 'stopped' })
+  assert.equal(looked.length, 1)
+  assert.equal(slots.size, 0)
+  assert.deepEqual(stages, before)
+  assert.equal(starts.length, 1)
+})
+
 test('only an exact stop can free a slot, even when one child is partitioned during a strict hold', async t => {
   const { ports, scope, b, starts, slots, stages, facts } = machine(t, 2)
   const sibling = { ...task, key: 'd2' }
