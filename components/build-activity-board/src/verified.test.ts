@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { fixture } from '../fixtures/planning.ts'
+import { planningInput, projectPlanning, type PlanningRead } from './planning.ts'
+import { verifiedPlanning } from './verified.ts'
+
+/** Say nothing about the start of these tickets. The tracker then reads an open one as Open. */
+function withoutStarts(read: PlanningRead, launch: unknown, ids?: string[]) {
+  const copy = structuredClone(read)
+  for (const member of copy.current!.members) {
+    const row = copy.tracker.data.find(row => row.ref === member.ref)!
+    if (row.lifecycle === 'Done' || (ids && !ids.includes(member.id))) continue
+    Object.assign(row, { lifecycle: 'Open', values: { ...row.values, launch } })
+    Object.assign(copy.activity.data.tickets.find(ticket => ticket.id === member.id)!, { lifecycle: 'Open' })
+  }
+  return copy
+}
+
+test('verified planning stays readable with unknown activity, and no board accepts it', async () => {
+  const a = await fixture(), known = verifiedPlanning(a)
+  assert.ok(known.kind === 'planning')
+  for (const launch of ['unknown', 'uncertain']) for (const ids of [['2'], undefined]) {
+    const read = withoutStarts(a, launch, ids), answer = verifiedPlanning(read)
+    assert.ok(answer.kind === 'planning')
+    assert.equal(answer.unknownActivity, ids?.length ?? 6)
+    assert.equal(answer.tickets.length, known.tickets.length)
+    for (const row of answer.tickets) {
+      const unknown = !row.closed && (!ids || ids.includes(row.identity.id))
+      // Rank, holds, dependencies and every other ticket are exactly as before.
+      assert.deepEqual(row, { ...known.tickets.find(item => item.identity.id === row.identity.id)!, ...(unknown && { activity: 'unknown', ready: null }) })
+    }
+    assert.doesNotMatch(JSON.stringify(answer), /secret-|admitted-|Not for export/)
+    // The present views read only these two, and both still give nothing.
+    assert.deepEqual(projectPlanning(read), { kind: 'unavailable' })
+    assert.deepEqual(planningInput(read).snapshots, [])
+  }
+})
+
+test('with complete starts both readings agree, and every other gap closes verified planning too', async () => {
+  const a = await fixture(), answer = verifiedPlanning(a), board = projectPlanning(a)
+  assert.ok(answer.kind === 'planning' && board.kind === 'ready')
+  assert.equal(answer.unknownActivity, 0)
+  const rows = Object.values(board.sections).flat()
+  for (const row of answer.tickets) {
+    const shown = rows.find(item => item.id === row.identity.id)!
+    assert.deepEqual([row.position, row.queueHeld, row.dependency, row.dependsOn, row.activity, row.closed?.end, row.ready],
+      [shown.qpos, shown.queueHeld === true, shown.dependency, shown.deps, { now: 'active', hist: null, plan: 'none', nq: 'none' }[shown.sec], shown.end,
+        shown.sec === 'plan' || shown.sec === 'nq' ? shown.pickup : null])
+  }
+  assert.deepEqual(verifiedPlanning({ ...a, control: { ...a.current, state: { scope: { lane: 'docs' } } } }), answer)
+  const read = withoutStarts(a, 'unknown')
+  for (const part of ['activity', 'tracker', 'order', 'queue'] as const)
+    for (const change of [{ grant: 'old' }, { coverage: 'partial' }, { observedMs: a.asOfMs - a.maxAgeMs - 1 },
+      { observedMs: a.asOfMs + 1 }])
+      assert.deepEqual(verifiedPlanning({ ...read, [part]: { ...read[part], ...change } }), { kind: 'unavailable' })
+  for (const launch of ['started', undefined]) assert.deepEqual(verifiedPlanning(withoutStarts(a, launch)), { kind: 'unavailable' })
+  // A reopened ticket is another one, also if nobody can say whether the old one had a worker.
+  for (const change of ['tracker', 'pin'] as const) {
+    const reopened = structuredClone(read)
+    if (change === 'pin') reopened.current!.members[1].generation = 'reopened'
+    else reopened.tracker.data[1].generation = 'reopened'
+    assert.deepEqual(verifiedPlanning(reopened), { kind: 'unavailable' }, change)
+  }
+  const claimed = structuredClone(a)
+  claimed.tracker.data.find(row => row.lifecycle === 'Active')!.values.launch = 'unknown'
+  assert.deepEqual([verifiedPlanning(claimed), verifiedPlanning({ ...a, current: null })], [{ kind: 'unavailable' }, { kind: 'unavailable' }])
+})
