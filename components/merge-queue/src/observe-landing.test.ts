@@ -517,6 +517,14 @@ test('a held member names the first earlier one that holds it', () => {
     { commit: 'S0', result: 'success' }, { commit: 'S1', result: 'failure' }, { commit: 'S2', result: 'success', after: 'K1' }])
 })
 
+test('a direct caller keeps a saved exit when a later list still names that member', () => {
+  const group = chained(2), plan = group.admissions[1], short = { ...group.history, path: group.history.path.slice(0, 1), tip: 'S0' }
+  const left = confirmLanding(plan, { history: short, mappings: [], exit: { request: plan, tip: 'S0', complete: true, active: [], open: true,
+    removedWithoutLanding: true, reason: 'removed' } })
+  assert.equal(left.kind, 'left')
+  assert.deepEqual(confirmLanding(plan, { ...group, history: short, mappings: group.mappings.slice(0, 1) }, left), left)
+})
+
 test('a report without a result is incomplete, and a later green one can still prove the member', async () => {
   const q = journal(), plans = await q.start(8, 9)
   assert.deepEqual(await q.observe(() => report(plans, x => { x.mappings[1].test.result = '' })), ['8 landed S0 success', '9 queued missing'])
