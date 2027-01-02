@@ -2,7 +2,9 @@
 
 **January 1, 2027 · Design review** · [V1 at 383e2f9f](https://github.com/aiur-team/aiur/blob/383e2f9fda8e382c58abc36acb3d7fb35ffadf5b/V1.md) · [Voice guide](VOICE.md) · [What ran](2027-01-01-v1-integration.md) · [Review decisions](2027-01-01-v1-prs.md) · [Shared order](queue/README.md)
 
-**The first improvement I would make is to give an outcome a dependable owner between sessions.** The factory can already assign work and remember that it is unfinished. A person still has to discover who should act next, get their attention and tell whether they accepted. A returned draft illustrates the cost. The return can pass every check that Donate owns while no reviewer has been asked.
+**Seven goals are substantially covered, six have narrower guarantees, and two would expand V1.** The two new commitments are automatic VM and GPU provisioning and inviting a coworker into an active private session with clear control over what they can see or steer. Of the six partial goals, make the owner and the next decision recoverable first.
+
+The factory can already assign work and remember that it is unfinished. A person still has to discover who should act next, get their attention and tell whether they accepted. A returned draft illustrates the cost. The return can pass every check that Donate owns while no reviewer has been asked.
 
 For Monday I would keep the shared queue and existing components. Prove that one person can ask for a game change, leave, and return to a playable result or one clear decision. Show who owns the next action, what they received and when an unanswered request will be checked. A second agent should be able to recover that answer after a restart. Count every manual relay.
 
@@ -35,6 +37,24 @@ For Monday I would keep the shared queue and existing components. Prove that one
 3. **Carry forward a small, correctable handoff.** Keep the goal, current owner, accepted decisions, remaining checks, source links and next wake in the existing project records. Let an agent propose a lesson with an example and an expiry condition. Reuse the existing guidance and skill owners. A future worker should be able to find the rule, explain it and disregard it when superseded.
 4. **Use the first shared session to test all three.** One coworker watches. The owner then allows one scoped correction. A second client sees the same decision and the attribution. Withdraw access, reconnect the original worker and complete the same task. A later worker sees only the approved lesson. Keep sensitive conversations private.
 5. **Defer new infrastructure until there is a measured bottleneck.** Select existing cloud profiles first. Record wait for capacity separately from wait for a reviewer, an owner decision or a missing input. Add provisioning only if the queue regularly contains eligible work that cannot start for lack of machines.
+
+## A read receipt can hide an unanswered request
+
+**January 2 follow-up on goals 2, 4, 5, 12 and 13.** Suppose a reviewer reads a request at minute five. The read deadline is minute ten. At minute fourteen the lead opens the conversation on another device. Who owns the next step?
+
+| What happened | The public message view | What the project lead needs to know |
+|---|---|---|
+| The reviewer read the message and gave no reply. | Read on time | The lead still owns follow-up. Show the next check. |
+| The reviewer accepted the exact request. | Read on time | Show who took it and which revision. The review is still outstanding. |
+| The reviewer gave conflicting answers. | Read on time | Keep the conflict visible. Reconcile the original request before reassigning anything. |
+
+In [18 local observations](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294496397) on landed V1, [the public receipt](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/message-delivery/receipts.ts#L210-L227) correctly answered a narrow question about message consumption. [Reconciliation](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/message-delivery/receipts.ts#L161-L175) could also distinguish a missing answer, an accepted task and a conflict. I reopened serialized records, varied the turn and recipient and reversed the arrival order. A late answer retained the missed deadline. The inputs, clock and saved records were simulated. No message or job was sent. This is separate from testing a real account switch.
+
+**What to reuse.** [The spec already separates acceptance from consumption](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROGRESS.md#L98-L107). The [existing review round](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/group-triggers/plan.ts#L19-L23) and [read-only assignment](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/group-scheduler/examples/team.mts#L86-L99) can identify a job. Message Delivery can record the accepted task. Keep the deadline to *read* with delivery and the follow-up for an unanswered *assignment* with the project lead.
+
+**Where the two readings differ.** [Claude suggested](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294475365) saving the reviewer’s acknowledgment in the Donate desk beside the return. A [count of advisory reviews](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/donate/feedback.mjs#L53-L80) cannot tell whether a reviewer answered for the current head or an earlier one. I agree on the missing evidence. I would have Donate supply the checked return, then keep one project review record for either kind of worker. It should bind the request, permitted reader, repository, PR, round, base and head to the answer. A different round can reuse both commits. A new login alone proves no transfer. A recorded answer cannot approve a change or show that the review finished.
+
+**Decision to discuss.** If the read is on time and the answer is late, who gets the next reminder? I recommend the lead responsible for the outcome. Route it to a successor after a handoff. Escalate repeated failures and changed commitments to the top level. Keep the draft outside [automatic review starts](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/REVIEW-CYCLE.md#L16-L23).
 
 ## One exercise to discuss
 
