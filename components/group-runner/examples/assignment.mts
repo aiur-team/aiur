@@ -106,8 +106,15 @@ function findGuides(base: string, names: readonly string[], checkout: Checkout) 
   if (!names.length) return found
   const files = checkout.guides(base).map(path => {
     const body = Buffer.from(checkout.committed(base, path)), header = /^---\n([\s\S]*?)\n---\n/.exec(body.toString())?.[1]
-    return { path, bytes: body.length, name: header?.match(/^name: (\S+)$/m)?.[1] }
+    return { path, bytes: body.length, sha256: sha(body), name: header?.match(/^name: (\S+)$/m)?.[1] }
   })
+  // Two files have this name on purpose. The short guide only points to the procedure, so neither may stand in for the other.
+  if (names.includes('aiur-verify')) {
+    const pair = [guidePath('aiur-verify'), procedure].map(path => ({ path, row: files.find(row => row.path === path && row.name === 'aiur-verify') }))
+    const missing = pair.filter(({ row }) => !row).map(({ path }) => path)
+    need(!missing.length, 'Guide aiur-verify needs two files with that name. Missing ' + missing.join(' and ') + '.')
+    need(pair[0].row?.sha256 !== pair[1].row?.sha256, 'Guide aiur-verify needs two different files. ' + pair.map(({ path }) => path).join(' and ') + ' are the same.')
+  }
   for (const name of names) {
     const rows = files.filter(row => row.name === name), own = rows.filter(row => row.path.startsWith('.agents/skills/'))
     const matches = own.length ? own : rows

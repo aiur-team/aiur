@@ -247,6 +247,38 @@ test('a guide that a role already has appears once, and every role may take a la
   }
 })
 
+test('naming Verify needs its short guide and the procedure, and no list keeps the earlier answer', () => {
+  const short = skill('verify'), [pointer, steps] = [short, procedure].map(path => readFileSync(join(root, path), 'utf8'))
+  const lost = (...gone: string[]) => {
+    const { committed, current, guides } = shelf({})
+    const read = (path: string) => { if (gone.includes(path)) throw Error('gone'); return current(path) }
+    return shelf({}, { committed: (at, path) => gone.includes(path) ? read(path) : committed(at, path), current: read, guides: at => guides(at).filter(path => !gone.includes(path)) })
+  }
+  const ask = (role: string, ports: Checkout, guides?: string[]) =>
+    prepareAssignment({ ...lead, role, languages: [], paths: [], tools: ['read'], ...(guides && { guides }) }, ports)
+  for (const role of ['lead', 'code']) {
+    for (const gone of [[short], [procedure], [short, procedure]]) {
+      const reason = 'Guide aiur-verify needs two files with that name. Missing ' + gone.join(' and ') + '.'
+      assert.deepEqual(ask(role, lost(...gone), ['aiur-verify']), { kind: 'refused', reason }, role)
+    }
+    // At the place of one file is the other one, or a file with another name.
+    for (const [files, reason] of [[{ [short]: steps }, /are the same/], [{ [procedure]: pointer }, /are the same/],
+      [{ [short]: guide('aiur-other') }, /Missing \.agents\/skills\/aiur-verify\/SKILL\.md\.$/], [{ [procedure]: guide('aiur-other') }, /Missing components\/verify\/SKILL\.md\.$/]] as const) {
+      const result = ask(role, shelf(files, { guides: () => [short, procedure] }), ['aiur-verify'])
+      assert.ok(result.kind === 'refused')
+      assert.match(result.reason, reason)
+    }
+    const whole = ask(role, shelf({}), ['aiur-verify'])
+    assert.ok(whole.kind === 'prepared')
+    for (const text of [pointer, steps]) assert.equal(whole.text.split(text.trimEnd()).length, 2)
+  }
+  // Without the list nobody looks for a name. A role that has Verify names the first file that it cannot read, and the others need none.
+  for (const gone of [short, procedure]) {
+    assert.deepEqual(ask('code', lost(gone)), { kind: 'refused', reason: 'Missing guide ' + gone + '.' })
+    assert.equal(ask('lead', lost(gone)).kind, 'prepared')
+  }
+})
+
 test('a name without exactly one guide, or with other bytes than its commit, gives no packet', () => {
   const body = guide('aiur-test-zebra')
   assert.equal(prepareAssignment({ ...lead, guides: ['aiur-test-zebra'] }, shelf({ [zebra]: body })).kind, 'prepared')
