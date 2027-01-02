@@ -17,14 +17,15 @@ type Issues = Inputs['issues']
 const root = 'repos/aiur-team/aiur/', openList = 'issues?state=open&sort=created&direction=asc', blockedBy = (number: number) => 'issues/' + number + '/dependencies/blocked_by'
 const page = (path: string, n = 1) => root + path + (path.includes('?') ? '&' : '?') + 'per_page=100&page=' + n
 const here = 'https://api.github.com/repos/aiur-team/aiur', other = 'https://api.github.com/repos/aiur-team/other'
-const v1 = '2027-01-02T00:00:00Z', v2 = '2027-01-02T00:00:09Z', noBlockers = { issue_dependencies_summary: { total_blocked_by: 0 } }
+const v1 = '2027-01-02T00:00:00Z', v2 = '2027-01-02T00:00:09Z', noBlockers = { issue_dependencies_summary: { total_blocked_by: 0, blocked_by: 0 } }
 
 type Row = { id: number, number: number, state: string, updated_at: string, repository_url: string, [field: string]: unknown }
 const row = (number: number, change: object = {}): Row => ({ id: 9000 + number, number, state: 'open', updated_at: v1, repository_url: here, ...change })
 const free = (number: number, change: object = {}) => row(number, { ...noBlockers, ...change })
 const pull = (number: number, change: object = {}) => free(number, { pull_request: { url: 'x' }, ...change })
 const upTo = (last: number, from = 1) => Array.from({ length: last - from + 1 }, (_, i) => from + i)
-const total = (total_blocked_by: unknown) => ({ issue_dependencies_summary: { total_blocked_by } })
+/** What GitHub states: all blockers, and how many of them are open. */
+const total = (total_blocked_by: unknown, blocked_by?: unknown) => ({ issue_dependencies_summary: { total_blocked_by, blocked_by } })
 
 /** GitHub with these open rows. It cuts the list into pages at the moment of each read. `on` changes it just before the read with that number. */
 function github(rows: Row[], blocked: Record<number, unknown> = {}, on: Record<number, () => unknown> = {}) {
@@ -100,7 +101,7 @@ test('an uncertain read leaves the page and the checkpoint as they are, and the 
 
 test('two pages with pull requests give every issue once, with its open and closed blockers', async () => {
   // The first page has 98 issues and 2 pull requests, so without these it would look like the last one.
-  const rows = [pull(1), ...upTo(99, 2).map(number => free(number)), pull(100), row(101, total(2)), pull(102), free(103, { updated_at: v2 })]
+  const rows = [pull(1), ...upTo(99, 2).map(number => free(number)), pull(100), row(101, total(2, 1)), pull(102), free(103, { updated_at: v2 })]
   const w = github(rows, { 101: [row(50), row(900, { state: 'closed' })] })
   assert.deepEqual(await readIssues(w.read), { complete: true, reads: 5, rows: [
     ...upTo(99, 2).map(number => ({ number, revision: v1, needs: [] })),
@@ -130,7 +131,8 @@ test('a list that moves between two pages or between its two reads is incomplete
     ['an old issue opens between two pages and repeats #100', { 2: w => w.rows.unshift(free(151)) }, notOnce, 151],
     ['an issue opens', { 4: w => w.rows.push(free(151)) }, moved, 151],
     ['a pull request changes', { 3: w => { w.rows[3] = pull(4, { updated_at: v2 }) } }, moved, 150],
-    ['an issue gets its first blocker', { 3: w => { w.rows[6] = row(7, total(1)) } }, moved, 150],
+    ['an issue turns into a pull request with the same version', { 3: w => { w.rows[6] = pull(7) } }, moved, 150],
+    ['an issue gets its first blocker, a closed one', { 3: w => { w.rows[6] = row(7, total(1, 0)) } }, moved, 150],
   ]
   for (const [name, on, reason, count] of cases) await t.test(name, async () => {
     const w = github(rows())
@@ -138,7 +140,7 @@ test('a list that moves between two pages or between its two reads is incomplete
     await incomplete(w, reason)
     assert.equal(w.rows.length, count)
     w.on = {}
-    if (name === 'an issue gets its first blocker') w.rows[6] = free(7)
+    if (name === 'an issue gets its first blocker, a closed one') w.rows[6] = free(7)
     const again = await readIssues(w.read)
     assert.equal(again.complete, true)
     assert.deepEqual(again.rows.map(({ number }) => number).sort((a, b) => a - b), w.rows.filter(row => !row.pull_request).map(({ number }) => number).sort((a, b) => a - b))
@@ -175,11 +177,13 @@ test('a row that is repeated, closed, unreadable or from another repository make
     [free(2, { state: 'closed' }), bad], [free(2, { repository_url: other }), bad], [free(2, { repository_url: undefined }), bad], [free(2, { updated_at: null }), bad], [free(2, { updated_at: '' }), bad],
     [free(2, { number: '2' }), bad], [free(2, { id: undefined }), bad], [pull(2, { repository_url: other }), bad],
     [row(2, total(-1)), 'a number of blockers is not readable'], [row(2, total('0')), 'a number of blockers is not readable'],
+    [row(2, total(0, -1)), 'a number of blockers is not readable'], [row(2, total(undefined, '0')), 'a number of blockers is not readable'],
+    [row(2, total(0, 1)), 'the numbers of blockers contradict each other'], [row(2, total(2, 3)), 'the numbers of blockers contradict each other'],
   ] as [Row, string][]) await incomplete(github([free(1), second]), reason, 1)
 })
 
 test('only a stated zero saves the read of the blockers', async () => {
-  const unknown = [{}, { issue_dependencies_summary: null }, { issue_dependencies_summary: {} }, total(null), total(undefined), { issue_dependencies_summary: { blocked_by: 0 } }]
+  const unknown = [{}, { issue_dependencies_summary: null }, { issue_dependencies_summary: {} }, total(null), total(undefined), total(undefined, 1)]
   for (const change of unknown) {
     const w = github([free(1), row(2, change)], { 2: [row(1)] })
     assert.deepEqual(await readIssues(w.read), { complete: true, reads: 3, rows: [{ number: 1, revision: v1, needs: [] }, { number: 2, revision: v1, needs: [{ number: 1, open: true }] }] })
@@ -199,11 +203,15 @@ test('blockers are read to the last page, and doubtful ones make the answer inco
   const closed = (n: number, change: object = {}) => row(n, { state: 'closed', ...change })
   for (const [said, found, reason] of [
     [total(2), [closed(8)], number], [total(1), [], number], [total(1), [closed(8), closed(9)], number], [total(101), many.slice(0, 100), number],
+    [total(1, 1), [closed(8)], number], [total(1, 0), [row(2)], number], [total(undefined, 0), [row(2)], number],
     [{}, [closed(8), closed(8, { id: 5 })], number], [{}, [closed(8), closed(8)], notOnce], [{}, null, notOnce],
     [{}, [row(8)], differ], [{}, [closed(2)], differ],
     [{}, [closed(8, { state: undefined })], bad], [{}, [closed(8, { number: undefined })], bad],
     [{}, [closed(8, { repository_url: other })], 'a blocker is in another repository'], [{}, [row(2, { repository_url: other })], 'a blocker is in another repository'],
   ] as [object, unknown, string][]) await incomplete(github([row(1, said), free(2)], { 1: found }), reason, 2 + Number(Array.isArray(found) && found.length === 100))
+  // #3 closes after the first list, and only the stated number of open blockers shows it.
+  const w: World = github([free(3), row(5, total(1, 1))], { 5: [row(3)] }, { 3: () => { w.rows[1] = row(5, total(1, 0)) } })
+  await incomplete(w, moved, 3)
 })
 
 test('a planning page goes out only if its second complete read is equal, and both readers of the order see a new issue held', async () => {
