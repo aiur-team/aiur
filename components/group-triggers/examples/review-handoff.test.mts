@@ -649,6 +649,28 @@ test('a refusal by Workflow is the step of the lead before an answer and after a
   assert.deepEqual(desk.show().next, next)
 })
 
+test('a refusal that is gone leaves the same invitation, its due time and its answer', t => {
+  const desk = start(t).restart(), { opening } = desk.show()
+  askPainter(desk)
+  desk.ms = 25
+  const painter = look(desk, 'painter')
+  assert.equal(painter.rows.length, 1)
+  for (const check of ['answer', 'result']) {
+    if (check === 'result') desk.answer()
+    const before = look(desk, 'reader'), single = desk.show()
+    assert.deepEqual(steps(before), [['pending', check]])
+    desk.evidence = { refused: { opening, reason: 'reviewed' } }
+    assert.deepEqual([steps(look(desk, 'first')), look(desk, 'reader').owed.items], [[['pending', 'refusal']], []], check)
+    assert.deepEqual(look(desk, 'painter'), painter, 'an unrelated question stays the same')
+    desk.evidence = {}
+    // A later due time in the next look does not count either.
+    assert.deepEqual(desk.show('second', back, 77), single, check)
+    assert.deepEqual(look(desk, 'reader'), before, check)
+    assert.deepEqual([single.opening, single.dueMs, single.answer?.choice], [opening, 20, check === 'result' ? 'accept' : undefined])
+  }
+  assert.deepEqual(look(desk, 'painter'), painter)
+})
+
 test('a step of the lead is never shown to somebody without that right', t => {
   const desk = start(t).restart()
   desk.show()
