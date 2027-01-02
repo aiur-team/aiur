@@ -19,7 +19,7 @@ import { coverLater, type Later } from './later-cover.mts'
 
 const project = 'game'
 type Saved = { ledger: Ledger, intake: IntakeState<RepositoryState>, count: number }
-type Fault = { notice?: 'lost' | 'reply lost', create?: 'lost' | 'reply lost', lookup?: boolean, grant?: boolean, access?: 'publish' | 'history' | 'denied' | 'unknown', stop?: (saved: Saved) => boolean }
+type Fault = { notice?: 'lost' | 'reply lost', create?: 'lost' | 'reply lost', lookup?: boolean, search?: () => void, grant?: boolean, access?: 'publish' | 'history' | 'denied' | 'unknown', stop?: (saved: Saved) => boolean }
 
 /** One SQLite file with all records. `host` opens it again, as a new process would. */
 function world(t: TestContext) {
@@ -64,7 +64,7 @@ function world(t: TestContext) {
     }
     const desk: Desk = {
       tracker: { ...tracker, create: sends(tracker.create, 'writes', () => fault.create), extend: sends(tracker.extend, 'writes', () => fault.create),
-        resolve: async (...asked) => fault.lookup ? lost() : tracker.resolve(...asked), search: async where => { calls.searches++; return tracker.search(where) } },
+        resolve: async (...asked) => fault.lookup ? lost() : tracker.resolve(...asked), search: async where => { calls.searches++; fault.search?.(); return tracker.search(where) } },
       tell: sends(tracker.tell, 'notices', () => fault.notice), tellOnce: sends(tracker.tellOnce, 'notices', () => fault.notice),
       grant: () => fault.grant === false ? undefined : 1, approve: async () => true, covers: (needs, ticket) => needs.filter(need => ticket.needs.includes(need)),
     }
@@ -271,6 +271,63 @@ test('a failed call for one outcome does not hold up the older ones, and its ans
   assert.deepEqual([why(await w.host().pass()), w.told()], [[], ['eve', 'eve']])
 })
 
+test('an unreleased version is left out, and a release during the pass does not let it make the first cover', async t => {
+  const blue = [{ workKey: 'other key', needs: ['blue'] }]
+  for (const during of ['the cover of a newer outcome', 'its own look back']) {
+    const w = world(t), { ref, version } = w.say('door', 1, 'red')
+    await w.host('ann', { create: 'lost' }).cover(ref, version)
+    const next = w.say('door', 2, 'blue', false, blue), newer = during === 'its own look back' ? [] : [await w.lostNotice('lamp', 'eve')], before = w.tickets()
+    let asked = 0
+    const release = () => { if (++asked === 1) assert.equal(releaseOutcome({ project, ...next, by: 'sam', summary: 'door', check: 'blue', steps: blue }, w.main.store).kind, 'released') }
+    const host = w.host('ann', { search: release }), answer = passed(await host.pass())
+    assert.deepEqual([refs(answer), host.calls.writes, w.tickets(), answer.endOfRound], [newer, 0, before, true], during)
+    // Without a newer outcome there is no call at all, so no look back in which the release could land.
+    assert.equal(asked > 0, newer.length > 0)
+    assert.deepEqual(why(answer), [ref + ` · left out · ${newer.length ? 'no cover of this version is saved' : 'not released'} · unsettled earlier request`], during)
+    assert.match(answer.open[0].next[1], /Look in the tracker/)
+    // The normal first cover looks for the old request, too.
+    if (!newer.length) release()
+    const first = w.host()
+    assert.equal((await first.cover(ref, next.version)).kind, 'covered')
+    assert.ok(first.calls.searches > 1)
+  }
+})
+
+test('a new version or a withdrawal during the pass stops the cover of the old one', async t => {
+  for (const change of ['new version', 'withdrawal']) for (const at of [1, 2]) {
+    const w = world(t), { ref, version } = w.say('door', 1, 'red')
+    await w.host('ann', { create: 'lost' }).cover(ref, version)
+    // The newer outcome is covered first, so the change lands before the call for door.
+    const newer = await w.lostNotice('lamp', 'eve'), before = w.tickets()
+    let asked = 0
+    const host = w.host('ann', { search: () => { if (++asked === at) { if (change === 'withdrawal') w.withdraw('door'); else w.say('door', 2, 'blue', false) } } })
+    const answer = passed(await host.pass())
+    assert.ok(asked >= at)
+    assert.deepEqual([refs(answer)[0], answer.covered[1], host.calls.writes, w.tickets()], [newer, { ref, version, answer: 'stale' }, 0, before], change + at)
+  }
+})
+
+test('a right that ends between any two reads never looks like a finished round', async t => {
+  for (const [access, kind] of [['denied', 'denied'], ['unknown', 'unavailable']] as const) for (const named of [false, true]) {
+    const seen = new Set<string>()
+    for (let end = 1, ended = true; ended; end++) {
+      const w = world(t), list = [await w.lostNotice('a'), await w.lostNotice('b')], fault: Fault = {}, place = `${access} ${named} ${end}`
+      let uses = 0
+      ended = false
+      fault.stop = () => { if (++uses === end) { fault.access = access; ended = true } return false }
+      const answer = await w.host('ann', fault).pass(10, named ? list[1] : undefined)
+      if (!ended) { assert.equal(passed(answer).open.length, 2); continue }
+      assert.ok(answer.kind === kind, place)
+      assert.equal('open' in answer, false, place)
+      const count = answer.covered.length
+      seen.add(count ? 'later' : 'start')
+      // With a name only a is left in this round, so its end is reached once a is covered.
+      assert.deepEqual([answer.last, answer.endOfRound], [answer.covered.at(-1)?.ref ?? (named ? list[1] : undefined), count === (named ? 1 : 2)], place)
+    }
+    assert.deepEqual([...seen], ['start', 'later'])
+  }
+})
+
 test('without access nothing counts as covered or finished, and a wrong limit does nothing', async t => {
   const w = world(t), ref = await w.lostNotice('door', 'eve')
   for (const [access, kind] of [['history', 'denied'], ['denied', 'denied'], ['unknown', 'unavailable']] as const)
@@ -320,6 +377,23 @@ test('the command works on the example host', t => {
   const ann = run('later-cover.mts', 'ann', '5'), ben = run('later-cover.mts', 'ben', '5', 'O1', 'chat-1')
   assert.deepEqual([ann.status, ann.answer.open[0].why], [0, ['no grant']])
   assert.deepEqual([ben.status, ben.answer.covered, ben.answer.open, ben.answer.resumed], [0, [{ ref: 'O1', version: 1, answer: 'covered' }], [], true])
+  // The right of ann ends after each number of reads of the settings. Only a pass that kept it to its end has status 0.
+  const gate = { ...text, steps: [{ workKey: 'gate', needs: ['tall'] }] }
+  writeFileSync(at('message.json'), JSON.stringify({ source: 'chat-2', revision: 1, by: 'kim', atMs: 1, text: 'tall gate', pieces: [{ part: 'gate', quote: 'tall gate', kind: 'outcome', ...gate }] }))
+  const { ref } = run('outcomes.mts', 'ann', 'record', at('message.json')).answer.outcomes[0]
+  writeFileSync(at('text.json'), JSON.stringify({ ref, version: 1, ...gate }))
+  assert.equal(run('outcomes.mts', 'ann', 'release', at('text.json')).answer.kind, 'released')
+  assert.equal(run('outcomes.mts', 'ann', 'cover', ref, '1').status, 3)
+  const kinds: string[] = []
+  for (let reads = 2; !kinds.at(-1)?.startsWith('passed') && reads < 60; reads++) {
+    const ending = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const read = fs.readFileSync; let left = ${reads}
+      fs.readFileSync = (file, ...rest) => { const text = read(file, ...rest); return String(file).endsWith('settings.json') && left-- <= 0 ? text.replace('"access":"publish"', '"access":"denied"') : text }; syncBuiltinESMExports()`
+    const { status, stdout } = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(ending), fileURLToPath(new URL('later-cover.mts', import.meta.url)), at('settings.json'), 'ann', '5'], { encoding: 'utf8' }), answer = JSON.parse(stdout)
+    assert.equal(status, answer.kind === 'passed' ? 0 : 3)
+    if (answer.kind === 'passed') assert.equal(answer.open.length, 1)
+    kinds.push(answer.kind + ' ' + answer.covered.length)
+  }
+  assert.deepEqual([...new Set(kinds)], ['denied 0', 'denied 1', 'passed 1'])
   settings({ access: 'history' })
   assert.deepEqual([run('later-cover.mts', 'eve', '5').status, run('later-cover.mts', 'ben', '0').answer], [3, { kind: 'invalid' }])
 })

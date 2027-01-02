@@ -26,10 +26,13 @@ const again = 'Cover again later. If this stays, a person has to look.'
 
 /** No step of this version has a ticket or a saved reason. Somebody may have tried, but then no request was sent. */
 const fresh = ({ steps }: Outcome) => steps.length > 0 && steps.every(({ ticket, why }) => !ticket && !why)
-/** May a pass cover this? It never makes the first cover of a version. The other calls only look for old requests, or go on with what was begun. */
+/**
+ * May a pass cover this? It never makes the first cover of a version. An unreleased one is left out, also with an old request,
+ * because a release during the pass does not change the version, and the same call would then go on to the first cover.
+ */
 function due(one: Outcome) {
-  if (one.withdrawn || !one.released) return one.unsettled.length > 0
-  return !fresh(one) && (one.unsettled.length > 0 || one.steps.some(({ state, notice }) => state === 'pending' || notice === 'not confirmed'))
+  if (one.withdrawn) return one.unsettled.length > 0
+  return one.released && !fresh(one) && (one.unsettled.length > 0 || one.steps.some(({ state, notice }) => state === 'pending' || notice === 'not confirmed'))
 }
 
 /** What is open about this outcome, and the next human action for each reason. */
@@ -62,7 +65,9 @@ export async function coverLater({ project, actor, limit, after, messages = [] }
       if (list.kind !== 'outcomes') return list
       for (const one of list.outcomes) all.set(one.ref, one)
     }
-    const order = store.transact(project, ({ outcomes }, { access }) => access === 'publish' || access === 'history' ? [...outcomes.keys()].reverse() : [])
+    // The right can end between two reads, and then no order does not mean no outcomes.
+    const order = store.transact(project, ({ outcomes }, { access }) => access === 'publish' || access === 'history' ? [...outcomes.keys()].reverse() : access)
+    if (typeof order === 'string') return { kind: order === 'unknown' ? 'unavailable' as const : 'denied' as const }
     return { kind: 'read' as const, order, all: order.flatMap(ref => all.get(ref) ?? []), noOutcomes: messages.filter((_, i) => { const list = lists[i + 1]; return list.kind === 'outcomes' && !list.outcomes.length }) }
   }
   const covered: Extract<Later, { kind: 'passed' }>['covered'] = [], answers = new Map<string, Outcome>()
