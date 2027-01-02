@@ -1,6 +1,6 @@
 import { isDeepStrictEqual as same } from 'node:util'
 import { enqueueReviewed, type ProtectedQueue, type QueueJournal, type ReviewRequest } from './enqueue.ts'
-import { confirmLanding, laterHeads, observedHeads, readChain, reordered, type LandingRead, type Submission } from './observe-landing.ts'
+import { confirmLanding, laterHeads, observedHeads, readChain, readFacts, reordered, type LandingRead, type Submission } from './observe-landing.ts'
 
 type Observation = QueueJournal extends Map<string, infer Row> ? Row : never
 type Queued = Extract<Observation, { kind: 'queued' }>
@@ -10,13 +10,13 @@ type Claim = { commit: string, keys: readonly string[], members: Submission['mem
 type Association = { commit: string, members: Submission['members'] }
 type Against = { commit: string, result: string }
 type Order = readonly string[] // Queue entries
+type Fact = { order: Order } | { base: string, path: readonly string[] } | { key: string, commit: string, result?: string } // A result speaks against the commit. Without one the commit names the member.
 type Contest = { claims: readonly Claim[], associatedAt?: string, reserved?: Submission['members'], orders?: readonly Order[], results?: readonly Against[], after?: string }
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
   associated?: readonly Association[] // Each commit that names this work, and the members that it names. Older records have only `associatedAt`.
   claims?: readonly Claim[] // Every landing reported for this key, and any reported to it for a request that is not known to be queued. Nothing inferred.
-  orders?: readonly Order[] // Every order reported for a group that landed as one commit per pull request and holds this entry.
-  results?: readonly Against[] // Every check reported against a commit of this member. Nothing here tells a rerun from a disagreement.
+  heard?: readonly Fact[] // Everything that reports to this reader said about groups with one commit per pull request, for any member.
   departure?: Departure // A verified exit that awaits the end of its pass, or that contradicts a reported landing.
   passed?: true // A pass has finished since `departure` was saved. Older records lack this until their next finished pass.
 }
@@ -104,17 +104,50 @@ function unexplained(operations: QueueRecord['operations'], row: Operation) {
     claimsOf(other.observation.intent.key, other).every(claim => claim.commit === commit))))
 }
 
-// Two reports of opposite order put every member of both in doubt, also one that already has its receipt.
-function disputes(operations: QueueRecord['operations']) {
-  const found = new Map<string, Order[]>()
-  const rows = [...operations].flatMap(([key, { observation, orders = [] }]) =>
-    observation.kind === 'queued' ? [{ key, entry: observation.entry, orders, at: targetOf(observation.intent) + observation.intent.provider }] : [])
-  for (const { key, entry, at } of rows) {
-    const known = rows.filter(row => row.at === at).flatMap(row => row.orders)
-    const clash = known.filter((a, i) => known.findIndex(b => same(a, b)) === i && known.some(b => reordered(a, b) && (a.includes(entry) || b.includes(entry))))
-    if (clash.length) found.set(key, clash.sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
+// A longer path is always saved. So a commit that no saved path holds was the first one from the base, also in an older record.
+const firsts = (row: Operation) => [...associationsOf(row), ...row.claims ?? []].map(({ commit }) => commit)
+
+/**
+ * Weigh everything that any reader heard about groups with one commit per pull request. Evaluate it whole, so neither the order of the
+ * reports nor the reader can matter. Another commit, another path to its place or a check against the proven one disputes a member, also beside its receipt.
+ * Opposite orders dispute every member of both. Each commit contains all before it, so doubt reaches every later member and no earlier one.
+ */
+function doubts(operations: QueueRecord['operations'], found: Map<string, Contest>) {
+  const rows = [...operations].flatMap(([key, row]) => row.observation.kind === 'queued' ? [{ key, row, entry: row.observation.entry, intent: row.observation.intent }] : [])
+  for (const group of Map.groupBy(rows, ({ intent }) => targetOf(intent) + intent.provider).values()) weigh(group, found)
+}
+
+const unique = <T>(list: readonly T[]) => [...new Map(list.map(item => [JSON.stringify(item), item]))].sort(([a], [b]) => a < b ? -1 : 1).map(([, item]) => item)
+
+// All requests of one provider for one target.
+function weigh(rows: readonly { key: string, row: Operation, entry: string, intent: Queued['intent'] }[], found: Map<string, Contest>) {
+  const heard = rows.flatMap(({ row }) => row.heard ?? []), orders = unique(heard.flatMap(fact => 'order' in fact ? [fact.order] : []))
+  if (!orders.length) return
+  const clashes = orders.filter(a => orders.some(b => reordered(a, b))), listed = new Set(orders.flat())
+  const facts = Map.groupBy(heard.flatMap(fact => 'key' in fact ? [fact] : []), ({ key }) => key)
+  const paths = new Map([...Map.groupBy(rows, ({ intent }) => intent.base)].map(([base, peers]) => {
+    const saved = unique(heard.flatMap(fact => 'path' in fact && fact.base === base ? [fact.path] : [])), known = new Set(saved.flat())
+    return [base, [...saved, ...unique(peers.flatMap(({ row }) => firsts(row))).filter(commit => !known.has(commit)).map(commit => [commit])]]
+  }))
+  // A shared landing keeps its own rules.
+  const members = rows.filter(({ entry }) => listed.has(entry)).map(item => ({ ...item, own: claimsOf(item.key, item.row).filter(claim => claim.keys.includes(item.key)) }))
+    .filter(({ own }) => own.every(claim => claim.keys.length === 1))
+  for (const { key, row, entry, intent, own } of members) {
+    const proven = (commit: string) => own.some(claim => claim.commit === commit), said = facts.get(key) ?? [], from = paths.get(intent.base)!
+    const places = new Set(from.map(path => path.findIndex(proven)).filter(place => place >= 0))
+    const commits = [...said, ...associationsOf(row)].map(({ commit }) => commit).concat(from.flatMap(path => path.filter((_, i) => places.has(i))))
+    const other = own.length ? commits.filter(commit => !proven(commit)).sort()[0] : undefined
+    const results = unique(said.flatMap(({ commit, result }) => result !== undefined && proven(commit) ? [{ commit, result }] : []))
+    const clash = clashes.filter(a => clashes.some(b => reordered(a, b) && (a.includes(entry) || b.includes(entry))))
+    if (other || results.length || clash.length) found.set(key, { ...(found.get(key) ?? { claims: own }),
+      ...(other && { associatedAt: other }), ...(results.length && { results }), ...(clash.length && { orders: clash }) })
   }
-  return found
+  const doubted = rows.filter(({ key }) => found.has(key))
+  for (const { key, entry, own } of members) {
+    const before = new Set(orders.flatMap(order => order.slice(0, Math.max(0, order.indexOf(entry)))))
+    const earlier = doubted.find(row => before.has(row.entry))
+    if (earlier && !found.has(key)) found.set(key, { claims: own, after: earlier.key })
+  }
 }
 
 /**
@@ -164,29 +197,7 @@ function contests(operations: QueueRecord['operations']) {
     const row = operations.get(key)
     if (row && !found.has(key) && claimsOf(key, row).some(own => same(own, claim))) found.set(key, { claims })
   }
-  // In a group with one commit per pull request, a second commit or a check against the proven one disputes that member, also beside its receipt.
-  for (const [key, row] of operations) {
-    const own = row.orders ? claimsOf(key, row).filter(claim => claim.keys.includes(key)) : []
-    if (!own.length) continue
-    const other = associationsOf(row).map(({ commit }) => commit).sort().find(commit => !own.some(claim => claim.commit === commit))
-    const results = row.results?.filter(({ commit }) => own.some(claim => claim.commit === commit)) ?? []
-    if (other || results.length)
-      found.set(key, { ...(found.get(key) ?? { claims: own }), ...(other && { associatedAt: other }), ...(results.length && { results }) })
-  }
-  for (const [key, orders] of disputes(operations))
-    found.set(key, { ...(found.get(key) ?? { claims: claimsOf(key, operations.get(key)!) }), orders })
-  // Each commit of such a group contains all before it. So doubt about one member reaches every later one, and no earlier one.
-  const doubted = new Map(found)
-  for (const [key, { observation, orders = [] }] of operations) {
-    if (observation.kind !== 'queued' || found.has(key)) continue
-    const before = orders.flatMap(order => order.slice(0, order.indexOf(observation.entry)))
-    const after = [...doubted.keys()].find(other => {
-      const earlier = operations.get(other)!.observation
-      return earlier.kind === 'queued' && before.includes(earlier.entry) && targetOf(earlier.intent) === targetOf(observation.intent) &&
-        earlier.intent.provider === observation.intent.provider
-    })
-    if (after !== undefined) found.set(key, { claims: claimsOf(key, operations.get(key)!), after })
-  }
+  doubts(operations, found)
   return found
 }
 
@@ -235,7 +246,7 @@ function savedGroup(operations: QueueRecord['operations'], original: Submission,
 }
 
 // Each commit of a chain belongs to one member. Doubt about one holds it and all after it. Those before it keep their own credit.
-function settleChain(operations: QueueRecord['operations'], read: LandingRead, steps: NonNullable<ReturnType<typeof readChain>>['steps'],
+function settleChain(operations: QueueRecord['operations'], read: LandingRead, steps: NonNullable<ReturnType<typeof readChain>>,
   contested: ReadonlyMap<string, Contest>) {
   let after: string | undefined
   for (const { request, check } of steps) {
@@ -292,7 +303,7 @@ function rememberMembership(operations: QueueRecord['operations'], original: Sub
 function rememberHeads(operations: QueueRecord['operations'], original: Submission, read: LandingRead, seen: Association) {
   for (const row of operations.values()) {
     const { intent, kind } = row.observation
-    if (kind === 'refused' || (!row.orders && resolution(row)?.kind === 'landed')) continue
+    if (kind === 'refused' || resolution(row)?.kind === 'landed') continue
     if (intent.provider !== original.provider || intent.generation !== original.generation ||
         intent.repo !== original.repo || intent.branch !== original.branch || intent.base !== original.base) continue
     // An integration commit names only its own change, but it carries every member of its request. The reply with the entry can still be missing.
@@ -322,7 +333,9 @@ async function look(host: QueueHost, observation: Queued): Promise<Seen | undefi
 
 // List each landing that one read would support, whoever asked for it. Every admission of a joined group shares one claim.
 function landingClaims(original: Submission, read: LandingRead) {
-  const { history, mappings, admissions } = read, chain = readChain(original, read)
+  const { history, mappings, admissions } = read
+  // A reader outside the group reports the same landings.
+  const chain = readChain((Array.isArray(admissions) && admissions[0]) || original, read)
   const claims: { admissions: readonly Submission[], commit: string, members: Submission['members'] }[] = []
   function add(named: readonly Submission[], rows: LandingRead['mappings']) {
     const result = confirmLanding(named[0], { history, mappings: rows, ...(named.length > 1 && { admissions: named }) })
@@ -330,7 +343,7 @@ function landingClaims(original: Submission, read: LandingRead) {
       claims.push({ commit: result.commit, admissions: named, members: named.length > 1 ? named.flatMap(a => a.members) : result.verifiedMembers })
   }
   if (!Array.isArray(mappings)) return claims
-  for (const { request, check, proven } of chain?.steps ?? [])
+  for (const { request, check, proven } of chain ?? [])
     if (proven && check.commit) claims.push({ commit: check.commit, admissions: [request], members: request.members })
   for (const row of mappings) if (row?.test?.request) add([row.test.request], [row])
   if (Array.isArray(admissions) && admissions.length > 1 && admissions.every(a => Array.isArray(a?.members))) {
@@ -359,21 +372,25 @@ function rememberClaims(operations: QueueRecord['operations'], original: Submiss
   }
 }
 
-// Keep what the report says about the group itself: its order, and each check against a commit, also for a member that already has its receipt.
-function rememberChain(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
-  const chain = readChain(original, read)
-  for (const order of chain?.orders ?? []) for (const row of operations.values()) {
-    const { observation, orders = [] } = row
-    if (observation.kind !== 'queued' || !order.includes(observation.entry) || observation.intent.provider !== original.provider ||
-      targetOf(observation.intent) !== targetOf(original) || orders.some(old => same(old, order))) continue
-    row.orders = [...orders, order]
-  }
-  for (const { request, commit, result } of chain?.against ?? []) {
-    const row = operations.get(request.key), fact = { commit, result }
-    // As for its names, a finished landing outside such a group is not reopened.
-    if (row?.observation.kind === 'queued' && (row.orders || resolution(row)?.kind !== 'landed') && same(submission(row.observation), request) && !row.results?.some(old => same(old, fact)))
-      row.results = [...row.results ?? [], fact]
-  }
+// Keep what the report says with its reader. Who belongs to which group is decided later, from all facts together.
+function rememberFacts(operations: QueueRecord['operations'], original: Submission, read: LandingRead) {
+  const facts = readFacts(original, read), row = operations.get(original.key)
+  if (!facts || !row) return
+  const known = [...operations].flatMap(([key, { observation: { intent, ...rest } }]) => intent.provider === original.provider && intent.base === original.base &&
+    intent.generation === original.generation && targetOf(intent) === targetOf(original) ? [{ key, intent, entry: 'entry' in rest ? rest.entry : undefined }] : [])
+  // A member that is still open keeps its names itself.
+  const kept = (key: string, commit: string) => associationsOf(operations.get(key)!).some(old => old.commit === commit)
+  // No member of a group stands further from the base than the group is long. Keep a name further out with its path too.
+  const named = facts.path.findLastIndex(commit => facts.names.some(name => name.commit === commit && known.some(({ intent }) => intent.members.some(m => m.pr === name.pr))))
+  const path = facts.path.slice(0, Math.max(known.length, named + 1, Array.isArray(read.admissions) ? read.admissions.length : 0))
+  const said: Fact[] = [
+    ...(path.length > 1 || (path.length && !firsts(row).includes(path[0])) ? [{ base: original.base, path }] : []),
+    ...facts.orders.map(order => ({ order })),
+    ...facts.names.flatMap(({ commit, pr }) => known.filter(({ key, intent }) => intent.members.some(m => m.pr === pr) && !kept(key, commit)).map(({ key }) => ({ key, commit }))),
+    ...facts.against.flatMap(({ request, commit, result }) => known.filter(item => same(submission(item), request)).map(({ key }) => ({ key, commit, result }))),
+  ]
+  const fresh = said.filter((fact, i) => said.findIndex(other => same(other, fact)) === i && !row.heard?.some(old => same(old, fact)))
+  if (fresh.length) row.heard = [...row.heard ?? [], ...fresh]
 }
 
 // An exit does not disprove an association or a partial result. Keep the request reserved until its owner has looked.
@@ -395,7 +412,7 @@ function rememberExit(operations: QueueRecord['operations'], row: Operation, { o
 function credit(operations: QueueRecord['operations'], current: Operation, { original, read }: Seen, contested: ReadonlyMap<string, Contest>) {
   const { admissions } = read, chain = readChain(original, read)
   // Its reader can be in doubt while an earlier member is not.
-  if (chain?.steps.length) return settleChain(operations, read, chain.steps, contested)
+  if (chain) return settleChain(operations, read, chain, contested)
   if (contested.has(original.key)) return
   if (admissions !== undefined) {
     if (!Array.isArray(admissions)) return
@@ -418,7 +435,7 @@ function remember(store: QueueStore, item: Seen) {
     if (!row) return
     rememberClaims(operations, item.original, item.read)
     rememberMembership(operations, item.original, item.read)
-    rememberChain(operations, item.original, item.read)
+    rememberFacts(operations, item.original, item.read)
     rememberExit(operations, row, item)
   })
 }
