@@ -64,6 +64,7 @@ The workflow compares the tested PR merge to its first parent. A merge group use
 
 - **Only `V1 verification` is the result.** It fails if another job failed, was cancelled, is missing, or proves another commit, selection or attempt. A green `V1 selection` alone says nothing. V1 has no result yet while the last job is missing.
 - **After a failed test**, use **Re-run all jobs**, also for a focused change. **Re-run failed jobs** stays red, because an older success never counts. The one exception is an outside change that was held before checkout. Nothing has run there yet, so both buttons start every job.
+- **If the base is unavailable in every job**, all checks and the API index run, divided into the same three parts. That only widens what runs. Missing, inconsistent, partial or stale evidence still fails `V1 verification`, and so does a base that only some jobs could read.
 - **A new kind of check** needs its part in [groups.mts](scripts/ci/groups.mts). Without one a full run stops. It also stops if a test file on disk is in no part, or in two.
 - **A hosted full run is divided, so it gives no full-suite timing result.** Run `node scripts/test-components.mts` for one.
 

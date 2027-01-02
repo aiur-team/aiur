@@ -45,6 +45,15 @@ test('every stage of a full run belongs to one part, and the component files of 
   assert.deepEqual(parts.flatMap(part => part.tests).sort(), found)
 })
 
+test('the preview of a focused run shows every stage under the last job and none under the others', async () => {
+  // The same revision on both sides is the smallest focused run.
+  const same = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const list = async group => JSON.parse((await promisify(execFile)(process.execPath, ['scripts/ci/run.mts', '--list', '--group', group, '--base', same], { maxBuffer: 2 ** 24 })).stdout)
+  const [last, ...others] = await Promise.all(['verify', 'select', ...names].map(list))
+  assert.deepEqual([last.full, last.stages, last.checks], [undefined, ['repository'], ['checks/links.test.mjs', 'scripts/ci/plan.test.mts']])
+  for (const part of others) assert.deepEqual([part.stages, ...lists.map(name => part[name]), ...flags.map(name => part[name])], [[], ...lists.map(() => []), ...flags.map(() => false)])
+})
+
 test('a test file that is missing from every part, or is in two, goes red against the files on disk', () => {
   // Read here without the planner, the groups or the runner. Parts that all lack the same file still agree with each other.
   const disk = readdirSync('components', { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())

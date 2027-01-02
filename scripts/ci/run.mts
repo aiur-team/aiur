@@ -91,7 +91,8 @@ async function execute(selection: ReturnType<typeof select>) {
 }
 
 if (list) {
-  const selection = select(), part = group && selection.full ? divide(selection, group) : selection
+  // A focused run stays whole in the last job, and the jobs before it do nothing.
+  const selection = select(), part = !group || !selection.full && group === 'verify' ? selection : divide(selection, selection.full ? group : 'select')
   console.log(JSON.stringify(group ? { ...part, stages: stages(part).map(([stage]) => stage) } : part))
 } else await timed('verification', async () => {
   const selection = await timed('selection', select)
