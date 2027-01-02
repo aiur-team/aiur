@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import { reserveAttempt } from '../../group-runner/src/attempt.ts'
+import { inspectAdmission, reserveAttempt } from '../../group-runner/src/attempt.ts'
 import { recoverAttempt, type Receipt, type Recovery } from '../../group-runner/src/recovery.ts'
 import { sessionStore } from '../../group-runner/src/store.ts'
 import { advance, type Step } from '../../group-workflow/graph.ts'
@@ -30,8 +30,19 @@ function admissions(dir: string) {
   finally { db.close() }
 }
 
-/** One coordinator offers both children. `build` ends with exit 0 and `docs` keeps running. Then every caller is closed. */
-async function abandoned(t: TestContext) {
+/** Where the coordinator dies after Workflow saved the offer of `docs`. Runner has admitted nobody for it then. */
+const stops = ['before the key is reserved', 'before the admission'] as const
+
+/** What Runner needs to admit one child. Both callers send the same input, so a repeated admission is recognized. */
+function admission(child: Child, key: string, definition: string) {
+  const coordinated = { work: 'ticket', generation: '1', child }
+  const payload = { inputHash: 'brief', revision: 'r1', deadlineMs: 500, limitRef: 'local' }
+  return { intent: { key, intentDigest: definition, coordinated }, payload,
+    grant: (attempt: string) => ({ ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true }) }
+}
+
+/** One coordinator offers both children. `build` ends with exit 0 and `docs` keeps running, unless a stop comes first. Then every caller is closed. */
+async function abandoned(t: TestContext, stop?: typeof stops[number]) {
   const dir = mkdtempSync(join(tmpdir(), 'absent-executor-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const name of ['receipts', 'proofs']) mkdirSync(join(dir, name))
@@ -45,11 +56,13 @@ async function abandoned(t: TestContext) {
     for (const child of children) {
       const offer = await resumeStep({ steps, available, step: child, nowMs: 100, deadlineMs: 500 }, ports(dir, async () => assert.fail('no earlier attempt')))
       assert(offer.status === 'start')
-      const coordinated = { work: 'ticket', generation: '1', child }, intent = { key: offer.key, intentDigest: definition, coordinated }
-      const reserved = reserveAttempt(intent, db)
+      keys[child] = offer.key
+      const ends = child === 'docs' && stop
+      if (ends === 'before the key is reserved') break
+      const { intent, payload, grant: grantFor } = admission(child, offer.key, definition), reserved = reserveAttempt(intent, db)
       assert(typeof reserved === 'object')
-      const { attempt } = reserved, payload = { inputHash: 'brief', revision: 'r1', deadlineMs: offer.deadlineMs, limitRef: 'local' }
-      const grant = { ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true }
+      const { attempt } = reserved, grant = grantFor(attempt)
+      if (ends) break
       // The same offer arrives twice. Only the first one may start a worker.
       for (const admitted of [true, false]) {
         assert.deepEqual(reserveAttempt(intent, db), { attempt })
@@ -62,10 +75,9 @@ async function abandoned(t: TestContext) {
         : { ...common, disposition: 'Terminal', exit: 0, outcome: 'answer', answerRef: 'private-answer', outputDigest: 'private-digest' }
       save(receipt, dir, 'receipts', attempt)
       attempts[child] = attempt
-      keys[child] = offer.key
     }
   } finally { db.close() }
-  assert.equal(admissions(dir).length, 2)
+  assert.equal(admissions(dir).length, stop === 'before the key is reserved' ? 1 : 2)
   return { dir, attempts, keys }
 }
 
@@ -121,6 +133,32 @@ async function look(dir: string, access: 'result' | 'status' = 'result', weaker?
     }
     const { status, ...rest } = await resume('join')
     return { children: found, join: [status, 'needs' in rest ? rest.needs : []], writes }
+  } finally { db.close() }
+}
+
+/** Callers that continue a saved offer in a wrong way. */
+type Hasty = 'only receipts count' | 'an unknown child gets a new key' | 'admitted counts as not started'
+
+/**
+ * A caller that was asked to continue one child, with its own permission. Reopening alone never does this.
+ * It reserves the saved key again, which starts nobody, and asks Runner whether anyone was ever admitted for it.
+ */
+async function carryOn(dir: string, child: Child, allowed: boolean, hasty?: Hasty) {
+  const { run } = load<Plan>(dir, 'workflow.json'), db = new DatabaseSync(join(dir, 'runner.db'))
+  async function lookup(key: string): Promise<Outcome> {
+    if (hasty === 'only receipts count' || hasty === 'an unknown child gets a new key') return { key, state: 'unknown' }
+    const { intent, payload } = admission(child, key, run.definition), reserved = reserveAttempt(intent, db)
+    const state = typeof reserved === 'object' ? inspectAdmission(intent, db, { attempt: reserved.attempt, payload }) : 'unknown'
+    return { key, state: state === 'reserved' || (hasty === 'admitted counts as not started' && state === 'admitted') ? 'notStarted' : 'unknown' }
+  }
+  try {
+    const offer = await resumeStep({ steps, available, step: child, nowMs: 200, deadlineMs: 500 }, { ...ports(dir, lookup), mayStart: async () => allowed })
+    const key = offer.status === 'start' ? offer.key : hasty === 'an unknown child gets a new key' ? run.attempts[child].at(-1)!.key + ' again' : undefined
+    if (key === undefined) return { status: offer.status }
+    // Workflow's offer is no start. Only Runner's first admission may start a worker.
+    const { intent, payload, grant } = admission(child, key, run.definition), reserved = reserveAttempt(intent, db)
+    const bound = typeof reserved === 'object' ? reserveAttempt(intent, db, { attempt: reserved.attempt, payload, grant: grant(reserved.attempt) }) : reserved
+    return { status: offer.status, key, admitted: typeof bound === 'object' && bound.admitted === true }
   } finally { db.close() }
 }
 
@@ -193,13 +231,52 @@ test('if the saved run lost a child, Workflow offers its old key again and Runne
     assert.deepEqual(again, { status: 'start', key: keys[child], deadlineMs: lost[0].deadlineMs })
     const db = new DatabaseSync(join(dir, 'runner.db')), attempt = attempts[child]
     try {
-      const coordinated = { work: 'ticket', generation: '1', child }, intent = { key: keys[child], intentDigest: plan.run.definition, coordinated }
-      const payload = { inputHash: 'brief', revision: 'r1', deadlineMs: 500, limitRef: 'local' }
-      const grant = { ...coordinated, attempt, owned: true, holdsClear: true, host: true, spend: true }
-      assert.deepEqual(reserveAttempt(intent, db, { attempt, payload, grant }), { attempt, admitted: false })
+      const { intent, payload, grant } = admission(child, keys[child], plan.run.definition)
+      assert.deepEqual(reserveAttempt(intent, db, { attempt, payload, grant: grant(attempt) }), { attempt, admitted: false })
     } finally { db.close() }
     assert.deepEqual(admissions(dir), before)
   }
+})
+
+test('a saved offer that Runner never admitted goes out again under its own key, once and only when a caller may', async t => {
+  for (const stop of stops) {
+    const left = await abandoned(t, stop), { dir, attempts, keys } = left, before = admissions(dir), plan = load<Plan>(dir, 'workflow.json')
+    assert.deepEqual(plan.run.attempts.docs, [{ key: keys.docs, deadlineMs: 500 }], stop)
+    // Reopening only reads. Twice, and nobody is offered, reserved or started.
+    const wanted = expected(left)
+    Object.assign(wanted.children.docs, { runner: 'uncertain', workflow: 'unknown' })
+    for (let i = 0; i < 2; i++) assert.deepEqual(await look(dir), wanted, stop)
+    assert.deepEqual([admissions(dir), load(dir, 'workflow.json')], [before, plan], stop)
+    // A caller without permission gets no offer. It may reserve the key, and that admits nobody.
+    assert.deepEqual(await carryOn(dir, 'docs', false), { status: 'held' }, stop)
+    assert.deepEqual(load(dir, 'workflow.json'), plan, stop)
+    assert.deepEqual(admissions(dir).map(row => [row.key, row.binding !== null]), [[keys.build, true], [keys.docs, false]], stop)
+    // Two callers at once. One of them offers the original key, and Runner admits it once.
+    const answers = await Promise.all([carryOn(dir, 'docs', true), carryOn(dir, 'docs', true)])
+    assert.deepEqual(answers, [{ status: 'start', key: keys.docs, admitted: true }, { status: 'stale' }], stop)
+    const after = admissions(dir), saved = load<Plan>(dir, 'workflow.json')
+    assert.deepEqual(after.map(row => [row.key, row.binding !== null]), [[keys.build, true], [keys.docs, true]], stop)
+    assert.deepEqual(saved.run.attempts, plan.run.attempts, stop)
+    // Now each child is admitted. Nobody is offered again, also the one that was admitted before the stop.
+    for (const child of children) assert.deepEqual(await carryOn(dir, child, true), { status: 'unknown' }, stop + ' ' + child)
+    assert.deepEqual([admissions(dir), load(dir, 'workflow.json')], [after, saved], stop)
+    assert.equal(after.find(row => row.key === keys.build)?.attempt, attempts.build)
+  }
+})
+
+test('negative control: a hasty caller leaves the child behind, renames it or offers an admitted one', async t => {
+  for (const stop of stops) {
+    const stuck = await abandoned(t, stop)
+    assert.deepEqual(await carryOn(stuck.dir, 'docs', true, 'only receipts count'), { status: 'unknown' }, stop)
+    // Runner refuses a second key for a claim that is reserved. Without a reservation nothing stops it, and the child starts under a wrong name.
+    const admitted = stop === 'before the key is reserved', key = stuck.keys.docs + ' again'
+    assert.deepEqual(await carryOn(stuck.dir, 'docs', true, 'an unknown child gets a new key'), { status: 'unknown', key, admitted }, stop)
+    assert.equal(admissions(stuck.dir).some(row => row.key === key), admitted, stop)
+  }
+  // Runner still admits nobody twice, but Workflow has offered a child that already has a worker.
+  const done = await abandoned(t), { version } = load<Plan>(done.dir, 'workflow.json').run
+  assert.deepEqual(await carryOn(done.dir, 'docs', true, 'admitted counts as not started'), { status: 'start', key: done.keys.docs, admitted: false })
+  assert.equal(load<Plan>(done.dir, 'workflow.json').run.version, version + 1)
 })
 
 test('negative control: each weaker caller gives another picture', async t => {
