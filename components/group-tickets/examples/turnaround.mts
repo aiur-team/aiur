@@ -100,11 +100,10 @@ function revisionsOf(rows: Row<'revisions'>[] | Unknown, period: Period) {
   if (isUnknown(rows)) return rows
   const found = new Map<string, { id: string, savedMs: number, estimateMs: number, reason: string }>()
   for (const { id, savedMs, estimateMs, reason } of rows) {
-    const reasoned = text(reason), fault = !text(id) ? 'work' : shownFault([savedMs], period)
+    const fault = shownFault([savedMs], period)
     if (fault) return unknown('revisions', fault)
-    if (rows.some(row => row.id === id && text(row.reason) !== reasoned)) return unknown('revisions', 'order')
-    if (!reasoned) continue
-    const wrong = timeFault(savedMs, period) ?? (length(estimateMs, 1) ? undefined : 'estimate')
+    if (!text(reason)) continue
+    const wrong = !text(id) ? 'work' : timeFault(savedMs, period) ?? (length(estimateMs, 1) ? undefined : 'estimate')
     if (wrong) return unknown('revisions', wrong)
     const row = { id, savedMs: savedMs!, estimateMs: estimateMs!, reason }, first = found.get(id)
     if (first && (first.estimateMs !== estimateMs || first.reason !== reason)) return unknown('revisions', 'order')

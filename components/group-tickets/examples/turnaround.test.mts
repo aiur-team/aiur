@@ -134,6 +134,8 @@ test('only a new estimate with a reason moves the time, and never by a repeat', 
   due(50, { revisions: [revised('r2', 30, 40), revised('r1', 20, 60)] })
   // A late repeat of the first one does not undo the second one.
   due(50, { revisions: [revised('r1', 20, 60), revised('r2', 30, 40), revised('r1', 35, 60)] })
+  // A progress report changes nothing, also if it reuses the ID of a revision or has no ID.
+  for (const id of ['r1', ' ']) for (const order of [1, -1]) due(70, { revisions: [revised('r1', 20, 60), revised(id, 25, 30, '')].toSorted(() => order) })
   // It belongs to this claim only.
   due(40, { revisions: [{ ...revised('r1', 20, 60), work: outside }] })
   const shown = readTurnaround(inside, record({ revisions: [revised('r1', 20, 60), revised('m1', 25, 30, '')] }), min(45))
@@ -167,11 +169,10 @@ test('what nobody saved stays unknown, and is never due', () => {
     [{ requests: [asked(10, { work: nobody })] }, 'requests', 'work'],
     [{ requests: [asked(10, { id: ' ' })] }, 'requests', 'work'],
     [{ requests: [asked(10, { blocking: undefined as never })] }, 'requests', 'work'],
-    // One revision of a Request cannot block and not block. The same holds for one submission, and for one ID of an estimate.
+    // One revision of a Request cannot block and not block. The same holds for one submission.
     [{ requests: [asked(10), asked(10, { blocking: false })] }, 'requests', 'order'],
     [{ requests: [asked(10, { blocking: false }), asked(10)] }, 'requests', 'order'],
     [{ submissions: [submitted(10), submitted(10, 'H1', { blocking: false })] }, 'submissions', 'order'],
-    [{ revisions: [revised('r1', 20, 60), revised('r1', 25, 60, '')] }, 'revisions', 'order'],
     // It says open and names an end.
     [{ requests: [asked(5, { closedMs: min(25) })] }, 'requests', 'order'],
     [{ requests: [asked(10, { closed: undefined as never })] }, 'requests', 'work'],
