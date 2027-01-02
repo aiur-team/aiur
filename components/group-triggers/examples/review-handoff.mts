@@ -29,6 +29,7 @@ export type Evidence = {
    * Why Workflow cannot take this round now. That is no result, and the lead has to resolve it, also before an answer or after a decline.
    * Pass `source` once the host has identified a draft whose formal review cannot start. Otherwise its reader owes a result that nobody can record.
    * The word alone proves no draft. Workflow also gives it for a closed pull request, a lost right, changed facts and incomplete data.
+   * Do not pass on every hold, because some only mean wait, such as `stop` or `report`.
    * If the reason is not known, leave it out and claim nothing. An informal reading is never a `result`.
    */
   refused?: { opening: string, reason: Refusal }

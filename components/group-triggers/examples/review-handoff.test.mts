@@ -671,7 +671,7 @@ test('a refusal that is gone leaves the same invitation, its due time and its an
   assert.deepEqual(look(desk, 'painter'), painter)
 })
 
-test('a draft whose formal review cannot start is a step of the lead, and its reader owes nothing until it can', t => {
+test('a draft whose formal review cannot start is a step of the lead, and this list shows its reader nothing until it can', t => {
   const { restart } = start(t), { opening } = restart().show()
   for (const check of ['answer', 'result']) {
     if (check === 'result') restart().answer()
