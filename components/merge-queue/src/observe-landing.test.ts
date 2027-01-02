@@ -367,12 +367,26 @@ test('doubt about the second commit holds it and all after it, also with a green
     ['tested without the first entry', 'unverified', x => {
       x.mappings[1].test.route = x.mappings[1].association.route = { kind: 'group', sha: 'G1', entries: ['E1'] }
     }],
-    ['head changed', 'missing', x => { x.mappings[1].association.members = [{ pr: 9, head: 'moved' }] }],
+    ['head changed', 'unverified', x => { x.mappings[1].association.members = [{ pr: 9, head: 'moved' }] }],
     ['another pull request on the commit', 'unverified', x => {
       x.mappings.push({ ...x.mappings[1], association: { ...x.mappings[1].association, members: [{ pr: 77, head: 'X' }] } })
     }],
     ['named on a later commit too', 'unverified', x => {
       x.mappings.push({ ...x.mappings[1], association: { ...x.mappings[1].association, commit: 'S2' } })
+    }],
+    ['the third commit names the second member too', 'unverified', x => { x.mappings[2].association.members = x.mappings[2].test.members.slice(1) }],
+    ['reported for another base', 'missing', x => { x.mappings[1].association.base = 'older' }],
+    ['check without a group commit', 'unverified', x => {
+      x.mappings[1].test.route = x.mappings[1].association.route = { kind: 'group', sha: '', entries: ['E0', 'E1'] }
+    }],
+    ['the third entry on this commit too', 'unverified', x => {
+      x.mappings.splice(1, 0, { ...x.mappings[2], association: { ...x.mappings[2].association, commit: 'S1' } })
+    }],
+    ['a check of an older generation in another order', 'unverified', x => {
+      const old = structuredClone(x.mappings[1])
+      old.test.request.generation = 6
+      old.test.route = old.association.route = { kind: 'group', sha: 'old', entries: ['E1', 'E0'] }
+      x.mappings.push(old)
     }],
     ['foreign commit in between', 'unverified', x => {
       x.history.path.splice(1, 1, { parent: 'S0', commit: 'X', tree: 'x' }, { parent: 'X', commit: 'S1', tree: 'tree-1' })
@@ -406,6 +420,7 @@ test('a moved base, a red first commit, another form of report or a conflicting 
       x.mappings.forEach(row => { row.association.members = row.test.members })
     }],
     ['the last commit names the whole group', x => { x.mappings[2].association.members = x.mappings[2].test.members }],
+    ['the second commit names the first member too', x => { x.mappings[1].association.members = [a, b] }],
     ['admissions in another order', x => { x.admissions.reverse() }],
     ['one check in another order', x => {
       const route = { kind: 'group' as const, sha: 'G2', entries: ['E1', 'E0', 'E2'] }
@@ -442,8 +457,8 @@ test('without the list of admissions only the first member can use its own evide
 })
 
 /** One saved record and a simulated provider that accepts every request once. */
-function journal() {
-  let saved = JSON.stringify([])
+function journal(given = '[]') {
+  let saved = given
   const sent: string[] = [], plans = new Map<string, Submission>()
   const store = { transact<T>(decide: (record: QueueRecord) => T): T {
     const record: QueueRecord = { operations: new Map(JSON.parse(saved)) }, result = decide(record)
@@ -465,18 +480,21 @@ function journal() {
       async enqueue(intent, allowed) {
         if (!allowed(next.find(item => item.key === intent.key)!)) return { intent, kind: 'refused', complete: true }
         sent.push(intent.key)
-        return { intent, kind: 'queued', entry: 'E' + intent.key, complete: true }
+        return { intent, kind: 'queued', entry: 'E' + intent.key.replace('r', ''), complete: true }
       },
       async landing(plan) { plans.set(plan.key, plan); return answer(plan.key, [...plans.values()]) },
     }, next)
-    return lines.map(({ key, state, commit, check }) => [key, state, commit, check && check.result].filter(Boolean).join(' '))
+    return lines.map(({ key, state, commit, check, contest }) => [key, state, commit, check?.result, check?.after && 'after ' + check.after,
+      contest?.results && 'against ' + contest.results.map(row => row.commit + ' ' + row.result).join()].filter(Boolean).join(' '))
   }
   async function start(...prs: number[]) {
     await observe(undefined, prs.map(pr => ask(pr)))
     await observe()
     return [...plans.values()]
   }
-  return { observe, start, ask, sent, saved: () => saved }
+  /** The submissions as the provider sees them. */
+  const all = async () => { await observe(); return plans }
+  return { observe, start, ask, sent, plans: all, saved: () => saved }
 }
 
 /** The provider's report for these saved submissions, in this order. */
@@ -492,6 +510,19 @@ function report(admissions: Submission[], edit: (x: Chain) => void = () => {}): 
   return group
 }
 
+test('a held member names the first earlier one that holds it', () => {
+  const group = chained(3)
+  group.mappings[1].test.result = 'failure'
+  assert.deepEqual(group.admissions.map(plan => confirmLanding(plan, group).check), [
+    { commit: 'S0', result: 'success' }, { commit: 'S1', result: 'failure' }, { commit: 'S2', result: 'success', after: 'K1' }])
+})
+
+test('a report without a result is incomplete, and a later green one can still prove the member', async () => {
+  const q = journal(), plans = await q.start(8, 9)
+  assert.deepEqual(await q.observe(() => report(plans, x => { x.mappings[1].test.result = '' })), ['8 landed S0 success', '9 queued missing'])
+  assert.deepEqual(await q.observe(() => report(plans)), ['8 landed S0 success', '9 landed S1 success'])
+})
+
 test('the saved queue credits each member once, and a replay changes nothing', async () => {
   for (const readers of [['8', '9', '10'], ['10'], ['9', '8']]) {
     const q = journal(), plans = await q.start(8, 9, 10)
@@ -504,10 +535,10 @@ test('the saved queue credits each member once, and a replay changes nothing', a
   }
 })
 
-test('a red second member stays visible and reserved until its own evidence is complete', async () => {
+test('a red second member stays visible and reserved, and a later green report alone does not clear it', async () => {
   const q = journal(), plans = await q.start(8, 9, 10)
   const red = () => report(plans, x => { x.mappings[1].test.result = 'failure' })
-  const expected = ['8 landed S0 success', '9 queued failure', '10 queued success']
+  const expected = ['8 landed S0 success', '9 queued failure', '10 queued success after 9']
   assert.deepEqual(await q.observe(red), expected)
   // A later exit cannot free work that the target already names.
   const exit = (key: string): LandingRead => {
@@ -518,13 +549,13 @@ test('a red second member stays visible and reserved until its own evidence is c
   await other.observe(() => report(same, x => { x.mappings[1].test.result = 'failure' }))
   assert.deepEqual((await other.observe(key => key === '9' ? exit(key) : undefined, [other.ask(9, '9b')])).filter(line => line.startsWith('9')),
     ['9 contested failure', '9b blocked'])
-  assert.deepEqual(await q.observe(() => report(plans), [q.ask(5)]), ['8 landed S0 success', '9 landed S1 success', '10 landed S2 success', '5 queued'])
+  assert.deepEqual(brief(await q.observe(() => report(plans), [q.ask(5)])), ['8 landed', '9 contested', '10 contested', '5 queued'])
 })
 
 test('an admission that this record does not hold stops the credit at its place', async () => {
   const q = journal(), plans = await q.start(8, 9, 10)
   const changed = [plans[0], { ...plans[1], proofRefs: ['other'] }, plans[2]]
-  assert.deepEqual(await q.observe(() => report(changed)), ['8 landed S0 success', '9 queued', '10 queued success'])
+  assert.deepEqual(await q.observe(() => report(changed)), ['8 landed S0 success', '9 queued', '10 queued success after 9'])
 })
 
 /** The keys with a saved landing receipt, whatever a line shows. */
@@ -574,4 +605,148 @@ test('reports of opposite order put the whole group in doubt, whichever came fir
     assert.deepEqual(receipts(q), late ? ['8', '9'] : [])
     assert.deepEqual(await q.observe(undefined, [q.ask(5)]).then(lines => lines.at(-1)), '5 queued')
   }
+})
+
+/** The provider's word that this request left the queue, on a history up to S`upTo`. Its own read names nothing. */
+function departed(plans: Submission[], key: string, upTo = 2): LandingRead {
+  const path = report(plans).history.path.slice(0, upTo + 1), tip = path.at(-1)!.commit
+  return { history: { ...target, path, tip }, mappings: [], exit: { request: plans.find(plan => plan.key === key)!, tip,
+    complete: true, active: [], open: true, removedWithoutLanding: true, reason: 'removed' } }
+}
+const brief = (lines: string[]) => lines.map(line => line.split(' ').slice(0, 2).join(' '))
+
+test('a pull request that any later commit names is never offered again after an exit, in both orders', async () => {
+  const named: [string, (x: Chain) => void][] = [
+    ['no check data', x => { x.mappings[1] = { association: x.mappings[1].association } as Mapping }],
+    ['two pull requests on the commit', x => { x.mappings[1].association.members = x.mappings[1].test.members }],
+    ['tested without it', x => { x.mappings[1].test.members = x.mappings[0].test.members }],
+    ['no group route', x => { x.mappings[1].test.route = x.mappings[1].association.route = { kind: 'direct' } }],
+    ['a foreign pull request beside it', x => { x.mappings[1].association.members = [x.mappings[1].association.members[0], { pr: 77, head: 'X' }] }],
+    ['shared first commit', x => { x.mappings[0].association.members = [x.mappings[0].association.members[0], { pr: 77, head: 'X' }] }],
+  ]
+  for (const [name, edit] of named) for (const order of ['name exit', 'exit name', 'together']) {
+    const q = journal(), plans = await q.start(8, 9, 10)
+    const names = (key: string) => key === '8' ? report(plans, edit) : undefined
+    const leaves = (key: string) => key === '9' ? departed(plans, '9') : undefined
+    if (order === 'together') await q.observe(key => names(key) ?? leaves(key))
+    else for (const step of order === 'name exit' ? [names, leaves] : [leaves, names]) await q.observe(step)
+    const lines = brief(await q.observe(undefined, [q.ask(9, '9b')]))
+    assert.deepEqual([lines[1], lines.at(-1)], ['9 contested', '9b blocked'], name + ', ' + order)
+    assert.deepEqual(q.sent, ['8', '9', '10'], name + ', ' + order)
+  }
+})
+
+test('a saved exit stays when the group list still names it, and a later landing contests it in any order', async () => {
+  const q = journal(), plans = await q.start(8, 9, 10)
+  await q.observe(key => key === '9' ? departed(plans, '9', 0) : undefined)
+  const early = () => report(plans, x => { x.history.path.splice(1); x.history.tip = 'S0'; x.mappings.splice(1) })
+  assert.deepEqual(brief(await q.observe(early)), ['8 landed', '9 left', '10 queued'])
+  assert.deepEqual(brief(await q.observe(undefined, [q.ask(9, '9b', 'S0')])).slice(1), ['9 left', '10 queued', '9b queued'])
+  for (const red of [true, false]) {
+    const other = journal(), own = await other.start(8, 9, 10)
+    await other.observe(key => key === '9' ? departed(own, '9', 0) : undefined)
+    await other.observe(undefined, [other.ask(9, '9b', 'S0')])
+    const group = (edit?: (x: Chain) => void) => (key: string) => key === '9b' ? undefined : report(own, edit)
+    if (red) await other.observe(group(x => { x.mappings[1].test.result = 'failure' }))
+    assert.deepEqual(brief(await other.observe(group())), ['8 landed', '9 contested', '10 contested', '9b queued'], 'red first ' + red)
+  }
+})
+
+test('red and green reports of one commit are a disagreement, in both orders and in one pass', async () => {
+  const expected = ['8 landed S0 success', '9 contested S1', '10 contested S2', '11 contested']
+  for (const bad of ['failure', 'cancelled']) for (const order of ['green red', 'red green', 'together']) {
+    const q = journal(), plans = await q.start(8, 9, 10, 11)
+    const answer = (result: string) => report(plans, x => { x.mappings[1].test.result = result; x.mappings.pop() })
+    if (order === 'together') await q.observe(key => answer(key === '11' ? bad : 'success'))
+    else for (const word of order.split(' ')) await q.observe(() => answer(word === 'red' ? bad : 'success'))
+    const lines = await q.observe()
+    assert.deepEqual(brief(lines), expected.map(line => line.split(' ').slice(0, 2).join(' ')), order)
+    assert.match(lines[1], new RegExp('against S1 ' + bad))
+    assert.deepEqual(receipts(q), order === 'green red' ? ['8', '9', '10'] : ['8'])
+  }
+})
+
+test('another later history disputes every member that it names elsewhere, also without a check', async () => {
+  for (const result of ['failure', 'missing', 'success']) for (const place of [0, 1]) for (const late of [true, false]) {
+    const q = journal(), plans = await q.start(8, 9, 10, 11)
+    const first = () => report(plans, x => { x.mappings.pop() })
+    const second = () => report(plans, x => {
+      for (let i = place; i < 4; i++) {
+        const commit = 'R' + i
+        x.history.path[i].commit = x.mappings[i].association.commit = commit
+        if (i < 3) x.history.path[i + 1].parent = commit
+      }
+      x.history.tip = 'R3'
+      if (result === 'missing') x.mappings[place] = { association: x.mappings[place].association } as Mapping
+      else x.mappings[place].test.result = result
+      x.mappings.pop()
+    })
+    for (const step of late ? [first, second] : [second, first]) await q.observe(step)
+    assert.deepEqual(brief(await q.observe()), [place ? '8 landed' : '8 contested', '9 contested', '10 contested', '11 contested'], [result, place, late].join())
+    assert.deepEqual(receipts(q).includes('9'), late || (result === 'success'))
+  }
+})
+
+test('two open members in doubt still prove the one before them, also after a restart', async () => {
+  for (const order of [['9', '10'], ['10', '9']]) for (const restart of [true, false]) {
+    let q = journal()
+    const plans = await q.start(8, 9, 10)
+    const turned = () => report(plans, x => {
+      x.history.path[1].commit = x.history.path[2].parent = x.mappings[1].association.commit = 'R1'
+      x.history.path[2].commit = x.history.tip = x.mappings[2].association.commit = 'R2'
+    })
+    const answer = (key: string) => key === order[0] ? report(plans) : key === order[1] ? turned() : undefined
+    if (restart) {
+      // The first observer stops after one report is saved and before anything is settled.
+      let cut = ''
+      await q.observe(key => { if (key === '10') cut = q.saved(); return answer(key) })
+      q = journal(cut)
+      assert.deepEqual(receipts(q), [])
+    }
+    const lines = await q.observe(answer)
+    assert.deepEqual(brief(lines), ['8 landed', '9 contested', '10 contested'])
+    assert.deepEqual(receipts(q), ['8'])
+  }
+})
+
+test('the same entry names on another branch are another group', async () => {
+  const q = journal(), plans = await q.start(8, 9), release = { branch: 'release' }
+  const other = [q.ask(9, 'r9'), q.ask(8, 'r8')].map(item => {
+    const admission = { ...item.admission, ...release, members: item.admission.members.map(m => ({ ...m, review: { ...m.review, ...release }, checks: m.checks.map(x => ({ ...x, ...release })) })) }
+    return { ...item, admission }
+  })
+  await q.observe(undefined, other)
+  const own = await q.plans()
+  const there = () => report([own.get('r9')!, own.get('r8')!], x => {
+    x.history.branch = 'release'
+    x.mappings.forEach(row => { row.association.branch = 'release' })
+  })
+  assert.deepEqual(brief(await q.observe(key => key.startsWith('r') ? there() : report(plans))), ['8 landed', '9 landed', 'r9 landed', 'r8 landed'])
+})
+
+test('a saved uncertain result keeps the first commit that named the member', () => {
+  const red = (commit: string) => { const x = chained(2); x.mappings[1].test.result = 'failure'; x.history.path[1].commit = x.history.tip = x.mappings[1].association.commit = commit; return x }
+  const plan = chained(2).admissions[1], first = confirmLanding(plan, red('S1')), second = confirmLanding(plan, red('R1'), first)
+  assert.deepEqual(second.kind === 'uncertain' && second.observed?.commit, 'S1')
+})
+
+test('a record from before these fields reads and prints as it did', async () => {
+  const q = journal(), [plan] = await q.start(8)
+  const single = { ...report([plan]), admissions: undefined }
+  await q.observe(() => single)
+  assert.doesNotMatch(q.saved(), /"(orders|results|check)":[{[]"?(commit|E)/)
+  const before = q.saved()
+  assert.deepEqual(await q.observe(), ['8 landed S0'])
+  assert.equal(q.saved(), before)
+})
+
+test('a follow-up on the moved base can land as the later commit without disputing the earlier exit', async () => {
+  const q = journal(), plans = await q.start(8, 9, 10)
+  await q.observe(key => key === '9' ? departed(plans, '9', 0) : undefined)
+  await q.observe(undefined, [q.ask(9, '9b', 'S0')])
+  await q.observe(key => key !== '10' ? undefined : report(plans, x => {
+    x.mappings.splice(1)
+    x.mappings.push({ association: { ...target, base: 'S0', commit: 'S1', members: plans[1].members, route: { kind: 'direct' } } } as unknown as Mapping)
+  }))
+  assert.deepEqual(brief(await q.observe()), ['8 landed', '9 left', '10 queued', '9b queued'])
 })

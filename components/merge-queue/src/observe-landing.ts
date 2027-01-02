@@ -37,8 +37,9 @@ export type LandingRead = {
 /**
  * The group check of one member's own commit, tested with every member before it. `result` is the host's word for it,
  * `missing` without a check and `unverified` for a success that does not fit the admission. It explains a hold and never earns credit.
+ * `after` is the key of the first earlier member that holds this one.
  */
-type Check = { commit?: string, result: string }
+type Check = { commit?: string, result: string, after?: string }
 
 type Resolution = {
   request: Submission, target: string, verifiedMembers: readonly Member[], unresolved: readonly Member[]
@@ -90,6 +91,16 @@ export function observedHeads(target: Target & { base: string }, read: LandingRe
   const members = read.mappings.filter(m => linked(target, result, m?.association))
     .flatMap((m: Mapping) => m.association.members.filter(member).map(({ pr, head }) => ({ pr, head })))
   if (members.length) return { commit: result.commit, members }
+}
+
+/** Find the PR heads that each later commit of this history names, also in an incomplete report. @internal */
+export function laterHeads(target: Target & { base: string }, read: LandingRead) {
+  if (!reaches(target, read?.history) || !Array.isArray(read.mappings)) return []
+  return read.history.path.slice(1).flatMap(row => {
+    const members = read.mappings.filter(m => linked(target, row, m?.association))
+      .flatMap((m: Mapping) => m.association.members.filter(member).map(({ pr, head }) => ({ pr, head })))
+    return members.length ? [{ commit: row.commit, members }] : []
+  })
 }
 
 function passed(plan: Submission, result: Commit, { test, association }: Mapping) {
@@ -153,7 +164,7 @@ export function reordered(a: readonly string[], b: readonly string[]) {
  * Each commit must name only its own pull request, and its check every pull request up to it. A commit that names an earlier one too gives that one two commits, and proves neither.
  * A member is proven only at its own commit, by its own check, after every member before it.
  * @returns Nothing for any other landing, such as one shared squash. `steps` is empty without the original admissions.
- * `orders` has every order that the report gives. `later` names the work on commits after the first one, proven or not.
+ * `orders` has every order that the report gives. `against` has each check that speaks against its own request and commit. A missing one does not.
  * @internal
  */
 export function readChain(plan: Submission, { history, mappings, admissions }: LandingRead) {
@@ -176,7 +187,7 @@ export function readChain(plan: Submission, { history, mappings, admissions }: L
     .filter(order => order.length > 1)
   const disputed = orders.some(a => orders.some(b => reordered(a, b)))
 
-  let open = !disputed
+  let open = !disputed, after: string | undefined
   const steps = group.map((request, i) => {
     const result = path[i], at = mappings.filter((m: Mapping) => result && m?.association?.commit === result.commit)
     const elsewhere = mappings.map((m: Mapping) => m?.association).some((x?: Mapping['association']) => x?.repo === plan.repo && x.branch === plan.branch &&
@@ -188,15 +199,21 @@ export function readChain(plan: Submission, { history, mappings, admissions }: L
         same(association.members, request.members)
     })
     open &&= own
-    const checks = rows.filter((m: Mapping) => same(m.association.members, request.members))
-    const shown = checks.find((m: Mapping) => m.test.result !== 'success') ?? checks[0]
-    const check: Check = { ...(shown && { commit: shown.association.commit }),
-      result: !shown || !text(shown.test.result) ? 'missing' : shown.test.result === 'success' && !own ? 'unverified' : shown.test.result }
+    // The report can name this member on a commit, in a check, or both. Show what it has, a bad result first.
+    const names = (list?: readonly Member[]) => Array.isArray(list) && list.some(m => same(m, members[i]))
+    const known = mappings.filter((m: Mapping) => place(m) >= 0 && (names(m.association.members.slice(-1)) || names(m.test?.members?.slice?.(-1))))
+    const results = known.map((m: Mapping) => m.test?.result).filter(text)
+    const commit = own ? result.commit : known.find((m: Mapping) => names(m.association.members))?.association.commit
+    const bad = results.find(value => value !== 'success')
+    const check: Check = { ...(commit && { commit }), result: bad ?? (!results.length ? 'missing' : own ? 'success' : 'unverified'), ...(after && { after }) }
+    if (!open && !disputed) after ??= request.key
     return { request, check, proven: open }
   })
-  const later = rows.filter((m: Mapping) => place(m) > 0)
-    .map(({ association: { commit, members } }: Mapping) => ({ commit, members: structuredClone(members) }))
-  return { steps, orders, later }
+  const against = rows.flatMap((m: Mapping) => {
+    const { request, result } = m.test, row = path[place(m)]
+    return !text(result) || passed(request, row, m) ? [] : [{ request, commit: row.commit, result: result === 'success' ? 'unverified' : result }]
+  })
+  return { steps, orders, against }
 }
 
 function exitReceipt(plan: Submission, read: LandingRead) {
@@ -237,6 +254,7 @@ function resolve(request: Submission, read: LandingRead, prior?: Resolution): Re
   if (step) {
     const { check, proven } = step, { commit } = check
     if (proven && commit) return { kind: 'landed', request, target, commit, verifiedMembers: request.members, unresolved: [], check }
+    if (saved?.kind === 'left') return saved
     if (saved?.kind === 'uncertain' && saved.observed && saved.observed.commit !== commit) return saved
     return { ...unknown, check, ...(commit && { observed: { commit, members: request.members } }) }
   }
