@@ -88,6 +88,39 @@ test('child grants stay inside the current parent and disjoint from siblings', (
   assert.deepEqual(run({ ...child, child: 'two', op: '2', scopes: ['src/a'] }), first)
 })
 
+test('a child that holds files cannot take a second set, and keeps the first one', () => {
+  const { run, leases } = fixture()
+  const child = { ...a, expectedGeneration: '1', child: 'one', scopes: ['manifest'], op: '1' }
+  assert.deepEqual([run(a), run(child)], [first, first])
+  const before = leases()
+  // src/a is free, so only the child's existing grant explains this refusal.
+  assert.equal(run({ ...child, scopes: ['src/a'], op: 'second' }), 'lost')
+  assert.equal(run({ ...child, child: 'two', op: 'first file' }), 'lost')
+  assert.deepEqual(leases(), before)
+  assert.deepEqual(run({ ...child, child: 'two', scopes: ['src/a'], op: 'free file' }), first)
+})
+
+test('the parent deadline ends new child grants and release, and the next generation has no child', () => {
+  const child = { ...a, expectedGeneration: '1', child: 'new', scopes: ['src/a'], op: 'child' }
+  const release = { ...a, action: 'release', expectedGeneration: '1', op: 'release' } as const
+  // Each request meets its own new parent claim, so only the time differs.
+  const at = (ms: number, request: Claim) => {
+    const { run, advance } = fixture()
+    assert.deepEqual(run(a), first)
+    advance(ms)
+    return run(request)
+  }
+  assert.deepEqual([at(9, child), at(9, release)], [first, { generation: '1', expiresAtMs: 9 }])
+  assert.deepEqual([at(10, child), at(10, release)], ['lost', 'lost'])
+
+  const { run, advance, leases } = fixture(), next = { generation: '2', expiresAtMs: 20 }
+  assert.deepEqual([run(a), run(child)], [first, first])
+  advance(10)
+  assert.deepEqual(run({ ...a, expectedGeneration: '1', op: 'next' }), next)
+  assert.equal(leases()?.get('42')?.children.size, 0)
+  assert.deepEqual(run({ ...child, expectedGeneration: '2', op: 'again' }), next)
+})
+
 test('the latest decision applies across tickets, including refusals, but only in that repository', () => {
   const { run, advance } = fixture()
   assert.deepEqual(run(a), first)

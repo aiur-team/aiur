@@ -8,6 +8,12 @@ import assert from 'node:assert/strict'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 const {env} = process
 const self = import.meta.filename
+// Early Node 24 prints exactly this on stderr. Leave it out once. Anything else stays and fails an exact comparison.
+const warning = /^\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n\(Use `node --trace-warnings \.\.\.` to show where the warning was created\)\n/m
+export const heard = err => err.replace(warning,'')
+/** A failed reading shows both outputs. */
+export const parsed = (out,text) => { try { return JSON.parse(out) } catch { assert.fail('Not JSON: '+text) } }
+export const answer = (code,out,err='') => ({ok:code===0,text:err+out,said:heard(err)+out,value:code===0 ? parsed(out,err+out) : undefined})
 let reads = 0, looks = 0, heads = 0, bases = 0
 const json = (file,otherwise) => existsSync(file) ? JSON.parse(readFileSync(file,'utf8')) : otherwise
 
@@ -180,7 +186,7 @@ export function project(t,root,tasks) {
       run(...args) {
         session()
         const {status,stdout,stderr} = spawnSync(process.execPath,command(args),{cwd,env:mine,input:usage(),encoding:'utf8',timeout:15000})
-        return {ok:status===0,text:stdout+stderr}
+        return {ok:status===0,stdout,text:stdout+stderr,said:stdout+heard(stderr)}
       },
       /** Run the command after “Next:” exactly as printed, in a shell, with fresh readings in the donor's home. */
       follow(text) {
@@ -204,7 +210,6 @@ export function project(t,root,tasks) {
       }}
   }
   const leadArgs = args => [...node,join(seed,'components/donate/desk.mts'),args[0],lead,...args.slice(1).map(String)]
-  const answer = (code,out,err='') => ({ok:code===0,text:err+out,value:code===0 ? JSON.parse(out) : undefined})
   // After a landing this builds CI's import graph, which is slow on a busy machine.
   function desk(patch,...args) {
     const {status,stdout,stderr} = spawnSync(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch},encoding:'utf8',timeout:60000})
@@ -217,9 +222,10 @@ export function project(t,root,tasks) {
   }
   const deskRace = (patch,...args) => new Promise(done=>{
     const child = spawn(process.execPath,leadArgs(args),{cwd:seed,env:{...common,...patch}})
-    let text = ''
-    for (const stream of [child.stdout,child.stderr]) stream.on('data',part=>{ text+=part })
-    child.on('close',code=>done(answer(code,text)))
+    let out = '', err = ''
+    child.stdout.on('data',part=>{ out+=part })
+    child.stderr.on('data',part=>{ err+=part })
+    child.on('close',code=>done(answer(code,out,err)))
   })
   const comments = () => readdirSync(join(remote,'lines')).map(name=>json(join(remote,'lines',name)))
   return {home,lead,seed,page,publish,checkout,desk,deskText,deskRace,comments,common,write}

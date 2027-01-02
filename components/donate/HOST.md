@@ -90,6 +90,27 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | A claim is missing, or the desk does not know one | **Do not create a new desk.** The published claims keep the files held. Find out who changed the queue, or whether an older or second desk is in use |
 | Another host uses the folder | Stop that one first |
 
+## Answers after a landing, in an offline replay only
+
+`start` and `resume` need a quiet V1, and they have no option for this. A test can call `run` with `answers: true`. That is the lead's choice and no donor's agreement. Somebody first updates the queue page and the host's checkout to the new V1 commit, each by its own step. The host then asks the [Scheduler](../group-scheduler/examples/continuation.mts) through the desk about each confirmed pickup from an earlier commit, and publishes that answer in the public name of the claim.
+
+| What the lead finds | The page |
+| --- | --- |
+| Nothing that reaches the work | `allowed` for this V1 commit. The donor's checkout still has to agree |
+| A change that reaches the work, or a new prerequisite | `fresh` |
+| A real hold, such as a return that waits for the desk | `hold` |
+| Something cannot be read | The name stays as it is. An `allowed` for this same commit becomes `hold` |
+| The expiry, the files, their order or another field of a published claim differ from the desk, or the same claim is there under two names | Nothing is asked or written, and the run stops with `A published claim differs from the desk.` This does not say how the difference arose. Compare both, correct the page to the desk's claim, then run the replay again |
+| The page, V1, the checkout or the desk changed during the question, also if it changed back | Nothing is written. If V1 is still another commit, the run stops. Otherwise the next pass asks again |
+
+The ticket, files, generation, packet and expiry of the claim stay, and so do the desk and the bounds of the trial. An answer names one V1 commit, so it means nothing after the next landing. The donor commands do not use these answers yet. They stop after a landing, as before.
+
+**An earlier `allowed` stays for as long as the host cannot write.** That happens after the run has ended or stopped for any reason, while GitHub or the desk cannot be read, or while the page or the desk changes during every question. It counts only for that one V1 commit and ends when the pickup expires. Live use would need the owner's own decision about this.
+
+If the page changes during every question, the host stops after ten failed passes. Until then it reads no new request or return, because publishing comes first. Claims are always written in the order of their tickets, so another order on the page alone causes one write.
+
+A pass that has used up its reads cannot ask any more. Its last publication turns each `allowed` into `hold`, and the next pass asks again. In a busy trial donors can wait because of that.
+
 ## Limits
 
 - It refuses to read more than about 3000 times an hour. Many open PRs make each request slower.

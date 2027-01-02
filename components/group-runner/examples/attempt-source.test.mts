@@ -1,6 +1,6 @@
 // node --test components/group-runner/examples/attempt-source.test.mts
 // Real: reservations and admissions in SQLite files, the page reader, the saved record in a third file, a second process, SIGKILL and Inbox.
-// Simulated: the owner's answers and its word about all records, access, lost replies, and the source name, because Inbox has none for attempts.
+// Simulated: the owner's answers and its word about all records, access, lost replies, and the host that hands the page on to Inbox.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
-import { inbox } from '../../attention-inbox/src/inbox.ts'
+import { takeCase } from '../../attention-inbox/src/assignment.ts'
+import { inbox, type CaseLink, type CasePage } from '../../attention-inbox/src/inbox.ts'
 import { reserveAttempt } from '../src/attempt.ts'
 import type { AdmissionRefusal } from '../src/recovery.ts'
 import { sessionStore } from '../src/store.ts'
@@ -59,10 +60,9 @@ function setup(t: TestContext, names: readonly string[]) {
   ids.delete(gone)
   for (const name of names) admit(name)
   const { host, place, asked } = processOf(dir, () => owner, opened)
-  /** The rows that the real Inbox shows, with keys in place of attempts, and our gaps. `incidents` stands in for the missing source name. */
+  /** The rows that the real Inbox shows, with keys in place of attempts, and our gaps. */
   function show(read: () => SourcePage) {
-    const answer = read(), shown = inbox({ projects: ['P'], sources: ['incidents'], nowMs: 9, limit: 999 }, { incidents: project =>
-      typeof answer === 'string' ? answer : { ...answer, items: answer.items.map(item => ({ ...item, project, source: 'incidents' as const })) } })
+    const answer = read(), shown = inbox({ projects: ['P'], sources: ['attempts'], nowMs: 9, limit: 999 }, { attempts: project => handOn(project, answer) })
     if (shown === 'denied' || typeof answer === 'string') return answer
     // Inbox has a gap exactly if this answer has one.
     assert.deepEqual([shown.gaps.length > 0, answer.complete], [answer.gaps.length > 0, !answer.gaps.length])
@@ -98,6 +98,9 @@ function setup(t: TestContext, names: readonly string[]) {
     look: async (limit?: number, change?: Partial<ListHost>, saved?: Partial<Place>) => show(await read(limit, change, saved)) }
 }
 const answer = (rows: string[], ...gaps: string[]) => ({ rows, gaps })
+/** What a host has to do with the page of one project. Nothing outside this test does it yet. */
+const handOn = (project: string, page: SourcePage): CasePage | 'forbidden' | 'unavailable' => typeof page === 'string' ? page
+  : { complete: page.complete, items: page.items.map(({ object, revision, open, createdMs }) => ({ project, source: 'attempts', object, revision, open, createdMs })) }
 
 // The second process imports this file too.
 if (!process.env.AIUR_SOURCE_CHILD) {
@@ -452,5 +455,50 @@ test('the rows and the questions of one call stay within the limit', async t => 
     assert.equal(late.asked.length, 12)
   }
   await assert.rejects(job.read(0), /Invalid limit/)
+})
+
+const row = (source: CaseLink['source'], object: string, ageMs: number | null = null, project = 'P') => ({ link: { project, source, object, revision: 1 }, ageMs })
+const gap = (source: CaseLink['source'], project = 'P') => ({ kind: 'source', project, source })
+const question: CasePage = { complete: true, items: [{ project: 'P', source: 'requests', object: 'question', revision: 1, open: true, createdMs: 4 }] }
+
+test('an open attempt stands beside a question, and a lost reader takes only its own source away', async t => {
+  const job = setup(t, ['a-open', 'b']), attempt = job.idOf('a-open'), reader = await job.read()
+  const look = (attempts?: () => SourcePage) => inbox({ projects: ['P'], sources: ['attempts', 'requests'], nowMs: 9, limit: 9 },
+    { requests: () => question, ...attempts && { attempts: project => handOn(project, attempts()) } })
+  const asked = row('requests', 'question', 5), open = row('attempts', attempt)
+  assert.deepEqual(look(reader), { rows: [asked, open], gaps: [] })
+  for (const lost of [undefined, () => 'unavailable' as const, () => { throw Error('private') }]) assert.deepEqual(look(lost), { rows: [asked], gaps: [gap('attempts')] })
+  assert.deepEqual(look(() => 'forbidden'), { rows: [asked], gaps: [] })
+  // An attempt has no age, so a short list shows the question and only says that there is more.
+  assert.deepEqual(inbox({ projects: ['P'], sources: ['attempts', 'requests'], nowMs: 9, limit: 1 }, { requests: () => question, attempts: project => handOn(project, reader()) }),
+    { rows: [asked], gaps: [{ kind: 'more' }] })
+  // Seeing an attempt gives nobody the right to take it.
+  assert.equal(takeCase({ link: open.link, key: 'mine' }, { transact() { throw Error('the store was asked') } }), 'denied')
+})
+
+test('no other source can hand on an attempt, and attempts hand on nothing else', async t => {
+  const job = setup(t, ['a-open']), own = handOn('P', (await job.read())())
+  assert.ok(typeof own === 'object')
+  const empty: CasePage = { complete: true, items: [] }, proven = (page: CasePage): CasePage => ({ ...page, items: page.items.map(item => ({ ...item, proven: true })) })
+  const look = (requests: CasePage, attempts?: CasePage | 'forbidden' | 'unavailable') => inbox({ projects: ['P'], sources: attempts ? ['attempts', 'requests'] : ['requests'], nowMs: 9, limit: 9 },
+    { requests: () => requests, attempts: () => attempts ?? 'unavailable' })
+  assert.deepEqual(look(proven(own), empty), { rows: [], gaps: [gap('requests')] })
+  assert.deepEqual(look(proven(own), 'unavailable'), { rows: [], gaps: [gap('attempts'), gap('requests')] })
+  // Nobody asked for attempts, or this viewer may not see them. So nothing tells that one was there.
+  assert.deepEqual(look(proven(own)), { rows: [], gaps: [] })
+  assert.deepEqual(look(proven(own), 'forbidden'), { rows: [], gaps: [] })
+  assert.deepEqual(look(empty, proven(question)), { rows: [], gaps: [gap('attempts')] })
+})
+
+test('each project needs its own reader, and a forbidden one is not named', async t => {
+  const job = setup(t, ['a-open']), attempt = job.idOf('a-open'), readers = new Map<string, () => SourcePage>()
+  for (const project of ['P', 'Q']) readers.set(project, await readAttemptSource({ project }, job.host, job.place))
+  const look = (attempts: (project: string) => ReturnType<typeof handOn>) => inbox({ projects: ['P', 'Q'], sources: ['attempts'], nowMs: 9, limit: 9 }, { attempts })
+  assert.deepEqual(look(project => handOn(project, readers.get(project)!())), { rows: [row('attempts', attempt)], gaps: [] })
+  const shared = readers.get('P')!
+  assert.deepEqual(look(project => project === 'P' ? handOn(project, shared()) : 'unavailable'), { rows: [row('attempts', attempt)], gaps: [gap('attempts', 'Q')] })
+  // Control: the reader of P also answers for Q. Then Q looks clear without that gap, or it shows the attempt of P as its own.
+  assert.deepEqual(look(() => handOn('P', shared())), { rows: [row('attempts', attempt)], gaps: [] })
+  assert.deepEqual(look(project => handOn(project, shared())), { rows: [row('attempts', attempt), row('attempts', attempt, null, 'Q')], gaps: [] })
 })
 }

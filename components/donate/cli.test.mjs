@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createDesk } from '../work-claims/examples/desk.mts'
 import { root, offers } from './plan.mjs'
-import { begin, first, given, hold, project, setup } from './test-services.mjs'
+import { begin, first, given, hold, parsed, project, setup } from './test-services.mjs'
 
 test('one donor, one branch and one reviewable commit, with no service writes', t => {
   const [task] = offers()
@@ -40,12 +40,16 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
     assert.equal(trace(),before)
   }
   const mock = join(import.meta.dirname,'test-services.mjs')
-  const run = (ok, ...args) => {
+  const call = (ok, ...args) => {
     const result = spawnSync(process.execPath,['--import',mock,'components/donate/donate.mjs',...args],
       {cwd,env,input,encoding:'utf8',timeout:15000})
     assert.equal(result.status,ok ? 0 : 1,result.stdout+result.stderr)
     assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE|aaaa0000/)
-    return result.stdout+result.stderr
+    return result
+  }
+  const run = (...args) => {
+    const {stdout,stderr} = call(...args)
+    return stdout+stderr
   }
   const session = model => write(join(env.HOME,'.claude/projects/test',id+'.jsonl'),JSON.stringify({
     type:'assistant',sessionId:id,message:{model,content:'PRIVATE'},timestamp:new Date().toISOString()
@@ -113,7 +117,8 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   env.PUBLISHED = git('rev-parse','HEAD')
   run(true,'stop')
   assert.match(run(false,'check',issue),/overlapping/)
-  assert.equal(JSON.parse(run(true,'review',issue,'701')).state,'CHANGES_REQUESTED')
+  const seen = call(true,'review',issue,'701')
+  assert.equal(parsed(seen.stdout,seen.stdout+seen.stderr).state,'CHANGES_REQUESTED')
   assert.match(run(false,'revise',issue,'701'),/spare usage/)
   env.COMPETING = 'yes'
   assert.match(run(false,'revise',issue,'701','--spare-only'),/overlapping/)

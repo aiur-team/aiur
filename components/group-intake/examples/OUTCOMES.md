@@ -39,6 +39,10 @@ An older host or tracker that reads only `other` keeps working. It can repeat a 
 
 `inherited` is optional. With a tracker that leaves it out, one person can hear again after a close of an ordinary ticket, and a new worker on the survivor of a correction is not told if somebody heard of the change before.
 
+A missing list means that the tracker does not know, and an empty one that there are no such changes. `intakeTracker` always gives the list. Without it, nobody can tell whether an interrupted change was saved on a closed duplicate, so its notice stays open until somebody has the ticket. For a correction somebody must have the merged ticket, too, so the answer can stay open although the notice for the worker is saved. `not confirmed` says only that a notice may be missing, never that one was not delivered.
+
+Without the list this is more careful than before. In 2,304 simulated ways with an interruption, a move, a merge or a new holder, 320 answer `not confirmed` more often, all with such a tracker read first. That is 560 answers that had no `notice` and 550 that said `sent`, and all 550 are about corrections. With the list no answer changed, and no way saved more changes or notices.
+
 Read these apart:
 
 - **Applied** · `covered` says that the change is saved on the ticket. It says nothing about a notice.
@@ -54,6 +58,7 @@ The tracker must also answer `owner` for a finished ticket, with null if nobody 
 The answer is sometimes more careful than it had to be, because the records do not say who had the ticket before. It stays `not confirmed` although nobody was missed in these cases:
 
 - A host ended after the change was saved and before its answer, and nobody had the ticket.
+- The tracker leaves out `inherited`, and a host ended before the change was saved. Nobody has the ticket now, or nobody has the merged ticket of a correction.
 - The notice was saved, but the last answer about it was lost, also for a repeat. Then its holder left.
 - Nobody had the merged ticket of a correction, and a lost notice for the worker of the correction was sent again.
 
