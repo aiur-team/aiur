@@ -190,6 +190,7 @@ test('a check counts only for the one pull request that it names, also on a shar
     // An empty list names nobody. GitHub gives it for work of a fork, for example. Two names do not say which merge was tested.
     ['unclear', [run('success', { pull_requests: [] })]], ['unclear', [run('success'), run('success', { pull_requests: [] })]],
     ['unclear', [run('success', { pull_requests: [bound(7), bound(8)] })]], ['unclear', [run('success', { pull_requests: undefined })]],
+    ['unclear', [run('success', { pull_requests: [{ head: { sha: head } }] })]],
     ['unclear', [run('success', { pull_requests: [bound(7, older)] })]], ['unclear', [run('failure', { pull_requests: [] })]],
   ]
   for (const [expected, runs] of cases) {
