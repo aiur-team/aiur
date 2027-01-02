@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { request as questions, type Project } from './open.ts'
 import { request as commands, type Command, type Responder } from './respond.ts'
 import { intact } from './review.ts'
-import { missingAnswer, missingAnswers, snapshot } from './submission.ts'
+import { addressed, lostQuestions, missingAnswer, missingAnswers, questionHash, snapshot } from './submission.ts'
 
 /** One addressed revision. The caller supplies no answer, policy or authority. */
 export type WaitKey = { project: string, user: string, object: string, revision: number }
@@ -22,6 +22,11 @@ export type FollowUp = {
   route: Route
   remindAtMs: number | null
   instruction?: StandingInstruction
+  /**
+   * The person who checks the question from `remindAtMs` on while no answer is saved. Resolve the present holder on every read.
+   * This gives no right to answer. The responder and the Executor named in the question cannot check on themselves.
+   */
+  checker?: string
 }
 
 /**
@@ -34,7 +39,10 @@ export type WaitContext = {
   followUps: ReadonlyMap<string, FollowUp>, signer?: Responder
 }
 
-/** Recheck the caller, current policy, route and delegation on every call. Commit or roll back together. */
+/**
+ * Recheck the caller, current policy, route and delegation on every call.
+ * Commit or roll back together. For `listChecks`, supply the facts of every open question in the project, not only those of one person.
+ */
 export interface WaitAuthority {
   transact<T>(permission: 'request:read' | 'request:respond',
     decide: (scope: WaitContext) => T): T | 'forbidden' | 'unavailable'
@@ -47,6 +55,12 @@ type Entry = NonNullable<ReturnType<Project['history']['get']>>[number]
 export type Wait = WaitKey & {
   source: 'requests', open: true, createdMs: number, blocking: true, step: string, fallback: 'stay blocked'
   route: Route, remindAtMs: number | null, reminderDue: boolean, decision: 'covered' | Reason
+}
+
+/** One question without a saved answer, for the person who checks it next. No prompt, options or answer text. */
+export type Check = {
+  project: string, object: string, revision: number, step: string, responder: string
+  route: Route, dueAtMs: number | null, due: boolean
 }
 
 const text = (s: unknown) => typeof s === 'string' && s.trim().length > 0
@@ -113,6 +127,59 @@ export function listWaits(host: WaitAuthority) {
         decision: typeof grant === 'string' ? grant : 'covered' })
     }
     return { complete: page.coverage.complete, items }
+  })
+}
+
+/** A saved answer ends the check only if the opened question offered that choice and a permitted person or Executor gave it. */
+function answered(s: WaitContext, entry: Entry, contents: string) {
+  const { input: q, command, reviewCommand, optionsHash } = entry
+  if (q.review !== undefined || reviewCommand !== undefined) return reviewCommand !== undefined && intact(s.project, entry)
+  return text(command?.command_id) && text(command!.receipt) && [q.responder.user, q.responder.executor].includes(command!.responder) &&
+    q.options.includes(command!.choice) && contents === optionsHash
+}
+
+/** Nothing suggests that an answer existed, and the opening is the one that was saved. */
+function plainlyOpen(s: WaitContext, entry: Entry, missing: ReadonlySet<Entry>) {
+  return !entry.command && !entry.reviewCommand && !missingAnswer(s.requests, entry, missing) &&
+    matchesOpening(s, entry) && time(entry.createdMs) && entry.createdMs <= s.nowMs
+}
+
+/**
+ * Read the blocking questions that the authenticated person checks next. It reminds, answers and assigns nothing.
+ * An unreachable responder or an unused standing instruction does not stop a check from being due.
+ * @returns Complete means that this person has nothing else to check. It does not mean that nothing is overdue in the project.
+ * A question without an independent checker, or with a doubtful record, makes the page of every reader incomplete without naming it.
+ */
+export function listChecks(host: WaitAuthority) {
+  return host.transact('request:read', (s): { complete: boolean, items: Check[] } | 'unavailable' => {
+    if (!identified(s)) return 'unavailable'
+    const missing = missingAnswers(s.requests), items: Check[] = []
+    let complete = !s.requests.gaps.length && !lostQuestions(s.requests).size
+    // The general list leaves out a question with a damaged answer, so look at every saved question.
+    for (const [object, rows] of [...s.requests.history].sort(([a], [b]) => a < b ? -1 : 1)) {
+      const entry = rows.at(-1), q = entry?.input
+      // Check every question before one is left out, because a damaged one could hide an open wait.
+      if (!entry || !q || q.request_id !== object || q.revision !== rows.length || !addressed(q) || !text(entry.receipt?.receipt)) return 'unavailable'
+      const contents = questionHash(s.project, q)
+      if (!contents) return 'unavailable'
+      const { step } = q.requiredEffect ?? {}, responder = q.responder.user
+      if (!step) {
+        // A question that now looks optional but was opened with other contents could have been a blocking one.
+        if (contents !== entry.optionsHash) complete = false
+        continue
+      }
+      if (answered(s, entry, contents)) continue
+      const policy = s.followUps.get(entry.receipt.receipt), checker = policy?.checker
+      const independent = text(checker) && checker !== responder && checker !== q.responder.executor
+      if (!independent || !plainlyOpen(s, entry, missing)) complete = false
+      if (!independent || checker !== s.user) continue
+      const dueAtMs = time(policy?.remindAtMs) ? policy.remindAtMs : null
+      if (dueAtMs === null) complete = false
+      items.push({ project: s.project, object, revision: q.revision, step, responder,
+        route: policy?.route === 'reachable' || policy?.route === 'unreachable' ? policy.route : 'unknown',
+        dueAtMs, due: dueAtMs !== null && dueAtMs <= s.nowMs })
+    }
+    return { complete, items }
   })
 }
 
