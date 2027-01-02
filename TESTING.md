@@ -60,14 +60,14 @@ The workflow compares the tested PR merge to its first parent. A merge group use
 | Selection | What follows |
 | --- | --- |
 | Focused | `V1 verification` does all of it |
-| Full | `V1 full run, part A` and `part B` side by side, then `V1 verification` with the models and the remaining component files |
+| Full | `V1 full run, part A`, `part B` and `part C` at the same time. Then `V1 verification` checks that all three finished |
 
-- **Only `V1 verification` is the result.** It fails if another job failed, was cancelled, is missing, or proves another commit or selection. A green `V1 selection` alone says nothing. V1 has no result yet while the last job is missing.
-- **After a failed test**, **Re-run failed jobs** is enough. If a job names another selection, use **Re-run all jobs**.
-- **A new kind of check** needs its group in [groups.mts](scripts/ci/groups.mts). Without one a full run stops.
+- **Only `V1 verification` is the result.** It fails if another job failed, was cancelled, is missing, or proves another commit, selection or attempt. A green `V1 selection` alone says nothing. V1 has no result yet while the last job is missing.
+- **After a failed test**, use **Re-run all jobs**, also for a focused change. **Re-run failed jobs** stays red, because an older success never counts. The one exception is an outside change that was held before checkout. Nothing has run there yet, so both buttons start every job.
+- **A new kind of check** needs its part in [groups.mts](scripts/ci/groups.mts). Without one a full run stops. It also stops if a test file on disk is in no part, or in two.
 - **A hosted full run is divided, so it gives no full-suite timing result.** Run `node scripts/test-components.mts` for one.
 
-To see one part on your machine, use `node scripts/ci/run.mts --list --group early_a --base "$base"`.
+To see one part on your machine, use `node scripts/ci/run.mts --list --group part_a --base "$base"`.
 
 Declare files read by subprocesses, computed imports, directory scans and fixtures in [inputs.mts](scripts/ci/inputs.mts). Add a positive case and an unrelated negative case to [the selector tests](scripts/ci/plan.test.mts). Include a removal case for a new boundary.
 

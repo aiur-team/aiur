@@ -5,7 +5,7 @@ import { inspect, ts } from '../api-docs/inspect.mts'
 import { validateInputs } from './inputs.mts'
 import { checkWire } from './wire.mts'
 import { checkCrate } from './crates.mts'
-import { divide, isGroup, receipt, share } from './groups.mts'
+import { covers, divide, isGroup, onDisk, receipt, share } from './groups.mts'
 import { plan } from './plan.mts'
 import { timed } from './timing.mts'
 import { baseTree, compare, snapshot } from './revisions.mts'
@@ -15,8 +15,9 @@ const wireHome = process.env.AIUR_WIRE_HOME
 delete process.env.AIUR_PREPARE_WIRE
 delete process.env.AIUR_WIRE_HOME
 // A hosted job alone has these. No test may see them.
-const jobs = process.env.AIUR_CI_JOBS, proof = process.env.AIUR_CI_RECEIPT
+const jobs = process.env.AIUR_CI_JOBS, run = process.env.AIUR_CI_RUN, proof = process.env.AIUR_CI_RECEIPT
 delete process.env.AIUR_CI_JOBS
+delete process.env.AIUR_CI_RUN
 delete process.env.AIUR_CI_RECEIPT
 
 const args = process.argv.slice(2)
@@ -96,9 +97,10 @@ if (list) {
   const selection = await timed('selection', select)
   console.log(JSON.stringify(selection))
   if (!group) return execute(selection)
-  const commit = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' }).trim()
-  if (!proof) throw Error('Set AIUR_CI_RECEIPT')
-  const part = share(commit, group, selection, JSON.parse(jobs || '{}'))
+  if (!proof || !run) throw Error('Set AIUR_CI_RUN and AIUR_CI_RECEIPT')
+  if (selection.full) covers(selection, onDisk())
+  const at = { commit: execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' }).trim(), run }
+  const part = share(at, group, selection, JSON.parse(jobs || '{}'))
   if (part) await execute(part)
-  writeFileSync(proof, 'receipt=' + receipt(commit, group, selection) + '\nfull=' + !!selection.full + '\n')
+  writeFileSync(proof, 'receipt=' + receipt(at, group, selection) + '\nfull=' + !!selection.full + '\n')
 })
