@@ -19,7 +19,10 @@ export type Turnaround = {
   revisions: readonly { work: Work, id: string, savedMs: Saved, estimateMs: number | null, reason: string | null }[] | null
   /** Work that the project received for an exact head. Blocking means that the worker cannot go on before an answer. */
   submissions: readonly { work: Work, head: string, blocking: boolean, savedMs: Saved, receivedMs: Saved, acceptedMs: Saved }[] | null
-  /** What the project saved about a head. An approval or a passed check still waits for the landing. */
+  /**
+   * What the project saved about a head. An approval or a passed check still waits for the landing.
+   * Save `replaced` on the old head when a newer one was pushed without its own submission.
+   */
   results: readonly { work: Work, head: string, kind: keyof typeof answers, savedMs: Saved }[] | null
   /** One row per revision of a Request that blocks this work. An answer or a newer revision closes it. */
   requests: readonly { work: Work, id: string, blocking: boolean, createdMs: Saved, closed: boolean, closedMs?: Saved }[] | null
@@ -148,8 +151,9 @@ function requestsOf(rows: Row<'requests'>[] | Unknown, period: Period): Wait[] |
     // It can be older than this claim and block it from the first minute.
     const wrong = timeFault(createdMs, { ...period, fromMs: 0 }) ?? (closed ? timeFault(closedMs, { ...period, fromMs: createdMs! }) : undefined)
     if (wrong) return unknown('requests', wrong)
+    // An open row with an end, or two rows that differ: nobody can tell whether it still waits.
     const first = found.get(id)
-    if (first && !isDeepStrictEqual(first, row)) return unknown('requests', 'order')
+    if ((!closed && closedMs != null) || (first && !isDeepStrictEqual(first, row))) return unknown('requests', 'order')
     found.set(id, row)
     if (!first) waits.push({ source: 'request', ref: id, startMs: createdMs!, endMs: closed ? closedMs! : null, ...(closed && { endedBy: 'closed' }) })
   }

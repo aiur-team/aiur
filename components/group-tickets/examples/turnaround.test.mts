@@ -108,6 +108,12 @@ test('overlapping waits count once', () => {
   due(65, { ...review, requests: [asked(15, { closed: true, closedMs: min(35) })] })
   due(60, { ...review, requests: [asked(15, { closed: true, closedMs: min(25) })] })
   due(70, { ...review, requests: [asked(32, { closed: true, closedMs: min(42) })] })
+  // The same saved Request twice is one wait.
+  const twice = { requests: [asked(15, { closed: true, closedMs: min(25) }), asked(15, { closed: true, closedMs: min(25) })] }
+  due(50, twice)
+  const shown = readTurnaround(inside, record(twice), min(45))
+  assert.ok(shown.status !== 'unknown')
+  assert.deepEqual(shown.waits, [{ source: 'request', ref: 'R/1', startMs: min(15), endMs: min(25), endedBy: 'closed' }])
   // A wait that begins after the time was used up does not hide that.
   assert.deepEqual(at(70, { submissions: [submitted(50)] }), ['due', 50, 40])
   assert.deepEqual(at(70, { submissions: [submitted(40)] }), ['due', 40, 40])
@@ -131,7 +137,7 @@ test('only a new estimate with a reason moves the time, and never by a repeat', 
   const shown = readTurnaround(inside, record({ revisions: [revised('r1', 20, 60), revised('m1', 25, 30, '')] }), min(45))
   assert.ok(shown.status !== 'unknown')
   assert.deepEqual(shown.revisions, [{ id: 'r1', savedMs: min(20), estimateMs: min(60), reason: 'the schema changed' }])
-  for (const revisions of [[revised('r1', 20, 60), revised('r1', 20, 50)], [revised('r1', 20, 60), revised('r2', 20, 50)]])
+  for (const revisions of [[revised('r1', 20, 60), revised('r1', 20, 50)], [revised('r1', 20, 60), revised('r1', 20, 60, 'a new reason')], [revised('r1', 20, 60), revised('r2', 20, 50)]])
     assert.deepEqual(at(45, { revisions }), ['unknown', 'revisions', 'order'])
   for (const estimate of [0, -1, NaN, 0.000001]) assert.deepEqual(at(45, { revisions: [revised('r1', 20, estimate)] }), ['unknown', 'revisions', 'estimate'])
 })
@@ -159,6 +165,8 @@ test('what nobody saved stays unknown, and is never due', () => {
     [{ requests: [asked(10, { work: nobody })] }, 'requests', 'work'],
     [{ requests: [asked(10, { id: ' ' })] }, 'requests', 'work'],
     [{ requests: [asked(10, { blocking: undefined as never })] }, 'requests', 'work'],
+    // It says open and names an end.
+    [{ requests: [asked(5, { closedMs: min(25) })] }, 'requests', 'order'],
     [{ requests: [asked(10, { closed: undefined as never })] }, 'requests', 'work'],
     [{ requests: [asked(10), asked(10, { closed: true, closedMs: min(20) })] }, 'requests', 'order'],
     [{ requests: [asked(10, { closed: true, closedMs: min(5) })] }, 'requests', 'order'],
@@ -176,6 +184,9 @@ test('a clock that went back gives unknown', () => {
   assert.deepEqual(at(5, { revisions: [revised('r1', 10, 60)] }), ['unknown', 'revisions', 'clock'])
   // Nothing was saved after minute 10, but this host already showed minute 45.
   assert.deepEqual(at(20, { submissions: [submitted(10)], lastMs: min(45) }), ['unknown', 'host', 'clock'])
+  // Something saved at this very moment is not in the future.
+  assert.deepEqual(at(30, { ...review, lastMs: min(30) }), ['within', 10, 60])
+  for (const lastMs of [NaN, -1, null as never]) assert.deepEqual(at(45, { lastMs }), ['unknown', 'host', 'clock'])
   for (const now of [NaN, -1]) assert.deepEqual(at(now), ['unknown', 'host', 'clock'])
 })
 
