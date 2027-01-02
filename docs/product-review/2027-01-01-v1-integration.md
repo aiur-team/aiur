@@ -2,6 +2,10 @@
 
 **23:44 UTC · [V1 revision][base] · [Last published order][order] · [Project handoff](V1-LEAD.md) · [Decision guide](VOICE.md)**
 
+## January 2, 2027 · 00:12 UTC
+
+**[Follow-up on 5d6d6717](2027-01-02-landings.md)** · I reran the trusted repository, component and installed package suites after #10807 landed, then checked all 84 reference models. All passed. The [separate comparison](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8293996275) still fails two cases across passes. Keep the current-pass fix and the shared host responsibility distinct. Results below are dated observations.
+
 **23:46 UTC · [#10807 landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427).** The reviewed tree matches V1 and [the V1 job passed](https://github.com/aiur-team/aiur/actions/runs/53218164255). The [author’s lead](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293867894) cited separate standing authority. My [review](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) supplied no merge approval. See [the clarification](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293890907). The shared page .137 predates this change. Recheck the base and holds before acting.
 
 Three original writers [reported](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293217339) [starting](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8293231906) local work at 23:09 UTC. The public planning page predates those starts. **Two drafts returned for review. Composer remains active. Public pickup stays paused.** [PR evidence by revision](2027-01-01-v1-prs.md) · [15 architecture questions](2027-01-01-orchestration.md)

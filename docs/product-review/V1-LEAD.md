@@ -1,6 +1,15 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 1, 2027 at 23:44 UTC · Earlier engineering snapshot at 16:09 UTC · Integration in progress
+Worker status updated January 2, 2027 at 00:12 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+
+## January 2, 2027 · 00:12 UTC
+
+**[Fifteen open issues traced to landed work](2027-01-02-landings.md)** · [What V1 still needs as an orchestrator](2027-01-01-orchestration.md) · [Next decisions for voice](VOICE.md)
+
+- [V1 at 5d6d6717](https://github.com/aiur-team/aiur/tree/5d6d671774433ccf04d150a96ed6590022250427) passed 319 repository tests, 5,173 component tests, the installed checks for 67 packages and 84 reference models. [#10757](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8293996275) stays open. The missing or repeated PR list cases across passes have an [existing owner](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8294106393).
+- [#10806](https://github.com/aiur-team/aiur/pull/10806) remains a draft. [#10613](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8294172595) is still being checked. [Current package values](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8294241999) must be checked separately from the unchanged guide. Preserve the two original checkouts and #10559’s unresolved reservation.
+- Page .137 precedes this V1. A local planning comparison against all 104 open issues and 20 open PRs selected one maintainer-only scope, [#10153](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8293871512), and zero outside file starts. It makes no assignment. Confirm a fresh page, authorization and Work Claims before any change. The outside trial stays stopped.
+- The [API reference](https://github.com/aiur-team/aiur/issues/10544#issuecomment-8294292164) needs one refresh at the selected publication revision. No site or production change.
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 

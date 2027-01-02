@@ -1,6 +1,12 @@
 # Aiur V1 voice handoff for the January 4 decision
 
-**Friday, January 1, 2027 · UTC** · [V1 examined][base] · [Latest lead handoff][lead] · [Work remaining][remaining] · [Current queue][current] · [Evidence and follow-up notes](VOICE-NOTES.md) · [Delivery decision #10291](https://github.com/aiur-team/aiur/issues/10291)
+**Updated Saturday, January 2, 2027 · UTC** · [V1 examined][base] · [Latest lead handoff][lead] · [Work remaining][remaining] · [Current queue][current] · [Evidence and follow-up notes](VOICE-NOTES.md) · [Delivery decision #10291](https://github.com/aiur-team/aiur/issues/10291)
+
+**January 2, 00:12 UTC · [What changed in the 104 issues?](2027-01-02-landings.md) · [15 orchestration goals](2027-01-01-orchestration.md)**
+
+If asked why the count barely moves, start here. Fourteen open issues have local evidence for the change they requested. Accepting all fourteen would clear the last named prerequisite for just two other issues. Each would still need a project decision. A partner can return a perfectly good draft and wait indefinitely because nobody has asked a reviewer to read it. Give the next action an owner, a time to check back and a way to reach a successor after a login change.
+
+Of the original plan, 17 active checks remain. Six device checks are deferred and one full fleet exercise is separate. The other 80 issues include follow-ups. All 84 reference models passed their 855 named checks. We still lack a verified end-to-end game change through Aiur. See the [current queue](queue/README.md) before discussing a particular assignment.
 
 **For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
 
