@@ -137,7 +137,7 @@ test('everything that the record cannot account for is a gap, although every tes
   // A new assigned file is unknown to Git, and its own edit must show all the same.
   const fresh = project(t, body("const text = fs.readFileSync('new.json')\nfs.writeFileSync('new.json', '[2]')\nfs.writeFileSync('new.json', text)\n"))
   fresh.write('new.json', '[1]')
-  assert.deepEqual((await fresh.record({ files: ['work.ts', 'new.json'] })).gaps, ['changed during the check new.json'])
+  assert.deepEqual((await fresh.record({ files: ['work.ts', 'new.json'] })).gaps, ['changed during the check new.json', 'no evidence of its readers: new.json'])
   // A loader gets a thread of its own, where nothing is watched. Node refuses it, so it reads nothing and writes nothing.
   const loader = { 'loader.mjs': "import fs from 'node:fs'\nfs.writeFileSync('ran.txt', fs.readFileSync('other.txt'))\n" }
   const threaded = await project(t, { ...loader, ...body("import { register } from 'node:module'\ntry { register('./loader.mjs', import.meta.url) } catch {}\n") }).record()
@@ -183,9 +183,9 @@ test('a check that failed, stopped early, skipped or tested nothing is never a c
     assert.ok(found.gaps.some(one => gap.test(one)), gap + ' in ' + found.gaps.join(', '))
   }
   const none = await project(t).record({}, { name: 'small', files: [] })
-  assert.deepEqual([none.state, none.reads, none.gaps], ['inconclusive', [], ['no test selected']])
+  assert.deepEqual([none.state, none.reads, none.gaps], ['inconclusive', [], ['no test selected', 'not read by its tests: work.ts']])
   const outside = await project(t).record({}, { name: 'small', files: ['../case.test.ts'] })
-  assert.deepEqual([outside.state, outside.reads, outside.gaps], ['inconclusive', [], ['no test ../case.test.ts']])
+  assert.deepEqual([outside.state, outside.reads, outside.gaps], ['inconclusive', [], ['no test ../case.test.ts', 'not read by its tests: work.ts']])
 })
 
 test('no check yet is a statement of its own, and a missing or damaged record never becomes one', async t => {
@@ -216,12 +216,12 @@ function assigned(t: TestContext, files: string[], change: Record<string, string
   process.chdir(p.root)
   const note = (operation = 'op-1', which = assignedCheck(operation, files)) => p.record({ files, workDigest: digestOf, declared: ciInputs }, which)
   /** Ask after one unrelated landing, with this record. */
-  async function ask(checks: Checks | undefined, operation = 'op-1', base = p.base, tree = landed) {
+  async function ask(checks: Checks | undefined, operation = 'op-1', base = p.base, tree = landed, which = assignedCheck(operation, files)) {
     const tip = p.git('commit-tree', tree + '^{tree}', '-p', base, '-m', 'landed'), packetDigest = 'a'.repeat(64)
     const assignment = { repoId: '1', workKey: '1', holder: 'x', op: operation, scopes: files, base, packetDigest, journal: 'j', generation: '1', expiresAtMs: 9e15, digest: 'd' }
     const page = { queue: 'aiur/v1', project: 'aiur', base: tip, revision: 'r', order: ['1'], holds: [], priorities: { 1: 1 }, dependencies: {}, conflicts: [], claims: [{ issue: 1, files }] }
     const work = Object.fromEntries(files.map(path => [path, readFileSync(join(p.root, path), 'utf8')]))
-    const answer = await continueWork(operation, { assignment, queue: page, checkout: p.root, procedure: [], command: commandOf(assignedCheck(operation, files)) },
+    const answer = await continueWork(operation, { assignment, queue: page, checkout: p.root, procedure: [], command: commandOf(which) },
       { lookup: () => ({ status: 'acknowledged', live: true, assignment }) as never }, async () => ({ tip, page, packetDigest, landings: 'unrelated', returned: false, local: { stage: 'verify', checkout: p.root, work, checks } }))
     return 'reason' in answer ? answer.decision + ' ' + [answer.reason, ...answer.uncovered ?? []].join(', ') : answer.decision
   }
@@ -306,6 +306,16 @@ test('a guide, data and instructions always hold the work, because nothing here 
   for (const [files, gaps] of [[[page, later], [gap, 'no evidence of its readers: ' + later]], [[work], [none, unread + work]], [[page, work], [gap, none, unread + work]], [[], [none]]] as [string[], string[]][]) {
     const note = await assigned(t, files).note()
     assert.deepEqual([note.state, note.gaps], [gaps.includes(none) ? 'inconclusive' : 'incomplete', gaps.sort()], files.join())
+  }
+})
+
+test('a registered check says nothing about assigned files that it does not read', async t => {
+  const which: Check = { name: 'telemetry', files: [own] }, idle = 'components/a/idle.ts', manifest = 'components/a/package.json'
+  // Nobody opens the guide. The manifest is read, but another test may read it too. Nobody loads the other code.
+  for (const [files, gaps, more = ''] of [[[work], []], [[page], ['no evidence of its readers: ' + page]], [[work, manifest], ['no evidence of its readers: ' + manifest]], [[idle], ['not read by its tests: ' + idle], idle + ' was not opened, ']] as [string[], string[], string?][]) {
+    const w = assigned(t, files, { [idle]: 'export {}\n' }), note = await w.note('op-1', which)
+    assert.deepEqual([note.state, note.gaps], [gaps.length ? 'incomplete' : 'complete', gaps], files.join())
+    assert.equal(await w.ask(note, 'op-1', w.base, undefined, which), gaps.length ? undeclared + more + gaps.join() : 'continue')
   }
 })
 

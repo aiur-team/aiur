@@ -96,15 +96,10 @@ function readWork(root: string, files: readonly string[]): Work {
   }))
 }
 
-/**
- * What keeps an assignment's own selection from being the whole check. Everything that is no script does, such as a guide or data, also beside tests that pass.
- * CI's graph follows imports between scripts, so CI runs the other tests of changed code later. It misses a read by a plain path. So nobody knows who else reads
- * a guide, and CI may not run that test either. Only a log of a full run could show it.
- */
+/** What keeps an assignment's own selection from being the whole check. */
 function unselected(check: Check, files: readonly string[]) {
   if (!check.operation?.trim() || !isDeepStrictEqual(check, assignedCheck(check.operation, files))) return ['not the check of this assignment']
-  const others = files.filter(path => !script.test(path))
-  return [...check.files.length || (files.length && others.length === files.length) ? [] : ['no test selected'], ...others.map(path => 'no evidence of its readers: ' + path)]
+  return check.files.length || (files.length && !files.some(path => script.test(path))) ? [] : ['no test selected']
 }
 
 const maxOutput = 8 * 1024 * 1024
@@ -166,7 +161,11 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
     }
     if (!run.reads.includes(file)) gaps.add('no read of ' + file)
   }
-  if (check.operation !== undefined) for (const path of files) if (script.test(path) && !reads.has(path)) gaps.add('not read by its tests: ' + path)
+  // This counts for every check, also a registered one. CI's graph follows imports between scripts, so CI runs the other tests of changed code later.
+  // It misses a read by a plain path. So nobody knows who else reads a guide or data, and CI may not run that test either. Only a log of a full run could show it.
+  // A script that another test reads as raw text is missed too, and nothing here says so.
+  for (const path of files) if (!script.test(path)) gaps.add('no evidence of its readers: ' + path)
+    else if (!reads.has(path)) gaps.add('not read by its tests: ' + path)
   const unclear = [...gaps].some(gap => /^(?:no pass|stopped|no full count|no test) /.test(gap))
   // An edit that somebody took back meanwhile still leaves another stamp.
   const after = stampsOf(checkout, files)
