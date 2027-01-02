@@ -406,13 +406,14 @@ export async function coverOutcome({ project, ref, version, actor }: Seen & { pr
 
   /**
    * Is an earlier open notice settled by this answer? Only if the notice is saved and no ticket that was asked for is without a holder.
+   * After an interruption a write counts as the first one only if the tracker lists the changes of closed duplicates and this one is not there. Without the list nobody knows.
    * `submitIntake` answers `not confirmed` after an unclear read. A new ticket, or the first write of this change, has no earlier notice.
    */
   function closed(open: 'not confirmed' | 'interrupted', result: Extract<Result, { ref: string }>, revised: Submission['revised'], step: SavedStep, { pages, holders }: Answers) {
     if (result.kind === 'created') return true
     if (result.kind === 'extended' && open === 'interrupted') {
       const row = pages.at(-1)?.tickets.find(one => one.ref === result.ref), name = changeName(stepKey(project, step), step, revised)
-      if (row && !row.inherited?.some(({ change }) => change === name)) return true
+      if (row?.inherited && !row.inherited.some(({ change }) => change === name)) return true
     }
     return result.notice === 'sent' && ![result.ref, step.corrects?.ref].some(ref => ref !== undefined && holders.get(ref) === null)
   }

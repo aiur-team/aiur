@@ -185,7 +185,7 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
     for (let at = tickets.get(ref); at?.closed; at = tickets.get(ref)) ref = at.closed.survivor
     return ref
   }
-  /** For each ticket the changes that were saved on the duplicates closed into it, the farthest one first. They are no changes of this ticket. */
+  /** For each ticket the changes that were saved on the duplicates closed into it, the farthest one first. They are no changes of this ticket. An empty list says that there are none. */
   function duplicates({ tickets }: IntakeState<C>) {
     const into = new Map<string, { ref: string, applied: string[] }[]>()
     for (const [ref, { closed, applied }] of tickets) if (closed) into.set(closed.survivor, into.get(closed.survivor) ?? []).get(closed.survivor)!.push({ ref, applied })
@@ -194,7 +194,7 @@ export function intakeTracker<C extends Leases>(store: IntakeStore<C>, owners: I
       // Each duplicate can have duplicates of its own. The loop reads what it adds.
       for (const one of found) found.push(...into.get(one.ref) ?? [])
       const inherited = found.reverse().flatMap(({ ref, applied }) => applied.map(change => ({ ref, change })))
-      return inherited.length ? { inherited } : {}
+      return { inherited }
     }
   }
 

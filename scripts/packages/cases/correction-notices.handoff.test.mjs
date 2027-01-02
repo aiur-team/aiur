@@ -232,8 +232,8 @@ const moves = [
     assert.equal((await w.ask(kind)).kind, 'pending')
     w.desk = desk
     for (let i = 0; i < 2; i++) await x.cover(kind)
-    // With the duplicate in sight the interrupted step is unclear. Without it the write looks new.
-    assert.deepEqual(x.answers, ['not confirmed', 'sent', ...Array(2).fill(kind === 'older' ? 'none' : 'not confirmed')])
+    // The interrupted step is unclear, with the duplicate in sight and with a tracker that does not name any.
+    assert.deepEqual(x.answers, ['not confirmed', 'sent', 'not confirmed', 'not confirmed'])
     w.say('Reopen a level on a phone')
     await x.cover(kind)
     assert.equal(x.answers.at(-1), 'none')
@@ -376,9 +376,9 @@ async function survivors() {
   const { w, fix } = await changing('wes', 'ada'), shown = async ref => { const found = (await w.tracker('ann').search(project)).tickets.find(ticket => ticket.ref === ref); return found && [found.applied, found.inherited] }
   await w.cover()
   const [[made, change]] = await shown(fix), unrelated = await w.other('unrelated'), to = await w.move(fix, 'ada', undefined, true)
-  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [[[made, change], undefined], [[], undefined], [[], undefined]])
+  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [[[made, change], []], [[], []], [[], []]])
   assert.equal(await w.move(fix, 'ada', to), to)
-  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [undefined, [[], [{ ref: fix, change: made }, { ref: fix, change }]], [[], undefined]])
+  assert.deepEqual([await shown(fix), await shown(to), await shown(unrelated)], [undefined, [[], [{ ref: fix, change: made }, { ref: fix, change }]], [[], []]])
   // The farthest duplicate is first, also if it was made last.
   const { tickets } = w.state(), last = tickets.get(fix), own = JSON.stringify(['own'])
   tickets.get(to).applied.push(own)
@@ -666,6 +666,35 @@ async function uncertain() {
   assert.deepEqual(y.w.log.map(({ to }) => to), ['ada', 'ada'])
 }
 
+/**
+ * A change is interrupted, and then nobody has its ticket. Whoever reads first, a tracker with `inherited` or one without it, the open question stays for the next reader.
+ * Only a write that is known to be the first one answers it. Every way writes the change at most once and saves no further notice before the next holder, who gets one.
+ */
+async function readers() {
+  for (const corrected of [false, true]) for (const moved of [true, false]) for (const order of [['older', 'older'], ['older', 'paired'], ['paired', 'older'], ['paired', 'paired']])
+    for (const worker of ['ada', undefined]) for (const fault of ['none', 'before', 'after', ...(worker ? ['call', 'reply'] : [])]) {
+      const x = corrected ? await changing('wes', worker ?? 'ada') : await open(), { w } = x, from = x.fix ?? x.F, desk = w.desk, name = [corrected, moved, ...order, worker, fault].join(' ')
+      if (corrected) w.hand(x.ticket)
+      w.hand(from, worker)
+      // The host ends before the tracker saves the change, or after that.
+      if (fault === 'before' || fault === 'after') w.desk = (...asked) => { const { tracker, ...rest } = desk(...asked); return { ...rest, grant: () => w.ended ? undefined : 1, tracker: { ...tracker, extend: async (...args) => { if (fault === 'after') await tracker.extend(...args); w.ended = true; lost() } } } }
+      w.lose = { call: 'second', reply: 'reply' }[fault]
+      await w.ask()
+      assert.equal(w.lose, undefined, name)
+      let writes = 0
+      Object.assign(w, { ended: false, desk: (...asked) => { const own = desk(...asked); return { ...own, tracker: { ...own.tracker, extend: (...args) => { writes++; return own.tracker.extend(...args) } } } } })
+      w.hand(from)
+      const ref = moved ? await w.move(from) : from, heard = w.log.length, answers = []
+      for (const kind of order) answers.push((await w.cover(kind)).notice ?? 'quiet')
+      const unclear = fault !== 'none' && !(fault === 'before' && order[0] === 'paired')
+      assert.deepEqual([answers, writes, w.log.length], [Array(2).fill(unclear ? 'not confirmed' : 'quiet'), moved || fault === 'before' ? 1 : 0, heard], name)
+      // For a correction somebody must hold the merged ticket, too, before the answer can end.
+      for (const one of corrected ? [x.ticket, ref] : [ref]) w.hand(one, 'eve')
+      for (let i = 0; i < 2; i++) assert.equal((await w.cover()).notice, 'sent', name)
+      assert.deepEqual([writes <= 1, w.log.slice(heard).map(({ to }) => to)], [true, corrected || moved || !heard ? ['eve'] : []], name)
+    }
+}
+
 /** The holder of one finished ticket cannot be read for a while. Only that step waits, nobody is guessed, and a later read settles what is open. */
 async function unread() {
   for (const settled of [false, true]) {
@@ -888,7 +917,7 @@ test('one person hears of a changed correction or a moved change once, whichever
     const left = [...x.w.state().tickets.values()].filter(ticket => ticket.open && ticket.corrects).length
     if (x.w.lose || JSON.stringify([x.told(), left]) !== JSON.stringify([told, corrections])) failed.push(name + ' | ' + x.told().join(', ') + ' | corrections ' + left)
   }
-  for (const run of [exact, settled, survivors, holders, histories, uncertain, unread, looked, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
+  for (const run of [exact, settled, survivors, holders, histories, uncertain, readers, unread, looked, owed, written, later, generated, unknown, older, evidence, shapes]) await run().catch(error => failed.push(run.name + ' | ' + error.message))
   assert.deepEqual([rows.length, moves.length], [43, 41])
   assert.deepEqual(failed, [])
 })
