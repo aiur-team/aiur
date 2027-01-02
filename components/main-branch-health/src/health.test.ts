@@ -174,6 +174,19 @@ test('a run without its full trigger keeps the answer unknown, whatever its resu
   assert.equal(branch([passed, { ...queue, result: 'failure' }]).verdict, 'pass')
 })
 
+test('one attempt with two other triggers hides no run of this check', () => {
+  // The rule names neither of them. Still, nobody can tell which run this attempt was.
+  const schedule = { ...push, event: 'schedule' }
+  for (const attempt of ['second', ' ']) for (const result of ['success', 'failure']) {
+    const twice = [queue.trigger, schedule].map(trigger => ({ ...passed, attempt, order: 2, result, trigger }))
+    for (const rows of [twice, [passed, ...twice], [...twice, passed], [twice[0], passed, twice[1]]])
+      for (const list of [rows, rows.toReversed()]) assert.equal(branch(list).verdict, 'unknown')
+    // One run with one full other trigger is left out, also without an attempt ID. That was so before PR Evidence was asked.
+    assert.equal(branch([passed, twice[0]]).verdict, 'pass')
+    assert.equal(branch([passed, twice[0], { ...twice[1], attempt: 'third' }]).verdict, 'pass')
+  }
+})
+
 test('the trigger of a run plays no part if the rule names none', () => {
   for (const trigger of [queue.trigger, lost]) {
     both([passed, { ...passed, trigger }], 'unknown', 'pass')

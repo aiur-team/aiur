@@ -43,8 +43,15 @@ function triggerKey(trigger?: Trigger) {
 function evaluate({ kind, context, producer, trigger }: Requirement, { repo, tip, observations }: Snapshot): Verdict {
   const rows = observations.filter(row => row.kind === kind)
   const may = (value: unknown, wanted: string) => typeof value !== 'string' || !value.trim() || value === wanted
-  // PR Evidence can pass beside an older run without its full trigger. For a branch, such a run keeps the answer unknown.
-  if (trigger && rows.some(row => !triggerKey(row.trigger) && may(row.sha, tip) && may(row.context, context) && may(row.producer, producer))) return 'unknown'
+  if (trigger) {
+    // PR Evidence leaves out the runs of other triggers. First make sure that each attempt here has one full trigger.
+    const origins = new Map<string, string>()
+    for (const row of rows.filter(row => may(row.sha, tip) && may(row.context, context) && may(row.producer, producer))) {
+      const key = triggerKey(row.trigger), prior = origins.get(row.attempt)
+      if (!key || (prior && prior !== key)) return 'unknown'
+      origins.set(row.attempt, key)
+    }
+  }
   const found = latestChecks({ repo, head: tip, required: [{ context, producer, ...(trigger && { trigger }) }], pages: [{
     runs: rows.map(({ sha, context, producer, attempt, order, result, trigger: seen }) =>
       // Copies of one run can name different triggers. They matter only if the rule names one.
