@@ -1,18 +1,26 @@
 import assert from 'node:assert/strict'
+import childProcess, { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import fs, { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { PassThrough } from 'node:stream'
+import { setImmediate } from 'node:timers/promises'
 import test, { type TestContext } from 'node:test'
+import { connection } from '../examples/app-server.mts'
 import { reproduceFailure } from '../examples/delegate.mts'
+import { unverified } from '../examples/native.mts'
+import { balanceChange, creditBalance, existingSetup, readApproval } from '../examples/supervised.mts'
 import { reserveAttempt } from './attempt.ts'
 import { openSession, type Run, type Saved, type Store } from './public-session.ts'
 import { recoverAttempt } from './recovery.ts'
 import { codexTurn, type CodexGrant, type CodexHost, type CodexObservation } from './codex.ts'
 
 const key = 'one', prompt = 'Read the synthetic test and report its result.'
-const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+const hash = (s: string | Buffer) => createHash('sha256').update(s).digest('hex')
 const payload = { inputHash: hash('approved job'), revision: 'tested', deadlineMs: 50_000, limitRef: 'included' }
 const tools = ['run:trim', 'write:report.txt']
 
@@ -530,6 +538,8 @@ test('an incomplete, stale or foreign approval opens nothing and never turns cre
     assert.equal((await open()).kind, 'unsupported', JSON.stringify(patch))
   }
   const included = { ...grant, billing: 'subscription', included: true } as const
+  host.grant = () => ({ ...included, qualification: null }) as unknown as CodexGrant
+  assert.equal((await open()).kind, 'unsupported', 'an empty approval is not a missing one')
   for (const [maximum, kind] of [[1, 'unsupported'], [0, 'ready']] as const) {
     host.grant = () => ({ ...included, qualification: { ...given!, funding: 'subscription', maximum } })
     assert.equal((await open()).kind, kind, 'an included test approves no credits')
@@ -545,6 +555,161 @@ test('an approval that changes after the session opened stops the send', async t
     Object.assign(grant.qualification!, change)
     assert.deepEqual(await handle.turn(prompt), { kind: 'stopped', reason: 'permissions' })
     assert.equal(calls.starts.length, 0)
+  }
+})
+
+// A scripted client without a process. Its clock only moves when the test says so, also for a limit given to spawn.
+function scripted(t: TestContext) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'runner-client-')), path = join(root, 'client'), bytes = '\x7fELF scripted'
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); rmSync(root, { recursive: true, force: true }) })
+  mkdirSync(join(root, 'work'))
+  writeFileSync(path, bytes, { mode: 0o755 })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let killed = false, ended = false
+  function end(code: number | null) {
+    if (!ended) { ended = true; killed = code === null; child.emit('close', code) }
+    return true
+  }
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: () => end(null) })
+  child.stdin.on('finish', () => end(0))
+  const spawned = t.mock.method(childProcess, 'spawn', (_: string, __: string[], { timeout }: { timeout?: number }) => {
+    if (timeout) setTimeout(() => child.kill(), timeout)
+    return child
+  })
+  syncBuiltinESMExports()
+  const after = async (ms: number, id?: number) => {
+    t.mock.timers.tick(ms)
+    if (id && !ended) child.stdout.write(JSON.stringify({ id, result: {} }) + '\n')
+    for (let i = 0; i < 5; i++) await setImmediate()
+  }
+  const open = (target: Parameters<typeof connection>[1] = 'http://127.0.0.1:1/a/v1') => connection(root, target, { path, sha256: hash(bytes) })
+  return { after, killed: () => killed, open, root, starts: () => spawned.mock.callCount() }
+}
+
+test('a slow connection takes nothing from the connected client, and each of the two limits still ends a stuck one', async t => {
+  await t.test('15 seconds to connect and a 27 second turn both fit', async t => {
+    const { after, killed, open } = scripted(t), opened = open()
+    await after(15_000, 1)
+    const server = await opened, answer = server.call('turn/start', {})
+    await after(27_000, 2)
+    assert.equal(killed(), false)
+    assert.deepEqual(await answer, {})
+    assert.equal((await server.close()).exit, 0)
+    await after(100_000)
+    assert.equal(killed(), false)
+  })
+  for (const connected of [false, true]) await t.test(connected ? 'a connected client that never answers' : 'a client that never connects', async t => {
+    const { after, killed, open } = scripted(t), opened = open()
+    let refused = connected ? undefined : assert.rejects(opened, /Could not initialize/)
+    if (connected) {
+      await after(15_000, 1)
+      refused = assert.rejects((await opened).call('turn/start', {}), /Incomplete local RPC/)
+    }
+    await after(39_999)
+    assert.equal(killed(), false)
+    await after(1)
+    assert.equal(killed(), true)
+    await refused
+    if (connected) await assert.rejects((await opened).close(), /did not shut down cleanly/)
+  })
+})
+
+test('a client never starts on an approved setup that is open to others or has command rules', async t => {
+  const { open, root, starts } = scripted(t), profile = join(root, 'codex')
+  mkdirSync(profile, { mode: 0o700 })
+  const live = { profile, approval: { reference: 'owner', route: 'codex-credits', funding: 'metered', maximum: 50, expiresMs: 1, limitRef: 'one', current: () => true } } as const
+  chmodSync(profile, 0o755)
+  await assert.rejects(open(live), /private profile required/)
+  chmodSync(profile, 0o700)
+  mkdirSync(join(profile, 'rules'))
+  await assert.rejects(open(live), /setting not verified: rules/)
+  assert.equal(starts(), 0)
+})
+
+test('the caller\'s time limit also stops a client that ignores its closed input', t => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'runner-limit-')), node = realpathSync(process.execPath), pid = join(root, 'pid')
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'work'))
+  writeFileSync(join(root, 'work', 'app-server'), `require('node:fs').writeFileSync(${JSON.stringify(pid)}, String(process.pid)); setTimeout(() => {}, 20_000)`)
+  const { status, signal } = spawnSync(node, ['--input-type=module', '-e', `import { connection } from ${JSON.stringify(new URL('../examples/app-server.mts', import.meta.url).href)}
+    await connection(${JSON.stringify(root)}, 'http://127.0.0.1:1/a/v1', ${JSON.stringify({ path: node, sha256: hash(readFileSync(node)) })})`], { timeout: 3000 })
+  assert.deepEqual([status, signal], [143, null])
+  // A killed child without a parent can stay listed for a moment.
+  const gone = () => { try { return readFileSync('/proc/' + child + '/stat', 'utf8').includes(') Z ') } catch { try { return !process.kill(child, 0) } catch { return true } } }
+  const child = Number(readFileSync(pid, 'utf8'))
+  for (let i = 0; i < 100 && !gone(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+  const stopped = gone()
+  if (!stopped) process.kill(child, 'SIGKILL')
+  assert(stopped, 'the client is still running')
+})
+
+test('a later balance only counts from the same single bucket', async () => {
+  const bucket = { limitId: 'codex', credits: { unlimited: false, balance: '1' } }, other = { ...bucket, limitId: 'other' }
+  for (const [rateLimits, rateLimitsByLimitId, found] of [[bucket, { codex: bucket }, '1'], [bucket, { other: bucket }, undefined], [other, { codex: other }, undefined]] as const)
+    assert.equal(await creditBalance({ call: async () => ({ rateLimits, rateLimitsByLimitId }) }), found)
+})
+
+test('a failed attempt names public source lines and nothing else from the log', () => {
+  const log = 'finished start failed Error: secret at submit (file:///home/private/native.mts:12:3) /home/private/app-server.mts:9 other.mts:4 native.mts:12:3'
+  assert.deepEqual(unverified(Error(log)), { kind: 'unverified', submissions: 'unknown', retry: false, where: ['native.mts:12:3', 'app-server.mts:9'] })
+  assert.deepEqual([unverified(Error('/home/private')).where, unverified('native.mts:1').where], [[], []])
+})
+
+test('a balance change is exact or unknown, never rounded to nothing', () => {
+  for (const [before, after, change] of [
+    ['12.5', '12.25', '-0.25'], ['12.5', '12.5', '0'], ['12', '20', '8'], ['0.3', '0.1', '-0.2'], ['999999999.000001', '999999999', '-0.000001'],
+    // A double cannot hold these differences. They would otherwise read as no use at all or as a wrong amount.
+    ['999999999999.000001', '999999999999', 'unknown'], ['12.0000000000000001', '12', 'unknown'], ['12.0000001', '12', 'unknown'],
+    ['12', undefined, 'unknown'], [undefined, '1', 'unknown'], ['12', 'x', 'unknown'], ['12', '-1', 'unknown'], ['12', '1e1', 'unknown'],
+  ]) assert.equal(balanceChange(before, after), change, before + ' to ' + after)
+})
+
+test('an approval file that is linked, foreign, oversized or misplaced is refused', t => {
+  const trial = mkdtempSync(join(realpathSync(tmpdir()), 'runner-approval-')), folder = join(trial, 'approval'), home = join(trial, 'home')
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); rmSync(trial, { recursive: true, force: true }) })
+  for (const dir of [folder, home]) mkdirSync(dir, { mode: 0o700 })
+  const file = join(folder, 'approval.json'), aside = join(trial, 'aside')
+  const save = (change: object = {}, space = '') => writeFileSync(file, JSON.stringify({ reference: 'owner', route: 'codex-credits', funding: 'metered',
+    maximumCredits: 50, automaticTopUp: false, expiresMs: Date.now() + 60_000, profile: home, folder, ...change }) + space, { mode: 0o600 })
+  const held = (reason: RegExp, path = file) => assert.throws(() => readApproval(path), reason)
+  save()
+  const { current } = readApproval(file).approval
+  linkSync(file, aside)
+  held(/private approval/)
+  assert.equal(current(), false)
+  rmSync(file)
+  symlinkSync(aside, file)
+  held(/private approval/)
+  assert.equal(current(), false, 'the same bytes behind a link')
+  rmSync(file)
+  renameSync(aside, file)
+  assert.equal(current(), true)
+  symlinkSync(folder, aside)
+  held(/private approval/, join(aside, 'approval.json'))
+  save({}, ' '.repeat(4096))
+  held(/private approval/)
+  for (const profile of [trial, folder, join(folder, 'codex')]) { save({ profile }); held(/approval incomplete/) }
+  save()
+  // Tests can run as root, so only the reported owner changes.
+  const real = fs.lstatSync
+  for (const [path, check] of [[file, () => held(/private approval/)], [folder, () => held(/private approval/)],
+    [home, () => assert.throws(() => existingSetup(home), /private profile/)]] as const) {
+    const mock = t.mock.method(fs, 'lstatSync', ((name: string, ...rest: []) => Object.assign(real(name, ...rest), name === path && { uid: 12_345 })) as typeof real)
+    syncBuiltinESMExports()
+    check()
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert.equal(readApproval(file).profile, existingSetup(home))
+  for (const name of ['rules', 'AGENTS.md', 'AGENTS.override.md', 'instructions.md']) {
+    mkdirSync(join(home, name))
+    assert.throws(() => existingSetup(home), /setting not verified/)
+    rmSync(join(home, name), { recursive: true })
+  }
+  for (const [dir, mode] of [[home, 0o755], [trial, 0o777]] as const) {
+    chmodSync(dir, mode)
+    assert.throws(() => existingSetup(home), /private profile/)
+    chmodSync(dir, 0o700)
   }
 })
 

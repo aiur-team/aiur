@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 
@@ -107,8 +107,32 @@ const switches = ['shell_tool', 'view_image', 'goals', 'apps', 'plugins', 'unifi
   'memories', 'skill_mcp_dependency_install']
 // Display and model choices, or values that the thread request sets and its reply confirms.
 const harmless = new Set(['model', 'review_model', 'model_reasoning_effort', 'model_reasoning_summary', 'model_verbosity', 'personality',
-  'approval_policy', 'approvals_reviewer', 'sandbox_mode', 'sandbox_workspace_write', 'projects', 'tui', 'notice', 'file_opener',
+  'approval_policy', 'approvals_reviewer', 'sandbox_mode', 'file_opener',
   'hide_agent_reasoning', 'show_raw_agent_reasoning'])
+
+// The same inside a group. Every other member holds.
+const groups: Record<string, readonly string[]> = {
+  sandbox_workspace_write: ['writable_roots', 'network_access', 'exclude_tmpdir_env_var', 'exclude_slash_tmp'],
+  tui: ['alternate_screen', 'animations', 'auto_recap', 'model_availability_nux', 'notification_condition', 'notification_method', 'notifications',
+    'raw_output_mode', 'show_tooltips', 'status_line', 'status_line_use_colors', 'terminal_title', 'theme', 'vim_mode_default'],
+  notice: ['fast_default_opt_out', 'hide_full_access_warning', 'hide_gov_cloud_guidance', 'hide_gpt-5.1-codex-max_migration_prompt',
+    'hide_gpt5_1_migration_prompt', 'hide_rate_limit_model_nudge', 'hide_world_writable_warning', 'model_migrations'],
+}
+
+const simple = (value: unknown) => value === null || typeof value !== 'object'
+const members = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : undefined
+
+function checkGroup(name: string, value: unknown) {
+  const found = members(value)
+  if (!found) throw unverified(name)
+  for (const [key, part] of found)
+    if (!unset(part) && (!groups[name].includes(key) || !(simple(part) || Object.values(part).every(simple)))) throw unverified(name + '.' + label(key))
+}
+
+/** The trust in other folders. It only matters for a project layer, which holds anyway. */
+function trustOnly(value: unknown) {
+  return members(value)?.every(([, project]) => members(project)?.every(([key, level]) => key === 'trust_level' && simple(level)))
+}
 
 /** Nothing configured, including a group in which nothing is configured. */
 function unset(value: unknown): boolean {
@@ -125,8 +149,11 @@ function checkSettings(config: Record<string, unknown>) {
   const found = new Map<string, unknown>(Object.entries(features))
   for (const name of switches) if (found.get(name) !== false) throw unverified('features.' + name)
   for (const [name, value] of found) if (value !== false && !unset(value)) throw unverified('features.' + label(name))
-  for (const [name, value] of Object.entries(config))
-    if (!(name in required) && name !== 'features' && !harmless.has(name) && !unset(value)) throw unverified(label(name))
+  for (const [name, value] of Object.entries(config)) {
+    if (Object.hasOwn(required, name) || name === 'features' || unset(value)) continue
+    if (Object.hasOwn(groups, name)) checkGroup(name, value)
+    else if (name === 'projects' ? !trustOnly(value) : !harmless.has(name) || (name !== 'approval_policy' && !simple(value))) throw unverified(label(name))
+  }
 }
 
 /** Only our flags and this home's own file may set anything. */
@@ -154,14 +181,26 @@ function only(reply: unknown, cwd: string, name: string) {
 }
 
 /**
+ * Note the settings file before a client starts. Its change times count too, so putting the old bytes back is a change.
+ * current() also repeats the folder's own checks.
+ */
+export function watchSettings(profile: string) {
+  const file = join(profile, 'config.toml')
+  const state = () => {
+    existingSetup(profile)
+    if (!lstatSync(file, { throwIfNoEntry: false })) return 'none'
+    const marks = [lstatSync(file, { bigint: true }), statSync(file, { bigint: true })].flatMap(({ dev, ino, mtimeNs, ctimeNs }) => [dev, ino, mtimeNs, ctimeNs])
+    return marks.join() + ',' + sha256(readFileSync(file))
+  }
+  const digest = state()
+  return { file, digest, current() { try { return state() === digest } catch { return false } } }
+}
+
+/**
  * Prove an existing setup's effective controls from the running client. An unknown, unreadable or changed setting holds
  * and is named without its value. No raw reply leaves this function. Call it again before the send and compare the digests.
  */
-export async function readControls(server: Reader, cwd: string, profile: string) {
-  const file = join(profile, 'config.toml')
-  const settings = () => existsSync(file) ? sha256(readFileSync(file)) : 'none'
-  const initial = settings()
-  const current = () => { try { return settings() === initial } catch { return false } }
+export async function readControls(server: Reader, cwd: string, profile: string, { file, digest, current } = watchSettings(profile)) {
   const managed = record(await server.call('configRequirements/read', {}))
   if (managed.requirements !== null) throw unverified('requirements')
   const { config, layers } = record(await server.call('config/read', { includeLayers: true, cwd }))
@@ -173,15 +212,18 @@ export async function readControls(server: Reader, cwd: string, profile: string)
   const skills = only(await server.call('skills/list', { cwds: [cwd], forceReload: true }), cwd, 'skills')
   if (skills.some(skill => skill.enabled !== false && skill.scope !== 'system')) throw unverified('skills')
   if (!current()) throw new TrialHold('settings changed')
-  return { digest: sha256(JSON.stringify([initial, effective, hooks, skills])), current }
+  return { digest: sha256(JSON.stringify([digest, effective, hooks, skills])), current }
 }
 
-const amount = /^\d{1,12}(\.\d{1,6})?$/
+// A double tells all such amounts apart and gives their difference to the last digit. Anything larger or finer is unknown.
+const amount = /^\d{1,9}(\.\d{1,6})?$/
 
-/** Read only the account's credit balance. */
+/** Read only the finite credit balance of the same single bucket. */
 export async function creditBalance(server: Reader) {
-  const { balance } = record(record(record(await server.call('account/rateLimits/read', null)).rateLimits).credits)
-  return typeof balance === 'string' ? balance : undefined
+  const usage = record(await server.call('account/rateLimits/read', null)), bucket = record(usage.rateLimits)
+  const { unlimited, balance } = record(bucket.credits)
+  if (bucket.limitId === 'codex' && isDeepStrictEqual(usage.rateLimitsByLimitId, { codex: bucket }) &&
+      unlimited === false && typeof balance === 'string') return balance
 }
 
 /** What the whole account gained or lost between two readings. Other sessions and late charges count too. */

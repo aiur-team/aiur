@@ -14,8 +14,8 @@ import { sessionStore } from '../src/store.ts'
 import { approvedClient, connection, guardTurn } from './app-server.mts'
 import { fixture, observer, requireSavedTurn, stores } from './fixture-io.mts'
 import { reply, model } from './local-responses.mts'
-import { client, startReply } from './native.mts'
-import { availableProfile, balanceChange, claimRun, existingSetup, privateProfile, readApproval, readControls, readPlan, TrialHold, type Subscription } from './supervised.mts'
+import { client, collect, sourceLines, startReply, target, unverified } from './native.mts'
+import { availableProfile, claimRun, privateProfile, readApproval, readControls, readPlan, TrialHold, watchSettings, type Subscription } from './supervised.mts'
 
 function trialData() {
   const account = { type: 'chatgpt', planType: 'pro' }
@@ -55,14 +55,12 @@ const installed = `
   import * as recovery from '@aiur/group-runner/recovery'
   import * as codex from '@aiur/group-runner/codex'
   import * as store from '@aiur/group-runner/store'
-  import { client } from './native.mts'
-  import { readApproval } from './supervised.mts'
+  import { client, target } from './native.mts'
   const runner = { ...attempt, ...session, ...recovery, ...codex, ...store }
 `
 const entry = installed + `
-  const { AIUR_RUNNER_PROFILE: profile, AIUR_RUNNER_APPROVAL: file, AIUR_CODEX_EXECUTABLE: path, AIUR_CODEX_SHA256: sha256 } = process.env
-  const [root, scenario, action] = process.argv.slice(1)
-  await client(runner, { path, sha256 }, root, scenario, action, file ? readApproval(file, action) : profile ? { profile } : undefined)
+  const { AIUR_CODEX_EXECUTABLE: path, AIUR_CODEX_SHA256: sha256 } = process.env, [root, scenario, action] = process.argv.slice(1)
+  await client(runner, { path, sha256 }, root, scenario, action, target(process.env, action))
 `
 
 // The operator selects the client. There is no default and no search on PATH.
@@ -80,15 +78,15 @@ function clientVersion() {
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
-async function probe(target: Subscription) {
+async function probe(live: Subscription) {
   clientVersion()
   const dir = mkdtempSync(join(realpathSync(tmpdir()), 'aiur-plan-'))
   try {
     mkdirSync(join(dir, 'work'), { mode: 0o700 })
-    const server = await connection(dir, target, selected)
+    const watch = live.approval && watchSettings(live.profile), server = await connection(dir, live, selected)
     try {
-      if (target.approval) await readControls(server, join(dir, 'work'), target.profile)
-      await readPlan(server, 30_000, 0, target.approval)
+      if (watch) await readControls(server, join(dir, 'work'), live.profile, watch)
+      await readPlan(server, 30_000, 0, live.approval)
     } finally { await server.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
@@ -122,18 +120,16 @@ async function main(live?: { directory: string, env: Record<string, string> }) {
         mkdirSync(join(dir, 'profile'), { mode: 0o700 })
       }
       const childEnv = live ? { ...env, ...live.env } : env
-      function run(action: 'start' | 'read') {
+      function run(action: 'start' | 'read' | 'balance') {
         const result = spawnSync(process.execPath, ['--input-type=module', '-e', entry, dir, scenario, action],
         { cwd: app, encoding: 'utf8', env: childEnv, timeout: 150_000, maxBuffer: 16_384 })
         assert.ifError(result.error)
-        const where = result.stderr.match(/(?:native|app-server|local-responses|fixture-io)\.mts:\d+(:\d+)?/g)
-        assert.equal(result.status, 0, [scenario, action, 'failed', ...(where ?? [])].join(' '))
+        assert.equal(result.status, 0, [scenario, action, 'failed', ...sourceLines(result.stderr)].join(' '))
         return JSON.parse(result.stdout)
       }
       const start = performance.now()
-      const first = run('start'), recovered = run('read')
+      const { first, recovered } = await collect(run)
       assert.equal(recovered.receipt, scenario === 'deadline' ? 'late-refused' : 'terminal')
-      assert.deepEqual(run('read'), recovered)
       console.log(JSON.stringify({ mode: live ? 'supervised' : 'offline', version, scenario,
         ...first, freshReads: 2, ...recovered, wallMs: Math.round(performance.now() - start) }))
     }
@@ -157,10 +153,10 @@ async function supervised(args: string[]) {
     if (check) return console.log(JSON.stringify({ kind: 'eligible', submissions: 0, ...(given && { expected: given.approval.funding }) }))
     const directory = claimRun(place)
     attempted = true
-    await main({ directory, env: given ? { AIUR_RUNNER_APPROVAL: file } : { AIUR_RUNNER_PROFILE: place } })
+    await main({ directory, env: given ? { AIUR_RUNNER_APPROVAL: file, AIUR_RUNNER_APPROVAL_REF: given.approval.limitRef } : { AIUR_RUNNER_PROFILE: place } })
   } catch (error) {
     if (attempted) {
-      console.log(JSON.stringify({ kind: 'unverified', submissions: 'unknown', retry: false }))
+      console.log(JSON.stringify(unverified(error)))
       process.exitCode = 1
     } else {
       const reason = error instanceof TrialHold ? error.message : 'preflight unavailable'
@@ -529,7 +525,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   }
 
   test('only a complete, private and current approval opens the separate test route', async t => {
-    const { approval, file, folder, home, profile, save, trial } = existing(t)
+    const { approval, file, folder, profile, save, trial } = existing(t)
     const found = readApproval(file)
     assert.deepEqual({ ...found.approval, current: undefined }, { reference: 'owner 2027-01-02', route: 'codex-credits', funding: 'metered',
       maximum: 50, expiresMs: approval.expiresMs, limitRef: found.approval.limitRef, current: undefined })
@@ -543,10 +539,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
       held(/approval incomplete/)
       assert.equal(found.approval.current(), false, 'a changed approval is no longer the one that was read')
     }
-    for (const expiresMs of [Date.now() - 1, Date.now() + 90_000_000]) {
-      save({ expiresMs })
-      held(/approval not current/)
-    }
+    for (const expiresMs of [Date.now() - 1, Date.now() + 90_000_000]) { save({ expiresMs }); held(/approval not current/) }
     // A reader can still recover the original turn after the permission to start has ended.
     save({ expiresMs: 1 })
     assert.equal(readApproval(file, 'read').approval.current(), false)
@@ -561,19 +554,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     held(/private approval/)
     assert.equal(found.approval.current(), false)
     assert.throws(() => readApproval(undefined), TrialHold)
-    assert.equal(existingSetup(profile), profile)
-    for (const name of ['rules', 'AGENTS.md', 'AGENTS.override.md', 'instructions.md']) {
-      mkdirSync(join(profile, name))
-      assert.throws(() => existingSetup(profile), /setting not verified/)
-      rmSync(join(profile, name), { recursive: true })
-    }
-    chmodSync(profile, 0o755)
-    assert.throws(() => existingSetup(profile), /private profile/)
-    chmodSync(profile, 0o700)
-    chmodSync(home, 0o777)
-    assert.throws(() => existingSetup(profile), /private profile/)
     // The same folder stays refused on the default route.
-    chmodSync(home, 0o700)
     await assert.rejects(() => connection(trial, { profile }, node), /isolated directory/)
   })
 
@@ -592,17 +573,11 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
       x => x.rateLimits.primary.usedPercent = 80, x => x.rateLimits.spendControlReached = true, x => x.rateLimits.secondary = {},
       x => Object.assign(x.answers['account/rateLimits/read'] as object, { ordinaryUsageAllowed: false }),
     ]
-    for (const change of same) {
-      const d = existing(t)
-      change(d)
-      await assert.rejects(() => readPlan(d.rpc, 5000, 0, approval), TrialHold, String(change))
-    }
+    for (const change of same) { const d = existing(t); change(d); await assert.rejects(() => readPlan(d.rpc, 5000, 0, approval), TrialHold, String(change)) }
     const plain = existing(t, 'subscription'), included = readApproval(plain.file).approval
     assert.equal((await readPlan(plain.rpc, 5000, 0, included)).credits, '0.00')
     Object.assign(plain.rateLimits.credits, { hasCredits: true, balance: '1' })
     await assert.rejects(() => readPlan(plain.rpc, 5000, 0, included), /paid fallback/)
-    assert.deepEqual([['12.5', '12.25'], ['12.5', '12.5'], ['12', '20'], ['12', undefined], [undefined, '1'], ['12', 'x']]
-      .map(([before, after]) => balanceChange(before, after)), ['-0.25', '0', '8', 'unknown', 'unknown', 'unknown'])
   })
 
   test('an existing folder qualifies only when the running client proves every effective control', async t => {
@@ -622,6 +597,8 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
       ['forced_login_method', set('forced_login_method', 'api')], ['web_search', set('web_search', 'live')], ['web_search', set('web_search', undefined)],
       ['mcp_servers', set('mcp_servers', { 'secret name': { command: 'secret value' } })], ['project_doc_max_bytes', set('project_doc_max_bytes', 1)],
       ['analytics', set('analytics', { enabled: true })], ['analytics', set('analytics', { enabled: false, extra: 'secret value' })], ['check_for_update_on_startup', set('check_for_update_on_startup', null)],
+      ['tui.later_command', set('tui', { later_command: 'secret value' })], ['tui.theme', set('tui', { theme: { a: { b: 1 } } })], ['tui', set('tui', 'secret value')], ['notice.later', set('notice', { later: 1 })],
+      ['sandbox_workspace_write.later', set('sandbox_workspace_write', { later: 1 })], ['projects', set('projects', { '/secret value': { trust_level: 'trusted', later: 1 } })], ['model', set('model', { later: 1 })],
       ['notify', set('notify', ['secret value'])], ['instructions', set('instructions', 'secret value')], ['developer_instructions', set('developer_instructions', 'secret value')],
       ['openai_base_url', set('openai_base_url', 'secret value')], ['chatgpt_base_url', set('chatgpt_base_url', 'secret value')], ['model_providers', set('model_providers', { openai: { base_url: 'secret value' } })],
       ['service_tier', set('service_tier', 'secret value')], ['tools', set('tools', { web_search: { secret: 1 } })], ['history', set('history', { persistence: 'none' })], ['later_setting', set('later_setting', false)], ['a setting', set('secret name', 1)],
@@ -640,11 +617,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     for (const [name, change] of cases) {
       const d = existing(t)
       change(d)
-      await assert.rejects(() => readControls(d.rpc, '/work', d.profile), (error: Error) => {
-        assert(error instanceof TrialHold, name)
-        assert.equal(error.message, 'setting not verified: ' + name)
-        return true
-      })
+      await assert.rejects(() => readControls(d.rpc, '/work', d.profile), new TrialHold('setting not verified: ' + name))
     }
     for (const name of ['configRequirements/read', 'config/read', 'hooks/list', 'skills/list']) for (const value of [undefined, null, [], 'text', {}]) {
       const d = existing(t)
@@ -659,8 +632,8 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
   })
 
   // Node answers as the approved client. Real Runner exports, stores, tools and files. The replies and the clock are simulated.
-  async function exercise(t: TestContext, options: { funding?: 'subscription' | 'metered', approved?: boolean, hashMs?: number, lateMs?: number
-    after?: string | null, change?(x: ReturnType<typeof existing>): void, during?: [string | number, (x: ReturnType<typeof existing>) => void] } = {}) {
+  async function exercise(t: TestContext, options: { funding?: 'subscription' | 'metered', approved?: boolean, hashMs?: number
+    spent?(calls: string[]): number, swap?(x: ReturnType<typeof existing>): void, later?: object, after?: string | null, change?(x: ReturnType<typeof existing>): void, during?: [string | number, (x: ReturnType<typeof existing>) => void] } = {}) {
     const d = existing(t, options.funding), approved = options.approved !== false, root = join(d.trial, 'qualification')
     const profile = approved ? d.profile : join(d.trial, 'codex')
     mkdirSync(root, { mode: 0o700 })
@@ -684,6 +657,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
         fs.appendFileSync(log, method + '\\n')
         if (id == null || method === 'initialize') return id && send({ id, result: {} })
         if (method === 'thread/start') {
+          now.answers = now.next ?? now.answers
           now.thread = { id: 'thread', sessionId: 'session', model: params.model, modelProvider: params.modelProvider, cwd: params.cwd, historyMode: 'legacy', ephemeral: false, environments: [], turns: [] }
           write(now)
           return send({ id, result: { model: params.model, modelProvider: params.modelProvider, approvalPolicy: 'never', sandbox: { type: 'readOnly', networkAccess: false }, instructionSources: now.sources, thread: now.thread } })
@@ -691,67 +665,67 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
         if (method === 'turn/start') {
           now.turn = { ...turn, status: 'completed', itemsView: 'full', items: [{ type: 'userMessage', id: 'one', clientId: params.clientUserMessageId, content: params.input }, { type: 'agentMessage', id: 'two', text: 'Done' }] }
           write(now)
-          send({ id, result: { turn } })
-          send({ method: 'turn/started', params: { threadId: 'thread', turn } })
+          send({ id, result: { turn } }); send({ method: 'turn/started', params: { threadId: 'thread', turn } })
           return use('first', 'run_trim', {})
         }
         if (method === 'thread/read') return send({ id, result: { thread: { ...now.thread, status: { type: 'notLoaded' }, turns: [now.turn] } } })
         if (method === 'account/rateLimits/read' && now.turn && now.after === null) return send({ id, error: { code: 1 } })
-        if (method === 'account/rateLimits/read' && now.turn && now.after) now.answers[method].rateLimits.credits.balance = now.after
+        if (method === 'account/rateLimits/read' && now.turn && now.after) for (const x of [now.answers[method].rateLimits, now.answers[method].rateLimitsByLimitId.codex])
+          Object.assign(x.credits, { balance: now.after }, now.later)
         send({ id, result: now.answers[method] })
       })`
-    writeFileSync(state, JSON.stringify({ answers: d.answers, sources: [], after: options.after }))
+    writeFileSync(state, JSON.stringify({ answers: d.answers, sources: [], after: options.after, later: options.later }))
     const calls = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []
     let shift = 0, seen = 0, changed = false
     const wall = Date.now.bind(Date), steady = performance.now.bind(performance), read = fs.readFileSync
-    const jump = () => shift + (options.lateMs && existsSync(log) && String(read(log)).includes('thread/start') ? options.lateMs : 0)
-    const node = { path: realpathSync(process.execPath), sha256: createHash('sha256').update(readFileSync(process.execPath)).digest('hex') }
+    const jump = () => shift + (options.spent && existsSync(log) ? options.spent(String(read(log)).trim().split('\n')) : 0)
+    const bytes = read(node.path)
     t.mock.method(Date, 'now', () => wall() + jump())
     t.mock.method(performance, 'now', () => steady() + jump())
     t.mock.method(fs, 'readFileSync', ((...args: Parameters<typeof read>) => {
-      if (args[0] === node.path) {
-        writeFileSync(join(work, 'app-server'), script)
-        shift += options.hashMs ?? 0
-      } else if (options.during && !changed && args[0] === d.settings && [...calls(), ++seen].includes(options.during[0])) {
-        changed = true
-        options.during[1](d)
+      if (args[0] === node.path) { writeFileSync(join(work, 'app-server'), script); shift += options.hashMs ?? 0 }
+      if (options.during && !changed && (args[0] === node.path ? options.during[0] === 'client' : args[0] === d.settings && [...calls(), ++seen].includes(options.during[0]))) {
+        changed = true; options.during[1](d)
       }
-      return read(...args)
+      return args[0] === node.path ? bytes : read(...args)
     }) as typeof read)
     syncBuiltinESMExports()
     const printed: Record<string, unknown>[] = []
     t.mock.method(console, 'log', (line: string) => { printed.push(JSON.parse(line)) })
     try {
-      const live = approved ? readApproval(d.file) : { profile }
-      const run = (action: 'start' | 'read') => client({ ...attempt, ...codex, openSession, recoverAttempt, sessionStore }, node, root, 'finished', action, live)
-      const error: unknown = await run('start').then(() => undefined, reason => reason)
-      const sent = () => calls().filter(x => x === 'turn/start').length, submissions = sent()
-      if (!error) { await run('read'); await run('read') }
-      assert.equal(sent(), submissions, 'a reader never starts a turn')
+      const env = approved ? { AIUR_RUNNER_APPROVAL: d.file, AIUR_RUNNER_APPROVAL_REF: readApproval(d.file).approval.limitRef } : { AIUR_RUNNER_PROFILE: profile }
+      options.swap?.(d)
+      // The caller discards everything from a process that takes longer than its 150 seconds.
+      const run = async (action: 'start' | 'read' | 'balance') => {
+        const began = Date.now()
+        await client({ ...attempt, ...codex, openSession, recoverAttempt, sessionStore }, node, root, 'finished', action, target(env, action))
+        assert(Date.now() - began < 150_000, action + ' was stopped')
+        return printed.at(-1)!
+      }
+      const { found, error } = await collect(run).then(found => ({ found, error: undefined }), error => ({ found: undefined, error }))
+      const submissions = calls().filter(x => x === 'turn/start').length
       const proof = existsSync(join(root, 'proof')) ? JSON.parse(String(read(join(root, 'proof')))) : undefined
-      return { calls: calls(), error, submissions, started: printed[0], reads: printed.slice(1), proof, d }
-    } finally {
-      t.mock.restoreAll()
-      syncBuiltinESMExports()
-    }
+      return { calls: calls(), error, submissions, started: found?.first, read: found?.recovered.result, proof }
+    } finally { t.mock.restoreAll(); syncBuiltinESMExports() }
   }
 
   test('the default, the included test and the credit test each keep their own funding from preflight to recovery', async t => {
-    const plain = await exercise(t, { funding: 'subscription', approved: false })
-    assert.ifError(plain.error)
-    assert.deepEqual([plain.submissions, plain.started.usage, plain.reads.map(x => x.result)], [1, undefined, ['verified', 'verified']])
+    const change = (x: ReturnType<typeof existing>) => { x.config.tui = { keymap: { global: 'x' } } }
+    // A display setting that an approved test refuses changes nothing for the default, which never asks for it.
+    const plain = await exercise(t, { funding: 'subscription', approved: false, change }), held = await exercise(t, { change })
+    assert.deepEqual([held.submissions, String(held.error)], [0, 'Error: setting not verified: tui.keymap'])
+    assert.deepEqual([plain.error, plain.submissions, plain.started?.usage, plain.read], [undefined, 1, undefined, 'verified'])
     assert.deepEqual([plain.proof.job.account, plain.proof.job.route, plain.proof.job.limitRef], ['dedicated-plan', 'codex-subscription', 'included-only'])
     assert.equal(plain.calls.some(x => /^config|^hooks|^skills/.test(x)), false, 'no new question on the default route')
-    for (const [funding, route, after, balanceChange] of [
+    for (const [funding, route, after, balanceChange, later] of [
       ['subscription', 'codex-subscription', undefined, '0'], ['metered', 'codex-credits', '12.25', '-0.25'], ['metered', 'codex-credits', null, 'unknown'],
+      ['metered', 'codex-credits', '0', 'unknown', { unlimited: true }], ['metered', 'codex-credits', '0', '-12.5', { hasCredits: false }],
     ] as const) {
-      const run = await exercise(t, { funding, after })
-      assert.ifError(run.error)
-      assert.deepEqual([run.submissions, run.reads.map(x => x.result)], [1, ['verified', 'verified']])
-      assert.deepEqual(run.started.usage, { expected: funding, actual: 'unknown', balanceChange })
-      assert.deepEqual([run.proof.job.account, run.proof.job.route], ['existing-setup', route])
+      const run = await exercise(t, { funding, after, later })
+      assert.deepEqual([run.error, run.submissions, run.read], [undefined, 1, 'verified'])
+      assert.deepEqual(run.started?.usage, { expected: funding, actual: 'unknown', balanceChange })
+      assert.deepEqual([run.proof.job.account, run.proof.job.route, run.proof.witness.limitRef], ['existing-setup', route, run.proof.job.limitRef])
       assert.match(run.proof.job.limitRef, /^test-approval:[a-f0-9]{64}$/)
-      assert.equal(run.proof.witness.limitRef, run.proof.job.limitRef)
     }
   })
 
@@ -761,7 +735,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
       const slow = await exercise(t, { approved, funding, hashMs: 31_000 })
       assert.ifError(slow.error)
       assert.equal(slow.submissions, 1)
-      const lost = await exercise(t, { approved, funding, lateMs: 31_000 })
+      const lost = await exercise(t, { approved, funding, spent: calls => calls.includes('thread/start') ? 31_000 : 0 })
       assert(lost.error)
       assert.deepEqual([lost.calls.includes('thread/start'), lost.submissions, lost.proof], [true, 0, undefined])
       const stuck = await exercise(t, { approved, funding, hashMs: 61_000 })
@@ -770,19 +744,45 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
     }
   })
 
+  test('a slow or stuck balance read after the saved proof costs only the balance', async t => {
+    // Hash 55 s, connect 1 s, turn 28 s, hash 55 s again and the later read: one process could not do all of it.
+    for (const [lateMs, balanceChange] of [[15_000, '-0.25'], [100_000, 'unknown']] as const) {
+      const run = await exercise(t, { hashMs: 55_000, after: '12.25', spent: calls => calls.filter(x => x === 'initialize').length * 1000 +
+        (calls.includes('turn/start') ? 28_000 + (calls.lastIndexOf('account/rateLimits/read') > calls.indexOf('turn/start') ? lateMs : 0) : 0) })
+      assert.ifError(run.error)
+      assert.deepEqual([run.submissions, run.read, !!run.proof, run.started?.usage], [1, 'verified', true, { expected: 'metered', actual: 'unknown', balanceChange }])
+    }
+  })
+
+  test('the writer only accepts the approval that passed the preflight', async t => {
+    const credits = { route: 'codex-credits', funding: 'metered', maximumCredits: 50 }
+    for (const [funding, change] of [['subscription', credits], ['metered', { maximumCredits: 5000 }], ['metered', { reference: 'another' }]] as const) {
+      const run = await exercise(t, { funding, swap: x => {
+        x.save(change)
+        if (funding === 'subscription') Object.assign(x.rateLimits.credits, { hasCredits: true, balance: '12.5' })
+        writeFileSync(join(x.trial, 'state.json'), JSON.stringify({ answers: x.answers, sources: [] }))
+      } })
+      assert.deepEqual([run.submissions, run.calls, String(run.error)], [0, [], 'Error: approval changed'])
+    }
+    assert.throws(() => target({ AIUR_RUNNER_APPROVAL: existing(t).file }, 'start'), /approval changed/)
+  })
+
   test('a setting, instruction file or approval that changes before the send leaves no submission', async t => {
     type Data = ReturnType<typeof existing>
-    const state = (x: Data, change: (saved: { answers: Record<string, { config: Record<string, unknown> }>, sources: string[] }) => void) => {
-      const path = join(x.trial, 'state.json'), saved = JSON.parse(readFileSync(path, 'utf8'))
-      change(saved)
-      writeFileSync(path, JSON.stringify(saved))
+    const state = (x: Data, change: object) => {
+      const path = join(x.trial, 'state.json')
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), ...change }))
     }
+    // The client reports another setting once the thread is open.
+    const next = (change: object) => (x: Data) => state(x, { next: { ...x.answers, 'config/read': { config: { ...x.config, ...change }, origins: {}, layers: x.layers } } })
     for (const [name, at, change] of [
-      // The fifth read of the file is the first one after both complete checks.
-      ...['thread/start', 5].map(at => ['settings file', at, (x: Data) => writeFileSync(x.settings, 'notify = ["other"]\n')]),
-      ['effective reply', 'thread/start', x => state(x, saved => { saved.answers['config/read'].config.tui = { theme: 'light' } })],
-      ['new server', 'thread/start', x => state(x, saved => { saved.answers['config/read'].config.mcp_servers = { other: {} } })],
-      ['instructions', 'config/read', x => state(x, saved => { saved.sources = ['/private/AGENTS.md'] })],
+      // The client starts with a setting that is put back before anyone asks. The bytes are the same again.
+      ['restored', 'client', x => { const old = readFileSync(x.settings); writeFileSync(x.settings, 'chatgpt_base_url = "x"'); writeFileSync(x.settings, old) }],
+      ['rules', 'thread/start', x => mkdirSync(join(x.profile, 'rules'))],
+      // The fourth read of the file is the first one after both complete checks.
+      ...['thread/start', 4].map(at => ['settings file', at, (x: Data) => writeFileSync(x.settings, 'notify = ["other"]\n')]),
+      ['effective reply', 'config/read', next({ tui: { theme: 'light' } })], ['new server', 'config/read', next({ mcp_servers: { other: { url: 'x' } } })],
+      ['instructions', 'config/read', x => state(x, { sources: ['/private/AGENTS.md'] })],
       ['approval', 'thread/start', x => x.save({ maximumCredits: 60 })], ['withdrawn', 'thread/start', x => rmSync(x.file)],
     ] as [string, string | number, (x: Data) => void][]) {
       const run = await exercise(t, { during: [at, change] })

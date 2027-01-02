@@ -80,12 +80,16 @@ export async function connection(root: string, target: string | Subscription, cl
     target.approval ? existingSetup(target.profile) : privateProfile(target.profile)
   const env = { HOME: root, PATH: process.env.PATH, CODEX_HOME: profile, TMPDIR: root }
   const child = spawn(program, ['app-server', '--listen', 'stdio://', ...flags(target)],
-    { cwd: join(root, 'work'), env, timeout: 40_000, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'ignore'] })
+    { cwd: join(root, 'work'), env, stdio: ['pipe', 'pipe', 'ignore'] })
   let serial = 0, failed = false, stopped = false
   const pending = new Map<number, Pending>()
+  // Connecting has its own limit. A slow start must not shorten the turn and its clean exit, which fit in the second one.
+  let limit = setTimeout(fail, 40_000)
   const closed = new Promise<number | null>(resolve => {
     child.once('close', code => {
       stopped = true
+      clearTimeout(limit)
+      process.off('SIGTERM', ended)
       if (pending.size) fail()
       resolve(code)
     })
@@ -93,10 +97,17 @@ export async function connection(root: string, target: string | Subscription, cl
   function fail() {
     if (failed) return
     failed = true
+    clearTimeout(limit)
     for (const promise of pending.values()) promise.reject(Error('Incomplete local RPC'))
     pending.clear()
     if (!stopped) child.kill('SIGKILL')
   }
+  // The caller's own time limit ends this process. Never leave a running client behind.
+  function ended() {
+    fail()
+    process.exit(143)
+  }
+  process.once('SIGTERM', ended)
   child.on('error', fail)
   child.stdin.on('error', fail)
   const lines = createInterface({ input: child.stdout })
@@ -143,6 +154,8 @@ export async function connection(root: string, target: string | Subscription, cl
     await call('initialize', { clientInfo: { name: 'aiur_runner_example', version: '0.0.1' },
       capabilities: { experimentalApi: true } })
     send({ method: 'initialized' })
+    clearTimeout(limit)
+    limit = setTimeout(fail, 40_000)
     return { call, close, closed, stop: fail }
   } catch {
     fail()
