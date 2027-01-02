@@ -17,7 +17,8 @@ export type SourceItem = { object: string, revision: 1, open: true, createdMs: n
 /**
  * Complete means no gap. Only then an empty list says that nothing waits.
  * Limit: a settled attempt is not asked about again. The owner had answered when it was read, so later damage to its saved session shows
- * only when a new pass reads it.
+ * only when a new pass reads it. An open attempt of an earlier page is unresolved without a gap if its admission record is damaged, or if
+ * the access was away when it was asked about and is back now. At the latest, the next page that reads the record corrects this.
  */
 export type SourcePage = { complete: boolean, gaps: SourceGap[], items: SourceItem[] } | 'forbidden' | 'unavailable'
 

@@ -554,6 +554,20 @@ test('a damaged session shows while a new pass runs after a complete one, and a 
   assert.deepEqual([await job.look(), await job.look(), await job.look(), await job.look()], [answer(both, damaged, unfinished), answer(both, damaged, unfinished), healthy, healthy])
 })
 
+test('an unresolved start of an earlier page is no gap while its session can be read', async t => {
+  const job = pages(t), secret = job.idOf('a-open'), offline: Partial<ListHost> = { async lookup({ attempt }) { if (attempt === secret) throw Error('offline'); return undefined } }
+  assert.deepEqual(await job.look(), answer(['a-open'], unfinished))
+  /** One call, and what it says about the attempt of page 1. */
+  async function look(change?: Partial<ListHost>) {
+    const reader = await job.read(2, change), page = reader()
+    return [job.show(reader), typeof page === 'object' && page.items.find(({ object }) => object === secret)?.status]
+  }
+  // The owner of this one cannot be asked. First the pass goes on, then it ends, and then a new one runs after the complete one.
+  for (const expected of [answer(['a-open'], unfinished), answer(both)]) assert.deepEqual(await look(offline), [expected, unresolved])
+  assert.deepEqual(await look(), [answer(both), 'Opening saved, not confirmed'])
+  assert.deepEqual(await look(offline), [answer(both), unresolved])
+})
+
 test('a viewer without access at the end hears of no damaged session, and a failed question about access is its own gap', async t => {
   const job = pages(t), secret = job.idOf('a-open')
   for (let i = 0; i < 4; i++) await job.look()
