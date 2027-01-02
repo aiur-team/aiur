@@ -512,6 +512,14 @@ test('a saved question is readable exactly if Request would open it', () => {
   assert.ok(seen.readable > 100 && seen.refused > 1_000, JSON.stringify(seen))
 })
 
+test('Request opens nothing without a name, a key and a whole revision from 1', () => {
+  for (const patch of [{ request_id: ' ' }, { key: ' ' }, { revision: 1.5 }, { revision: 0 }]) {
+    const requests: Project = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }, before = structuredClone(requests)
+    const opened = request.open({ project: target.project, transact: (_, run) => run(requests, 'worker', 5) }, { ...question, ...patch })
+    assert.deepEqual([opened, requests], ['invalid', before], JSON.stringify(patch))
+  }
+})
+
 test('a refused read, an unknown reader and a malformed Request never look like an empty page', () => {
   for (const refusal of ['forbidden', 'unavailable'] as const) assert.equal(listChecks({ transact: () => refusal }), refusal)
   const asked: string[] = []
@@ -545,6 +553,7 @@ test('a refused read, an unknown reader and a malformed Request never look like 
     'an answer without the question': f => { settle(f); f.entry.input.question = '' },
     'an answer without the evidence': f => { settle(f); f.entry.input.evidenceHash = ' ' },
     'an answer without a reason': f => { settle(f); f.entry.input.requiredEffect!.reason = '' },
+    'an answer without the key of its opening': f => { settle(f); f.entry.input.key = ' ' },
     'an answer without any option': f => { settle(f); f.entry.input.options = [] },
     'an answer with a blank step': f => { settle(f); f.entry.input.requiredEffect!.step = ' ' },
     'an optional question that does not say so': f => {
