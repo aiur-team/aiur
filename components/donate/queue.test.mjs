@@ -58,6 +58,25 @@ test('an old, partial, ambiguous or cyclic queue cannot authorize another choice
   assert.deepEqual(skipped,[{issue:b.issue,reason:'has another priority there than in the queue'}])
 })
 
+test('the shared order keeps each local check and every reason of a contributor', () => {
+  const claim = (issue,digit,files) => ({issue,op:digit.repeat(64),generation:'1',expiresAtMs:1,files,packetDigest:'d'.repeat(64)})
+  // All claims are expired, and nobody released them. The last one belongs to a closed ticket.
+  const mine = claim(a.issue,'1',a.files), partner = claim(c.issue,'2',c.files), closed = claim(900000,'3',b.files)
+  const held = {...menu,conflicts:[[key(a),key(c)]],claims:[mine,partner,closed]}
+  const queue = units(held), waits = (t,own) => queue.find(t.issue,own).waits
+  assert.deepEqual(queue.issues.map(n=>[n,queue.find(n).position]),[[b.issue,1],[a.issue,2],[c.issue,3]])
+  assert.deepEqual(waits(a),['Someone works on it, or its return waits for a check','Must follow #'+c.issue])
+  // Their own confirmed work never blocks itself, but its partner still does.
+  assert.deepEqual(waits(a,mine.op),['Must follow #'+c.issue])
+  assert.deepEqual(waits(a,partner.op),waits(a))
+  assert.deepEqual(waits(b),['Shares a file with #900000'])
+  const twice = units({...menu,dependencies:{[key(c)]:[b.issue,a.issue,b.issue]}})
+  assert.deepEqual(twice.find(c.issue).waits,['Needs '+[key(a),key(b)].sort().map(n=>'#'+n).join(', ')])
+  for (const change of [{mode:'open'},{queue:'different'},{project:'other'},{donations:undefined},{donations:[]},{claims:undefined},
+    {claims:[mine,{...partner,op:mine.op}]},{claims:[mine,{...partner,files:a.files}]},{claims:[mine,{...mine,op:partner.op,files:c.files}]},{claims:[{...mine,op:'x'}]}])
+    assert.throws(()=>units({...held,...change}),{message:broken},JSON.stringify(change))
+})
+
 test('the only existing pull changes a listed file without mentioning the issue',async ()=>{
   const pulls=[{number:20,title:'Fix one test',head:{ref:'another-fix',sha:base}}]
   for(const changes of [[{filename:b.files[0]}],[{filename:'renamed',previous_filename:b.files[0]}]]){
