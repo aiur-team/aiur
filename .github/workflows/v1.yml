@@ -11,12 +11,19 @@ on:
 permissions:
   contents: read
 
+# A focused change runs in `V1 selection` and `V1 verification` alone. A full run adds the two early jobs.
+# Every job has the same steps, and GROUP says which part it does. See scripts/ci/groups.mts.
 jobs:
-  verify:
-    name: V1 verification
+  select:
+    name: V1 selection
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    steps:
+    env:
+      GROUP: select
+    outputs: &proof
+      receipt: ${{ steps.proof.outputs.receipt }}
+      full: ${{ steps.proof.outputs.full }}
+    steps: &steps
       # A first run must never check out an outside author's code on its own.
       # Host approval is still essential since a PR can change its own workflow.
       - name: Hold outside work for the project owner before checkout
@@ -40,7 +47,7 @@ jobs:
             echo 'Owner reran this revision for isolated tests. No merge authorization.'
             exit 0
           fi
-          echo '::error::Outside work held before checkout. The project owner can inspect the exact revision and rerun this job. See trusted SECURITY.md.'
+          echo '::error::Outside work held before checkout. The project owner can inspect the exact revision and choose Re-run failed jobs. See trusted SECURITY.md.'
           exit 1
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -65,6 +72,7 @@ jobs:
         env:
           BASE_REV: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_REV: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          JOBS: ${{ toJSON(needs) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -90,7 +98,8 @@ jobs:
           fi
           env -i HOME="$(mktemp -d)" PATH="$CHECK_TOOLS/.bin:$PATH" COREPACK_ENABLE_NETWORK=0 npm_config_offline=true \
             AIUR_TYPESCRIPT="$CHECK_TOOLS/typescript/lib/typescript.js" \
-            AIUR_PREPARE_WIRE=1 node scripts/ci/run.mts --base "$base"
+            AIUR_CI_JOBS="$JOBS" AIUR_CI_RECEIPT="$RUNNER_TEMP/receipt" \
+            AIUR_PREPARE_WIRE=1 node scripts/ci/run.mts --group "$GROUP" --base "$base"
       - name: Verify tests left a clean checkout
         shell: bash
         run: |
@@ -99,3 +108,41 @@ jobs:
           dirty=$(git status --porcelain --ignored)
           printf '%s\n' "$dirty"
           test -z "$dirty"
+      # Last, so that a job which failed anywhere before hands over nothing.
+      - name: Hand over what this job proved
+        id: proof
+        shell: bash
+        run: cat "$RUNNER_TEMP/receipt" >> "$GITHUB_OUTPUT"
+
+  early_a:
+    name: V1 full run, part A
+    needs: select
+    if: needs.select.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GROUP: early_a
+    outputs: *proof
+    steps: *steps
+
+  early_b:
+    name: V1 full run, part B
+    needs: select
+    if: needs.select.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GROUP: early_b
+    outputs: *proof
+    steps: *steps
+
+  # It always runs, since GitHub can count a skipped check as passed. It fails if a job before it did not do its part.
+  verify:
+    name: V1 verification
+    needs: [select, early_a, early_b]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GROUP: verify
+    steps: *steps

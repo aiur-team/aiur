@@ -53,6 +53,22 @@ The selector checks its declared readers and fixtures on every run. If a test mo
 
 The workflow compares the tested PR merge to its first parent. A merge group uses its base. A push uses the previous branch tip. It checks both revisions for removed and moved inputs. The log lists the changed files and selection. A focused run cannot establish a full-suite timing result.
 
+**Jobs of a hosted run**
+
+`V1 selection` makes the selection and runs no check. The other jobs make the same selection again and stop if it differs. Contributors set nothing.
+
+| Selection | What follows |
+| --- | --- |
+| Focused | `V1 verification` does all of it |
+| Full | `V1 full run, part A` and `part B` side by side, then `V1 verification` with the models and the remaining component files |
+
+- **Only `V1 verification` is the result.** It fails if another job failed, was cancelled, is missing, or proves another commit or selection. A green `V1 selection` alone says nothing. V1 has no result yet while the last job is missing.
+- **After a failed test**, **Re-run failed jobs** is enough. If a job names another selection, use **Re-run all jobs**.
+- **A new kind of check** needs its group in [groups.mts](scripts/ci/groups.mts). Without one a full run stops.
+- **A hosted full run is divided, so it gives no full-suite timing result.** Run `node scripts/test-components.mts` for one.
+
+To see one part on your machine, use `node scripts/ci/run.mts --list --group early_a --base "$base"`.
+
 Declare files read by subprocesses, computed imports, directory scans and fixtures in [inputs.mts](scripts/ci/inputs.mts). Add a positive case and an unrelated negative case to [the selector tests](scripts/ci/plan.test.mts). Include a removal case for a new boundary.
 
 ### Check the Rust reader

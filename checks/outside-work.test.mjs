@@ -41,3 +41,24 @@ test('outside runs stop before checkout until the project owner authorizes the e
   assert.equal(run(90,81,'feature',2,257914776),1)
   assert.equal(run(90,81,'feature',2,1020682),0)
 })
+
+test('every job holds outside work first, because all of them have the same steps and the same limit', () => {
+  const [, ...parts] = workflow.split('\njobs:\n')[1].split(/^  (\w+):\n/m), jobs = {}
+  for (let i = 0; i < parts.length; i += 2) jobs[parts[i]] = parts[i + 1]
+  assert.deepEqual(Object.keys(jobs), ['select','early_a','early_b','verify'])
+  for (const [name, job] of Object.entries(jobs)) {
+    assert.match(job, /^    runs-on: ubuntu-24\.04\n    timeout-minutes: 8\n    env:\n      GROUP: (\w+)\n/m)
+    assert.equal(/GROUP: (\w+)/.exec(job)[1], name)
+    assert.doesNotMatch(job, /^    (?:permissions|container|uses|secrets|continue-on-error|strategy|services):/m)
+    assert.equal(job.match(/^    steps:.*$/gm).join(), name === 'select' ? '    steps: &steps' : '    steps: *steps')
+  }
+  assert.match(jobs.select, /    steps: &steps\n(?: +#.*\n)+      - name: Hold outside work/)
+  for (const name of ['early_a','early_b']) assert.match(jobs[name], /^    needs: select\n    if: needs\.select\.outputs\.full == 'true'$/m)
+  // Without this condition GitHub skips the last job after a failure, and a skipped check can count as passed.
+  assert.match(jobs.verify, /^    name: V1 verification\n    needs: \[select, early_a, early_b\]\n    if: always\(\)$/m)
+  assert.doesNotMatch(jobs.select.split('    steps: &steps')[1], /continue-on-error|always\(\)/)
+  assert.match(jobs.select, /JOBS: \$\{\{ toJSON\(needs\) \}\}\n/)
+  assert.match(jobs.select, /AIUR_CI_JOBS="\$JOBS" AIUR_CI_RECEIPT="\$RUNNER_TEMP\/receipt" \\\n +AIUR_PREPARE_WIRE=1 node scripts\/ci\/run\.mts --group "\$GROUP" --base "\$base"\n/)
+  // The result of a job is the last thing that it does.
+  assert.match(jobs.select, /Verify tests left a clean checkout[^]*        id: proof\n        shell: bash\n        run: cat "\$RUNNER_TEMP\/receipt" >> "\$GITHUB_OUTPUT"\n\s*$/)
+})
