@@ -97,7 +97,7 @@ test('two coordinated callers share a reservation and only one simulated admissi
     assert.equal(inspectAdmission({ ...request, ...change }, db, bind), 'unknown')
   }
   for (const change of [{ owned: false }, { holdsClear: undefined }, { host: false }, { spend: false },
-    { generation: 'old' }, { child: 'another' }, { attempt: 'other' }]) {
+    { work: 'other' }, { generation: 'old' }, { child: 'another' }, { attempt: 'other' }]) {
     assert.equal(reserveAttempt(request, db, { ...bind, grant: { ...grant, ...change } }), 'denied')
   }
   const calls = await Promise.all([1, 2].map(async () => {
