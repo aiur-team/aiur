@@ -87,6 +87,8 @@ test('every saved answer on that exact head gives the turn back, and the first o
 
 test('the same head keeps its first time, and a newer head starts its own wait', () => {
   due(60, { submissions: [submitted(25), submitted(10)], results: [result('findings', 30)] })
+  // The same saved submission twice is one.
+  due(60, { ...review, submissions: [submitted(10), submitted(10)] })
   // Sending it again after the findings does not start a new wait.
   due(60, { ...review, submissions: [...review.submissions, submitted(35)] })
   // H1 waits from 10 to 20 and H2 from 20 to 30. Findings on the old head end nothing.
@@ -165,6 +167,11 @@ test('what nobody saved stays unknown, and is never due', () => {
     [{ requests: [asked(10, { work: nobody })] }, 'requests', 'work'],
     [{ requests: [asked(10, { id: ' ' })] }, 'requests', 'work'],
     [{ requests: [asked(10, { blocking: undefined as never })] }, 'requests', 'work'],
+    // One revision of a Request cannot block and not block. The same holds for one submission, and for one ID of an estimate.
+    [{ requests: [asked(10), asked(10, { blocking: false })] }, 'requests', 'order'],
+    [{ requests: [asked(10, { blocking: false }), asked(10)] }, 'requests', 'order'],
+    [{ submissions: [submitted(10), submitted(10, 'H1', { blocking: false })] }, 'submissions', 'order'],
+    [{ revisions: [revised('r1', 20, 60), revised('r1', 25, 60, '')] }, 'revisions', 'order'],
     // It says open and names an end.
     [{ requests: [asked(5, { closedMs: min(25) })] }, 'requests', 'order'],
     [{ requests: [asked(10, { closed: undefined as never })] }, 'requests', 'work'],
@@ -182,6 +189,27 @@ test('a clock that went back gives unknown', () => {
   assert.deepEqual(at(5, { submissions: [submitted(10)] }), ['unknown', 'submissions', 'clock'])
   assert.deepEqual(at(5, { requests: [asked(10)] }), ['unknown', 'requests', 'clock'])
   assert.deepEqual(at(5, { revisions: [revised('r1', 10, 60)] }), ['unknown', 'revisions', 'clock'])
+  // A saved time can be in the future without moving the wait. The clock went back all the same.
+  const failed = { submissions: [submitted(10)], results: [result('failedCheck', 15)] }, H2 = submitted(20, 'H2', { blocking: false })
+  const later = (rest: Partial<Submission>) => ({ ...failed, submissions: [submitted(10, 'H1', rest)] })
+  const more = (row: Result) => ({ ...failed, results: [...failed.results, row] })
+  const rows: [(atMs: number | null) => Partial<Turnaround>, string][] = [
+    [receivedMs => later({ receivedMs }), 'submissions'], [acceptedMs => later({ acceptedMs }), 'submissions'],
+    // Also on a repeat, and on a head that needs no answer.
+    [receivedMs => ({ ...failed, submissions: [submitted(10), submitted(12, 'H1', { receivedMs })] }), 'submissions'],
+    [acceptedMs => ({ ...failed, submissions: [submitted(10), { ...H2, acceptedMs }] }), 'submissions'],
+    ...(['passed', 'approved'] as const).map((kind): [(atMs: number | null) => Partial<Turnaround>, string] => [savedMs => more({ ...result(kind, 0), savedMs }), 'results']),
+    [savedMs => more({ ...result('findings', 0, 'H0'), savedMs }), 'results'],
+    [savedMs => ({ ...failed, revisions: [{ ...revised('m1', 0, 30, ''), savedMs }] }), 'revisions'],
+    [createdMs => ({ ...failed, requests: [asked(0, { blocking: false, createdMs })] }), 'requests'],
+    [closedMs => ({ ...failed, requests: [asked(0, { blocking: false, closed: true, closedMs })] }), 'requests'],
+  ]
+  for (const [rest, source] of rows) {
+    // Nobody saved it, or it was saved at this very moment.
+    for (const fine of [null, min(45)]) assert.deepEqual(at(45, rest(fine)), ['due', 40, 45], String(rest))
+    assert.deepEqual(at(45, rest(min(50))), ['unknown', source, 'clock'], String(rest))
+    for (const broken of [NaN, -1]) assert.deepEqual(at(45, rest(broken)), ['unknown', source, 'time'], String(rest))
+  }
   // Nothing was saved after minute 10, but this host already showed minute 45.
   assert.deepEqual(at(20, { submissions: [submitted(10)], lastMs: min(45) }), ['unknown', 'host', 'clock'])
   // Something saved at this very moment is not in the future.

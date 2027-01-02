@@ -24,7 +24,10 @@ export type Turnaround = {
    * Save `replaced` on the old head when a newer one was pushed without its own submission.
    */
   results: readonly { work: Work, head: string, kind: keyof typeof answers, savedMs: Saved }[] | null
-  /** One row per revision of a Request that blocks this work. An answer or a newer revision closes it. */
+  /**
+   * One row per revision of a Request, with its own ID. Equal rows count once. Rows that differ give `unknown`.
+   * An answer or a newer revision closes it.
+   */
   requests: readonly { work: Work, id: string, blocking: boolean, createdMs: Saved, closed: boolean, closedMs?: Saved }[] | null
 }
 
@@ -87,13 +90,21 @@ function timeFault(value: Saved | undefined, { nowMs, fromMs }: Period): Reason 
   return !time(value) ? 'time' : value > nowMs ? 'clock' : value < fromMs ? 'order' : undefined
 }
 
+/** A time that moves nothing can be missing. If it is there, it must still be possible. */
+function shownFault(values: (Saved | undefined)[], { nowMs }: Period) {
+  return values.filter(value => value != null).map(value => timeFault(value, { nowMs, fromMs: 0 })).find(Boolean)
+}
+
 /** The reasoned revisions, oldest first. The last one counts. */
 function revisionsOf(rows: Row<'revisions'>[] | Unknown, period: Period) {
   if (isUnknown(rows)) return rows
   const found = new Map<string, { id: string, savedMs: number, estimateMs: number, reason: string }>()
   for (const { id, savedMs, estimateMs, reason } of rows) {
-    if (!text(reason)) continue
-    const wrong = !text(id) ? 'work' : timeFault(savedMs, period) ?? (length(estimateMs, 1) ? undefined : 'estimate')
+    const reasoned = text(reason), fault = !text(id) ? 'work' : shownFault([savedMs], period)
+    if (fault) return unknown('revisions', fault)
+    if (rows.some(row => row.id === id && text(row.reason) !== reasoned)) return unknown('revisions', 'order')
+    if (!reasoned) continue
+    const wrong = timeFault(savedMs, period) ?? (length(estimateMs, 1) ? undefined : 'estimate')
     if (wrong) return unknown('revisions', wrong)
     const row = { id, savedMs: savedMs!, estimateMs: estimateMs!, reason }, first = found.get(id)
     if (first && (first.estimateMs !== estimateMs || first.reason !== reason)) return unknown('revisions', 'order')
@@ -108,18 +119,21 @@ function reviewsOf(rows: Row<'submissions'>[] | Unknown, results: Row<'results'>
   if (isUnknown(rows)) return rows
   if (isUnknown(results)) return results
   for (const row of rows) {
-    const wrong = !text(row.head) || typeof row.blocking !== 'boolean' ? 'work' : timeFault(row.savedMs, period)
+    const wrong = !text(row.head) || typeof row.blocking !== 'boolean' ? 'work' : timeFault(row.savedMs, period) ?? shownFault([row.receivedMs, row.acceptedMs], period)
     if (wrong) return unknown('submissions', wrong)
   }
   const turns: { head: string, rows: Row<'submissions'>[] }[] = []
   for (const row of rows.toSorted((a, b) => a.savedMs! - b.savedMs!)) {
     const turn = turns.at(-1)
-    if (turn?.head === row.head) turn.rows.push(row)
-    // An old head came back, or two heads have the same time. Nobody can tell which one waits.
-    else if (turns.some(({ head }) => head === row.head) || turn?.rows.at(-1)!.savedMs === row.savedMs) return unknown('submissions', 'order')
+    const last = turn?.rows.at(-1), together = last?.savedMs === row.savedMs
+    if (turn?.head === row.head && !(together && last?.blocking !== row.blocking)) turn.rows.push(row)
+    // An old head came back, or two different submissions have the same time. Nobody can tell which one waits.
+    else if (together || turns.some(({ head }) => head === row.head)) return unknown('submissions', 'order')
     else turns.push({ head: row.head, rows: [row] })
   }
   if (results.some(({ head, kind }) => !text(head) || !Object.hasOwn(answers, kind))) return unknown('results', 'work')
+  const fault = shownFault(results.map(row => row.savedMs), period)
+  if (fault) return unknown('results', fault)
 
   const waits: Wait[] = []
   for (const [i, { head, rows }] of turns.entries()) {
@@ -147,15 +161,16 @@ function requestsOf(rows: Row<'requests'>[] | Unknown, period: Period): Wait[] |
   for (const row of rows) {
     const { id, blocking, createdMs, closed, closedMs } = row
     if (!text(id) || typeof blocking !== 'boolean' || typeof closed !== 'boolean') return unknown('requests', 'work')
-    if (!blocking) continue
+    const fault = shownFault([createdMs, closedMs], period), first = found.get(id)
+    if (fault) return unknown('requests', fault)
+    // An open row with an end, or two rows that differ: nobody can tell whether it still waits.
+    if ((!closed && closedMs != null) || (first && !isDeepStrictEqual(first, row))) return unknown('requests', 'order')
+    found.set(id, row)
+    if (!blocking || first) continue
     // It can be older than this claim and block it from the first minute.
     const wrong = timeFault(createdMs, { ...period, fromMs: 0 }) ?? (closed ? timeFault(closedMs, { ...period, fromMs: createdMs! }) : undefined)
     if (wrong) return unknown('requests', wrong)
-    // An open row with an end, or two rows that differ: nobody can tell whether it still waits.
-    const first = found.get(id)
-    if ((!closed && closedMs != null) || (first && !isDeepStrictEqual(first, row))) return unknown('requests', 'order')
-    found.set(id, row)
-    if (!first) waits.push({ source: 'request', ref: id, startMs: createdMs!, endMs: closed ? closedMs! : null, ...(closed && { endedBy: 'closed' }) })
+    waits.push({ source: 'request', ref: id, startMs: createdMs!, endMs: closed ? closedMs! : null, ...(closed && { endedBy: 'closed' }) })
   }
   return waits
 }
