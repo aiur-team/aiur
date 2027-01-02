@@ -100,6 +100,8 @@ Three different sets of work have been confused.
 
 ## Capacity and Monday
 
+**Observed wait on current PRs.** In the [January 2 sample](2027-01-01-v1-prs.md#where-time-went-on-the-open-prs), 15 of 16 open V1 PRs had a passing job on the submitted head. Among those 15, the median wait for a machine was two seconds. Fourteen remained open more than eight hours after the job passed. Check what the next person still needs. This is the age of open work, without a breakdown of how much time was spent waiting, revising or deciding. The cancelled full run still needs its own timing remedy.
+
 **[Where more agents help](2027-01-01-orchestration.md#where-extra-capacity-actually-helps)** · Try asking “What would sixteen more machines let us do today?” In two historical planning snapshots, the answer was the same set of eligible rows as one compatible machine. More machines could shorten a queue for capacity. They cannot supply a missing decision. Pair a helper when useful and check reviewer independence separately.
 
 **At 20:42 UTC** [queue .135][remaining] held 104 open issues across seven dependency waves, including 42 P1s. It listed 21 open PRs across the repository, 17 targeting V1. Every issue had a hold. Scheduler selected zero new file assignments for either group. The original plan’s 24 remaining items overlap this list. Do not add the counts. A dependency wave describes ordering. It says nothing about which worker can start now.

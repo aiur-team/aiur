@@ -44,6 +44,8 @@ For Monday I would keep the shared queue and existing components. Prove that one
 
 In the [actual handoff](2027-01-01-v1-integration.md#what-aiur-actually-did), two project scopes and one existing author’s repair proceeded after several manual exchanges. Count the wait for an eligible destination separately from the wait for a scope, a reader or an owner. For Monday, use additional sessions on independent checks with a named recipient. Revisit autoscaling when eligible work routinely waits on capacity. No provider, message or worker was started for these comparisons.
 
+**Observed wait on current PRs.** In the [January 2 sample](2027-01-01-v1-prs.md#where-time-went-on-the-open-prs), 15 of 16 open V1 PRs had a passing job on the submitted head. Among those 15, the median wait for a machine was two seconds. Fourteen remained open more than eight hours after the job passed. Check what the next person still needs. This is the age of open work, without a breakdown of how much time was spent waiting, revising or deciding. The cancelled full run still needs its own timing remedy.
+
 ## What I would change first
 
 1. **Make the current owner reachable.** Give a role such as “engineering lead for the editor” one stable project reference. Resolve it to the current responsible worker or successor through Tickets and Capability Routing. Put the pending question in Request and Inbox. Use Message Delivery to show who received it. The Bus carries facts. Khala supplies shared conversation when it is the right audience. An authorized public status can go on the issue. An uncertain private send stays at its original destination for reconciliation.
