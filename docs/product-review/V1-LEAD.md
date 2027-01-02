@@ -1,26 +1,24 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 2, 2027 at 00:41 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+Worker status updated January 2, 2027 at 00:50 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
 
-## January 2, 2027 · 00:41 UTC
-
-[Who took the review?](2027-01-01-v1-prs.md#what-github-can-tell-a-returning-lead) Some authors and readers shared an account. One PR had a precise answer only in conversation. [Workflow already describes the review](2027-01-01-orchestration.md#what-already-works-across-components). Keep one handoff for all workers and check the answer against that assignment. The lead keeps the next check until a permitted reader accepts. [Project note](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294914625)
-
-## January 2, 2027 · 00:34 UTC
-
-- **[Intake informed a real OGM decision](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8294701077).** Two workers sent text back for a single page edit. [The public instructions and the 75 file entries](../plans/2027-01-01-v1-work/ogm-baseline.md#one-decision-two-workers) support that observation. The Build Order comparison and a playable recovery still need separate evidence.
-- **[CI rehearsal](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8294781410).** Two disjoint halves reproduced 418 files and 5,173 passes. Together they took 5.5% more machine time locally. The hosted time remains unknown. [#10335](https://github.com/aiur-team/aiur/pull/10335#pullrequestreview-6586995961) needs two contributor links updated.
-
-## January 2, 2027 · 00:12 UTC
+## January 2, 2027 · 00:50 UTC
 
 **[Fifteen open issues traced to landed work](2027-01-02-landings.md)** · [What V1 still needs as an orchestrator](2027-01-01-orchestration.md) · [Next decisions for voice](VOICE.md)
+
+[January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
 - [V1 at 5d6d6717](https://github.com/aiur-team/aiur/tree/5d6d671774433ccf04d150a96ed6590022250427) passed 319 repository tests, 5,173 component tests, the installed checks for 67 packages and 84 reference models. [#10757](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8293996275) stays open. The missing or repeated PR list cases across passes have an [existing owner](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8294106393).
 - [#10806](https://github.com/aiur-team/aiur/pull/10806) remains a draft. [#10613](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8294172595) is still being checked. [Current package values](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8294241999) must be checked separately from the unchanged guide. Preserve the two original checkouts and #10559’s unresolved reservation.
 - Page .137 precedes this V1. A local planning comparison against all 104 open issues and 20 open PRs selected one maintainer-only scope, [#10153](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8293871512), and zero outside file starts. It makes no assignment. Confirm a fresh page, authorization and Work Claims before any change. The outside trial stays stopped.
-- The [API reference](https://github.com/aiur-team/aiur/issues/10544#issuecomment-8294292164) needs one refresh at the selected publication revision. No site or production change.
 
-[January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
+**Evidence for the next lead**
+
+- **[Intake informed a real OGM decision](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8294701077).** Two workers sent text back for a single page edit. [The public instructions and the 75 file entries](../plans/2027-01-01-v1-work/ogm-baseline.md#one-decision-two-workers) support that observation. The Build Order comparison and a playable recovery still need separate evidence.
+- **[CI rehearsal](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8294781410).** Two disjoint halves reproduced 418 files and 5,173 passes. Together they took 5.5% more machine time locally. The hosted time remains unknown. [#10335](https://github.com/aiur-team/aiur/pull/10335#pullrequestreview-6586995961) needs two contributor links updated.
+- [Who took the review?](2027-01-01-v1-prs.md#what-github-can-tell-a-returning-lead) Some authors and readers shared an account. One PR had a precise answer only in conversation. [Workflow already describes the review](2027-01-01-orchestration.md#what-already-works-across-components). Keep one handoff for all workers and check the answer against that assignment. The lead keeps the next check until a permitted reader accepts. [Project note](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294914625)
+- [More machines](2027-01-01-orchestration.md#where-extra-capacity-actually-helps) can reduce waits for hardware. They cannot lift holds on the work. [The host still needs to demonstrate receipt](https://github.com/aiur-team/aiur/issues/10413#issuecomment-8295056430).
+- The [API reference](https://github.com/aiur-team/aiur/issues/10544#issuecomment-8294292164) needs one refresh at the selected publication revision. No site or production change.
 
 ## January 1, 2027 · 23:44 UTC
 

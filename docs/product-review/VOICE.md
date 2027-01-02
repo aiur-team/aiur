@@ -2,7 +2,25 @@
 
 **Updated Saturday, January 2, 2027 · UTC** · [V1 examined][base] · [Latest lead handoff][lead] · [Work remaining][remaining] · [Current queue][current] · [Evidence and follow-up notes](VOICE-NOTES.md) · [Delivery decision #10291](https://github.com/aiur-team/aiur/issues/10291)
 
-**January 2, 00:12 UTC · [What changed in the 104 issues?](2027-01-02-landings.md) · [15 orchestration goals](2027-01-01-orchestration.md)**
+**For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
+
+**If the owner starts with the [15 architecture goals](2027-01-01-orchestration.md)** · Seven are substantially designed, six have narrower guarantees and two would expand V1. Make the lead and next decision recoverable after a change of session first. A reviewer can read a message and never agree to take the work.
+
+## The first minute
+
+> Seventeen checks from the original plan are still active. Some need code before an operator can demonstrate the result. We’re missing the editor connection for previews, for example. There are 104 open issues including follow-ups, decisions and other work.
+>
+> Two OGM workers followed their lead’s advice to leave a shared page for one edit. One open question is who takes over a review when an agent disconnects. A new lead needs to find the original answer and the next check.
+>
+> For Monday, I’d aim to demonstrate one real game change, including an interruption, a review, any needed repair and an independent check. Runner recovery and the result in the game have yet to be witnessed. The full fleet exercise stays separate.
+
+**First question** · Would you accept OGM’s existing dispatcher for a game demonstration if we score the Aiur worker and recovery separately?
+
+**Jump to** · [Orchestration gaps](2027-01-01-orchestration.md) · [Work remaining](#how-much-work-remains) · [Carmen](#why-carmen-stalled) · [Worker access](#one-way-to-work) · [Aiur building Aiur](#use-aiur-to-build-aiur) · [Capacity and Monday](#capacity-and-monday) · [Prewarming](#prewarming) · [Collisions](#collisions-and-warnings) · [Khala](#can-the-other-agent-hear-me) · [Duplication](#one-owner-for-each-decision) · [OGM](#open-game-maker) · [Open decisions](#decisions-to-recover)
+
+## Evidence to keep handy
+
+**January 2, 00:50 UTC · [What changed in the 104 issues?](2027-01-02-landings.md) · [15 orchestration goals](2027-01-01-orchestration.md)**
 
 If asked why the count barely moves, start here. Fourteen open issues have local evidence for the change they requested. Accepting all fourteen would clear the last named prerequisite for just two other issues. Each would still need a project decision. A partner can return a perfectly good draft and wait indefinitely because nobody has asked a reviewer to read it. Give the next action an owner, a time to check back and a way to reach a successor after a login change.
 
@@ -10,29 +28,13 @@ Of the original plan, 17 active checks remain. Six device checks are deferred an
 
 **January 2 · [A real OGM decision](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8294701077)** · The OGM lead used Aiur’s read-only Intake preview when asking two workers to defer a shared page and its test to one edit. Both sent proposed text and both PRs merged without touching those files. A previous word-limit failure also influenced the decision. Credit assisted coordination. The effect on elapsed time, the deferred edit, autonomous dispatch and the player outcome remain separate questions. [Evidence and limits](../plans/2027-01-01-v1-work/ogm-baseline.md#one-decision-two-workers)
 
-**For the voice agent.** You are the owner's read-only engineering partner. Start with the minute below, then pause. If the owner leads with a topic, go there immediately. Treat “IR V1” and “Ayer” as Aiur V1, and “Kala” as Khala. OGM means Open Game Maker. Keep links and issue numbers in the written notes. Speak in ordinary language. Give one example, the evidence, its limit and your recommendation. Ask one decision at a time. An interruption should never lose a decision.
-
-**23:46 UTC · [The 15 architecture questions](2027-01-01-orchestration.md) · [What actually ran](2027-01-01-v1-integration.md) · [Review decisions](2027-01-01-v1-prs.md)**
-
 If the owner asks about orchestration, lead with this example. The contributor host counts an open draft. The internal review path skips drafts. A project can report a checked handoff while no permitted reader has been asked. We need an owner for that next action who remains reachable after a restart. Use [the comparison](2027-01-01-orchestration.md) to distinguish that missing connection from the work V1 already specifies.
 
-[Scheduler #10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) [landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427) at 23:44. [Inbox #10806](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281) remains a draft. Composer #10613 is still active. The public CLI shows only 17 of 104 titles. The web table has every description, and the planning snapshot predates the landing. Use [the integration report](2027-01-01-v1-integration.md) for the latest checks, limits and project decisions. No outside pickup or live exercise.
+[Scheduler #10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839) [landed](https://github.com/aiur-team/aiur/commit/5d6d671774433ccf04d150a96ed6590022250427) at 23:44 UTC on January 1. [Inbox #10806](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281) remains a draft. Composer #10613 is still active. The public CLI shows only 17 of 104 titles. The web table has every description, as checked against the earlier planning snapshot. Use [the integration report](2027-01-01-v1-integration.md) for the latest checks, limits and project decisions. No outside pickup or live exercise.
 
-**Start here · January 1 evening update** · [What changed](VOICE-UPDATE.md) · [All 104 tickets with worker roles](../plans/2027-01-01-v1-work/order.md) · [Critical paths](../plans/2027-01-01-v1-work/validation.md) · [Live order](queue/README.md)
+**Historical January 1 capture** · [What changed](VOICE-UPDATE.md) · [All 104 tickets with worker roles](../plans/2027-01-01-v1-work/order.md) · [Critical paths](../plans/2027-01-01-v1-work/validation.md) · [Live order](queue/README.md)
 
-At [21:45 UTC](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/queue.json) the project had 104 issues, 20 PRs, 16 PRs targeting V1, and zero fresh file pickups. Check the live page before allocating work. The earlier sections below preserve dated observations. Use the evening update when they differ.
-
-## The first minute
-
-> Seventeen checks from the original plan are still active. Some need code before an operator can demonstrate the result. We’re missing the editor connection for previews, for example. There are 104 open issues including follow-ups, decisions and other work.
->
-> The public web table shows the same order, roles and restrictions to everyone. The command line still hides 87 titles. The next problem is actually getting a worker started and a returned draft reviewed. The project route still lacks a caller for live queue and PR data.
->
-> For Monday, I’d aim to demonstrate one real game change, including an interruption, a review, any needed repair and an independent check. Runner recovery and the result in the game have yet to be witnessed. The full fleet exercise stays separate.
-
-**First question** · Would you accept OGM’s existing dispatcher for a game demonstration if we score the Aiur worker and recovery separately?
-
-**Jump to** · [Work remaining](#how-much-work-remains) · [Carmen](#why-carmen-stalled) · [Worker access](#one-way-to-work) · [Aiur building Aiur](#use-aiur-to-build-aiur) · [Capacity and Monday](#capacity-and-monday) · [Prewarming](#prewarming) · [Collisions](#collisions-and-warnings) · [Khala](#can-the-other-agent-hear-me) · [Duplication](#one-owner-for-each-decision) · [OGM](#open-game-maker) · [Open decisions](#decisions-to-recover)
+At [21:45 UTC](https://github.com/aiur-team/aiur/blob/48636b8db126d813f1931828b699f9b5c36c25ee/docs/product-review/queue/queue.json) the project had 104 issues, 20 PRs, 16 PRs targeting V1, and zero fresh file pickups. Check the live page before allocating work. The earlier sections below preserve dated observations. Use the latest lead handoff and issue reports for anything that changed.
 
 ## Why Carmen stalled
 
@@ -97,6 +99,8 @@ Three different sets of work have been confused.
 **Where the current method wins.** A lead can resolve a novel product ambiguity in minutes. A short chat costs less setup than preparing a new host. **Where Aiur should win.** A fresh agent should find the next action, the original decision and the person waiting for a reply even after a disconnect. Measure lead touches, elapsed wait, successful resumes, duplicate work, total usage and completed outcomes, including jobs that never finished. The broader productivity experiment remains deferred.
 
 ## Capacity and Monday
+
+**[Where more agents help](2027-01-01-orchestration.md#where-extra-capacity-actually-helps)** · Try asking “What would sixteen more machines let us do today?” In two historical planning snapshots, the answer was the same set of eligible rows as one compatible machine. More machines could shorten a queue for capacity. They cannot supply a missing decision. Pair a helper when useful and check reviewer independence separately.
 
 **At 20:42 UTC** [queue .135][remaining] held 104 open issues across seven dependency waves, including 42 P1s. It listed 21 open PRs across the repository, 17 targeting V1. Every issue had a hold. Scheduler selected zero new file assignments for either group. The original plan’s 24 remaining items overlap this list. Do not add the counts. A dependency wave describes ordering. It says nothing about which worker can start now.
 

@@ -12,13 +12,19 @@ Three original writers [reported](https://github.com/aiur-team/aiur/issues/10447
 
 Do not infer availability from a rehearsal or the absence of a PR.
 
+## Keep these three project decisions separate
+
+- **Place the work.** [The Scheduler and model comparisons](2027-01-01-orchestration.md#where-extra-capacity-actually-helps) used current V1 logic and hypothetical offers. More hardware alone did not remove an existing ticket hold.
+- **Follow the reviewer.** [The same account can appear on both sides of a PR](2027-01-01-v1-prs.md#what-github-can-tell-a-returning-lead). Tie the named reader’s acceptance to the exact Workflow handoff. Keep the next check with the lead if the answer is missing.
+- **Verify the destination.** [#10413’s earlier branch checkpoint](https://github.com/aiur-team/aiur/issues/10413#issuecomment-8295056430) has been superseded. Five installed examples passed. The [consumer guide](https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/group-triggers/examples/REVIEW.md#L188-L211) describes local process exits and simulated destination receipts. A real host still needs to show whether a writer received the repair. The same limitation applies to claims about unattended delivery across different machines.
+
 ## What an extra person could do
 
 Use the [web table][order] to find a question with evidence you can supply. Check the current ticket and [coordination thread][room] first. Both readers and writers follow the same priorities. A file edit needs its own confirmation. Don't take the original author's stopped draft. One witness of the actual result is more useful than a second version of the same fix.
 
 | Work already in progress | What will count | Status and next check, UTC |
 |---|---|---|
-| [#10613 · Composer](https://github.com/aiur-team/aiur/issues/10613) | Keep later words and pictures recoverable after a lost reply or an intervening edit. Preserve both disputed examples and test the corrected expectations. | Progress by 00:15 on January 2. Independent reading after the writer stops. |
+| [#10613 · Composer](https://github.com/aiur-team/aiur/issues/10613) | Keep later words and pictures recoverable after a lost reply or an intervening edit. Preserve both disputed examples and test the corrected expectations. | [Progress reported](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8294172595). Independent reading after the writer stops. |
 | [#10757 · Scheduler][case] | Keep the first reservation. When links formerly readable in this pass become unknown, refresh before assigning more affected work. Preserve the stable controls. | [Both readers reported back](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8293748311). Review on [#10807](https://github.com/aiur-team/aiur/pull/10807#pullrequestreview-6586773839). |
 | [#10800 · Inbox](https://github.com/aiur-team/aiur/issues/10800) | Reconcile the active statement with the four list observations below. Preserve the model, original filing and history. | [Returned](https://github.com/aiur-team/aiur/pull/10806#issuecomment-8293825558). [Wording corrected](https://github.com/aiur-team/aiur/pull/10806#pullrequestreview-6586775281). |
 
