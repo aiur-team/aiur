@@ -72,8 +72,8 @@ export function connect(exec: Exec): GitHub {
 
 /** A comment that waits for its turn. Only its number reaches the desk. `pass` is its last turn, `failed` counts refusals. */
 type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string,
-  /** The draft that a return names. */
-  work?: { pr: number, head: string }, pass: number, failed: number }
+  /** The draft that a return names, or the open PR that a request continues. */
+  work?: { pr: number, head: string }, pr?: number, pass: number, failed: number }
 /** What waits for the desk. Losing it costs another read, never a second decision. */
 type Position = { waiting: Waiting[], pass: number, published: Claim[] }
 /** The desk's last words on a request. After any other answer, also one that is new here, the request waits and is tried again. */
@@ -112,7 +112,7 @@ function read(row: any): Waiting | undefined {
   if (!found) return
   return { id: row.id, issue: found.issue, account: row.user.id, kind: request ? 'request' : 'return',
     op: request ? operationFor(row.user.id, request) : back!.op,
-    ...(request && { base: request.base }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
+    ...(request && { base: request.base, ...(request.pr && { pr: request.pr }) }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
 }
 
 const readerFile = 'host.reader.sqlite'
@@ -263,8 +263,9 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   using comments = openReader(dir, get, new Date(clock() - 7 * 24 * 60 * minute).toISOString(), (id, row) => {
     if (position.waiting.length >= 500) return false
     const rest = position.waiting.filter(other => other.id !== id), line = read(row)
-    // Nobody else can fill the list of this trial. Work that the desk already knows still comes back.
-    const found = line && agreed && line.account !== agreed.account && !(line.kind === 'return' && desk.lookup(line.op)) ? undefined : line
+    // Nobody else can fill the list of this trial. A pickup is public, so its return counts only from the account that holds it.
+    const holder = line?.kind === 'return' ? desk.lookup(line.op)?.assignment.holder : undefined
+    const found = line && (holder ? holder === 'github-' + line.account : !agreed || line.account === agreed.account) ? line : undefined
     if (line && !found) log((line.kind === 'request' ? 'Request' : 'Return') + ' on #' + line.issue + ': outside this trial.')
     // A changed comment loses its place. The desk would refuse it as well.
     if (found || rest.length < position.waiting.length) {
@@ -318,9 +319,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   }
 
   async function publish() {
+    // This list is another look at the desk. It fails as well if the clock has moved back since the check.
     const checked = await check(), claims = lead.claims().sort((a, b) => a.issue - b.issue)
-    // The clock can also move back after the check.
-    desk.snapshot()
     await write(checked, claims)
     position.published = claims.map(name)
     save()
@@ -364,7 +364,9 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   /** Only the agreed contributor gets a pickup, and never more than agreed. One that ended without a draft is not replaced. */
   const room = ({ op, account }: Waiting) => !agreed || trial.pickups.some(pickup => pickup.op === op) ||
     (account === agreed.account && trial.pickups.length < agreed.tickets)
-  const drafts = () => new Set(trial.pickups.flatMap(({ issue, draft }) => draft ? [issue] : [])).size
+  /** A newer return that has no answer yet puts the earlier one in doubt. Then that draft does not count. */
+  const unsettled = (op: string) => position.waiting.some(row => row.kind === 'return' && row.op === op)
+  const drafts = () => new Set(trial.pickups.flatMap(({ op, issue, draft }) => draft && !unsettled(op) ? [issue] : [])).size
 
   /** The desk has checked who returned it, the head and the files. A draft also has to be open for review. */
   function draftOf({ work, account }: Waiting) {
@@ -402,6 +404,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (row.kind === 'return') {
         const text = await handback(row)
         done()
+        // Earlier lines of this pickup are settled with it. The desk never goes back to an older return, so that one would stay open.
+        position.waiting = position.waiting.filter(({ op, id }) => op !== row.op || id > row.id)
         log(label + text)
       } else {
         const result = await take(row)
@@ -413,6 +417,10 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (error instanceof Refused && error.status === 404 && error.path === 'issues/comments/' + row.id) {
         done()
         log(label + 'the comment is gone.')
+      } else if (error instanceof Refused && error.status === 404 && error.path === 'pulls/' + (row.work?.pr ?? row.pr)) {
+        // Only this line is wrong. It must not fail the pass for everyone.
+        row.failed++
+        log(label + 'not accepted. Its pull request does not exist.')
       } else if (error instanceof Refused || error instanceof Spent || error instanceof Over || (error as { code?: unknown }).code) throw error
       else {
         row.failed++
@@ -477,7 +485,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
         log('Pass not finished. ' + reason(error))
         if (++failures === 10) halt('Ten passes failed in a row.')
       }
-      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ ended }) => ended))
+      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ op, ended }) => ended && !unsettled(op)))
         return finish('Every agreed pickup has ended.', drafts() < agreed.tickets)
       // Stay below 3000 reads in an hour. After a failure wait longer each time.
       await sleep(Math.min(Math.max(minute, reads * 1200, failures && minute * 2 ** failures), 15 * minute, Math.max(trial.endMs - clock(), 0)))

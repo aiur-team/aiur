@@ -33,7 +33,7 @@ const steps = [
 const available = new Set(['writer', 'reader'])
 const { definition } = advance({ steps, available })
 const pull = head => ({ id: '8', head, base: 'B' })
-const F1 = { id: 'F1', revision: 'F1-r1' }, F2 = { id: 'F2', revision: 'F2-r1' }
+const F1 = { id: 'F1', revision: 'F1-r1' }, F2 = { id: 'F2', revision: 'F2-r1' }, F3 = { id: 'F3', revision: 'F3-r1' }
 
 // A restart reconstructs every client. Only the owners' committed records survive.
 function desk(root, mode) {
@@ -309,15 +309,15 @@ function listen(d, signal, receipt, key, target, stops) {
   return result.receipt && action
 }
 
-// An earlier message holds its writer's later repair until its receipt, and any other writer of the same PR until the first one has stopped.
+// An earlier message holds the next finding of its repair until its read, a later repair until its receipt, and another writer until the first stopped.
 function mustWait(d, { ref, generation, pull, attempt }, stops, key, target) {
   const samePull = id => d.get('ledger').observations.values().some(({ key: saved, signal: s }) =>
     saved === id && s.ref === ref && s.generation === generation && s.pull.id === pull.id)
   return d.get('listener', new Map()).values().some(({ key: other, issued, status }) => {
     if (!issued || other.messageId === key?.messageId) return false
     if (other.targetAttempt !== attempt) return samePull(operation(other)) && !stops.has(other.targetAttempt)
-    const known = ['delivered', 'consumed'].includes(status.receipt)
-    return key && operation(other) === operation(key) ? issued.action === 'wake' && !(known && target === 'active') : !known
+    return key && operation(other) === operation(key) ? status.receipt !== 'consumed' || target !== 'active' || place(other) !== place(key)
+      : !['delivered', 'consumed'].includes(status.receipt)
   })
 }
 
@@ -364,7 +364,7 @@ const statuses = lines => lines.map(({ pull, status }) => pull + ' ' + status)
 async function rejectDuplicateSource(root, d, admitted, stop) {
   const state = d.get('view/42')
   const { review, reviewer: { handoff } } = state, { attempt } = admitted.receipt
-  const history = structuredClone(review.previous), extra = { id: 'F3', revision: 'F3-r1' }
+  const history = structuredClone(review.previous), extra = F3
   for (const row of history[0].answers) row.head = 'H4'
   history.push({
     handoff, attempt, change: review.current.change, stop,
@@ -640,11 +640,7 @@ function activity(root, key) {
   return ['idle', 'active'].includes(state) ? state : null
 }
 
-function arrived(root, index = 0) {
-  const message = arrivals(root).at(index)
-  assert.ok(message, 'nothing arrived')
-  return message.key
-}
+const arrived = (root, index = 0) => arrivals(root).at(index).key
 
 // The simulated writer reads its latest message, and the endpoint reports it active.
 function receive(root) {
@@ -697,7 +693,8 @@ const sweep = signal => ({ ...signal, origin: 'sweep', signalId: 'sweep-9' })
 
 async function checkRepairs(t) {
   for (const check of [sources, separateChecks, rights, heldFinding, unseenFinding, lostCaller, exactReceiver, staleTarget,
-    otherTicket, laterRepair, writerState, failedWake, lockedEndpoint, otherWriter, newClaim]) {
+    otherTicket, laterRepair, writerState, failedWake,
+    nextTurn(writerState), nextTurn(writerState, true), nextTurn(failedWake), nextTurn(failedWake, true), lockedEndpoint, otherWriter, newClaim]) {
     const root = create(t)
     using d = desk(root)
     await check(root, d, row => d.change('view/42', null, state => finding(state, row)), t)
@@ -746,28 +743,21 @@ async function rights(root, d, raise) {
 }
 
 // Tickets confirms one current finding. F2 can neither replace F1 nor settle it.
-async function heldFinding(root, d, raise) {
+async function heldFinding(root, d, raise, _, admitted = true) {
   const first = raise(F1)
-  assert.equal((await deliverRepair(root, first, { lose: 'admission' })).status, 'accepted')
+  if (admitted) assert.equal((await deliverRepair(root, first, { lose: 'admission' })).status, 'accepted')
   const second = raise(F2)
   assert.deepEqual(await deliverRepair(root, first), { status: 'held' })
-  assert.deepEqual(inbox(root), [])
+  assert.deepEqual([inbox(root), outstanding(d)], [[], [['F1-r1', 'held'], ['F2-r1', 'held']]])
   await deliverRepair(root, second)
   receive(root)
   assert.deepEqual(await deliverRepair(root, first), { status: 'held' })
-  assert.deepEqual(inbox(root), [toWriter(F2, 'wake')])
-  assert.deepEqual(outstanding(d), [['F1-r1', 'held'], ['F2-r1', 'consumed']])
+  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F2, 'wake')], [['F1-r1', 'held'], ['F2-r1', 'consumed']]])
   await deliverRepair(root, raise(F1))
   assert.deepEqual(inbox(root), [toWriter(F2, 'wake'), toWriter(F1, 'nextTurn')])
 }
 
-async function unseenFinding(root, d, raise) {
-  const first = raise(F1), second = raise(F2)
-  assert.deepEqual(await deliverRepair(root, first), { status: 'held' })
-  assert.deepEqual(outstanding(d), [['F1-r1', 'held'], ['F2-r1', 'held']])
-  await deliverRepair(root, second)
-  assert.deepEqual(outstanding(d), [['F1-r1', 'held'], ['F2-r1', 'unknown']])
-}
+const unseenFinding = (root, d, raise) => heldFinding(root, d, raise, null, false)
 
 async function lostCaller(root, d, raise) {
   const signal = raise(F1)
@@ -781,15 +771,11 @@ async function lostCaller(root, d, raise) {
 }
 
 async function exactReceiver(root, d, raise) {
-  const signal = raise(F1), { receipt } = await deliverRepair(root, signal)
-  assert.notEqual(receipt.attempt, 'W1')
+  const signal = raise(F1)
+  assert.notEqual((await deliverRepair(root, signal)).receipt.attempt, 'W1')
   await deliverRepair(root, signal)
-  const key = arrived(root)
-  for (const wrong of [{ session: 'session-W2' }, { targetAttempt: receipt.attempt }]) witness(root, { ...key, ...wrong }, 'turn-other')
-  settle(root)
-  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
   // The endpoint saved its receipt, but nobody read it before the next caller started.
-  witness(root, key, 'turn-W1')
+  witness(root, arrived(root), 'turn-W1')
   await deliverRepair(root, signal)
   assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed']]])
 }
@@ -885,51 +871,64 @@ async function laterRepair(root, d, raise) {
   await needsParking(root, d, nextRepair(root, d, 'H2', 'W1', F1, false))
 }
 
-// Tickets and the endpoint each report the writer. F2 needs both answers and a known first wake.
-async function writerState(root, d, raise) {
+// F1 is read and F2 went out for the next turn. The same checks then hold for F2 and F3, from either source first.
+const second = { first: F1, next: F2, sent: [toWriter(F1, 'wake')], read: [], order: hook => [hook] }
+const nextTurn = (check, sweepFirst) => async (root, d, raise) => {
   await deliverRepair(root, raise(F1))
-  const second = raise(F2), key = arrived(root)
+  receive(root)
+  await check(root, d, raise, null, { first: F2, next: F3, sent: [toWriter(F1, 'wake'), toWriter(F2, 'nextTurn')], read: [['F1-r1', 'consumed']],
+    order: hook => sweepFirst ? [sweep(hook), hook] : [hook, sweep(hook)] })
+}
+
+// Tickets and the endpoint each report the writer. The next finding needs both answers and the read of the first one.
+async function writerState(root, d, raise, _, { first, next, sent, read, order } = second) {
+  await deliverRepair(root, raise(first))
+  const events = order(raise(next)), key = arrived(root, -1)
   // Others can share the session name. Their receipts and activity say nothing about this writer.
-  const others = [{ account: 'other' }, { targetAttempt: 'W9' }, { account: 'other', targetAttempt: 'W9' },
+  const others = [{ account: 'other' }, { targetAttempt: d.get('admissions')[0].attempt }, { account: 'other', targetAttempt: 'W9' },
     { route: 'other' }, { session: 'session-other' }].map(other => ({ ...key, ...other }))
-  for (const other of others) witness(root, { ...other, messageId: 'unrelated' }, 'turn-other')
+  for (const other of others) for (const messageId of ['unrelated', key.messageId]) witness(root, { ...other, messageId }, 'turn-other')
   const held = async (attempt, reading, receipt) => {
     d.change('view/42', null, state => { state.ticket.evidence.attempt = attempt })
     report(root, key, reading)
     for (const other of others) report(root, other, 'active')
-    await deliverRepair(root, second)
-    assert.deepEqual([inbox(root), outstanding(d)],
-      [[toWriter(F1, 'wake')], [['F1-r1', receipt], ['F2-r1', 'held']]], attempt + ' ' + reading)
+    for (const event of events) await deliverRepair(root, event)
+    assert.deepEqual([inbox(root), outstanding(d)], [sent, [...read, [first.revision, receipt], [next.revision, 'held']]], attempt + ' ' + reading)
   }
   await held('waiting', 'active', 'unknown')
   receive(root)
   for (const attempt of ['running', 'stopped', 'waiting'])
     for (const reading of ['active', 'idle', null, 'unclear'])
       if (attempt !== 'waiting' || reading !== 'active') await held(attempt, reading, 'consumed')
-  report(root, key, 'active')
-  await deliverRepair(root, second)
-  assert.deepEqual(inbox(root), [toWriter(F1, 'wake'), toWriter(F2, 'nextTurn')])
+  // Parked anew and active under another account, route or session, this writer has not read the first finding there.
+  for (const at of [others[0], others[3], others[4], key]) {
+    d.sessions.transact('W1', row => ({ save: { ...row, session: at.session, binding: { ...row.binding, account: at.account, route: at.route } } }))
+    d.change('view/42', null, ({ parked }) => { parked.place = place(at) })
+    if (at !== key) await held('waiting', 'active', 'consumed')
+  }
+  for (const event of [...events, ...events]) await deliverRepair(root, event)
+  assert.deepEqual([inbox(root), d.get('admissions').length], [[...sent, toWriter(next, 'nextTurn')], 1])
 }
 
-// Activity, a new wait or a new head cannot explain a wake that never arrived. Delivery alone does not show activity.
-async function failedWake(root, d, raise) {
-  await deliverRepair(root, raise(F1))
-  assert.deepEqual(outstanding(d), [['F1-r1', 'unknown']])
-  const key = arrived(root), saved = d.get('listener'), second = raise(F2), view = d.get('view/42')
-  for (const [kind, reading] of [['unknown', 'active'], ['failed', 'active'], ['superseded', 'active'], ['delivered', null]]) {
-    report(root, key, reading)
+// Activity, a new wait or a new head cannot explain a message that never arrived. Its delivery alone is no read.
+async function failedWake(root, d, raise, _, { first, next, sent, read, order } = second) {
+  await deliverRepair(root, raise(first))
+  const key = arrived(root, -1), saved = d.get('listener'), events = order(raise(next)), view = d.get('view/42')
+  for (const kind of ['unknown', 'failed', 'superseded', 'delivered']) {
     d.save('listener', saved)
     d.save('view/42', view)
     endpoint(root, db => db.exec('DELETE FROM facts'))
     if (kind !== 'unknown') witness(root, key, undefined, kind)
-    await deliverRepair(root, second)
-    assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', kind], ['F2-r1', 'held']]])
-    const known = kind === 'delivered', later = nextRepair(root, d, 'H2', 'W1', F2)
+    const old = [...read, [first.revision, kind], [next.revision, 'held']]
+    report(root, key, 'active')
+    for (const event of events) await deliverRepair(root, event)
+    assert.deepEqual([inbox(root), outstanding(d)], [sent, old])
+    const known = kind === 'delivered', later = nextRepair(root, d, 'H2', 'W1', next)
     report(root, key, 'active')
     assert.equal((await deliverRepair(root, later)).status, known ? 'accepted' : 'held')
-    assert.deepEqual([d.get('admissions').length, inbox(root).slice(1), outstanding(d)], [known ? 2 : 1,
-      known ? [toWriter(F2, 'nextTurn')] : [], [['F1-r1', kind], ['F2-r1', 'held'], ['F2-r1', known ? 'unknown' : 'held']]])
-    assert.deepEqual(await deliverRepair(root, nextRepair(root, d, 'H3', 'W1', F1)), { status: 'held' })
+    assert.deepEqual([d.get('admissions').length, inbox(root).slice(sent.length), outstanding(d)], [known ? 2 : 1,
+      known ? [toWriter(next, 'nextTurn')] : [], [...old, [next.revision, known ? 'unknown' : 'held']]])
+    assert.deepEqual(await deliverRepair(root, nextRepair(root, d, 'H3', 'W1', first)), { status: 'held' })
   }
 }
 
@@ -955,7 +954,8 @@ async function lockedEndpoint(root, d, raise) {
   await assert.rejects(deliverRepair(root, second, { before: () => other.exec('BEGIN EXCLUSIVE') }), /database is locked/)
   other.exec('ROLLBACK')
   await deliverRepair(root, second)
-  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed'], ['F2-r1', 'unknown']]])
+  await deliverRepair(root, raise(F3))
+  assert.deepEqual([inbox(root), outstanding(d)], [[toWriter(F1, 'wake')], [['F1-r1', 'consumed'], ['F2-r1', 'unknown'], ['F3-r1', 'held']]])
 }
 
 // The first writer gets a real reservation, so Runner can read its stop.

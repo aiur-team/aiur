@@ -943,3 +943,58 @@ test('an older record that kept an integration commit without members holds ever
     assert.deepEqual([lines[0].contest!.associatedAt, lines[0].contest!.reserved], ['S', plan.members], label)
   }
 })
+
+/** Four requests and U. A group report goes to its open requests, or `late` to U, since a finished request is not read again. X is missing here. */
+async function overlap() {
+  const q = queue()
+  await q.start(...['8', '9', '10', '11'].map(key => ask(key, [+key])), ask('U', [70]))
+  const plan = (key: string) => key === 'X' ? { ...q.plan('8'), key, entry: 'E-X', members: [{ pr: 7, head: 'h7' }] } : q.plan(key)
+  const group = (name: string, [members, commit] = name.split('@')) => members.includes('+') ? joined(members.split('+').map(plan), commit) : landed(row(plan(members), commit))
+  const report = async (name: string, late = false) => states(await q.observe(key => (late ? key === 'U' : name.split(/[+@]/).includes(key)) ? group(name) : undefined)).slice(0, 4)
+  return { q, group, report }
+}
+const pairs = ['8+9', '9+10', '8+10'], three = (state: string) => ['8 ' + state, '9 ' + state, '10 ' + state]
+
+test('reports of overlapping pairs stay contested in every order until one report names the whole group', async () => {
+  const held = [...three('contested'), '11 queued'], done = [...three('landed'), '11 queued'], retries = () => [ask('8b', [8]), ask('9b', [9]), ask('10b', [10]), ask('50', [50])]
+  for (const order of orders(pairs)) {
+    const { q, group, report } = await overlap(), label = order.join()
+    await report(order[0])
+    for (const name of order.slice(1)) assert.deepEqual(await report(name), held, label)
+    const saved = q.record()
+    for (const name of pairs) assert.deepEqual([await report(name), q.record()], [held, saved], label)
+    const lines = await q.observe(key => key === 'U' ? group('U@V') : undefined, retries())
+    assert.deepEqual(states(lines), [...held, 'U landed', '50 queued', '8b blocked', '9b blocked', '10b blocked'], label)
+    // The whole group settles it once. Earlier receipts stay as they were, and nothing is read or changed again.
+    assert.deepEqual(await report('8+9+10'), done, label)
+    const settled = q.record(), last = ['8', '9', '10'].find(key => !order[0].split('+').includes(key))!
+    for (const key of order[0].split('+')) assert.deepEqual(settled.operations.get(key)!.settlement, saved.operations.get(key)!.settlement, label)
+    q.reads.length = 0
+    assert.deepEqual([await report('8+9+10'), q.record(), q.reads], [done, settled, ['11', '50']], label)
+    const once = await overlap(), onePass = await once.q.observe(key => order[+key - 8] ? once.group(order[+key - 8]) : undefined)
+    assert.deepEqual(states(onePass).slice(0, 4), held, label)
+    // The record that v1 at ec8a5be8 credited the third pair, too, opens as contested and unchanged. Only another request can still bring the whole group.
+    saved.operations.get(last)!.settlement = settled.operations.get(last)!.settlement
+    const old = queue(serialize(saved)), opened = await old.observe(() => undefined, retries().slice(0, 3))
+    assert.deepEqual([states(opened).slice(0, 4), opened.map(({ contest }) => contest?.receipt).slice(0, 4), old.record(), old.sent], [held, ['landed', 'landed', 'landed', undefined], saved, []], label)
+    assert.deepEqual(states(await old.observe(key => key === 'U' ? group('8+9+10') : undefined)).slice(0, 4), done, label)
+  }
+})
+
+test('one report has to name every request that the others name, even one that is missing here', async () => {
+  for (const [reports, state] of [['8+9+10 8+9 9+10 8+10', [...three('landed'), '11 queued']], ['8+9+10 8+9+11 10+11', [...three('contested'), '11 contested']],
+    ['8+9+10 8+9+11 10+11 8+9+10+11', [...three('landed'), '11 landed']], ['8+9 9+X 8+X', ['8 contested', '9 contested', '10 queued', '11 queued']],
+    ['8+9 9+10 8+9+10 10@T', [...three('contested'), '11 queued']]] as const) for (const order of orders(reports.split(' '))) {
+    const { report } = await overlap()
+    for (const name of order) { await report(name); await report(name, true) }
+    assert.deepEqual(await report('U@V'), state, order.join())
+  }
+  // A group with X ends this dispute and proves no landing here. Only the receipt from 8+9 before it still counts, and it alone justifies 8b.
+  for (const [order, state] of [['8+9 9+X 8+X 8+9+X', 'landed'], ['9+X 8+X 8+9 8+9+X', 'queued']]) {
+    const { q, report } = await overlap(), seen: unknown[] = [], receipt = () => q.record().operations.get('8')!.settlement
+    for (const name of order.split(' ')) { await report(name); seen.push((await report(name, true))[0], receipt()) }
+    const first = state === 'landed' ? seen[1] : undefined, lines = await q.observe(() => undefined, [ask('8b', [8])])
+    assert.deepEqual([...seen.slice(4), ...states(lines).slice(0, 2), q.sent.includes('8b'), q.record().operations.has('X')], ['8 contested', first, '8 ' + state, first, '8 ' + state, '9 ' + state, !!first, false], order)
+    assert.deepEqual(await report('8@T', true), ['8 contested', '9 contested', '10 queued', '11 queued'], order)
+  }
+})

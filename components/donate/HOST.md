@@ -41,6 +41,7 @@ It prints one line for each decision, without account names. **`start` saves the
 | --- | --- |
 | Both pickups were returned with an open draft | `Every agreed pickup has ended. 2 of 2 agreed drafts are verified.` |
 | A pickup ended without one | The same with a smaller number and `The trial is incomplete.` **It is not replaced by another ticket** |
+| A draft was checked, but a newer return of that pickup was not confirmed | The run goes on and tries that return again. If the time ends first, the draft does not count: `The trial is incomplete. Still without a final answer:` and the ticket. **This is no completed handoff** |
 | The time or the passes are used up | `The time limit is reached.` with the number of drafts. Nothing is decided or published after that |
 | You stop it with Ctrl-C, or with SIGINT to the `node` process | `Stopped by a person. The trial is still open.` |
 
@@ -82,6 +83,7 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | `Unreliable desk clock` | The clock is behind the latest time that any work on this desk has seen. The host decides and publishes nothing until it has caught up, and ends after ten passes. Correct the clock and do not reset the desk |
 | `host.trial.json` is lost | `resume` refuses. Do not use `start` to go on, because that is a new trial. The desk and the page show what was confirmed |
 | The time ended after a decision, before the page was updated | The desk holds the files and the page does not show it. Publish `desk.mts claims` yourself |
+| `Its pull request does not exist` | The line names a wrong number and is tried again with a growing wait. The donor can delete the wrong comment or post a correct newer return |
 | A return was `not recorded` | Its pickup had expired or ended. It counts as a pickup without a draft, and the files stay held. Check the draft and the donor yourself, then release |
 | `Work without a ticket holds files of` a ticket | Put a queue hold on that ticket, or wait until the work has ended. Then `resume`. `desk.mts claims` names the files |
 | V1 moved | The trial needs a quiet V1. To go on, update the checkout and the queue, then `resume`. Donors return and ask again, and that is a new pickup |
@@ -92,6 +94,6 @@ A checked return frees the donor for the next independent ticket. It does not fr
 
 - It refuses to read more than about 3000 times an hour. Many open PRs make each request slower.
 - Many accounts together can slow down everyone. They cannot get two writers for one file.
-- A refused request is tried again after a growing wait, up to half an hour. `blocked` means that other work holds its files. `refresh queue` means that the queue now names another ticket for this donor, who can return the request and run `next` again.
-- A request waits while its ticket has 100 or more comments since then, because the desk cannot rule out that its donor took it back.
+- A refused request is tried again after a growing wait, up to half an hour. `blocked` means that other work holds its files. `refresh queue` means that no ticket can start now, that another one comes first for this donor, or that the page or the desk changed during the check. Waiting is enough unless `next` names another ticket. Then the donor returns the request and asks for that one.
+- A request waits while its ticket has 100 or more comments since then, because the desk cannot rule out that its donor took it back. On such a ticket the donor’s own `return --post` posts nothing either. It prints the line, and the donor posts it by hand.
 - Two copies of the desk on two machines cannot see each other. The host stops when the queue names a pickup that its desk does not know.

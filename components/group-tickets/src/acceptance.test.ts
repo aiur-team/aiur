@@ -232,6 +232,114 @@ test('acceptance and repair agree on which runs one receipt can name', () => {
   }
 })
 
+/** Each order of these rows. */
+const orders = <T>(rows: readonly T[]): T[][] => rows.length < 2 ? [[...rows]] : rows.flatMap((row, i) => orders(rows.toSpliced(i, 1)).map(rest => [row, ...rest]))
+/** Another result for the run that the door uses, or for its own run. */
+const claim = (change: object = {}, at = 5) => live(at, { use: { ...live(at).use!, ...change } })
+
+test('a disputed run that is read again proves no recovery, so two logins keep one repair until a new run passes', () => {
+  const original: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }, place = { target: 'prod', cohort: 'players' }
+  const failed = (failedMs: number) => ({ ...door, ...place, source: 'probe', receipt: 'seen at ' + failedMs, at: 8, failedMs })
+  const run = (receipt: string, ranMs: number) => ({ ...place, check: forPlayers.check, receipt, at: 8, ranMs }), set = pair(forPlayers)
+  const passed = doorNow(claim({}, 8), 50), lost = (ms: number) => bellNow(claim({ passed: false }, 8), ms), again = lost(51)
+  // The bell can also be at the next revision, where its check failed or the switch is off, or still at the one before, and read that once or twice.
+  const moved = [claim({ passed: false }, 9), off(9), claim({}, 7), claim({ passed: false }, 7)].flatMap(facts => [[passed, bellNow(facts, 50)], [passed, bellNow(facts, 50), bellNow(facts, 51)]])
+  const readings = [...moved, [passed, lost(50)], [passed, lost(50), lost(50)], [passed, lost(50), again], [passed, lost(50), again, lost(50)], [passed, lost(50), again, lost(52)]]
+  for (const evidence of readings.flatMap(orders)) {
+    type History = Parameters<typeof repair>[0]
+    let saved = JSON.stringify({ original, failures: [failed(30)], reserved: [], restored: [] } satisfies History)
+    const keys: string[] = [], runs = [run('player-8', 40)]
+    /** A login opens the saved history, adds what it found, and saves what the answer asks for. */
+    const login = (found: Evidence[], ...failures: ReturnType<typeof failed>[]) => {
+      const history: History = JSON.parse(saved), known = { ...history, failures: [...history.failures, ...failures] }
+      const answer = repair(known, set, { evidence: structuredClone(found), elsewhere: [], runs })
+      if (answer.state === 'open' && answer.start) keys.push(answer.key)
+      saved = JSON.stringify({ ...known, reserved: [...new Set([...known.reserved, ...keys])],
+        restored: answer.state === 'restored' ? [...known.restored, { earned: answer.earned, covers: answer.covers }] : known.restored } satisfies History)
+      return answer.state
+    }
+    assert.equal(login([]), 'open')
+    // Two logins read the same rows, and the second one brings the next failure.
+    assert.deepEqual([login(evidence), login(evidence), login(evidence, failed(55)), login(evidence)], ['open', 'open', 'open', 'open'])
+    assert.equal(keys.length, 1)
+    // A new run passes after both failures. The rows of the disputed one are still there.
+    // It is on the last revision that anybody saw, or on the next one if the switch is off there. The bell is read there too, if it was not.
+    const seenAt = evidence.map(({ facts }) => facts.kind === 'live' ? facts.exposure! : { at: 0, enabled: true }), last = Math.max(...seenAt.map(({ at }) => at))
+    const at = seenAt.every(({ enabled }) => enabled) ? last : last + 1, success = claim({ receipt: 'fresh' }, at), reread = evidence.every(row => row === passed || row.facts.kind !== 'live' || row.facts.exposure!.at !== at)
+    runs.push({ ...run('fresh', 60), at })
+    const fresh = [...evidence.filter(row => row !== passed), doorNow(success, 70), ...(reread ? [bellNow(success, 70)] : [])]
+    assert.deepEqual([login(fresh), login(fresh), keys.length], ['restored', 'settled', 1])
+    // Only then does another failure start another repair.
+    assert.deepEqual([login([], { ...failed(80), at }), login([], { ...failed(80), at }), new Set(keys).size, keys.length], ['open', 'open', 2, 2])
+  }
+})
+
+test('every reading that is about its promise names its run, also if the promise itself is in conflict', () => {
+  const split = 'conflicting evidence', set = pair(forPlayers), every = (...rows: Evidence[]) => new Set(orders(rows).map(order => JSON.stringify(answer(set, ...order))))
+  const only = (...expected: unknown[]) => new Set([JSON.stringify(expected)])
+  // The bell reads the run of the door twice, or reads two results of it.
+  assert.deepEqual(every(doorNow(live()), bellNow(claim({ passed: false })), bellNow(claim({ passed: false }), 21)), only(null, split, split))
+  assert.deepEqual(every(doorNow(live()), bellNow(claim({ passed: false })), bellNow(claim(), 21)), only(null, split, split))
+  // The same receipt at another revision is another run, as for repair.
+  assert.deepEqual(every(doorNow(live()), bellNow(live(4, { use: { ...live(4).use!, receipt: 'player-5' } }), 18), bellNow(claim({ receipt: 'bell-5' }), 21)), only(null, split, split))
+  const other = pair(forBell), rang = (ms: number) => bellNow(claim({ check: forBell.check }), ms)
+  for (const order of orders([doorNow(live()), rang(20), rang(21)])) assert.deepEqual(answer(other, ...order), [null, split, split])
+  // Readings that agree, that have their own receipt or that are older than the last one of the bell leave the door alone.
+  for (const rows of [[bellNow(claim()), bellNow(claim(), 21)], [bellNow(claim({ passed: false, receipt: 'bell-5' })), bellNow(claim({ passed: false, receipt: 'bell-5' }), 21)], [bellNow(live(4), 18), bellNow(off(3), 17), bellNow(claim(), 21)]])
+    assert.deepEqual(every(doorNow(live()), ...rows), only(null, 'met', split))
+  // A row that is not about the promise names nothing. It hides no row beside it either.
+  const nothing = [bellNow(claim({ check: 'another check', passed: false }), 19), bellNow(claim({ independent: false, passed: false }), 19), bellNow(claim({ passed: false }), 9), bellNow(claim({ passed: false }), NaN), bellNow(off(6), 9), bellNow(off(4), 9), bellNow(claim({ check: 'another check' }, 6), 19)]
+  for (const row of nothing) {
+    assert.deepEqual(every(doorNow(live()), row, bellNow(claim())), only(null, 'met', split))
+    assert.deepEqual(every(doorNow(live()), row, bellNow(claim({ passed: false }))), only(null, split, split))
+  }
+  const withdrawn = { ...set, steps: [set.steps[0], { ...bell, status: 'withdrawn' as const }] }
+  assert.deepEqual(answer(withdrawn, doorNow(live()), bellNow(claim({ passed: false })), bellNow(claim({ passed: false }), 21)), [true, 'met'])
+})
+
+test('a second reading of a switch, a build or its changes cannot take back what the first one said about that revision', () => {
+  const split = 'conflicting evidence', set = pair(forPlayers), { serving } = live()
+  for (const facts of [off(5), live(5, { serving: { ...serving!, build: 'b2' }, use: null }), live(5, { serving: { ...serving!, changes: ['c1', 'c2'] }, use: null })])
+    for (const rows of [[bellNow(facts)], [bellNow(facts), bellNow(facts, 21)], [bellNow(facts), bellNow(live(6), 21)]]) for (const order of orders([doorNow(live()), ...rows]))
+      assert.deepEqual(answer(set, ...order).slice(0, 2), [null, split])
+  // A change that did not land is uncertain too, if the target has two builds at this revision.
+  const missing = live(5, { landing: { ...landed, landed: false }, use: null })
+  assert.deepEqual(answer(set, doorNow(missing), bellNow({ ...missing, serving: { ...serving!, build: 'b2' } })), [null, split, split])
+  // If the bell is at another revision, later or earlier, they do not describe one state. A door that is read there too counts again.
+  for (const facts of [off(6), live(6), claim({ passed: false, receipt: 'bell-6' }, 6), off(4), live(4)]) for (const rows of [[bellNow(facts)], [bellNow(facts), bellNow(facts, 21)]]) {
+    for (const order of orders([doorNow(live()), ...rows])) assert.deepEqual(answer(set, ...order).slice(0, 2), [null, split])
+    if (facts.exposure!.enabled) assert.equal(answer(set, doorNow(live(facts.exposure!.at)), ...rows)[1], 'met')
+  }
+  // Once the bell is read here, its earlier rows hold nothing, however many a host keeps.
+  for (const order of orders([doorNow(live()), bellNow(off(4), 18), bellNow(off(4), 19), bellNow(live())])) assert.deepEqual(answer(set, ...order), [null, 'met', split])
+  // For another audience the switch can be off.
+  const staff = { ...forPlayers, cohort: 'staff' }, dark = live(5, { exposure: { target: 'prod', cohort: 'staff', enabled: false, at: 5 }, use: null })
+  assert.deepEqual(answer(pair(staff), doorNow(live()), bellNow(dark), bellNow(dark, 21)), [null, 'met', split])
+})
+
+test('a repeated dispute stays with its run and audience, or with its target if the revision itself is disputed', () => {
+  const split = 'conflicting evidence', twice = (facts: Facts) => [bellNow(facts), bellNow(facts, 21)]
+  // The door and the bell share a run. The lamp has its own one on this target, staff have another audience there, and beta is another target.
+  const own = (workKey: string, end: object, facts: Live) => ({ step: { ...guide, workKey }, end: { ...forPlayers, ...end }, facts })
+  const at = (target: string, cohort: string, receipt: string) => live(5, { serving: { ...live().serving!, target }, exposure: { target, cohort, enabled: true, at: 5 }, use: { ...live().use!, target, cohort, receipt } })
+  const others = [own('lamp', {}, claim({ receipt: 'lamp-5' })), own('staff-door', { cohort: 'staff' }, at('prod', 'staff', 'player-5')), own('beta-door', { target: 'beta' }, at('beta', 'players', 'player-5'))]
+  const shared = pair(forPlayers), set = { ...shared, steps: [...shared.steps, ...others.map(({ step }) => ({ ...step, status: 'active' as const }))],
+    agreements: [...shared.agreements, ...others.map(({ step, end }) => ({ ...step, end, agreedMs: 10 }))] }
+  const rows = [doorNow(live()), ...others.map(({ step, facts }) => ({ ...step, observedMs: 20, facts }))]
+  for (const bells of [twice(claim({ passed: false })), twice(off(5)), twice(off(4)), twice(off(6))].flatMap(orders)) for (const evidence of [[...rows, ...bells], [...bells, ...rows]]) {
+    const { facts } = bells[0], result = answer(set, ...evidence)
+    // A receipt touches its own run. A switch, or another revision, touches everything on the target.
+    const expected = facts.kind === 'live' && facts.use ? [split, split, 'met', 'met', 'met'] : [split, split, split, split, 'met']
+    assert.deepEqual(result.slice(1), expected, JSON.stringify(facts))
+  }
+  // Rows of another ticket, generation, version or step say nothing, however often they come.
+  for (const other of [{ ref: 'U' }, { generation: '2' }, { scope: 'another' }, { version: 2 }, { workKey: 'other' }])
+    for (const facts of [claim({ passed: false }), off(5), off(6), off(4)]) assert.deepEqual(answer(shared, doorNow(live()), bellNow(claim()), ...twice(facts).map(row => ({ ...row, ...other }))), [true, 'met', 'met'])
+  // So does a corrected promise: only the readings of its present version count.
+  const corrected = { ...shared, steps: [shared.steps[0], { ...bell, status: 'replaced' as const }, { ...bell, version: 2, status: 'active' as const }], agreements: [...shared.agreements, { ...bell, version: 2, end: forPlayers, agreedMs: 10 }] }
+  assert.deepEqual(answer(corrected, doorNow(live()), ...twice(off(5)), ...twice(off(6)), ...twice(off(4)), ...twice(claim({ passed: false })), { ...bellNow(claim()), version: 2 }), [true, 'met', 'met'])
+})
+
 test('two receipts from two revisions are history for repair, but not one current state for acceptance', () => {
   const earned: Earned = { ...door, end: forPlayers, at: 5, observedMs: 20, receipt: 'player-5' }, { use } = live(8)
   const failure = { ...door, target: 'prod', cohort: 'players', source: 'probe', receipt: 'seen', at: 7, failedMs: 30 }

@@ -1,22 +1,26 @@
 // Real: the Scheduler, the desk, its lock and files. Simulated: the page, pull requests, approvals, packets, workspaces and time.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
+// @ts-expect-error Plain JavaScript without types.
+import { nextOffer, policy } from '../../donate/plan.mjs'
 import { pickupQueue, type OrderPage } from '../../donate/queue.ts'
 import { createDesk, openDesk, type Location } from '../../work-claims/examples/desk.mts'
 import { prepareAvailable } from './available.mts'
+import { continueWork, workDigest, type Continuation } from './continuation.mts'
 import { consume, planTeam, type Batch } from './maintainers.mts'
-import { prepareProject, projectHost, type Approved, type ProjectHost, type Published } from './project-queue.mts'
+import { prepareProject, projectHost, recheckProject, type Approved, type Kept, type ProjectHost, type Published, type RecheckHost } from './project-queue.mts'
 import type { Host as Offer } from '../src/place.ts'
 import { prepareTeam, type Host } from './team.mts'
 
 const base = 'a'.repeat(40), hash = 'b'.repeat(64)
 type Terms = { files: string[], needs: Record<string, number>, [more: string]: unknown }
-type World = { order: number[], more: Partial<OrderPage>, terms: Record<number, Terms>, pulls: { number: number, files: string[] }[], revision: string }
+type World = { order: number[], more: Partial<OrderPage>, terms: Record<number, Terms>, pulls: { number: number, files: string[], tickets?: number[] }[], revision: string }
 const file = (n: number) => 'components/demo/src/' + n + '.ts'
 const world = (...order: number[]): World => ({
   order, more: {}, pulls: [], revision: 'q1', terms: Object.fromEntries(order.map(n => [n, { files: [file(n), file(n + 100)], needs: { 9069: 9445 } }])),
@@ -187,7 +191,7 @@ test('the files of an open pull request hold other work, with or without a ticke
   const before = setup(t, { ...world(11, 12), pulls })
   assert.deepEqual(await before.run(), { ready: [12], why: { 11: 'overlapping work' } })
   const after = setup(t, world(11, 12))
-  after.on[2] = () => { after.state.pulls = pulls }
+  after.on[2] = () => { after.state.pulls = pulls.map(pr => ({ ...pr, tickets: [] })) }
   assert.deepEqual(await after.run(), { ready: [12], why: { 11: 'refresh snapshot' } })
   for (const wrong of [undefined, [{ number: 7 }], [{ number: 7, files: [] }], [{ number: 7, files: [file(12), null] }], [{ number: 7, files: [''] }]]) {
     const broken = setup(t, { ...world(11), pulls: wrong as World['pulls'] })
@@ -495,6 +499,161 @@ test('equal eligibility gives the same ticket as the contributor reader, and a p
   assert.deepEqual((await lead.run()).ready, [11])
 })
 
+/** What the contributor path offers next for the same page, desk and pull requests. GitHub's answers are simulated. */
+async function donorNext(lead: Lead) {
+  const { page, pulls } = published(lead.state), number = /^issues\/(\d+)$/
+  const claims = lead.desk.snapshot().outstanding.map((row, i) => ({ issue: Number(row.workKey), op: String(i + 1).repeat(64), generation: '1', expiresAtMs: 9e12, files: row.scopes, packetDigest: hash }))
+  const offer = await nextOffer({ id: 57 }, (path: string) => {
+    if (path.startsWith('pulls?')) return pulls.map(pr => ({ number: pr.number, title: 'X', body: pr.tickets?.map(n => 'Refs #' + n).join('\n'), head: { ref: 'other', sha: base } }))
+    if (path.startsWith('pulls/7/files')) return pulls[0].files.map(filename => ({ filename }))
+    if (path === 'pulls/7') return { head: { sha: base } }
+    if (path.endsWith('blocked_by?per_page=100')) return []
+    if (path === 'pulls/9445') return { merged: true, base: { ref: 'v1' } }
+    if (path === 'issues/9069') return { state: 'closed', state_reason: 'completed' }
+    return { number: Number(number.exec(path)![1]), title: 'T', state: 'open', locked: false, comments: 0, assignees: [], labels: [{ name: 'donate:open' }, { name: 'priority:1' }] }
+  }, policy, { ...page, claims })
+  return offer?.task.issue
+}
+type Pull = World['pulls'][number]
+/** Two pull requests that keep 902 from a second worker: one of its partner, and one of 902 itself that changes another file. */
+const links: [string, Partial<OrderPage>, Pull][] = [
+  ['the partner of 902', { conflicts: [['902', '905']] }, { number: 7, files: [file(905)], tickets: [905] }],
+  ['902 itself, with another file', {}, { number: 7, files: ['elsewhere/a.ts'], tickets: [902] }],
+]
+/** A and B can do every ticket. `link` is what the lead's next approval knows about pull request 7. */
+function pair(t: TestContext, more: Partial<OrderPage> = {}, link: () => number[] = () => []) {
+  const lead = setup(t, { ...world(901, 902, 903, 904, 905), more }, () => ['A', 'B'])
+  lead.edit = ({ batch }) => {
+    for (const row of batch.issues) if (link().includes(row.number)) row.pull = { number: 7, head: base, action: null, writer: 'other' }
+    // prepareProject leaves it to the lead to offer nobody who is at work.
+    const busy = lead.desk.snapshot().outstanding.map(row => lead.desk.lookup(row.op)!.assignment.holder)
+    batch.offers = batch.offers.filter(row => !busy.includes(row.optionId))
+  }
+  return lead
+}
+
+for (const [name, more, pull] of links) test('a pull request of ' + name + ' that opens or loses its tickets after the first reservation leaves 903 to the second worker, as for a contributor', async t => {
+  // Without `tickets` in the list only the next approval knows the link.
+  for (const told of [true, false]) for (const [entry, run] of entries) for (const start of ['open', 'new', [], pull.tickets!]) {
+    const silent = { number: pull.number, files: pull.files }, listed = told ? pull : silent, label = JSON.stringify([entry, told, start]), early = start === 'open'
+    const lead = pair(t, more, () => told || !lead.state.pulls.length || lead.state.pulls[0].tickets ? [] : pull.tickets!)
+    const open = () => { lead.state.pulls = [listed] }
+    if (early) open()
+    // The third reading belongs to the second reservation. 901 is at the desk by then. A lost list is back, or approved, in the next pass.
+    else lead.on = { 3: () => { assert.deepEqual(lead.taken(), ['901']); lead.state.pulls = [typeof start === 'string' ? listed : silent] }, 4: open }
+    if (typeof start !== 'string') lead.state.pulls = [{ ...silent, tickets: start }]
+    if (entry === 'prepareProject' && !early) {
+      const { ready, why } = await lead.run()
+      assert.deepEqual([ready, why[start === pull.tickets ? 903 : 902], assigned(lead)], [[901], 'refresh snapshot', ['901/A']], label)
+      lead.on = {}
+      open()
+      // The same facts for a contributor, who sees the claim of A.
+      const facts = { ...lead, state: { ...lead.state, pulls: [pull] } } as Lead
+      assert.equal(await donorNext(facts), 903, label)
+    }
+    await run(lead)
+    assert.deepEqual(assigned(lead), ['901/A', '903/B'], label)
+  }
+})
+
+test('a pull request that is linked later, without a new commit, counts from that moment', async t => {
+  const lead = pair(t, links[0][1])
+  lead.state.pulls = [{ ...links[0][2], tickets: [] }]
+  lead.on[3] = () => { lead.state.pulls[0].tickets = [905] }
+  // The order changes too. 902 is first now, and it still waits.
+  lead.on[2] = () => { lead.state.order = [901, 902, 904, 903, 905] }
+  await entries[1][1](lead)
+  assert.deepEqual(assigned(lead), ['901/A', '904/B'])
+  // The list alone cannot take back what the lead approved.
+  const kept = pair(t, links[0][1], () => [905])
+  kept.state.pulls = [{ ...links[0][2], tickets: [] }]
+  await entries[1][1](kept)
+  assert.deepEqual(assigned(kept), ['901/A', '903/B'])
+})
+
+test('an unrelated pull request that opens, stays, loses its tickets or lands costs at most one pass', async t => {
+  // What the list says at the plan, at the choice of 901 and at the choice of 902: no such pull request, one without a word about its tickets, or these.
+  const other = (tickets?: number[], number = 8): Pull[] => [{ number, files: ['elsewhere/' + number + '.ts'], ...tickets && { tickets } }]
+  const gone: Pull[] = [], none = other(), known = [[], [9069], [777], [904]].map(tickets => other(tickets))
+  const show = (seen: Pull[][], beside = gone, lead = pair(t)) => (seen.forEach((pulls, at) => { lead.on[at + 1] = () => { lead.state.pulls = [...pulls, ...beside] } }), lead)
+  // Only a new one without a word about its tickets, or one that loses them, stops the second reservation, and only once.
+  const stops = [[gone, gone, none], ...known.flatMap(row => [[row, row, none], [gone, row, none], [none, row, none], [row, gone, none]])]
+  const goes = [[none, none, none], [none, none, gone], [none, gone, none], ...known.flatMap(row => [[gone, gone, row], [row, row, row], [row, row, gone], [gone, row, row], [none, none, row]])]
+  // A second one that stays as it is changes nothing. `passes` is what each pass asks of the desk.
+  for (const beside of [gone, other(undefined, 9), other([], 9)]) for (const [entry, run] of entries) for (const seen of [...stops, ...goes]) {
+    const label = JSON.stringify([entry, seen, beside]), stopped = stops.includes(seen), lead = show(seen, beside), { desk, edit } = lead, passes: string[][] = []
+    lead.edit = value => { passes.push([]); edit(value) }
+    lead.desk = { ...desk, reserve: task => { passes.at(-1)!.push(task.workKey); return desk.reserve(task) } }
+    const result = entry === 'prepareProject' && await lead.run()
+    if (result) assert.deepEqual([result.ready, result.why[902]], stopped ? [[901], 'refresh snapshot'] : [[901, 902], undefined], label)
+    if (stopped || !result) await run(lead)
+    assert.deepEqual([passes.filter(asked => asked.length), assigned(lead)], [stopped ? [['901'], ['902']] : [['901', '902']], ['901/A', '902/B']], label)
+  }
+  // Tickets that are back before the next choice stop nothing more. A later pass of the same host goes by its own lists, not by those before.
+  assert.deepEqual((await show([other([]), none, other([])]).run()).ready, [902])
+  const project = projectHost([], show([none, other([]), none])), { batch, steps } = await project.batch().then(() => project.batch())
+  assert.deepEqual((await prepareTeam(batch, [], steps, project)).ready, [])
+})
+
+test('a lost reservation reply and a new pull request keep the first claim and make no second one', async t => {
+  for (const [entry, run] of entries) {
+    const lead = pair(t, links[0][1]), { desk } = lead
+    let lost = false
+    lead.desk = { ...desk, reserve(task) { const claim = desk.reserve(task); if (lost) return claim; lost = true; throw Error('no answer') } }
+    lead.on[3] = () => { lead.state.pulls = [links[0][2]] }
+    await run(lead)
+    lead.on = {}
+    for (let n = 0; n < 2; n++) await run(lead)
+    assert.deepEqual([assigned(lead), lead.trace], [['901/A', '903/B'], ['workspace 903', 'publish 903']], entry)
+  }
+})
+
+test('a linked ticket without a record of the lead holds its partner, and a link that cannot be read stops the pass', async t => {
+  const lead = pair(t, links[0][1]), { edit } = lead
+  lead.state.pulls = [links[0][2]]
+  lead.edit = value => { edit(value); for (const key of ['jobs', 'issues'] as const) value.batch[key].splice(3) }
+  // It can name more than one of them.
+  lead.state.pulls[0].tickets = [904, 905]
+  assert.deepEqual(await lead.run(), { ready: [901, 903], why: { 902: 'must follow #905', 904: 'missing job' } })
+  for (const tickets of [null, 905, ['905'], [0], [1.5]]) {
+    const broken = pair(t)
+    broken.state.pulls = [{ ...links[0][2], tickets: tickets as number[] }]
+    assert.deepEqual(await broken.run(), { ready: [], why: {}, problem: 'refresh project facts: incomplete pull requests' })
+    broken.state.pulls[0].tickets = []
+    broken.on[2] = () => { broken.state.pulls[0].tickets = tickets as number[] }
+    assert.deepEqual((await broken.run()).why[901], 'refresh queue')
+  }
+})
+
+test('a review goes on when its pull request works on one more ticket, or another one works on the same ticket', async t => {
+  const lead = setup(t, { ...world(11, 12, 13), pulls: [{ number: 7, files: [file(11)], tickets: [11, 12] }] }), head = 'd'.repeat(40)
+  lead.edit = ({ batch }) => {
+    Object.assign(batch.jobs[0], { operation: 'review', pull: 7, head })
+    batch.issues[0].pull = { number: 7, head, action: 'review', writer: 'other' }
+  }
+  assert.deepEqual(await lead.run(), { ready: [11, 13], why: { 12: 'check existing PR' } })
+  const two = setup(t, structuredClone(lead.state))
+  two.edit = lead.edit
+  two.state.pulls.push({ number: 8, files: ['elsewhere/b.ts'], tickets: [11] })
+  assert.deepEqual((await two.run()).ready, [11, 13])
+  // A new pull request without a word about its tickets ends new work only.
+  const late = setup(t, structuredClone(lead.state))
+  late.edit = lead.edit
+  late.on[2] = () => { late.state.pulls.push({ number: 8, files: ['elsewhere/b.ts'] }) }
+  assert.deepEqual(await late.run(), { ready: [11], why: { 12: 'check existing PR', 13: 'refresh snapshot' } })
+})
+
+test('a repair goes on when its pull request also works on a ticket that the approval does not link', async t => {
+  for (const tickets of [undefined, [11], [11, 12]]) {
+    const lead = setup(t, { ...world(11, 12, 13), pulls: [{ number: 7, files: [file(11), file(12)], ...tickets && { tickets } }] }), head = 'd'.repeat(40)
+    lead.edit = ({ batch }) => {
+      Object.assign(batch.jobs[0], { operation: 'repair', pull: 7, head })
+      batch.issues[0].pull = { number: 7, head, action: 'repair', writer: 'w11' }
+    }
+    assert.deepEqual(await lead.run(), { ready: [11, 13], why: { 12: tickets?.[1] ? 'check existing PR' : 'overlapping work' } })
+  }
+})
+
 test('only a receipt that the lead verified counts as delivered', async t => {
   const lead = setup(t, world(11, 12))
   lead.state.terms[11].needs = { 9069: 9445, 9070: 9446 }
@@ -502,4 +661,340 @@ test('only a receipt that the lead verified counts as delivered', async t => {
   assert.deepEqual(await lead.run(), { ready: [12], why: { 11: 'check prerequisite receipts' } })
   lead.edit = value => { value.batch.jobs[0].needs = [9069, 9070]; value.receipts = { 9069: 9445, 9070: 9446 } }
   assert.deepEqual((await lead.run()).ready, [11])
+})
+
+// Real here: a prepared and confirmed item, the desk and its lock, a small Git history and the shared decision on both sides.
+// Simulated: the approval, the page, the private record, the packet command and what the worker reports about its checkout.
+const home = process.cwd()
+async function confirmed(t: TestContext, acknowledged = true) {
+  const repo = mkdtempSync(join(tmpdir(), 'project-landed-'))
+  t.after(() => { process.chdir(home); rmSync(repo, { recursive: true, force: true }) })
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
+    { cwd: repo, env, encoding: 'utf8', stdio: 'pipe' }).trim()
+  const command = 'node --test', source = { queue: 'aiur/v1', project: 'aiur' }, op = 'w11-11-10', input = 'components/demo/src/input.ts'
+  const text = { [file(11)]: "import './input.ts'\n", [file(111)]: 'export {}\n' }
+  const lead = setup(t, world(11)), w = {
+    lead, op, input, tip: '', first: '', returned: false, writes: [] as string[], looks: 0,
+    /** Runs at the start of each look. */
+    during: (_: number) => {}, edit: (_: Approved) => {}, kept: undefined as Kept | undefined,
+    commit(path: string, body: string): string {
+      mkdirSync(dirname(join(repo, path)), { recursive: true })
+      writeFileSync(join(repo, path), body)
+      git('add', '-A')
+      git('commit', '-qm', path)
+      return git('rev-parse', 'HEAD')
+    },
+    /** V1 moves, and the lead publishes a page for it. */
+    land(path: string, body = '// landed\n'): string { w.show(w.commit(path, body)); return w.tip },
+    show(tip: string): void { w.tip = tip; lead.state.more.base = tip },
+    /** The worker's own answer, from the same desk and page. `more` is what its one complete check run or its agreement says instead. */
+    async own({ landings = 'unrelated', ...more }: { checkout?: string, command?: string, landings?: 'none' | 'unrelated' } = {}): Promise<Continuation> {
+      const { item, agreement } = w.kept!, checkout = item.checkout!.path
+      const checks = { ran: true as const, checkout, command, ...more, work: workDigest(text), reads: Object.keys(text), gaps: [], selection: [], revision: { base: w.first } }
+      const { outstanding } = lead.desk.snapshot(), page = { ...published(lead.state).page, claims: outstanding.map(row => ({ issue: Number(row.workKey), files: row.scopes })) }
+      return continueWork(op, { assignment: item.assignment, queue: source, procedure: agreement?.procedure ?? [], checkout, command }, lead.desk, async () =>
+        ({ tip: w.tip, page, packetDigest: item.assignment.packetDigest, landings, returned: false, local: { stage: 'verify', checkout, work: text, checks } }))
+    },
+    /** A new caller each time. It reopens the desk and has only the private record. Every write would be noticed. */
+    host(more: Partial<RecheckHost> = {}): RecheckHost {
+      const desk = openDesk(lead.location, () => lead.time), saved = structuredClone(w.kept)
+      for (const name of ['reserve', 'acknowledge', 'returnEvidence', 'release', 'reconcile'] as const)
+        Object.assign(desk, { [name]: () => { w.writes.push(name); return false } })
+      return {
+        desk, now: () => lead.now(), exclusive: decide => lead.exclusive(decide), decide: continueWork,
+        approved: () => lead.approved(), published: async () => published(lead.state),
+        head: async () => { w.during(++w.looks); return w.tip }, returned: async () => w.returned,
+        kept: async (name, generation) => saved && name === op && generation === '1' ? structuredClone(saved) : undefined,
+        // As docs/v1.mts: it makes a packet only for the commit that its checkout has. This one is the first base.
+        packet(asked) { if (asked.base !== w.first) throw Error('Stale checkout'); return lead.instructions(asked) },
+        ...more,
+      }
+    },
+    async ask(more: Partial<RecheckHost> = {}, answer?: Continuation, checkout?: string): Promise<(string | undefined)[]> {
+      w.looks = 0
+      const local = { checkout: checkout ?? w.kept!.item.checkout!.path, answer: answer ?? await w.own() }, { decision, ...rest } = await recheckProject(op, local, w.host(more))
+      return 'reason' in rest ? [decision, rest.reason] : [decision, rest.tip]
+    },
+  }
+  git('init', '-q')
+  w.commit(input, 'export {}\n')
+  w.commit(file(111), text[file(111)])
+  w.first = w.commit(file(11), text[file(11)])
+  process.chdir(repo)
+  w.show(w.first)
+  lead.edit = value => { value.batch.revision = lead.state.more.base!; value.steps.get(11)!.op = op; w.edit(value) }
+  const { ready: [item] } = await prepareProject([], lead)
+  assert(item)
+  if (acknowledged) assert(lead.desk.acknowledge(item.assignment))
+  const { generation } = item.assignment
+  w.kept = { item, receipts: { 9069: 9445 }, agreement: { op, generation, landings: 'unrelated', queue: source, procedure: [], command } }
+  return w
+}
+type Worker = Awaited<ReturnType<typeof confirmed>>
+const row = (w: Worker) => w.lead.desk.lookup(w.op)
+
+test('only the current approval, compared with the current page and made into a packet at the first base, tells all four cases apart', async t => {
+  const w = await confirmed(t), start = { ...w.lead.state.terms[11] }, { trace } = w.lead, before = [row(w), [...trace]]
+  w.land('docs/a.md')
+  const good = ['continue', w.tip], { item } = w.kept!
+  const cases: [string, () => void, string[]][] = [
+    ['nothing else', () => {}, good],
+    ['narrower files', () => { w.lead.state.terms[11] = { ...start, files: [file(11)] } }, ['fresh', 'check published files']],
+    ['another receipt', () => { w.lead.state.terms[11] = { ...start, needs: { 9069: 9999 } } }, ['fresh', 'check prerequisite receipts']],
+    ['another stop line', () => { w.edit = ({ steps }) => { steps.get(11)!.stop = 'Stop now' } }, ['fresh', 'the task changed']],
+  ]
+  for (const [name, change, answer] of cases) {
+    change()
+    // Three wrong callers that never compare the page: a packet from the updated lead checkout, the saved input again, or only the approval.
+    const updated = (asked: { base: string }) => { if (asked.base !== w.tip) throw Error('Stale checkout'); return item.text }
+    const now = published(w.lead.state), alone = async () => ({ ...now, page: { ...now.page, donations: { 11: start } } })
+    assert.equal((await w.ask({ packet: updated, published: alone }))[0], 'hold', name)
+    assert.deepEqual(await w.ask({ packet: () => item.text, published: alone }), good, name)
+    assert.equal((await w.ask({ published: alone }))[0], name === 'another stop line' ? 'fresh' : 'continue', name)
+    assert.deepEqual(await w.ask(), answer, name)
+    Object.assign(w, { edit: () => {} })
+    w.lead.state.terms[11] = start
+  }
+  assert.deepEqual([row(w), trace, w.writes], [...before, []])
+})
+
+test('the tickets that a pull request names change nothing for a worker who goes on', async t => {
+  const w = await confirmed(t)
+  w.land('docs/a.md')
+  // Its own draft, a second one for the same ticket, and a list without this word.
+  for (const pulls of [[{ number: 7, files: [file(11)], tickets: [11] }], [{ number: 8, files: ['elsewhere/b.ts'], tickets: [11, 12] }], [{ number: 7, files: [file(11)] }]]) {
+    w.lead.state.pulls = pulls
+    assert.deepEqual(await w.ask(), ['continue', w.tip])
+  }
+})
+
+test('a newer approval of other terms is no agreement to them', async t => {
+  const w = await confirmed(t)
+  w.land('docs/a.md')
+  const changes: [string, (value: Approved) => void, (terms: Terms) => void, string][] = [
+    ['receipt', value => { value.receipts = { 9069: 9999 } }, terms => { terms.needs = { 9069: 9999 } }, 'check prerequisite receipts'],
+    ['files', value => { value.batch.jobs[0].scopes = [file(11)] }, terms => { terms.files = [file(11)] }, 'the task changed'],
+    ['original', value => { value.batch.jobs[0].original = 9172 }, () => {}, 'the task changed'],
+    ['languages', value => { value.steps.get(11)!.languages = ['rust'] }, () => {}, 'the task changed'],
+    ...(['scope', 'stop', 'check', 'branch'] as const).map((name): [string, (value: Approved) => void, () => void, string] => [name, value => { value.steps.get(11)![name] = 'aiur/11-x' }, () => {}, 'the task changed']),
+  ]
+  for (const [name, approve, publish, reason] of changes) {
+    const terms = w.lead.state.terms[11]
+    w.lead.state.terms[11] = structuredClone(terms)
+    w.edit = approve
+    publish(w.lead.state.terms[11])
+    assert.deepEqual(await w.ask(), ['fresh', reason], name)
+    w.lead.state.terms[11] = terms
+  }
+  // The same files in another order are the same task.
+  w.edit = ({ batch }) => { batch.jobs[0].scopes.reverse() }
+  assert.deepEqual(await w.ask(), ['continue', w.tip])
+})
+
+test('a worker goes on over two unrelated landings, and a landing that reaches the work ends it', async t => {
+  const w = await confirmed(t), { assignment } = w.kept!.item
+  for (const path of ['docs/a.md', 'components/other/src/a.ts']) assert.deepEqual(await (w.land(path), w.ask()), ['continue', w.tip])
+  // V1 is ahead of the page, then also of the worker's own answer.
+  const old = await w.own(), next = w.commit('docs/b.md', 'b')
+  w.tip = next
+  assert.deepEqual(await w.ask(), ['hold', 'refresh queue'])
+  w.show(next)
+  assert.deepEqual(await w.ask({}, old), ['hold', 'no current local answer'])
+  assert.deepEqual(await w.ask(), ['continue', next])
+  const safe = row(w)
+  for (const path of [w.input, file(11)]) {
+    w.land(path, 'export const changed = 1\n')
+    assert.deepEqual(await w.ask(), ['fresh', 'V1 changed ' + path])
+    if (path === w.input) assert.equal((await w.ask({}, { ...await w.own(), decision: 'continue', inputs: [] } as Continuation))[0], 'continue')
+  }
+  // Ending the work leaves the way to return it.
+  assert.deepEqual([row(w), w.writes], [safe, []])
+  assert(w.lead.desk.returnEvidence(assignment, hash))
+})
+
+test('a fact that is missing or moves during the question holds', async t => {
+  const w = await confirmed(t), lost = () => { throw Error('no answer') }, { kept } = w
+  w.land('docs/a.md')
+  const good = ['continue', w.tip], own = await w.own(), landed = structuredClone(w.lead.state)
+  for (const name of ['exclusive', 'approved', 'published', 'head', 'returned', 'kept', 'packet', 'decide'] as const) assert.equal((await w.ask({ [name]: lost }, own))[0], 'hold', name)
+  assert.deepEqual(await w.ask({ packet: () => 'no digest' }), ['hold', 'check instructions'])
+  assert.deepEqual(await w.ask({ published: async () => ({ ...published(w.lead.state), pulls: [{ number: 7, files: [] }] }) }), ['hold', 'cannot read page'])
+  // Each look reads once, and both looks belong to one lock.
+  let locks = 0, packets = 0
+  assert.deepEqual([await w.ask({ exclusive: decide => { locks++; return w.lead.exclusive(decide) }, packet: asked => { packets++; return w.lead.instructions(asked) } }), w.looks, locks, packets], [good, 2, 1, 1])
+  const moves: [string, () => void][] = [
+    ['files', () => { w.lead.state.terms[11].files = [file(11)] }], ['receipt', () => { w.lead.state.terms[11].needs = { 9069: 9999 } }],
+    ['stop line', () => { w.edit = ({ steps }) => { steps.get(11)!.stop = 'Stop now' } }], ['page revision', () => { w.lead.state.revision = 'q2' }],
+    ['V1', () => { w.tip = w.first }],
+  ]
+  for (const [name, move] of moves) {
+    const { tip } = w
+    w.during = look => { if (look === 2) move() }
+    assert.equal((await w.ask({}, own))[0], 'hold', name)
+    // The change went away again before the second look.
+    Object.assign(w, { tip, edit: () => {} })
+    w.lead.state = structuredClone(landed)
+    w.during = look => { if (look === 1) move(); else { Object.assign(w, { tip, edit: () => {} }); w.lead.state = structuredClone(landed) } }
+    assert.equal((await w.ask({}, own))[0], 'hold', name + ' and back')
+    Object.assign(w, { tip, edit: () => {}, during: () => {} })
+    w.lead.state = structuredClone(landed)
+  }
+  // Somebody hands the other half of a pair back while the first page is read. The desk comes first, so its claim still shows.
+  w.lead.state = { ...world(11, 12), more: { base: w.tip, conflicts: [['11', '12']] } }
+  const claim = w.lead.take('12', [file(12)])
+  let pages = 0
+  assert.equal((await w.ask({ published: async () => {
+    const page = published(w.lead.state)
+    if (!pages++) assert(w.lead.desk.acknowledge(claim) && w.lead.desk.returnEvidence(claim, hash) && w.lead.desk.release(claim, hash))
+    return page
+  } }, own))[0], 'hold')
+  w.lead.state = structuredClone(landed)
+  // The approval is from before the landing, out of date, for another operation, absent or on hold.
+  const stale: [(value: Approved) => void, string][] = [
+    [({ batch }) => { batch.revision = w.first }, 'refresh the approval'], [({ batch }) => { batch.validUntilMs = 10 }, 'refresh the approval'], [({ batch }) => { batch.observedMs = 11 }, 'refresh the approval'],
+    [({ steps }) => { (steps as Map<number, unknown>).clear() }, 'no current approval of this operation'], [({ steps }) => { steps.get(11)!.op = 'next' }, 'no current approval of this operation'], [({ batch }) => { batch.jobs = [] }, 'no current approval of this operation'],
+    [({ batch }) => { batch.issues[0].clear = null }, 'unresolved hold'], [({ batch }) => { batch.issues[0].clear = false }, 'unresolved hold'], [({ batch }) => { batch.issues[0].open = false }, 'unresolved hold'],
+  ]
+  for (const [edit, reason] of stale) { w.edit = edit; assert.deepEqual(await w.ask(), ['hold', reason]) }
+  w.edit = () => {}
+  assert.deepEqual([await w.ask(), w.writes, w.kept], [good, [], kept])
+})
+
+test('only terms that are there on both sides and differ prove a change, and a missing one holds', async t => {
+  const w = await confirmed(t), { terms } = w.lead.state, start = terms[11], kept = w.kept!
+  w.land('docs/a.md')
+  const files = 'check published files', receipts = 'check prerequisite receipts', good = ['continue', w.tip]
+  const published: [string, unknown, string[]][] = [
+    ['no entry', undefined, ['hold', files]], ['no files', { needs: start.needs }, ['hold', files]], ['empty files', { ...start, files: [] }, ['hold', files]],
+    ['no needs', { files: start.files }, ['hold', receipts]], ['no number', { ...start, needs: { 9069: null } }, ['hold', receipts]], ['no prerequisite', { ...start, needs: {} }, ['hold', receipts]],
+    ['other files', { ...start, files: [file(50)] }, ['fresh', files]], ['another receipt', { ...start, needs: { 9069: 9999 } }, ['fresh', receipts]], ['the same', start, good],
+  ]
+  for (const [name, entry, answer] of published) {
+    terms[11] = entry as Terms
+    assert.deepEqual(await w.ask(), answer, name)
+  }
+  const approvals: [string, (value: Approved) => void, string[]][] = [
+    ['no receipt', value => { value.receipts = {} }, ['hold', receipts]], ['another receipt', value => { value.receipts = { 9069: 9999 } }, ['fresh', receipts]],
+    ['nobody', ({ batch }) => { batch.jobs[0].workers = [] }, ['hold', 'check worker']], ['somebody else', ({ batch }) => { batch.jobs[0].workers = ['other'] }, ['hold', 'check worker']],
+    ['no approved files', ({ batch }) => { batch.jobs[0].scopes = [] }, ['hold', 'incomplete approval']], ['no original', ({ batch }) => { Reflect.deleteProperty(batch.jobs[0], 'original') }, ['hold', 'incomplete approval']],
+    ...(['scope', 'branch', 'stop', 'check'] as const).map((name): [string, (value: Approved) => void, string[]] => ['no ' + name, ({ steps }) => { Reflect.deleteProperty(steps.get(11)!, name) }, ['hold', 'incomplete approval']]),
+  ]
+  for (const [name, edit, answer] of approvals) {
+    w.edit = edit
+    assert.deepEqual(await w.ask(), answer, name)
+  }
+  // What the page lacks counts first, also next to a change in the approval.
+  w.edit = value => { value.receipts = { 9069: 9999 } }
+  terms[11] = { ...start, needs: undefined! }
+  assert.deepEqual(await w.ask(), ['hold', receipts])
+  terms[11] = start
+  w.edit = () => {}
+  // One more or one less than the job needs now: a dropped prerequisite, a new one or a wrong record. Nobody can tell.
+  for (const [saved, answer] of [[{ 9069: 9445, 9070: 9446 }, 'hold'], [{}, 'hold'], [{ 9069: 9999, 9070: 9446 }, 'fresh']] as const) {
+    w.kept = { ...kept, receipts: saved }
+    assert.deepEqual(await w.ask(), [answer, receipts])
+  }
+})
+
+test('the current approval still has to be the same code job, whatever its files, step and worker say', async t => {
+  const w = await confirmed(t), head = 'd'.repeat(40), { state } = w.lead
+  w.land('docs/a.md')
+  type Job = Approved['batch']['jobs'][number]
+  type Pull = NonNullable<Approved['batch']['issues'][number]['pull']>
+  const own: Pull = { number: 7, head, action: null, writer: 'w11' }, good = ['continue', w.tip]
+  const status = ['hold', 'check PR status'], ended = ['fresh', 'check operation'], stale = ['hold', 'refresh ticket']
+  const jobs: [string, Partial<Record<keyof Job, unknown>>, Partial<Record<keyof Pull, unknown>> | null | undefined, string[]][] = [
+    ['the same job', {}, null, good], ['the same job with its own draft', {}, own, good],
+    // Each of these is a complete approval of other work.
+    ['a review', { operation: 'review', pull: 7, head }, { ...own, action: 'review', writer: 'other' }, ended], ['a repair', { operation: 'repair', pull: 7, head }, { ...own, action: 'repair' }, ended],
+    // And these are not complete, or contradict the pull request.
+    ['no operation', { operation: undefined }, null, status], ['no operation with a pull request', { operation: undefined, pull: 7, head }, { ...own, action: undefined, writer: 'other' }, status], ['an unknown operation', { operation: 'merge', pull: 7, head }, { ...own, action: 'merge', writer: 'other' }, status],
+    ...(['review', 'repair'] as const).flatMap((operation): typeof jobs => [
+      [operation + ' without a linked PR', { operation, pull: 7, head }, null, status], [operation + ' without its PR', { operation }, { ...own, action: operation }, status],
+      [operation + ' without any PR', { operation }, null, status], [operation + ' without numbers', { operation }, { action: operation, writer: 'w11' }, ['hold', 'cannot read page']], [operation + ' of another PR', { operation, pull: 8, head }, { ...own, action: operation }, status],
+      [operation + ' at another head', { operation, pull: 7, head: hash.slice(0, 40) }, { ...own, action: operation }, status], [operation + ' at no commit', { operation, pull: 7, head: 'x' }, { ...own, head: 'x', action: operation }, status],
+      [operation + ' that the PR does not wait for', { operation, pull: 7, head }, own, status], [operation + ' without a writer', { operation, pull: 7, head }, { ...own, action: operation, writer: undefined }, status],
+    ]),
+    // The Scheduler itself would give neither to this worker.
+    ['a review by the writer alone', { operation: 'review', pull: 7, head }, { ...own, action: 'review' }, status], ['a repair without its writer', { operation: 'repair', pull: 7, head }, { ...own, action: 'repair', writer: 'other' }, status],
+    ['code in a pull request', { pull: 7 }, own, status], ['code at a head', { head }, own, status], ['code beside the PR of another writer', {}, { ...own, writer: 'other' }, status],
+    ['code beside its PR in review', {}, { ...own, action: 'review' }, status], ['an unknown pull request', {}, undefined, status],
+    ['another ticket', { id: 'id-12' }, null, stale], ['another version of the ticket', { updated: 'r2' }, null, stale], ['no ID', { id: undefined }, null, stale], ['no version', { updated: undefined }, null, stale],
+  ]
+  for (const [name, job, pull, answer] of jobs) {
+    w.edit = ({ batch: { jobs: [current], issues: [ticket] } }) => {
+      Object.assign(current, job)
+      Object.assign(ticket, { pull }, 'id' in job && !job.id ? { id: undefined } : {}, 'updated' in job && !job.updated ? { updated: undefined } : {})
+    }
+    state.pulls = pull ? [{ number: 7, files: [file(11)] }, { number: 8, files: [file(11)] }] : []
+    assert.deepEqual(await w.ask(), answer, name)
+  }
+  state.pulls = []
+  // Two records of one ticket can contradict each other.
+  w.edit = ({ batch }) => { batch.issues.push({ ...batch.issues[0], clear: null }) }
+  assert.deepEqual(await w.ask(), ['hold', 'unresolved hold'])
+  assert.deepEqual(w.writes, [])
+})
+
+test('without the private record of this operation and generation, or its agreement, nobody goes on', async t => {
+  const w = await confirmed(t), kept = w.kept!, { agreement, item } = kept
+  w.land('docs/a.md')
+  const own = await w.own(), no = ['hold', 'no agreement for this operation'], none = ['hold', 'no private record of this operation']
+  const records: [Kept | undefined, string[]][] = [
+    [kept, ['continue', w.tip]], [undefined, none], [{ ...kept, receipts: undefined! }, none], [{ ...kept, item: { ...item, assignment: { ...item.assignment, op: 'w12' } } }, none],
+    [{ ...kept, agreement: undefined }, no], [{ ...kept, agreement: { ...agreement!, generation: '2' } }, no], [{ ...kept, agreement: { ...agreement!, op: 'w12' } }, no],
+    [{ ...kept, agreement: { ...agreement!, landings: undefined } }, ['hold', 'cannot read landings']], [{ ...kept, agreement: { ...agreement!, landings: 'none' } }, ['fresh', 'the agreement covers only the first base']],
+    [{ ...kept, item: { ...item, text: item.text.replace('One change', 'Two changes') } }, ['hold', 'not the confirmed assignment']],
+    [{ ...kept, item: { ...item, checkout: { ...item.checkout!, base: w.tip } } }, ['hold', 'a repair stays on its pull request']],
+  ]
+  for (const [record, answer] of records) {
+    w.kept = record
+    assert.deepEqual(await w.ask({}, own, item.checkout!.path), answer)
+  }
+  w.kept = kept
+  // The record changes while the question runs.
+  for (const change of [{ agreement: undefined }, { receipts: { 9069: 9999 } }]) {
+    let reads = 0
+    assert.equal((await w.ask({ kept: async () => structuredClone(++reads > 2 ? { ...kept, ...change } : kept) }))[0], 'hold')
+  }
+  assert.deepEqual(await recheckProject('w12', undefined, w.host()), { op: 'w12', decision: 'hold', reason: 'the desk does not know this operation' })
+})
+
+test('a missing, stale or foreign answer of the worker is no permission', async t => {
+  const w = await confirmed(t), old = await w.own(), path = w.kept!.item.checkout!.path
+  w.land('docs/a.md')
+  const yes = await w.own(), answers: [Continuation | undefined, string, string][] = [
+    [yes, path, 'continue'], [undefined, path, 'hold'], [old, path, 'hold'], [{ ...yes, op: 'w12' }, path, 'hold'], [yes, '/other', 'hold'],
+    [await w.own({ command: 'node --test --other' }), path, 'hold'], [await w.own({ checkout: '/other' }), path, 'hold'], [await w.own({ landings: 'none' }), path, 'fresh'],
+  ]
+  for (const [answer, checkout, decision] of answers)
+    assert.equal((await recheckProject(w.op, answer && { checkout, answer }, w.host())).decision, decision)
+})
+
+test('a claim that is unconfirmed, expired, returned or released gives no permission, and the question changes none of them', async t => {
+  const proof = 'e'.repeat(64)
+  const ends: [string, (w: Worker) => unknown, string][] = [
+    ['unconfirmed', () => true, 'delivery is not confirmed'], ['expired', ({ lead }) => { lead.time = 510; return true }, 'lease ended'],
+    ['said only', w => { w.returned = true; return true }, 'a return waits for the desk'],
+    ['returned', ({ lead, kept }) => lead.desk.returnEvidence(kept!.item.assignment, proof), 'already returned'],
+    ['released', ({ lead, kept }) => lead.desk.returnEvidence(kept!.item.assignment, proof) && lead.desk.release(kept!.item.assignment, proof), 'already returned'],
+  ]
+  for (const [name, end, reason] of ends) {
+    const w = await confirmed(t, name !== 'unconfirmed')
+    w.land('docs/a.md')
+    const own = await w.own()
+    assert(end(w), name)
+    const before = row(w)
+    // Changed terms do not turn an ended claim into another answer.
+    for (const files of [[file(11), file(111)], [file(11)]]) {
+      w.lead.state.terms[11].files = files
+      assert.deepEqual(await w.ask({}, own), ['hold', reason], name)
+    }
+    assert.deepEqual([row(w), w.writes], [before, []], name)
+  }
+})
+
+test('this caller never imports the decision, so work on its users goes on after a landing', () => {
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, 'project-queue.mts'), 'utf8'), /['"]\.\/continuation\.mts['"]/)
 })

@@ -121,12 +121,13 @@ function contests(operations: QueueRecord['operations']) {
       if (exited && associatedAt) found.set(key, { claims: [], associatedAt, ...((settled(row) || row.passed) && { reserved }) })
       continue
     }
-    const places = [...new Set(own.map(claim => claim.commit))], allies = new Set(own.flatMap(claim => claim.keys))
+    const places = [...new Set(own.map(claim => claim.commit))], direct = own.some(claim => row.claims?.includes(claim))
     const shared = places.flatMap(commit => commits.get(at(row, commit))!)
     // Receipts from before claims were kept may share a batch. Only a report can be a rival: one that says more than the receipt of its work does,
     // or any one beside a report for this work. The last step below then doubts every claim for that commit.
-    const rival = shared.some(({ claim, reported, known }) => reported && claim.keys.some(other => !allies.has(other)) &&
-      (!known || own.some(mine => row.claims?.includes(mine))))
+    // One claim for this work has to name every request of the others. Reports of overlapping groups never add up to one of the whole group.
+    const rivals = shared.filter(({ reported, known }) => reported && (!known || direct))
+    const rival = !own.some(mine => rivals.every(({ claim }) => claim.keys.every(key => mine.keys.includes(key))))
     const parts = own.filter(claim => claim.keys.length === 1)
     const split = !parts.some(claim => same(claim.members, row.observation.intent.members)) &&
       parts.some(claim => !same(claim.members, parts[0].members))

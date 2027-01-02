@@ -183,6 +183,17 @@ function worker(connectionRevision, observedMs) {
 }
 
 /**
+ * The files that the page names for a ticket, also if it is held or only the owner may edit it. The Scheduler keeps
+ * these files for an open pull request of the ticket. Without a usable name the ticket stands for itself.
+ */
+function scopes(page, issue) {
+  const files = page.donations[issue]?.files, usable = file => typeof file==='string' && !!file.trim() && !/[\\\0]/.test(file) &&
+    file.split('/').every(part => part && part!=='.' && part!=='..')
+  const named = Array.isArray(files) ? files.filter(usable) : []
+  return named.length ? named : ['ticket-'+issue]
+}
+
+/**
  * Ask the Scheduler for this donor's next ticket, by the same choice as for an internal worker. Donate only supplies
  * the live facts, in queue order, until the Scheduler takes one. A ticket that no donor may edit has no worker.
  * The donor's command and the lead's decision both call this.
@@ -194,18 +205,19 @@ export async function nextOffer(user, get, project, page, skipped = [], occupied
   requireThat(Number.isSafeInteger(user.id), 'Confirm your GitHub login.')
   const queue = units(page)
   const open = await pending(get)
-  // Every ticket counts from the start, because a later one with an open pull request can hold its partner.
+  // Every ticket and its files count from the start, because a later one with an open pull request can hold an earlier one.
+  // Live facts are still read only for the tickets before the choice.
   const issues = queue.issues.map(number => {
     const pr = open.named(number)
     return {number,id:String(number),updated:'now',open:true,clear:null,pull:pr ? {number:pr.number,head:pr.head.sha,action:null,writer:'other'} : null}
   })
-  const jobs = [], claimed = [...occupied]
-  for (const fact of issues) {
+  const jobs = issues.map(({number,id,updated}) => ({number,original:null,id,updated,operation:'code',needs:[],workers:[],scopes:scopes(page,number)}))
+  const claimed = [...occupied]
+  for (const [i,fact] of issues.entries()) {
     const issue = fact.number, standing = queue.find(issue), { task } = standing
-    jobs.push({number:issue,original:null,id:fact.id,updated:fact.updated,operation:'code',needs:[],
-      workers:standing.waits.length ? [] : [donor],scopes:task?.files ?? ['ticket-'+issue]})
     if (standing.busy) skipped.push({issue})
     if (standing.waits.length) continue
+    jobs[i].workers.push(donor)
     const item = await get('issues/'+issue)
     const skip = reason => { skipped.push({issue,reason}) }
     // One outdated ticket holds only itself. Another free ticket can still go ahead.

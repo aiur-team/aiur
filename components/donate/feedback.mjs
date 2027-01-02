@@ -17,8 +17,9 @@ async function page(get, path) {
 }
 
 /**
- * Read owner review state for the donor’s draft at the expected head and base.
- * @returns Owner feedback references and advisory counts, with all comment text omitted.
+ * Read owner review state for the donor’s draft at the expected head. This gives no permission to work on it.
+ * @param base - The newest V1 commit. It is not compared with the PR, whose recorded base can be older.
+ * @returns Owner feedback references, advisory counts and the base that GitHub recorded, with all comment text omitted.
  */
 export async function feedback(task, user, get, prNumber, head, base) {
   requireThat(positive(task?.issue) && positive(user?.id) && positive(prNumber) && sha(head) && sha(base) &&
@@ -29,11 +30,13 @@ export async function feedback(task, user, get, prNumber, head, base) {
     const pr = await read(get,path)
     const fork = pr?.head?.repo
     requireThat(pr?.number === prNumber && pr.state === 'open' && pr.merged === false && pr.auto_merge === null &&
-      pr.base?.repo?.id === 1241902373 && pr.base.repo.full_name === repo && pr.base.ref === 'v1' && pr.base.sha === base &&
+      pr.base?.repo?.id === 1241902373 && pr.base.repo.full_name === repo && pr.base.ref === 'v1' &&
+      // GitHub keeps this value when V1 moves.
+      sha(pr.base.sha) && pr.base.sha !== head &&
       pr.user?.type === 'User' && pr.user.id === user.id && pr.head?.ref === 'donate/'+task.issue && pr.head.sha === head &&
       fork?.fork === true && positive(fork.id) && fork.id !== pr.base.repo.id &&
       fork.owner?.type === 'User' && fork.owner.id === user.id && (!pr.head.user || pr.head.user.id === user.id),
-      'Use your open donor fork PR on this exact v1 revision with auto-merge off.')
+      'Use your open donor fork PR to v1 at this exact head with auto-merge off.')
     return pr
   }
 
@@ -42,7 +45,7 @@ export async function feedback(task, user, get, prNumber, head, base) {
   const inline = await page(get, path+'/comments')
   const notes = await page(get, 'issues/'+prNumber+'/comments')
   const after = await inspect()
-  requireThat(before.head.repo.id === after.head.repo.id && before.updated_at === after.updated_at &&
+  requireThat(before.head.repo.id === after.head.repo.id && before.base.sha === after.base.sha && before.updated_at === after.updated_at &&
     [before,after].every(p=>p.comments === notes.length && p.review_comments === inline.length),
     'Review changed or incomplete. Check again.')
 
@@ -74,5 +77,5 @@ export async function feedback(task, user, get, prNumber, head, base) {
       target.push({id:row.id,updatedAt:new Date(updated).toISOString(),url:url+anchor+row.id})
     }
   }
-  return {state,head,base,url,owner,advisory}
+  return {state,head,base:before.base.sha,url,owner,advisory}
 }

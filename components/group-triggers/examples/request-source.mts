@@ -8,7 +8,7 @@ import { listWaits, type Wait, type WaitContext } from '../../request/request-se
 import type { Reading } from '../audit.ts'
 
 /** `changes` are for a coordinator, `revisions` for the author or the new handler, and `requests` for the person whose answer blocks a step. */
-export type RequestPart = Exclude<CaseLink['source'], 'incidents'>
+export type RequestPart = Extract<CaseLink['source'], 'changes' | 'requests' | 'revisions'>
 /** Name every part that this person needs. A part without a right makes the reading incomplete, so lost access never looks like an empty list. */
 export type Audience = { project: string, actor: string, parts: readonly RequestPart[] }
 

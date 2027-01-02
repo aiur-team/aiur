@@ -74,6 +74,10 @@ export interface DeliveryStore {
    * Decide once synchronously under the direction lock. Return the exact result after commit.
    * Persist save before submitting dispatch once on the pinned route under the same
    * guard. A ping carries no content. A lost reply must leave the issued record intact for reconciliation.
+   * A caller can die after that save and before the send. `dispatch` is never returned again, so the message stays unknown.
+   * A host may then, while the work is still allowed under the same guard, hand the saved direction, unchanged, only to an
+   * endpoint that accepts each direction once, in one transaction that also checks that it can still arrive. Otherwise it
+   * stays unknown for its owner. Silence proves nothing.
    */
   transact(key: string, request: Direction, decide: (current: DeliveryState) => Step): Result
 }

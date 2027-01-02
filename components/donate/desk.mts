@@ -6,11 +6,12 @@ import { existsSync, lstatSync, readFileSync, linkSync, readdirSync, unlinkSync,
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual as same } from 'node:util'
+import { continueWork } from '../group-scheduler/examples/continuation.mts'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openDesk, type Assignment, type Location, type Task } from '../work-claims/examples/desk.mts'
 // @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
 import * as source from './plan.mjs'
-import { operationFor, packetFor, readRequest, readReturn, type Handback } from './pickup.ts'
+import { answerName, operationFor, packetFor, readRequest, readReturn, type Handback } from './pickup.ts'
 import { readOrderPage, type OrderPage, type Pick, type Standing, type Unit } from './queue.ts'
 
 type Policy = Record<string, unknown>
@@ -24,6 +25,8 @@ const { eligible, free, nextOffer, policy, repo, units }: {
 
 const repoId = '1241902373'
 const hour = 3_600_000
+// What a donor works by: the guide and each file here that it says to open or run. A landing that changes one ends the work.
+const procedure = ['donate.mjs', 'review.sh', 'SKILL.md', 'README.md', 'USAGE.md', 'PR.md', 'project.json'].map(name => 'components/donate/' + name)
 // One account works on one ticket. Returned ones may wait for a check, but nobody can occupy the whole queue.
 const maxHeld = 3
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -105,8 +108,11 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
     return pr as { state: string, head: { sha: string } }
   }
 
-  /** All unresolved work at one moment of the desk, also internal work that nobody announced here. */
-  function held() {
+  /**
+   * All unresolved work at one moment of the desk, also internal work that nobody announced here.
+   * @param answers - The public name of each pickup that the Scheduler has judged for the newest V1 commit.
+   */
+  function held(answers = new Map<string, string>()) {
     const { outstanding, generation } = desk.snapshot()
     const ticket = (key: string) => /^[1-9]\d*$/.test(key) && Number.isSafeInteger(Number(key))
     return {
@@ -119,9 +125,37 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
       claims: outstanding.filter(row => ticket(row.workKey)).map(({ workKey, op, generation, expiresAtMs, scopes, packetDigest, ...row }): Pick => {
         // Only a live, acknowledged pickup of a donor keeps its own name.
         const usable = row.live && row.status === 'acknowledged' && op64(op) && existsSync(join(dir, op + '.pickup.json'))
-        return { issue: Number(workKey), op: usable ? op : digest('held ' + op), generation, expiresAtMs, files: scopes, packetDigest }
+        return { issue: Number(workKey), op: answers.get(op) ?? (usable ? op : digest('held ' + op)), generation, expiresAtMs, files: scopes, packetDigest }
       }),
     }
+  }
+
+  /**
+   * The claims to publish, with the Scheduler's answer about each confirmed pickup from an earlier V1 commit. The answer
+   * covers only what the project knows, and counts only for that one commit. It reserves, ends and frees nothing.
+   * @returns With `waiting` for the lead: each pickup that may not go on, and why.
+   */
+  async function follow() {
+    const tip = head(), answers = new Map<string, string>(), waiting: { issue: number, decision: string, reason: string }[] = []
+    for (const { op, account, task } of entries()) {
+      const row = desk.lookup(op)
+      if (task.base === tip || row?.status !== 'acknowledged') continue
+      const issue = Number(task.workKey), { assignment } = row
+      const answer = await continueWork(op, { assignment, queue: { queue: 'aiur/v1', project: 'aiur' }, procedure }, desk, async () => {
+        // The donor's agreement, files and checks stay with the donor. Their own check has to add them.
+        const elsewhere = { landings: 'elsewhere', local: 'elsewhere' } as const
+        if ((await get('git/ref/heads/v1')).object.sha !== tip || head() !== tip) return elsewhere
+        const page = { ...await readOrderPage(get, tip), claims: held().claims }, unit = units(page).find(issue, op)?.task
+        // The last look before the confirmation saw no return, so look from then on.
+        const at = new Date(assignment.expiresAtMs - task.ttlMs - hour).toISOString()
+        return { ...elsewhere, tip, page, packetDigest: unit && packetFor(unit, assignment.base), returned: await withdrawn(op, { account, issue, at }) }
+      })
+      const decision = answer.decision === 'allowed' || answer.decision === 'fresh' ? answer.decision : 'hold'
+      answers.set(op, answerName(op, tip, decision))
+      // The detail of a failed read can name private paths.
+      if ('reason' in answer) waiting.push({ issue, decision, reason: answer.reason.replace(/^(cannot read the evidence): .*/, '$1') })
+    }
+    return { claims: held(answers).claims, waiting }
   }
 
   /** The donor's comments already accept the exact scope and its end, so a lost acknowledgement does not stop the return. */
@@ -295,7 +329,7 @@ export function openLead(dir: string, { get, head, clock = Date.now, project = p
 
   /** The same lock for internal work, so that it and a donor's request are decided one after the other. */
   const exclusive = <T,>(decide: () => Promise<T>): Promise<T> => alone(decide)()
-  return { take: alone(take), claims: () => held().claims, unlisted: () => held().other, handback: alone(handback), release: alone(release), exclusive }
+  return { take: alone(take), claims: () => held().claims, follow: alone(follow), unlisted: () => held().other, handback: alone(handback), release: alone(release), exclusive }
 }
 
 async function main([action, dir, value, ...rest]: string[]) {
@@ -311,7 +345,9 @@ async function main([action, dir, value, ...rest]: string[]) {
   if (action === 'claims' && !value) {
     const files = lead.unlisted().filter(name => name.includes('/'))
     if (files.length) console.error('Work without a ticket holds these files. Put a queue hold on each ticket that needs one: ' + files.join(', '))
-    return lead.claims()
+    const { claims, waiting } = await lead.follow()
+    for (const { issue, decision, reason } of waiting) console.error('#' + issue + ' ' + decision + ': ' + reason + '.')
+    return claims
   }
   need(value, 'Missing comment or operation.')
   if (action === 'take' && rest.length <= 1) return lead.take(Number(value), rest[0] ? Number(rest[0]) : undefined)
