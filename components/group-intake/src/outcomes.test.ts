@@ -843,6 +843,40 @@ test('a tracker that checks the written text confirms one content for each work 
   assert.deepEqual([w.sent.length, same(w.saved().intake, after)], [2, true])
 })
 
+test('a host that is gone at any save leaves the open notice of a change in sight, also when nobody has the ticket', async () => {
+  const changed = (check: string, revision: number, quote = words[0]): Message => ({ ...four, revision, text: [quote, ...words.slice(1)].join(' '), pieces: [ask('jump', quote, 'Jump starts on time', 'jump-delay', ['jump on press'], { check }), ...pieces.slice(1)] })
+  const seen = new Set<string>()
+  for (const worker of [true, false]) for (const lost of [false, true]) for (const reworded of [false, true]) for (let stop = 1, done = false; !done; stop++) {
+    const w = saved(four), name = [worker, lost, reworded, stop].join(' '), step = () => w.saved().ledger.outcomes.get('O1')!.versions.at(-1)!.steps[0]
+    await w.cover('O1')
+    const [[ticket]] = [...w.saved().intake.tickets], change = (act: (saved: Bytes) => unknown) => { const all = w.saved(); act(all); w.bytes = serialize(all) }
+    if (worker) change(({ intake }) => intake.claims.leases.set(ticket, { holder: 'ada', generation: '1', expiresAtMs: 1e6, scopes: [ticket], children: new Map() }))
+    w.record(changed('The jump starts in one frame', 2))
+    w.release()
+    done = await w.cover('O1', 'ann', 2, stop, lost).then(({ kind }) => kind === 'covered', () => false)
+    change(({ intake }) => { intake.claims.leases.delete(ticket); w.ms = 2000 })
+    const { applied } = w.saved().intake.tickets.get(ticket)!, { ticket: answered, why, notice } = step()
+    // The ticket has the change, and no answer about its notice was saved.
+    const unclear = applied.length > 0 && (!answered || !!why || notice === 'not confirmed')
+    // The next cover has the same words, or new ones for the same request.
+    if (!reworded) for (const login of ['ann', 'ben']) {
+      const result = await w.cover('O1', login, 2)
+      assert.deepEqual([result.kind, step().notice], ['covered', unclear ? 'not confirmed' : undefined], name)
+    }
+    // The same request with new words keeps the question, and a new one has none.
+    w.record(changed('The jump starts in one frame', 3, 'Tim still says that it feels late.'))
+    w.release()
+    await w.cover('O1', 'ann', 3)
+    assert.equal(step().notice, unclear ? 'not confirmed' : undefined, name)
+    w.record(changed('The jump starts at once', 4))
+    w.release()
+    await w.cover('O1', 'ann', 4)
+    assert.equal(step().notice, undefined, name)
+    seen.add([worker, unclear].join(' '))
+  }
+  assert.equal(seen.size, 4)
+})
+
 test('stored names stay private, no part takes the outcome of another one, and an older revision stays out', () => {
   const named = pieces.map((piece, i) => i ? piece : { ...piece, part: 'Tim-private' }), w = saved({ ...four, pieces: named }), short = { ...four, revision: 2, text: words[1], pieces: [pieces[1]] }
   const hidden = w.record(short, 'ben'), full = w.record(short)

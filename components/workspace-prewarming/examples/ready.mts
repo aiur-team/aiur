@@ -82,11 +82,20 @@ function profile(host: ReadyHost) {
   return JSON.stringify([host.project, host.recipe, host.inputs, host.portable, host.bound, host.root])
 }
 
+/** Wait for the setup of another caller, at most until this caller's own deadline. The setup goes on either way. */
+function share(pending: Build, deadlineMs: number): Build {
+  const expired = Promise.withResolvers<Awaited<Build>>()
+  // A longer delay than this would fire at once.
+  const delay = Math.min(deadlineMs - Date.now(), 2 ** 31 - 1)
+  const timer = setTimeout(() => expired.resolve({ cold: 'timeout' }), delay)
+  return Promise.race([pending, expired.promise]).finally(() => clearTimeout(timer))
+}
+
 async function warm(host: ReadyHost, running: Map<string, Build>, root: string, input: Parameters<typeof prepareSeed>[0],
   files: ReturnType<typeof inputs>, approved: () => boolean) {
   const { portable = [], bound = [], admit } = host
   directory(root)
-  let unavailable = false
+  let unavailable = false, shared = false
   const result = await prepareSeed(input, {
     approved, nowMs: Date.now,
     read(key) {
@@ -102,7 +111,10 @@ async function warm(host: ReadyHost, running: Map<string, Build>, root: string, 
     },
     async build(key, deadlineMs) {
       const pending = running.get(key)
-      if (pending) return pending
+      if (pending) {
+        shared = true
+        return share(pending, deadlineMs)
+      }
       if (!admit) return { cold: 'busy' }
       const build = publishSeed({ root, key, deadlineMs }, {
         approved, nowMs: Date.now, admit,
@@ -124,6 +136,8 @@ async function warm(host: ReadyHost, running: Map<string, Build>, root: string, 
       finally { running.delete(key) }
     },
   })
+  // An expired caller is no longer approved either. Name the cause it can act on.
+  if (shared && Date.now() >= input.deadlineMs) return { cold: 'timeout' as const }
   return unavailable ? undefined : result
 }
 

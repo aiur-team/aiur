@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { inspect, ts } from '../api-docs/inspect.mts'
 import { validateInputs } from './inputs.mts'
 import { checkWire } from './wire.mts'
 import { checkCrate } from './crates.mts'
+import { covers, divide, isGroup, onDisk, receipt, share } from './groups.mts'
 import { plan } from './plan.mts'
 import { timed } from './timing.mts'
 import { baseTree, compare, snapshot } from './revisions.mts'
@@ -13,13 +14,19 @@ const fetchWire = process.env.AIUR_PREPARE_WIRE === '1'
 const wireHome = process.env.AIUR_WIRE_HOME
 delete process.env.AIUR_PREPARE_WIRE
 delete process.env.AIUR_WIRE_HOME
+// A hosted job alone has these. No test may see them.
+const jobs = process.env.AIUR_CI_JOBS, run = process.env.AIUR_CI_RUN, proof = process.env.AIUR_CI_RECEIPT
+delete process.env.AIUR_CI_JOBS
+delete process.env.AIUR_CI_RUN
+delete process.env.AIUR_CI_RECEIPT
 
 const args = process.argv.slice(2)
 const list = args[0] === '--list'
 if (list) args.shift()
+const group = args[0] === '--group' ? args.splice(0, 2)[1] : undefined
 const audit = args.length === 1 && args[0] === '--all'
-if (!audit && (args.length !== 2 || args[0] !== '--base')) {
-  throw Error('Use node scripts/ci/run.mts [--list] --base FULL_SHA or --all')
+if (!audit && (args.length !== 2 || args[0] !== '--base') || group !== undefined && !isGroup(group)) {
+  throw Error('Use node scripts/ci/run.mts [--list] [--group JOB] --base FULL_SHA or --all')
 }
 
 function select() {
@@ -45,36 +52,56 @@ function types(files: string[]) {
   }))
 }
 
-async function execute(selection: ReturnType<typeof select>) {
+type Stage = Parameters<typeof timed>[0]
+
+/** Everything that this selection starts, in its order. */
+function stages(selection: ReturnType<typeof select>) {
   const node = (...args: string[]) => execFileSync(process.execPath, args, { stdio: 'inherit' })
-  const { api, apiIndex, bash, checks, full, models, packages, tests } = selection
-  if (selection.unpacked.length) {
-    if (audit) throw Error('Delivery audit found unpackaged source')
-    console.warn('Awaiting packaging', selection.unpacked)
-  }
-  if (selection.wire) await timed('wire', () => checkWire(fetchWire, wireHome))
-  if (selection.types.length) await timed('types', () => types(selection.types))
-  if (bash.length) await timed('bash', () => {
+  const { api, apiIndex, bash, checks, full, models, packages, tests } = selection, work: [Stage, () => unknown][] = []
+  const add = (needed: unknown, stage: Stage, task: () => unknown) => { if (needed) work.push([stage, task]) }
+  add(selection.wire, 'wire', () => checkWire(fetchWire, wireHome))
+  add(selection.types.length, 'types', () => types(selection.types))
+  add(bash.length, 'bash', () => {
     for (const path of bash) execFileSync('bash', ['-n', '--', path], { stdio: 'inherit' })
   })
-  if (api.length || apiIndex) await timed('api', () => {
+  add(api.length || apiIndex, 'api', () => {
     const errors = api.flatMap(file => inspect(file, readFileSync(file, 'utf8')).errors)
     if (errors.length) throw Error(errors.join('\n'))
     if (apiIndex) node('scripts/api-docs.mts', '--check')
   })
-  await timed('repository', () => node('scripts/test-components.mts', '--checks', ...checks))
-  if (models.length) await timed('models', () => node('checks/verify-models.mjs', ...models))
-  if (selection.crates.length) await timed('crates', () => {
+  // Without a group this always runs, and an empty list fails.
+  add(checks.length || !group, 'repository', () => node('scripts/test-components.mts', '--checks', ...checks))
+  add(models.length, 'models', () => node('checks/verify-models.mjs', ...models))
+  add(selection.crates.length, 'crates', () => {
     for (const manifest of selection.crates) checkCrate(manifest)
   })
-  if (packages.length) await timed('packages', () => node('scripts/packages/check.mts', ...(full ? ['--all'] : packages)))
-  if (tests.length) await timed('components', () =>
-    node('scripts/test-components.mts', '--require-managers', ...(full ? [] : ['--selected', ...tests])))
+  add(packages.length, 'packages', () => node('scripts/packages/check.mts', ...(full ? ['--all'] : packages)))
+  // Only a run without groups gives complete timing evidence.
+  add(tests.length, 'components', () =>
+    node('scripts/test-components.mts', '--require-managers', ...(full && !group ? [] : ['--selected', ...tests])))
+  return work
 }
 
-if (list) console.log(JSON.stringify(select()))
-else await timed('verification', async () => {
+async function execute(selection: ReturnType<typeof select>) {
+  if (selection.unpacked.length) {
+    if (audit) throw Error('Delivery audit found unpackaged source')
+    console.warn('Awaiting packaging', selection.unpacked)
+  }
+  for (const [stage, task] of stages(selection)) await timed(stage, task)
+}
+
+if (list) {
+  // A focused run stays whole in the last job, and the jobs before it do nothing.
+  const selection = select(), part = !group || !selection.full && group === 'verify' ? selection : divide(selection, selection.full ? group : 'select')
+  console.log(JSON.stringify(group ? { ...part, stages: stages(part).map(([stage]) => stage) } : part))
+} else await timed('verification', async () => {
   const selection = await timed('selection', select)
   console.log(JSON.stringify(selection))
-  await execute(selection)
+  if (!group) return execute(selection)
+  if (!proof || !run) throw Error('Set AIUR_CI_RUN and AIUR_CI_RECEIPT')
+  if (selection.full) covers(selection, onDisk())
+  const at = { commit: execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' }).trim(), run }
+  const part = share(at, group, selection, JSON.parse(jobs || '{}'))
+  if (part) await execute(part)
+  writeFileSync(proof, 'receipt=' + receipt(at, group, selection) + '\nfull=' + !!selection.full + '\n')
 })

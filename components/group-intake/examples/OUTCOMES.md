@@ -27,17 +27,42 @@ If the ticket is already merged, it stays Done and `coverOutcome` files one link
 
 A later change of an open correction reaches the holder of the merged ticket and the worker of the correction. One person who has both hears once, also after a retry or a handover. Pass `tellOnce` of the tracker beside `tell`, from the same storage, because each decision reads the other notice in one transaction. If a host ends between the two, or nobody had the correction yet, the holder of now can hear of that change late, once. The notice names the correction, also for the holder of the merged ticket. Each of the two tickets has one duty, and it is done when its notice is saved. A finished duty never reaches a later holder. If the two tickets change hands between the notices, one notice can finish both, and the new holder of the merged ticket is not told. Whoever hands a ticket over must tell the next holder. `sent` means that the notice is saved, not that the worker received it or that a later holder knows. Pickup does not depend on a notice. It reads the current check and needs itself.
 
-All hosts on one storage need this version of Intake and the tracker, because an older one can repeat even a finished duty. Then hosts with and without `tellOnce` can take turns, and a finished duty stays finished, also if the correction is closed as a duplicate. `tell` of a changed correction gets the optional field `other`, so pass the whole message on. If the first notice was lost and a host drops `other`, one person can still hear twice.
+All hosts on one storage need this version of Intake and the tracker, because an older one can repeat even a finished duty. Then hosts with and without `tellOnce` can take turns, and a finished duty stays finished, also if the correction is closed as a duplicate. `tell` and `tellOnce` can get the optional fields `other` and `earlier`, so pass the whole message on. If the first notice was lost and a host drops `other`, one person can still hear twice.
 
 If a ticket is closed as a duplicate, `intakeTracker` names its saved changes under `inherited` of the surviving ticket. This needs a finished transfer. They never count as changes of the survivor. The next cover writes the change or the correction to the open survivor and tells its worker. If the survivor was merged first and does not show the request itself, it stays Done and gets one linked correction. Its worker checks the work and finishes that ticket, also if nothing is left to do. Later changes of this outcome go to that correction while it is open. If a lookup fails, a host cannot see the saved changes of the merged ticket, or the corrections lead back to a ticket that was passed, the step stays pending and nothing is written.
 
 On a merged ticket `covered` means that this request was saved there before it was finished. It does not say that the merged pull request meets the check. That is for the review.
 
-The worker of the survivor always hears, also of a first correction, and also if somebody else heard on the closed ticket. Intake tries not to tell a person again who heard before the close. Each message can name only one other notice, and the answer does not say who got it, so one notice too many is possible and none is missing: after a second close, after a lost first notice, or if the merged ticket or the survivor changed hands before the next cover. A handover of one ticket stays quiet once its notice is saved. A host that drops `other` repeats the notice after each close.
+With `tellOnce`, the worker of the survivor hears, also of a first correction, and also if somebody else heard on the closed ticket. Somebody who heard before the close does not hear again, also after several closes and handovers. For this a message names the other notices about the same change: one in `other` and the rest in `earlier`. Intake takes them from the changes that the closed tickets saved. It does not know who got them. The tracker looks that up and decides. A handover of one ticket stays quiet once its notice is saved.
+
+An older host or tracker that reads only `other` keeps working. It can repeat a notice after a second close, or if the merged ticket or the survivor changed hands. A host that drops both fields repeats the notice after each close.
 
 `inherited` is optional. With a tracker that leaves it out, one person can hear again after a close of an ordinary ticket, and a new worker on the survivor of a correction is not told if somebody heard of the change before.
 
-`not confirmed` needs your action. If a changed ticket is merged after that answer and before the next cover, the change counts as covered and nobody is told, also without any duplicate.
+A missing list means that the tracker does not know, and an empty one that there are no such changes. `intakeTracker` always gives the list. Without it, nobody can tell whether an interrupted change was saved on a closed duplicate, so its notice stays open until somebody has the ticket. For a correction somebody must have the merged ticket, too, so the answer can stay open although the notice for the worker is saved. `not confirmed` says only that a notice may be missing, never that one was not delivered.
+
+Without the list this is more careful than before. In 2,304 simulated ways with an interruption, a move, a merge or a new holder, 320 answer `not confirmed` more often, all with such a tracker read first. That is 560 answers that had no `notice` and 550 that said `sent`, and all 550 are about corrections. With the list no answer changed, and no way saved more changes or notices.
+
+Read these apart:
+
+- **Applied** · `covered` says that the change is saved on the ticket. It says nothing about a notice.
+- **Saved** · `notice: 'sent'` says that the notice is saved for somebody, now or earlier.
+- **Received** · Nothing here shows that a person got or read it.
+- **Open** · `notice: 'not confirmed'` says that a notice may be missing. It does not say that one was lost, or that anybody had the ticket.
+- **No `notice`** · There was nothing to tell, or nobody has the ticket now. No open notice is known.
+
+Cover again after `not confirmed`. The same notice goes to the holder of now, also if the ticket is merged, and a saved one is not repeated. If nobody has the ticket, the answer stays, and a person has to look. A new request without a worker has no open notice and stays quiet.
+
+The tracker must also answer `owner` for a finished ticket, with null if nobody has it. If that read fails, the step waits with `outcome unknown`, because a finished ticket does not settle a notice that may be missing. Nobody is guessed, other steps go on, and the next cover that can read it continues.
+
+The answer is sometimes more careful than it had to be, because the records do not say who had the ticket before. It stays `not confirmed` although nobody was missed in these cases:
+
+- A host ended after the change was saved and before its answer, and nobody had the ticket.
+- The tracker leaves out `inherited`, and a host ended before the change was saved. Nobody has the ticket now, or nobody has the merged ticket of a correction.
+- The notice was saved, but the last answer about it was lost, also for a repeat. Then its holder left.
+- Nobody had the merged ticket of a correction, and a lost notice for the worker of the correction was sent again.
+
+It ends when everybody who must hear has a notice, or with the next change. A direct caller of `submitIntake` has no such memory and must keep an earlier `not confirmed` itself.
 
 Without `tellOnce` the worker of the correction is not told, and the step shows `notice: 'not confirmed'`. Tell them yourself. A lost change stays under `unsettled` until a look finds it on its open ticket, also if only the check changed. If the ticket was merged before that look, the change stays there even if it was written. A person has to look.
 
@@ -112,6 +137,25 @@ node "$host" settings.json ben list
 Ben continues Ann's work and never sees the message. Exit status 3 means that the caller must not go on.
 
 A right in the settings counts only with its exact value: a known `access`, `true` for `wording` and `release`, and a whole number above 0 for `grant`. Without a grant, a login can read tickets and write none. An open host keeps the grant that it was opened with, so open it again after a new grant.
+
+### Cover open outcomes again
+
+Nothing calls `coverOutcome` again by itself. [later-cover.mts](later-cover.mts) makes one pass over the saved outcomes that are still open and covers at most as many as you say. It uses the login and grant of the caller, like `cover`.
+
+```bash
+node "${host%outcomes.mts}later-cover.mts" settings.json ben 5          # at most 5, from the newest to the oldest
+node "${host%outcomes.mts}later-cover.mts" settings.json ben 5 O7       # go on with the ones older than O7
+node "${host%outcomes.mts}later-cover.mts" settings.json ben 5 - chat-1 # also the withdrawn outcomes of this message
+```
+
+- **You decide when.** There is no timer, queue or retry rule. One pass ends after its limit.
+- **Keep `last` and pass it on.** It is the last outcome that was covered. New ones are newer, so they wait for the next round and skip nobody. After the oldest one the pass starts again with the newest. Nothing saves the name for you. If it is lost, the round starts again and no second notice is saved, but old outcomes can wait forever if it is lost in every round. `resumed: false` says that no name was given or that it was not found.
+- **`endOfRound` and `open` are two answers.** The first one says only that the pass reached the end of its list. `open` is what is still open in the records, with the reason and the next human action. For an outcome that this pass did not cover it is the last saved answer.
+- **Withdrawn outcomes count only if you name their message**, also if `open` is empty. `noOutcomes` lists named messages without a saved outcome, for example after a typing error. If an old request is still unsettled, look in the tracker for its ticket. If there is one, its owner decides. If there is none, there is nothing to stop, and the entry stays.
+- **It never makes the first cover of a version.** Such an outcome is left out with `no cover of this version is saved`. This does not say that nobody tried. A new version also waits, even if the notice of the version before is still open. Before its release it is left out, too, so nobody looks for its old requests until the first cover. `open` still shows them. A cover that was begun goes on, and that can make its first ticket.
+- **It settles no dispute and proves no delivery.** If nobody has the ticket, a notice can stay `not confirmed` in every pass.
+
+Exit status 3 means that the login has no access or the limit is wrong. The place in the round is then the same as before, or after the last one that was covered. Status 0 means that the pass ran, not that everything is done.
 
 ## What the host must do
 

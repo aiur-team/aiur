@@ -190,6 +190,78 @@ test('no access, another project, a foreign snapshot and an outage give no numbe
   for (const broken of [closed, new DatabaseSync(':memory:')]) assert.equal(shown(broken, snapshot), 'unavailable')
 })
 
+const now = (db: DatabaseSync, more: Partial<typeof owner> = {}) => usage.currentAttempt({ ...owner, ...more }, { db, permits })
+
+test('the current read sees a correction of an earlier attempt, also inside the write transaction of the caller', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-')), path = join(dir, 'usage.db'), open: DatabaseSync[] = [], second = { attempt: 'a2' }
+  t.after(() => { for (const db of open) db.close(); rmSync(dir, { recursive: true, force: true }) })
+  const connect = () => { const db = new DatabaseSync(path, { timeout: 0 }); open.push(db); return db }
+  const host = connect(), meter = connect()
+  host.exec('CREATE TABLE decisions (actual TEXT) STRICT')
+  const own = save(meter, counter(2), counter(5, { event: 2, ...second }))
+  assert.deepEqual(now(host, second), usage.attempt({ usageRef: own.usageRef! }, { db: host, permits }))
+  assert.equal(shown(host, own.snapshot, second), '3')
+  // The first attempt used one unit less than reported. The second attempt gets no row of its own.
+  const corrected = save(meter, counter(1, { version: 2 }))
+
+  host.exec('BEGIN IMMEDIATE')
+  const inside = now(host, second)
+  assert.ok(typeof inside === 'object' && inside.complete)
+  assert.deepEqual([inside.actual, inside.snapshot], ['4', corrected.snapshot])
+  // The last row of the attempt itself is its old receipt, and that misses the correction.
+  assert.equal(host.prepare("SELECT max(position) AS last FROM measurements WHERE attempt='a2'").get()!.last, 2)
+  assert.equal(shown(host, own.snapshot, second), '3')
+  // The transaction is still the caller's. Nothing can be saved before its decision, and it can undo that.
+  assert.equal(applyMeasurement(counter(9, { event: 3 }), meter), 'unavailable')
+  host.prepare('INSERT INTO decisions VALUES (?)').run(inside.actual)
+  assert.equal(host.isTransaction, true)
+  host.exec('ROLLBACK')
+  assert.equal(host.prepare('SELECT count(*) AS n FROM decisions').get()!.n, 0)
+
+  for (const db of open.splice(0)) db.close()
+  const later = connect()
+  assert.deepEqual([now(later, second), usage.attempt({ usageRef: inside.usageRef }, { db: later, permits })], [inside, inside])
+})
+
+test('a repeat leaves the current reference alone, and any other row moves it without changing the amount', t => {
+  const db = memory(t), seven = row('s1', 7)
+  const first = save(db, seven)
+  // Like a ledger from before the assignments.
+  db.exec('DROP TABLE assignments')
+  const before = now(db)
+  assert.deepEqual(before, { ...owner, snapshot: first.snapshot, usageRef: first.usageRef, actual: '7', complete: true })
+  save(db, seven, seven)
+  assert.deepEqual(now(db), before)
+  const other = { project: 'garden', provider: 'p1', run: 'r1', attempt: 'a9', ticket: 'T', model: null, version: 1 }
+  for (const add of [() => assignAttempt(other, db), () => save(db, row('s9', 1, { attempt: 'a9' }))]) {
+    const old = now(db), saved = add(), moved = now(db)
+    assert.ok(typeof saved === 'object' && typeof old === 'object' && old.complete && typeof moved === 'object' && moved.complete)
+    assert.deepEqual([moved.actual, moved.snapshot], ['7', saved.snapshot])
+    assert.notEqual(moved.usageRef, old.usageRef)
+    assert.deepEqual(usage.attempt({ usageRef: old.usageRef }, { db, permits }), old)
+  }
+})
+
+test('the current read has the gaps and refusals of a read at a snapshot', t => {
+  const db = memory(t), { snapshot } = save(db, row('s1', 7))
+  for (const more of [{ provider: 'p2' }, { account: 'Q' }, { attempt: 'a9' }, { unit: 'output tokens' }, { run: ' ' }]) assert.equal(now(db, more), 'unavailable')
+  assert.equal(now(db, { project: 'yard' }), 'forbidden')
+  assert.equal(usage.currentAttempt(owner, { db: { prepare: () => assert.fail('read') } as unknown as DatabaseSync, permits: () => false }), 'forbidden')
+  save(db, row(undefined, 1))
+  assert.deepEqual([now(db), shown(db, snapshot)], [{ complete: false, gaps: ['unnamed stream'] }, '7'])
+  const closed = new DatabaseSync(':memory:')
+  closed.close()
+  for (const broken of [closed, memory(t)]) assert.equal(now(broken), 'unavailable')
+  // A host can keep its grant in a private field.
+  class Reader {
+    #project = 'garden'
+    db = memory(t)
+    permits(project: string) { return project === this.#project }
+  }
+  const reader = new Reader(), saved = save(reader.db, row('s1', 7))
+  for (const result of [usage.currentAttempt(owner, reader), usage.attempt({ ...owner, snapshot: saved.snapshot }, reader)]) assert.ok(typeof result === 'object' && result.complete)
+})
+
 test('a record without a usable identity is refused and not stored', t => {
   const db = memory(t)
   const wrong: object[] = [{ project: '' }, { provider: ' ' }, { run: undefined }, { attempt: '\uD800' }, { unit: 5 }, { account: '' }, { stream: '' }, { kind: 'total' },

@@ -1,4 +1,4 @@
-type Source = 'requests' | 'incidents' | 'revisions' | 'changes'
+type Source = 'requests' | 'incidents' | 'revisions' | 'changes' | 'publications' | 'attempts'
 type Query = {
   projects: readonly string[], sources: readonly Source[], nowMs: number, limit: number
   order?: 'oldest-first' | 'blocking-first'
@@ -23,7 +23,7 @@ type Row = { link: CaseLink, ageMs: number | null }
 type Gap = { kind: 'source', project: string, source: Source } | { kind: 'conflict', link: CaseLink } | { kind: 'more' }
 
 const text = (value: unknown) => typeof value === 'string' && value.trim() !== '' && value.isWellFormed()
-const direct = (source: unknown) => source === 'revisions' || source === 'changes'
+const direct = (source: unknown) => source === 'revisions' || source === 'changes' || source === 'publications' || source === 'attempts'
 const known = (source: unknown) => source === 'requests' || source === 'incidents' || direct(source)
 const objectKey = ({ project, source, object }: CaseLink) => JSON.stringify([project, source, object])
 
@@ -51,7 +51,8 @@ function read(project: string, reader: Readers[Source]) {
  * A verified closure or newer revision can still dispute a forwarded item or its original.
  * @param query - Requested projects and sources, current epoch milliseconds and a positive row limit.
  * @param readers - Trusted adapters check the caller on each read, including forwarded origins.
- * Revision work and changed answers each need their own current read and cannot be forwarded.
+ * Revision work, changed answers, publications and attempts each need their own current read and cannot be forwarded.
+ * Bind one reader to each project. Otherwise a project can look clear without a gap, or show another one's cases.
  * Each requested project and source pair is read once. A forbidden pair contributes no data or gap.
  * @returns Denied for invalid, empty or entirely forbidden scope. Missing pages, disputed revisions
  * and a page cut leave gaps. An open revision stays visible when contradicted or older than another

@@ -168,6 +168,10 @@ function countStream(rows: readonly Row[], mine: (row: Row) => boolean, gaps: Se
   return { used, found }
 }
 
+function lastSnapshot(db: DatabaseSync) {
+  return prepare(db, 'SELECT id FROM usage_ledger').get()!.id + '/' + lastPosition(db)
+}
+
 /** Find a saved position of this ledger. Another ledger can have the same numbers. */
 function positionOf(snapshot: string, db: DatabaseSync) {
   const ledger = prepare(db, 'SELECT id FROM usage_ledger').get()
@@ -179,13 +183,30 @@ function positionOf(snapshot: string, db: DatabaseSync) {
  * Read what one attempt used in one unit, up to the snapshot of a receipt. It needs no ticket.
  * @returns The exact amount as a decimal string, or the gaps that prevent it. A missing record is `unavailable` and never zero.
  */
-function attempt(query: Scope | { usageRef: string }, { db, permits }: Ledger) {
+function attempt(query: Scope | { usageRef: string }, ledger: Ledger) {
+  return readAttempt(() => 'usageRef' in query ? JSON.parse(query.usageRef) : fields.map(field => query[field]), ledger)
+}
+
+/**
+ * Read what one attempt used in one unit at the last row of the whole ledger. A correction of another attempt can change this amount
+ * without a new row for this one. It also works inside a transaction of the caller and leaves it open. Take the write lock first
+ * (`BEGIN IMMEDIATE`), so that nothing is saved between this read and the decision.
+ *
+ * Any new measurement or assignment moves the reference on, also when the amount stays the same.
+ * This sees saved rows only. The host must know that the attempt stopped and that all its measurements arrived.
+ * @returns The same answers as `attempt`. The `usageRef` gives this result again later.
+ */
+function currentAttempt(scope: Omit<Scope, 'snapshot'>, ledger: Ledger) {
+  return readAttempt(() => fields.map(field => field === 'snapshot' ? 'current' : scope[field]), ledger, true)
+}
+
+function readAttempt(identity: () => unknown, ledger: Ledger, current = false) {
   try {
-    const parts: unknown = 'usageRef' in query ? JSON.parse(query.usageRef) : fields.map(field => query[field])
+    const parts = identity()
     if (!Array.isArray(parts) || parts.length !== fields.length || !parts.every(text)) return 'unavailable'
-    const [project, provider, run, name, account, unit, snapshot] = parts
-    if (permits(project, 'usage:read') !== true) return 'forbidden'
-    const position = positionOf(snapshot, db)
+    const [project, provider, run, name, account, unit, asked] = parts
+    if (ledger.permits(project, 'usage:read') !== true) return 'forbidden'
+    const { db } = ledger, snapshot = current ? lastSnapshot(db) : asked, position = positionOf(snapshot, db)
     if (position === undefined) return 'unavailable'
 
     const touched = prepare(db, `SELECT DISTINCT account, stream FROM measurements WHERE attempt=? AND run=? AND project=? AND provider=? AND unit=?
@@ -313,5 +334,5 @@ function ticketCosts(query: TicketQuery, ledger: Ledger, find: FindRates) {
   }
 }
 
-/** Read-only usage queries scoped to an attempt or a ticket and a ledger snapshot. */
-export const usage = { attempt, ticketCosts }
+/** Read-only usage queries scoped to an attempt or a ticket and a ledger snapshot. Only `currentAttempt` finds the snapshot itself. */
+export const usage = { attempt, currentAttempt, ticketCosts }

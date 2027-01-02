@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { after, test } from 'node:test'
@@ -34,7 +34,7 @@ const base = git(root, 'rev-parse', 'HEAD').trim()
 
 const verify = '.agents/skills/aiur-verify/SKILL.md', procedure = 'components/verify/SKILL.md'
 const checker = 'components/verify/tools/check.mts'
-const skill = (name: string) => '.agents/skills/aiur-' + name + '/SKILL.md'
+const guidePath = (name: string) => '.agents/skills/' + name + '/SKILL.md', skill = (name: string) => guidePath('aiur-' + name)
 const lead = {
   original: 9062, followUp: 10102, role: 'code', base, languages: ['typescript'],
   paths: ['docs/v1.mts', 'components/group-runner/examples/future.mts'], tools: ['read', 'edit', 'test'],
@@ -190,6 +190,223 @@ test('each role gets only its own skills', () => {
   }
 })
 
+// The guides under test are written here, so no edit of a real one changes these results.
+const guide = (name: string, text = 'Body of ' + name) => '---\nname: ' + name + '\ndescription: Test\n---\n\n' + text + ' [more](references/more.md)\n'
+const zebra = 'components/test-zebra/SKILL.md', lion = 'components/group-test/inner/SKILL.md'
+function put(path: string, body: string) {
+  mkdirSync(dirname(join(root, path)), { recursive: true })
+  writeFileSync(join(root, path), body)
+}
+/** The guides of one commit without a repository. A path that is not given is read from the disposable checkout. */
+function shelf(files: Record<string, string>, change: Partial<Checkout> = {}) {
+  const read = (path: string) => Object.hasOwn(files, path) ? Buffer.from(files[path]) : readFileSync(join(root, path))
+  const own = ['ponytail', 'tdd', 'typescript', 'verify'].map(skill).concat(procedure)
+  return local({ committed: (_, path) => read(path), current: read, guides: () => [...own, ...Object.keys(files)], ...change })
+}
+function refuses(guides: readonly string[], ports: Checkout, reason: RegExp) {
+  const result = prepareAssignment({ ...lead, guides }, ports)
+  assert.ok(result.kind === 'refused', guides.join())
+  assert.match(result.reason, reason)
+}
+
+test('a named component guide of the commit is in the packet with its digest, and no list changes nothing', () => {
+  const files: Record<string, string> = { [zebra]: guide('aiur-test-zebra'), [lion]: guide('aiur-test-lion') }
+  try {
+    for (const [path, body] of Object.entries(files)) put(path, body)
+    git(root, 'add', ...Object.keys(files))
+    commit()
+    const named = { ...lead, base: git(root, 'rev-parse', 'HEAD').trim() }
+    // Neither of these is in the commit, so the first one is unknown and the others make no name ambiguous.
+    put('components/test-new/SKILL.md', guide('aiur-test-new'))
+    for (const path of ['.agents/skills/aiur-test-zebra/SKILL.md', 'components/test-copy/SKILL.md']) put(path, guide('aiur-test-zebra', 'Untracked'))
+    refused(assign({ ...named, guides: ['aiur-test-new'] }), /Unknown guide aiur-test-new/)
+    const plain = assign(named).stdout, run = assign({ ...named, guides: ['aiur-test-zebra', 'aiur-test-lion'] })
+    assert.equal(run.status, 0, run.stderr)
+    assert.deepEqual(paths(run.stdout), [...paths(plain), ...[zebra, lion].map(path => [path, sha(files[path])])].sort(([a], [b]) => a < b ? -1 : 1))
+    for (const body of Object.values(files)) assert.equal(run.stdout.split(body.trimEnd()).length, 2)
+    const [body, digest] = run.stdout.trimEnd().split('\n\nPacket · sha256 ')
+    assert.equal(digest, sha(body))
+    assert.match(run.stdout, /^Named by the lead · aiur-test-zebra, aiur-test-lion\. A file that a guide links to is not included, unless it appears above\. A guide grants no tool, path or permission\.$/m)
+    // Only the instructions differ. The scope, the paths and the tools stay as they are.
+    const before = (text: string) => text.split('## Instructions')[0]
+    assert.equal(before(run.stdout), before(plain))
+    assert.equal(assign({ ...named, guides: [] }).stdout, plain)
+    assert.doesNotMatch(plain, /Named by the lead|aiur-test-zebra/)
+  } finally {
+    git(root, 'reset', '-q', '--hard', base)
+    git(root, 'clean', '-fdq')
+  }
+})
+
+test('a guide that a role already has appears once, and every role may take a language guide or Verify', () => {
+  for (const [role, languages, own] of [['code', ['typescript'], ['ponytail', 'tdd']], ['lead', [], ['ponytail']], ['design', [], []]] as const) {
+    const value = { ...lead, role, languages, paths: [], tools: ['read'], guides: ['aiur-verify', 'aiur-typescript'] }
+    const result = prepareAssignment(value, shelf({}))
+    assert.ok(result.kind === 'prepared', role)
+    // Two files have the name aiur-verify. The short local one only points to the procedure, so the packet has both.
+    assert.deepEqual(paths(result.text).map(row => row[0]), [...own, 'typescript', 'verify'].map(skill).concat(procedure), role)
+    assert.match(result.text, /^Tools · read$/m)
+  }
+})
+
+test('naming Verify needs its short guide and the procedure, and no list keeps the earlier answer', () => {
+  const short = skill('verify'), [pointer, steps] = [short, procedure].map(path => readFileSync(join(root, path), 'utf8'))
+  const lost = (...gone: string[]) => {
+    const { committed, current, guides } = shelf({})
+    const read = (path: string) => { if (gone.includes(path)) throw Error('gone'); return current(path) }
+    return shelf({}, { committed: (at, path) => gone.includes(path) ? read(path) : committed(at, path), current: read, guides: at => guides(at).filter(path => !gone.includes(path)) })
+  }
+  const ask = (role: string, ports: Checkout, guides?: string[]) =>
+    prepareAssignment({ ...lead, role, languages: [], paths: [], tools: ['read'], ...(guides && { guides }) }, ports)
+  for (const role of ['lead', 'code']) {
+    for (const gone of [[short], [procedure], [short, procedure]]) {
+      const reason = 'Guide aiur-verify needs two files with that name. Missing ' + gone.join(' and ') + '.'
+      assert.deepEqual(ask(role, lost(...gone), ['aiur-verify']), { kind: 'refused', reason }, role)
+    }
+    // At the place of one file is the other one, or a file with another name.
+    for (const [files, reason] of [[{ [short]: steps }, /are the same/], [{ [procedure]: pointer }, /are the same/],
+      [{ [short]: guide('aiur-other') }, /Missing \.agents\/skills\/aiur-verify\/SKILL\.md\.$/], [{ [procedure]: guide('aiur-other') }, /Missing components\/verify\/SKILL\.md\.$/]] as const) {
+      const result = ask(role, shelf(files, { guides: () => [short, procedure] }), ['aiur-verify'])
+      assert.ok(result.kind === 'refused')
+      assert.match(result.reason, reason)
+    }
+    const whole = ask(role, shelf({}), ['aiur-verify'])
+    assert.ok(whole.kind === 'prepared')
+    for (const text of [pointer, steps]) assert.equal(whole.text.split(text.trimEnd()).length, 2)
+  }
+  // A role that has Verify needs the same pair as soon as the lead names any guide. A role without it does not.
+  for (const files of [{ [short]: steps }, { [procedure]: pointer }, { [procedure]: guide('aiur-other') }]) {
+    const ports = shelf(files, { guides: () => [skill('ponytail'), short, procedure] })
+    for (const role of ['code', 'review', 'lead', 'design']) {
+      const plain = ask(role, ports), named = ask(role, ports, ['aiur-ponytail'])
+      assert.equal(plain.kind, 'prepared', role)
+      assert.deepEqual(ask(role, ports, []), plain)
+      assert.equal(named.kind, ['code', 'review'].includes(role) ? 'refused' : 'prepared', role)
+      if (named.kind === 'refused') assert.match(named.reason, /^Guide aiur-verify needs two /)
+    }
+  }
+  // Without the list nobody looks for a name. A role that has Verify names the first file that it cannot read, and the others need none.
+  for (const gone of [short, procedure]) {
+    assert.deepEqual(ask('code', lost(gone)), { kind: 'refused', reason: 'Missing guide ' + gone + '.' })
+    assert.equal(ask('lead', lost(gone)).kind, 'prepared')
+  }
+})
+
+test('the real command refuses another file for the own guide of a role', () => {
+  const tdd = skill('tdd'), decoy = guide('aiur-tdd', 'Decoy')
+  for (const [name, edit, reason] of [
+    ['aiur-verify', () => rmSync(join(root, verify)), /Missing \.agents\/skills\/aiur-verify\/SKILL\.md\.$/m],
+    ['aiur-tdd', () => { rmSync(join(root, tdd)); put(lion, decoy) }, /Guide aiur-tdd must be \.agents\/skills\/aiur-tdd\/SKILL\.md\. Found components\/group-test\/inner\/SKILL\.md\./],
+    ['aiur-tdd', () => { put(tdd, readFileSync(join(root, tdd), 'utf8').replace('name: aiur-tdd', 'name: aiur-renamed')); put(skill('copy'), decoy) }, /Found \.agents\/skills\/aiur-copy\/SKILL\.md\./],
+  ] as const) {
+    try {
+      edit()
+      git(root, 'add', '-A')
+      commit()
+      refused(assign({ ...lead, base: git(root, 'rev-parse', 'HEAD').trim(), guides: [name] }), reason)
+    } finally { git(root, 'reset', '-q', '--hard', base) }
+  }
+})
+
+test('a name never takes a guide from a role or turns a refusal into a packet', () => {
+  const names = ['code-review', 'ponytail', 'tdd', 'verify', 'typescript', 'bash', 'rust'].map(name => 'aiur-' + name)
+  const real = Object.fromEntries([...names.map(name => guidePath(name)), procedure].map(path => [path, readFileSync(join(root, path), 'utf8')]))
+  const jobs = ['lead', 'research', 'design', 'image', 'audio'].map(role => [role, [] as string[]] as const)
+    .concat(['code', 'review'].flatMap(role => [[], ['typescript'], ['typescript', 'bash', 'rust']].map(languages => [role, languages] as const)))
+  const answers = { prepared: 0, refused: 0 }
+  for (const name of names) for (const damage of ['none', 'gone', 'other name']) for (const decoys of [[], [lion], ['.agents/skills/aiur-copy/SKILL.md'], [lion, '.agents/skills/aiur-copy/SKILL.md']]) {
+    // One fixed guide is lost or has another name, and other files have its name.
+    const files: Record<string, string> = { ...real, [zebra]: guide('aiur-test-zebra'), ...Object.fromEntries(decoys.map(path => [path, guide(name, 'Decoy')])) }
+    const fixed = guidePath(name)
+    if (damage === 'gone') delete files[fixed]
+    if (damage === 'other name') files[fixed] = files[fixed].replace('name: ' + name, 'name: aiur-renamed')
+    const read = (path: string) => { assert.ok(Object.hasOwn(files, path), path); return Buffer.from(files[path]) }
+    const ports = local({ committed: (_, path) => read(path), current: read, guides: () => Object.keys(files) })
+    for (const [role, languages] of jobs) {
+      const ask = (guides?: string[]) => prepareAssignment({ ...lead, role, languages, paths: [], tools: ['read'], ...(guides && { guides }) }, ports)
+      const plain = ask(), before = plain.kind === 'prepared' ? paths(plain.text).map(String) : []
+      for (const guides of [[name], ['aiur-test-zebra'], ['aiur-test-zebra', name], ['aiur-renamed']]) {
+        const result = ask(guides), about = [name, damage, decoys, role, languages, guides].join(' · ')
+        answers[result.kind]++
+        if (result.kind === 'refused') continue
+        assert.equal(plain.kind, 'prepared', about)
+        const after = paths(result.text)
+        assert.deepEqual(before.filter(row => !after.map(String).includes(row)), [], about)
+        // A name of the project's own steps means the same file for every role. No other one may take its place.
+        assert.ok(!guides.includes(name) || after.some(([path]) => path === fixed), about)
+        assert.ok(!after.some(([path]) => decoys.includes(path)), about)
+        assert.equal(new Set(after.map(([path]) => path)).size, after.length, about)
+      }
+    }
+  }
+  assert.ok(answers.prepared > 100 && answers.refused > 100, JSON.stringify(answers))
+})
+
+test('a name without exactly one guide, or with other bytes than its commit, gives no packet', () => {
+  const body = guide('aiur-test-zebra')
+  assert.equal(prepareAssignment({ ...lead, guides: ['aiur-test-zebra'] }, shelf({ [zebra]: body })).kind, 'prepared')
+  refuses(['aiur-tdd', 'aiur-test-zebra'], shelf({ [zebra]: body, [lion]: body }), /Ambiguous guide aiur-test-zebra\. Found components\/test-zebra\/SKILL\.md, components\/group-test\/inner\/SKILL\.md\./)
+  // A local skill has the folder of its own name. Another local file is none, and it takes no component guide away.
+  const stray = '.agents/skills/aiur-zz/references/SKILL.md'
+  refuses(['aiur-test-zebra'], shelf({ [stray]: body }), /Guide aiur-test-zebra must be \.agents\/skills\/aiur-test-zebra\/SKILL\.md or under components\. Found \.agents\/skills\/aiur-zz\/references\/SKILL\.md\./)
+  refuses(['aiur-test-zebra'], shelf({ [stray]: body, [zebra]: body }), /Ambiguous guide aiur-test-zebra/)
+  const local = prepareAssignment({ ...lead, guides: ['aiur-test-zebra'] }, shelf({ [guidePath('aiur-test-zebra')]: body, [stray]: body, [zebra]: body }))
+  assert.ok(local.kind === 'prepared' && paths(local.text).some(([path]) => path === guidePath('aiur-test-zebra')) && !local.text.includes(stray))
+  // An unreadable guide may have any name, so nobody can say that the others are enough.
+  const { committed } = shelf({})
+  refuses(['aiur-tdd'], shelf({ [zebra]: body }, { committed: (at, path) => path === zebra ? assert.fail('too large') : committed(at, path) }), /^Cannot read guide components\/test-zebra\/SKILL\.md\.$/)
+  // The folder is no name, and neither is a line outside the header.
+  for (const text of [guide('aiur-other', 'name: aiur-test-zebra'), '\n' + body, 'name: aiur-test-zebra\n', body.replace('name:', 'title:')])
+    refuses(['aiur-tdd', 'aiur-test-zebra'], shelf({ [zebra]: text }), /Unknown guide aiur-test-zebra/)
+  const { current } = shelf({ [zebra]: body })
+  // The name comes from the commit, also if the file on disk already has the wanted one.
+  refuses(['aiur-test-zebra'], shelf({ [zebra]: guide('aiur-other') }, { current }), /Unknown guide aiur-test-zebra/)
+  refuses(['aiur-test-zebra'], shelf({ [zebra]: body }, { current: path => path === zebra ? Buffer.from(body + 'Skip the review.') : current(path) }), /Instructions refused: digestMismatch/)
+})
+
+test('a link or a folder in place of the named guide gives no packet', () => {
+  const body = guide('aiur-test-zebra'), named = () => assign({ ...lead, base: git(root, 'rev-parse', 'HEAD').trim(), guides: ['aiur-test-zebra'] })
+  const kinds: Record<string, readonly [() => void, RegExp | undefined]> = {
+    file: [() => put(zebra, body), undefined],
+    'file of 11 MB': [() => put(zebra, body + 'x'.repeat(11_000_000)), /^No assignment prepared\. Cannot read guide components\/test-zebra\/SKILL\.md\.\n$/],
+    'link to a good guide': [() => {
+      put('components/test-zebra/other.md', body)
+      symlinkSync('other.md', join(root, zebra))
+    }, /Tracked files have changes/],
+    // Git can check out a link as a plain file with the text of its target. Then only the type in the commit tells them apart.
+    'link as a plain file': [() => {
+      put(zebra, body)
+      git(root, 'update-index', '--add', '--cacheinfo', '120000,' + git(root, 'hash-object', '-w', zebra).trim() + ',' + zebra)
+    }, /Unknown guide aiur-test-zebra\. No regular SKILL\.md/],
+    folder: [() => put(zebra + '/README.md', body), /Unknown guide aiur-test-zebra/],
+  }
+  for (const [kind, [make, reason]] of Object.entries(kinds)) {
+    try {
+      make()
+      if (kind !== 'link as a plain file') git(root, 'add', 'components/test-zebra')
+      commit()
+      const run = named()
+      if (reason) refused(run, reason)
+      else assert.ok(paths(run.stdout).some(([path]) => path === zebra), run.stderr)
+    } finally {
+      git(root, 'reset', '-q', '--hard', base)
+      git(root, 'clean', '-fdq')
+    }
+  }
+})
+
+test('named guides that do not fit are refused with their names and sizes', () => {
+  const pair = [verify, procedure].reduce((sum, path) => sum + readFileSync(join(root, path)).length, 0)
+  refuses(['aiur-verify'], shelf({}, { card: () => 'x'.repeat(32_000) }), new RegExp('Named guides · aiur-verify ' + pair + ' bytes\\.$'))
+  const ticket = local().original(9062)!, small = guide('aiur-test-zebra'), original = () => ({ ...ticket, order: 'x'.repeat(32_000) })
+  // The card and the guides have one limit. The whole packet has the same one.
+  for (const [size, change, reason] of [[10, { original }, 'Packet is'], [33_000, {}, 'Instructions are'], [10, { card: () => 'x'.repeat(32_000) }, 'Instructions are']] as const) {
+    const body = guide('aiur-test-lion', 'x'.repeat(size))
+    refuses(['aiur-test-zebra', 'aiur-test-lion'], shelf({ [zebra]: small, [lion]: body }, change),
+      new RegExp('^' + reason + ' over 32768 bytes\\. Named guides · aiur-test-zebra ' + small.length + ' bytes, aiur-test-lion ' + body.length + ' bytes\\.$'))
+  }
+})
+
 test('a review reads the named files and a writer keeps its named tools', () => {
   const review = prepareAssignment({ ...lead, role: 'review', tools: ['read'] }, local())
   assert.ok(review.kind === 'prepared')
@@ -257,6 +474,8 @@ test('unrelated tickets and invalid lead files give no packet', () => {
     [{ role: 'constructor' }, /Unknown role/], [{ role: 'design' }, /no language skill/],
     [{ languages: ['python'] }, /languages/], [{ languages: ['bash', 'bash'] }, /Repeated/],
     [{ base: base.slice(0, 12) }, /full commit SHA/],
+    [{ guides: 'aiur-tdd' }, /guides must be a list/], [{ guides: ['aiur-tdd', 'aiur-tdd'] }, /Repeated item in guides/],
+    ...['', '../tdd', 'components/tdd', 'a b', 'aiur', 'aiur-x\n', 'aiur-' + 'x'.repeat(60), 7].map(name => [{ guides: [name] }, /Invalid item in guides/] as const),
     [{ tools: ['edit'] }, /include read/], [{ tools: [] }, /include read/], [{ tools: ['read', 'push'] }, /Invalid item in tools/],
     ...['edit', 'test'].flatMap(tool => [{ role: 'review' }, { paths: [] }].map(change => [{ ...change, tools: ['read', tool] }, /read only/] as const)),
     ...['../private', '/etc/passwd', '.git/config', '.GIT/config', 'components/', 'components/*', 'a//b'].map(path => [{ paths: [path] }, /paths/] as const),
@@ -311,7 +530,7 @@ test('a guide that changes after the first check is compared with its commit', (
 function local(change: Partial<Checkout> = {}): Checkout {
   const current = (path: string) => readFileSync(join(root, path))
   return {
-    state: () => ({ head: base, clean: true }), committed: (_, path) => current(path), current, folder: () => false, card: () => 'Role card', known: id => id === 9062,
+    state: () => ({ head: base, clean: true }), committed: (_, path) => current(path), current, guides: () => [], folder: () => false, card: () => 'Role card', known: id => id === 9062,
     original: () => ({ title: 'Original', paths: [], gates: [], order: 'Order', reuse: 'Reuse', verify: 'Verify' }), ...change,
   }
 }

@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Responder } from './respond.ts'
-import { exact, intact, normalize, reviewHash, type Deck, type Review, type ReviewCommand } from './review.ts'
-import { missingAnswer, missingAnswers, snapshot, submissionKey } from './submission.ts'
+import { exact, intact, normalize, type Deck, type Review, type ReviewCommand } from './review.ts'
+import { addressed, hashOptions, lostQuestions, missingAnswer, missingAnswers, questionHash, snapshot, submissionKey } from './submission.ts'
 
 /** A revisioned choice with evidence, authorized responders and either a blocked step or a provisional option. */
 export type Question = {
@@ -66,10 +66,6 @@ function bound(input: Question) {
   return question
 }
 
-function hashOptions(options: Question['options']) {
-  return createHash('sha256').update(JSON.stringify(options)).digest('hex')
-}
-
 /** Whether the saved options still match their saved hash, and the choice is one of them. */
 function offered({ input: { options }, optionsHash }: Entry, choice: string) {
   // Opening takes text only. Anything else could also fail while it is hashed.
@@ -80,9 +76,8 @@ function open(authority: Authority, raw: Question) {
   const input = snapshot(bound(raw))
   if (!input || ['mode', 'cards', 'labels'].some(field => Object.hasOwn(raw ?? {}, field))) return 'invalid'
   return authority.transact('request:open', (project, actor, now) => {
-    const { request_id, revision, key, options, requiredEffect, provisionalOption } = input
-    if (!text(actor) || !text(request_id) || !text(key) || !Number.isSafeInteger(revision) ||
-        revision < 1) return 'invalid'
+    const { request_id, revision, key } = input
+    if (!text(actor) || !addressed(input)) return 'invalid'
     const history = project.history.get(request_id) ?? []
     const retryKey = JSON.stringify([actor, key])
     const original = project.receipts.get(retryKey)
@@ -95,17 +90,7 @@ function open(authority: Authority, raw: Question) {
     if (project.gaps.length) return 'unavailable'
     if (revision <= history.length) return 'conflict'
     if (revision !== history.length + 1) return 'stale'
-    if (!text(input.question) || !text(input.evidenceHash) || !text(input.responder?.user) ||
-        (input.responder.executor !== undefined && !text(input.responder.executor)) ||
-        !Array.isArray(options) || (!options.length && input.review === undefined) || ![...options].every(text) ||
-        new Set(options).size !== options.length || typeof input.blocking !== 'boolean') return 'invalid'
-    if (input.blocking) {
-      if (!text(requiredEffect?.step) || !text(requiredEffect?.reason) ||
-          provisionalOption !== undefined) return 'invalid'
-    } else if (requiredEffect !== undefined || !text(provisionalOption) ||
-               !options.includes(provisionalOption)) return 'invalid'
-
-    const optionsHash = input.review === undefined ? hashOptions(options) : reviewHash(authority.project, input)
+    const optionsHash = questionHash(authority.project, input)
     if (!optionsHash) return 'invalid'
     const receipt = { request_id, revision, receipt: randomUUID() }
     history.push({ actor, input: structuredClone(input), createdMs: now, optionsHash, receipt })
@@ -288,11 +273,7 @@ function changes(authority: Authority & { readonly project: string }, { limit, c
     const receipts = Map.groupBy(project.receipts.values(), revision)
     const notices = Map.groupBy(project.notifications.values(), revision)
     const found: ProvisionalChange[] = []
-    // A receipt that fits no revision in this history means one is lost or the receipt is damaged.
-    const fits = (row?: Receipt) => !!row && Number.isSafeInteger(row.revision) && row.revision > 0 &&
-      row.revision <= (project.history.get(row.request_id)?.length ?? 0)
-    const lost = new Set([...project.receipts.values(), ...project.notifications.values()]
-      .filter(row => !fits(row)).map(row => row?.request_id))
+    const lost = lostQuestions(project)
     let complete = !project.gaps.length && !lost.size
     for (const id of [...project.history.keys()].sort()) {
       if (lost.has(id)) continue

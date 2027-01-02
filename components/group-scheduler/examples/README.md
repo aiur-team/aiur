@@ -45,19 +45,27 @@ A ready item still needs a live check and the worker's acknowledgement. Recheck 
 
 ### Project work on the current ticket terms
 
-`prepareTeam` keeps the files and prerequisites of its first reading. For approved project work call [`prepareProject`](project-queue.mts) instead. It supplies `queue` and reads the published terms, the open pull requests and the whole desk again inside each decision.
+`prepareTeam` keeps the files and prerequisites of its first reading. For approved project work use [`projectHost`](project-queue.mts) instead. It supplies `queue` and reads the published terms, the open pull requests and the whole desk again inside each decision. With more than one offer, give it to [`prepareAvailable`](available.mts), which leaves out everybody who still holds something at the desk.
 
 ```ts
 const host = { desk, repoId, now, exclusive, current, verify, ...localWriters(project), approved, published }
-const { problem, ready, held } = await prepareProject(catalog, host)
+const source = projectHost(catalog, host)
+const batch = async () => ({ ...await source.batch(), counted: counted() })
+const { problem, ready, held } = await prepareAvailable(catalog, { ...source, worker, batch })
 ```
 
 - **`approved()`** gives the lead's own records: `batch` without `claimed`, `checked` and `queue`, the merged PR of each verified prerequisite in `receipts`, and `steps`.
 - **`published()`** gives the Build Queue `page` with its ticket terms, and `pulls` with every open V1 pull request and all its changed paths, also without a linked ticket. Fail if a list is incomplete. A PR that `approved()` names and this list lacks stops the pass until both agree. This call runs inside the shared lock, so bound its time.
+- **`worker(name)`** gives the person behind an offer or a holder at the desk, the same one for each of their sessions. Keep these identities private in the host. An unknown holder stops all new work.
+- **`counted()`** names each operation that `newWork` of this same `approved()` already includes. List one only with evidence, such as its row in the same desk reading. Every other operation at the desk takes a place.
 
-Files and receipts must equal the published ones exactly. Otherwise `check published files` or `check prerequisite receipts` holds that ticket until the lead approves the new terms or the page is corrected. `refresh snapshot` and `refresh queue` mean that something changed before the reservation and nothing was reserved. Call again. Other tickets go on. The narrower file rule for donors does not apply here, and no text on the page approves anything. Files of other operations at the desk and of open pull requests hold every job that needs them. A change after the reservation is not checked here.
+**When a worker returns.** Returned work still fills the worker's place, and so does expired work. After `desk.release` or `desk.reconcile` the worker can get the next free ticket, but nothing wakes up by itself: call `prepareAvailable` again. An open pull request keeps its files until it leaves `published()`. [The example](project-return.test.mts) shows both passes.
 
-To put another caller around the same inputs, use `projectHost(catalog, host)`. Its `batch()` starts each pass.
+`prepareProject(catalog, host)` is one pass without `worker` and `counted`. It gives work to every offer in `approved()`, also to a worker who still holds a ticket and to both sessions of one person. Call it alone only if `approved()` has one offer for each person and leaves out everybody with an unreleased operation, returned and expired ones included.
+
+Files and receipts must equal the published ones exactly. Otherwise that ticket is held until the lead approves the new terms or the page is corrected. `prepareProject` gives the reason `check published files` or `check prerequisite receipts`. `prepareAvailable` gives `unresolved hold`, and `off` from `source.batch()` names the difference. `refresh snapshot` and `refresh queue` mean that something changed before the reservation and nothing was reserved. Call again. Other tickets go on. The narrower file rule for donors does not apply here, and no text on the page approves anything. Files of other operations at the desk and of open pull requests hold every job that needs them. A change after the reservation is not checked here.
+
+For another caller around the same inputs, `batch()` of `projectHost` starts each pass.
 
 ### One approved follow-up outside the build order
 
@@ -77,7 +85,7 @@ Keep two private records by operation. Save the request before `desk.reserve` an
 **Try it locally** with Node 24 in a trusted checkout. For pickup set `AIUR_TYPESCRIPT` to the [isolated installation](../../../TESTING.md#check-the-changed-components)’s `node_modules/typescript/lib/typescript.js`.
 
 ```sh
-node --test components/group-scheduler/examples/{project-queue,queue,team,prepare,pickup}.test.mts
+node --test components/group-scheduler/examples/{project-return,available,project-queue,queue,team,prepare,pickup}.test.mts
 ```
 
 The tests use a real journal, two private Git worktrees, one reusable setup and a local bare remote. They substitute packet content, issue comments and worker replies. The default host runs `node docs/v1.mts assign` from the trusted clean lead checkout. No provider starts here. See [the supervised runs](../../../docs/research/2026-12-27-v0-outcomes/maintainers.md) for live ticket evidence.

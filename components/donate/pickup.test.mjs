@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync } from 'node:fs'
+import { appendFileSync, cpSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
-import { formatRequest, formatReturn, operationFor, ownPickup, packetFor, prepare, readRequest, readReturn } from './pickup.ts'
+import { openLead } from './desk.mts'
+import { agree, answerName, formatRequest, formatReturn, goesOn, operationFor, ownPickup, packetFor, prepare, readRequest, readReturn } from './pickup.ts'
 import { begin, entry, first, given, hold, hour, second, setup, tasks, third } from './test-services.mjs'
 
 test('a line names the exact scope, and only its checkout recognizes the published pickup', () => {
@@ -289,6 +290,194 @@ test('a new V1 commit ends the pickup with a clear way out', t => {
   assert(a.run(...begin(first.issue)).ok)
 })
 
+// Real: the desk, Git, CI's import graph, both command lines. Simulated: GitHub, the donor's agreement and this checkout's own check.
+const source = 'components/group-queue/src/commit.ts', note = 'docs/note.md'
+const work = {...second,files:['components/group-queue/src/commit.test.ts']}
+/** The answer of this checkout's own check. */
+const yes = (tip,decision,saved) => ({op:operationFor(saved.account,saved),tip,decision,...(decision==='continue' ? {inputs:[]} : {reason:'mine'})})
+/** One confirmed pickup whose file imports the source, and V1 commits that land after it. */
+function landing(t) {
+  const w = setup(t,[work,third]), a = w.checkout('a',work.issue)
+  const git = (...args) => execFileSync('git',args,{cwd:w.seed,env:w.common,encoding:'utf8',stdio:'pipe'}).trim()
+  function land(path) {
+    if (path===source) appendFileSync(join(w.seed,path),'// landed\n')
+    else w.write(join(w.seed,path),'landed on '+w.common.BASE)
+    git('add','.')
+    git('commit','-m','landed')
+    return w.common.BASE = a.env.BASE = git('rev-parse','HEAD')
+  }
+  w.branch(a,work.issue)
+  assert(a.run('request',work.issue,'--post').ok)
+  const taken = w.desk('take',w.requests(work.issue)[0]).value
+  w.publish()
+  const saved = () => JSON.parse(readFileSync(join(a.cwd,'.git/aiur-donate-pickup.json'),'utf8'))
+  /** The lead publishes the whole page for a commit, then its claims. */
+  const refresh = (patch={}) => { w.set({base:w.common.BASE,...patch}); w.publish() }
+  const agreed = agree(w.page,work,saved(),Date.now())
+  const ask = (local,{mine=agreed,tip=w.common.BASE,page=w.page}={}) =>
+    goesOn(page,work,mine,tip,Date.now(),local && yes(tip,local,mine))?.decision
+  const named = () => ['allowed','fresh','hold'].find(answer=>answerName(taken.op,w.common.BASE,answer)===w.page.claims[0].op)
+  return {...w,a,land,taken,saved,agreed,refresh,ask,named,row:()=>openDesk(w.location).lookup(taken.op)}
+}
+
+test('after a landing the lead publishes one answer for that commit, and an older helper still stops', t => {
+  const w = landing(t), before = w.row(), first = w.page.base
+  assert.equal(w.page.claims[0].op,w.taken.op)
+  assert(w.a.run(...begin(work.issue)).ok)
+  w.land(note)
+  // The page is behind. The lead has no answer, and nobody goes on.
+  w.publish()
+  assert.equal(w.named(),'hold')
+  assert.match(w.deskText('claims'),/#10153 hold: /)
+  assert.equal(w.ask('continue'),'hold')
+  w.refresh()
+  assert.equal(w.named(),'allowed')
+  assert.equal(w.ask('continue'),'continue')
+  // The commands of today know no answer. They stop and offer the return.
+  for (const args of [['verify',work.issue],['ready',work.issue],begin(work.issue)]) assert(!w.a.run(...args).ok)
+  assert.match(w.a.run('next').text,/has ended/)
+  assert.equal(ownPickup(w.page,work,w.agreed,Date.now()),undefined)
+  // The answer names one commit. After the next landing it says nothing, also on a page that someone moved on by hand.
+  const next = w.land(source)
+  assert.equal(w.ask('continue'),'hold')
+  w.set({base:next})
+  assert.equal(w.ask('continue'),'hold')
+  w.refresh()
+  // The work may not use this source any more. Only its own check sees that text, so the lead leaves it to that check.
+  assert.equal(w.named(),'allowed')
+  assert.equal(w.ask('fresh'),'fresh')
+  assert.equal(w.ask(undefined),'hold')
+  // Nothing of this is readable on the page or changed the desk, and the return still works.
+  assert.deepEqual(w.row(),before)
+  assert.equal(before.assignment.base,first)
+  assert(!JSON.stringify(w.page.claims).match(/unrelated|landings|continue|allowed|fresh|hold/))
+  assert(w.a.run('stop').ok)
+  assert(w.a.run('return',work.issue,'--post').ok)
+  // The lead sees the return on the ticket before anyone has recorded it.
+  w.land(note)
+  w.refresh()
+  assert.equal(w.named(),'hold')
+  assert.match(w.deskText('claims'),/#10153 hold: /)
+  assert.equal(w.desk('handback',given(w)).value.recorded,true)
+  w.publish()
+  assert.equal(w.named(),undefined)
+  assert.equal(w.desk('release',w.taken.op,'--stopped','--checked').value.released,true)
+})
+
+test('the lead holds what it cannot read, and a changed task needs a fresh decision', async t => {
+  const w = landing(t), queue = join(w.home,'remote/queue.json'), base = w.common.BASE
+  w.land(note)
+  w.refresh()
+  const claim = patch => w.deskAt(patch,'claims').value[0].op, say = answer => answerName(w.taken.op,w.common.BASE,answer)
+  assert.equal(claim({}),say('allowed'))
+  // The published claims can be behind the desk. The desk counts.
+  w.refresh({claims:[]})
+  assert.equal(w.named(),'allowed')
+  // It waits for a decision that another lead command has begun.
+  const seen = [], lead = openLead(w.lead,{get() { throw Error('offline') },head() { seen.push('follow'); return w.common.BASE }})
+  await Promise.all([lead.exclusive(async () => { await new Promise(setImmediate); seen.push('decided') }),lead.follow()])
+  assert.deepEqual(seen.slice(0,2),['decided','follow'])
+  // V1 moves while the lead decides, or GitHub does not answer.
+  assert.equal(claim({BASE:'e'.repeat(40)}),say('hold'))
+  renameSync(queue,queue+'.away')
+  assert.equal(claim({}),say('hold'))
+  renameSync(queue+'.away',queue)
+  // A missing compiler gives no answer either, and its private path stays out of the text.
+  assert.match(w.deskAt({AIUR_TYPESCRIPT:'/private/none.js'},'claims').said,/^#10153 hold: cannot read the evidence\.\n/)
+  // The ticket left the order, which says nothing about its work.
+  const order = [third,work].map(row=>String(row.issue)), {priorities} = w.page
+  w.refresh({order:[order[0]],priorities:{[third.issue]:1}})
+  assert.equal(w.named(),'hold')
+  // Another ticket that now comes first evicts nobody. Another result for this ticket does.
+  w.refresh({order,priorities})
+  assert.equal(w.named(),'allowed')
+  w.refresh({donations:{...w.page.donations,...Object.fromEntries([entry({...work,caller:'Another result'})])}})
+  assert.equal(w.named(),'fresh')
+  assert.equal(w.row().assignment.base,base)
+  assert.equal(w.row().status,'acknowledged')
+  w.refresh({donations:{...w.page.donations,...Object.fromEntries([entry(work)])}})
+  assert.equal(w.named(),'allowed')
+  // The lease ends.
+  assert.equal(claim({SHIFT:String(80*hour)}),say('hold'))
+})
+
+test('a landing on a file that the donor works by ends the work', t => {
+  for (const name of ['SKILL.md','README.md','PR.md','review.sh']) {
+    const w = landing(t)
+    w.land(note)
+    w.refresh()
+    assert.equal(w.named(),'allowed')
+    w.land('components/donate/'+name)
+    w.refresh()
+    assert.equal(w.named(),'fresh',name)
+    assert(w.deskText('claims').includes('#10153 fresh: V1 changed components/donate/'+name+'.'),name)
+    assert.equal(w.ask('continue'),'fresh')
+  }
+})
+
+test('only the lead, this checkout and the agreement with this pickup together let work go on', t => {
+  const w = landing(t), fixed = w.saved(), {agreed} = w, old = w.common.BASE
+  // The agreement binds the confirmed claim. Without one it cannot be saved.
+  assert.deepEqual(agreed.landings,{terms:'unrelated',op:w.taken.op,generation:'1'})
+  assert.deepEqual(agree({...w.page,claims:[]},work,fixed,Date.now()),fixed)
+  // Without a landing an ordinary pickup works as before, with no agreement and no second check.
+  assert.equal(w.ask(undefined,{mine:fixed}),'continue')
+  w.land(note)
+  w.refresh()
+  assert.deepEqual(agree(w.page,work,fixed,Date.now()),fixed)
+  for (const [local,answer] of [['continue','continue'],['fresh','fresh'],['hold','hold'],[undefined,'hold']]) assert.equal(w.ask(local),answer)
+  assert.equal(goesOn(w.page,work,agreed,w.common.BASE,Date.now(),yes(old,'continue',agreed)).decision,'hold')
+  // A lost or never given agreement, and one from another pickup or with other words.
+  assert.equal(w.ask('continue',{mine:fixed}),'fresh')
+  for (const patch of [{op:'f'.repeat(64)},{generation:'2'},{terms:'all'}])
+    assert.equal(w.ask('continue',{mine:{...agreed,landings:{...agreed.landings,...patch}}}),'hold')
+  // A lost confirmation, a returned pickup, a pause and a copied record without its secret.
+  const page = patch => ({page:{...w.page,...patch}}), [claim] = w.page.claims
+  assert.equal(w.ask('continue',page({claims:[]})),undefined)
+  assert.equal(w.ask('continue',page({claims:[{...claim,op:'d'.repeat(64),generation:'2'}]})),undefined)
+  assert.equal(w.ask('continue',page({mode:'planning'})),undefined)
+  assert.equal(w.ask('continue',{mine:{...agreed,returned:'x'}}),undefined)
+  assert.equal(w.ask('continue',{mine:{...agreed,secret:'guess'}}),'hold')
+  for (const patch of [{files:['x']},{packetDigest:'c'.repeat(64)},{issue:1},{expiresAtMs:1}])
+    assert.equal(w.ask('continue',page({claims:[{...claim,...patch}]})),'hold')
+  for (const patch of [{title:'x'},{caller:'x'},{files:['x']},{issue:1}])
+    assert.equal(goesOn(w.page,{...work,...patch},agreed,w.common.BASE,Date.now(),yes(w.common.BASE,'continue',agreed)).decision,'hold')
+  // An answer of another operation, and a lead's answer in place of this checkout's own.
+  const ask = local => goesOn(w.page,work,agreed,w.common.BASE,Date.now(),local).decision, mine = yes(w.common.BASE,'continue',agreed)
+  assert.deepEqual([mine,{...mine,op:'f'.repeat(64)},{...mine,decision:'allowed'}].map(ask),['continue','hold','hold'])
+  // The other way round: this checkout says yes and the lead says no.
+  for (const answer of ['fresh','hold'])
+    assert.equal(w.ask('continue',page({claims:[{...claim,op:answerName(w.taken.op,w.common.BASE,answer)}]})),answer)
+})
+
+test('a request from before a landing is never confirmed, and an earlier agreement does not cover a new request', t => {
+  const w = landing(t), b = w.checkout('b',third.issue,58)
+  w.front(third)
+  assert(b.run('request',third.issue,'--post').ok)
+  const waiting = JSON.parse(readFileSync(join(b.cwd,'.git/aiur-donate-pickup.json'),'utf8'))
+  w.land(note)
+  w.refresh()
+  assert.equal(goesOn(w.page,third,waiting,w.common.BASE,Date.now(),yes(w.common.BASE,'continue',waiting)),undefined)
+  assert.match(w.desk('take',w.requests(third.issue)[0]).text,/V1 moved/)
+  // The same donor returns, and asks again in the same checkout at the new commit.
+  assert(w.a.run('return',work.issue,'--post').ok)
+  assert(w.desk('handback',given(w)).ok && w.desk('release',w.taken.op,'--stopped','--checked').value.released)
+  w.publish()
+  w.a.git('pull','--quiet',w.seed,'v1')
+  w.front(work)
+  const again = w.a.run('request',work.issue,'--post')
+  assert(again.ok,again.text)
+  assert.equal(w.desk('take',w.requests(work.issue).at(-1)).value.generation,'2')
+  w.publish()
+  const mine = {...w.saved(),landings:w.agreed.landings}
+  w.land('docs/more.md')
+  w.refresh()
+  assert.equal(w.page.claims[0].op,answerName(operationFor(57,mine),w.common.BASE,'allowed'))
+  assert.equal(w.ask('continue',{mine}),'hold')
+  assert.equal(w.ask('continue',{mine:w.saved()}),'fresh')
+  assert.equal(w.ask('continue'),undefined)
+})
+
 test('a corrected return follows the PR, and an open PR cannot hide behind a return without work', t => {
   const w = setup(t), a = w.checkout('a',first.issue), op = hold(w,a)
   const old = {...commit(w,a)}
@@ -418,7 +607,7 @@ test('tickets that must follow each other are not both confirmed, and only the d
 
 test('next tells a new contributor one reason and one next step in every case', t => {
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
-  const says = (donor,ok,text) => { const got = donor.run('next'); assert.equal(got.ok,ok,got.text); assert.equal(got.text.trim(),text) }
+  const says = (donor,ok,text) => { const got = donor.run('next'); assert.equal(got.ok,ok,got.text); assert.equal(got.said.trim(),text) }
   says(a,true,['Candidate #10238, P1, queue position 1. It is not yours yet. No assignment needed.',
     'https://github.com/aiur-team/aiur/issues/10238 ',first.title+' ','Result: '+first.caller+' ','Files: '+first.files[0],
     'Next: node components/donate/donate.mjs check 10238'].join('\n'))
@@ -714,7 +903,7 @@ test('a paused queue still shows a held pickup, and an unposted return is not ca
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
   hold(w,a)
   w.set({mode:'planning'})
-  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
+  assert.equal(b.run('next').said.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
   const paused = a.run('next')
   assert(paused.ok)
   assert.match(paused.text,/^The queue is paused, and this checkout still has its request or pickup of #10238\.[^]*Shared pickup is pending\./)

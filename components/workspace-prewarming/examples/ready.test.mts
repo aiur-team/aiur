@@ -6,6 +6,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { createManaged, type ManagedRecord } from '../../workspace-manager/worktree.ts'
 import { createReadyHost, type ReadyHost } from './ready.mts'
@@ -186,6 +187,121 @@ test('an unsuccessful setup or unresolved drain holds writers without a blind co
     } else assert.deepEqual(readdirSync(root), [])
     assert.deepEqual(calls, { portable: 1, bound: 0, checks: 0, restored: 0 })
   }
+})
+
+/** Hold the shared setup until the test lets it finish. Count its admissions and returned slots. */
+function slow(host: ReadyHost) {
+  const setup = host.setup!, started = Promise.withResolvers<void>(), end = Promise.withResolvers<boolean>()
+  const slots = { admitted: 0, released: 0 }
+  host.admit = () => {
+    slots.admitted++
+    return { current: () => true, drained: () => true, release() { slots.released++ } }
+  }
+  host.setup = async (folder, step, deadline) => {
+    const done = await setup(folder, step, deadline)
+    if (step === 'bound') return done
+    started.resolve()
+    return await end.promise && done
+  }
+  return { started: started.promise, finish: end.resolve, slots }
+}
+
+/** Let everything that can go on without the clock or the setup do so. */
+const turn = () => new Promise<void>(resolve => setImmediate(resolve))
+const now = async <T,>(result: Promise<T>) => {
+  await turn()
+  return Promise.race([result, turn().then(() => 'waiting' as const)])
+}
+const timeout = { kind: 'held', reason: 'timeout' }
+
+test('each waiter ends at its own deadline while the shared setup goes on for the others', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  const { host, request, calls, root, records } = fixture(t)
+  const { started, finish, slots } = slow(host), ready = createReadyHost(host)
+  const within = (attempt: string, ms: number) => ready({ ...request(attempt), deadlineMs: Date.now() + ms })
+  const first = within('first', 30_000)
+  await started
+  const short = within('short', 200), longer = within('longer', 500)
+  assert.equal(await now(short), 'waiting')
+  t.mock.timers.tick(199)
+  assert.equal(await now(short), 'waiting')
+  t.mock.timers.tick(1)
+  assert.deepEqual(await now(short), timeout)
+  assert.equal(await now(longer), 'waiting')
+  // The expired wait did not drop the shared setup. A new caller still joins it.
+  const joined = within('joined', 20_000)
+  t.mock.timers.tick(300)
+  assert.deepEqual(await now(longer), timeout)
+  assert.deepEqual([await now(first), await now(joined)], ['waiting', 'waiting'])
+  assert.deepEqual(slots, { admitted: 1, released: 0 })
+  assert.deepEqual(calls, { portable: 1, bound: 0, checks: 0, restored: 0 })
+  assert.equal(records.size, 0)
+
+  finish(true)
+  for (const result of [await first, await joined, await within('later', 1000)]) {
+    assert.equal(result.kind, 'ready', JSON.stringify(result))
+    assert.equal(result.source, 'restored')
+  }
+  assert.equal(readdirSync(root).length, 1)
+  assert.deepEqual(slots, { admitted: 1, released: 1 })
+  assert.deepEqual(calls, { portable: 1, bound: 3, checks: 3, restored: 3 })
+  for (const name of ['short', 'longer']) assert.equal(existsSync(request(name).path), false)
+})
+
+test('a setup that ends before the waiter’s deadline is used, and one that ends at the deadline is not', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  for (const late of [false, true]) {
+    const { host, request, calls } = fixture(t)
+    const { started, finish } = slow(host), ready = createReadyHost(host)
+    const first = ready(request('first'))
+    await started
+    const job = { ...request('second'), deadlineMs: Date.now() + 20_000 }, second = ready(job)
+    assert.equal(await now(second), 'waiting')
+    // Move only the clock. The timer of a busy host can be later than the result. Real Git needs the five seconds left.
+    t.mock.timers.setTime(job.deadlineMs - (late ? 0 : 5000))
+    finish(true)
+    const result = await second
+    if (late) assert.deepEqual(result, timeout)
+    else assert.equal(result.kind, 'ready', JSON.stringify(result))
+    assert.equal((await first).kind, 'ready')
+    assert.equal(existsSync(job.path), !late)
+    assert.equal(calls.portable, 1)
+  }
+})
+
+test('a waiter never replaces a failed or expired builder, and a later call can build', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  for (const cause of ['failed', 'expired']) {
+    const { host, request, calls, root, records } = fixture(t)
+    const setup = host.setup, { started, finish, slots } = slow(host), ready = createReadyHost(host)
+    const first = ready({ ...request('first'), deadlineMs: Date.now() + 200 })
+    await started
+    const second = ready(request('second'))
+    assert.equal(await now(second), 'waiting')
+    if (cause === 'expired') t.mock.timers.tick(200)
+    // The setup still runs, so the key stays busy and the waiter keeps its own time.
+    assert.deepEqual([await now(first), await now(second)], ['waiting', 'waiting'])
+    finish(cause === 'expired')
+    assert.deepEqual([await now(first), await now(second)], Array(2).fill({ kind: 'held', reason: 'invalid' }), cause)
+    assert.deepEqual(slots, { admitted: 1, released: 1 })
+    assert.deepEqual(calls, { portable: 1, bound: 0, checks: 0, restored: 0 })
+    assert.deepEqual([records.size, readdirSync(root)], [0, []])
+    host.setup = setup
+    const later = await ready(request('later'))
+    assert.equal(later.kind, 'ready', JSON.stringify(later))
+    assert.deepEqual([calls.portable, slots.admitted], [2, 2])
+  }
+})
+
+test('a deadline beyond the longest timer does not end the wait at once', async t => {
+  const { host, request, calls } = fixture(t)
+  const { started, finish } = slow(host), ready = createReadyHost(host)
+  const first = ready(request('first'))
+  await started
+  const second = ready({ ...request('second'), deadlineMs: Date.now() + 2 ** 32 })
+  assert.equal(await Promise.race([second, delay(50, 'waiting')]), 'waiting')
+  finish(true)
+  assert.deepEqual([(await first).kind, (await second).kind, calls.portable], ['ready', 'ready', 1])
 })
 
 test('a clean Git status alone cannot stand in for the original ownership receipt', async t => {

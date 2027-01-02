@@ -64,21 +64,23 @@ function open(root, mode) {
   return { ...own, sessions: sessionStore(own.db, mode), endpoint, runner, [Symbol.dispose]() { for (const db of [own.db, endpoint.db, runner]) db.close() } }
 }
 
+function published({ publishedHead, evidence: { prs: [{ id, base }] } }) { return { id, head: publishedHead, base } }
+
 // The publisher posted this finding. Tickets adds it to the notice of the same wait.
 function post(host, revision) {
   return host.change('view', ({ ticket, writer: grant }) => {
+    const { attempt, wait } = ticket, pull = published(ticket)
     ticket.evidence.prs[0].finding = { ...pull, contribution: 'work', step: 'make', revision, actionable: true, handled: false }
-    const { notification } = reconcileTicket({ ...writer, kind: 'wake', pull, attempt: 'W1', wait: wait.id, finding: revision },
+    const { notification } = reconcileTicket({ ...writer, kind: 'wake', pull, attempt, wait: wait.id, finding: revision },
       { transact: (_, apply) => apply(ticket, grant, ticket.revision + '+') })
     assert.ok(notification)
-    return notification
+    return { notification, pull, attempt, wait: wait.id }
   })
 }
 
 async function receive(host, caller, finding, origin) {
-  const notification = post(host, finding)
-  await handle(host, caller, { ...project, kind: 'repair', origin, signalId: origin + '-' + finding, pull, step: 'make',
-    attempt: 'W1', wait: wait.id, finding, notification })
+  const notice = post(host, finding)
+  await handle(host, caller, { ...project, kind: 'repair', origin, signalId: [origin, notice.wait, finding].join('-'), step: 'make', finding, ...notice })
 }
 
 // No event and no finding comes in here. Everything to do is in the reopened ledger.
@@ -89,9 +91,9 @@ async function pass(host, caller) {
 }
 
 // Runner books one attempt for a repair, whoever asks.
-function book({ runner }, key) {
+function book({ runner }, key, head) {
   const coordinated = { work: project.ref, generation: '5', child: key }, intent = { key, intentDigest: hash(key), coordinated }
-  const { attempt } = reserveAttempt(intent, runner), payload = { inputHash: hash(key), revision: pull.head, limitRef: 'offline', deadlineMs: 50 }
+  const { attempt } = reserveAttempt(intent, runner), payload = { inputHash: hash(key), revision: head, limitRef: 'offline', deadlineMs: 50 }
   const { admitted } = reserveAttempt(intent, runner, { attempt, payload, grant: { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear: true } })
   return admitted ? { key, attempt } : null
 }
@@ -100,7 +102,7 @@ async function handle(host, caller, signal) {
   const { receipt } = await reviewPass(signal, {
     transact: (_, apply) => host.change('ledger', ledger => apply(ledger, host.get('view'))),
     async admit({ key }, recheck) {
-      return recheck(host.get('view')) ? book(host, key) : 'refused'
+      return recheck(host.get('view')) ? book(host, key, signal.pull.head) : 'refused'
     },
     // No booking loses its reply here. lost-repair covers that.
     async lookup() { return null },
@@ -170,22 +172,36 @@ function create(root) {
   host.endpoint.save('activity', new Map())
 }
 
-/** What the files say now, above all what arrived at the writer. */
-function look(root) {
+/**
+ * What the files say now, above all what arrived at the writer. `receipts` belong to the current wait, and `history` keeps every wait.
+ * Tickets names the notice of the current wait, and the review ledger its operation. Without that view nobody knows, so it is no empty list.
+ */
+function look(root, caller) {
   using host = open(root)
-  const messages = [...host.get('messages').values()], { ticket } = host.get('view')
+  const messages = host.get('messages'), ledger = host.get('ledger'), { ticket, writer: grant } = host.get('view')
+  // Without a next revision, Tickets only shows the ticket.
+  const { view } = reconcileTicket({ ...writer, kind: 'wake', attempt: ticket.attempt }, { transact: (_, apply) => apply(ticket, grant, null) })
+  function reading(notification, finding) {
+    const [operation, ...others] = [...ledger.receipts].filter(([, { work }]) => work.kind === 'repair' && work.notification === notification)
+    if (others.length) return 'unavailable'
+    const saved = caller === 'reads by finding' ? [...messages.values()].find(({ key }) => JSON.parse(key.messageId)[1] === finding) :
+      operation && messages.get(JSON.stringify([operation[0], finding]))
+    if (!saved) return 'held'
+    const found = readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: [] })
+    return found.receipt ?? found
+  }
+  const repair = view?.repair
   return {
     arrived: host.endpoint.get('inbox').map(({ finding, action, key }) => [finding, action, key.targetAttempt, key.session]),
-    receipts: [...ticket.notifications.values()].flatMap(({ findings }) => findings).map(finding => {
-      const saved = messages.find(({ key }) => JSON.parse(key.messageId)[1] === finding)
-      return [finding, saved ? readReceipt(saved.key, { lookup: 'existing', saved, origin: saved.key, nowMs: 10, readUntilMs: 40, observations: [] }).receipt : 'held']
-    }),
+    receipts: repair ? repair.findings.map(finding => [finding, reading(repair.notification, finding)]) : 'unavailable',
+    history: [...ticket.notifications].flatMap(([id, { wait, findings }]) => findings.map(finding => [wait, finding, reading(id, finding)])),
     booked: host.runner.prepare('SELECT count(*) AS n FROM attempts').get().n,
-    observed: [...host.get('ledger').observations.values()].map(({ signal }) => signal.origin + ' ' + signal.finding),
+    observed: [...ledger.observations.values()].map(({ signal }) => signal.origin + ' ' + signal.finding),
   }
 }
 
-async function story(t, caller) {
+/** One folder for a story, and what its writer and endpoint do. */
+function setting(t, caller) {
   const root = mkdtempSync(join(tmpdir(), 'aiur-held-repair-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   create(root)
@@ -193,11 +209,6 @@ async function story(t, caller) {
     const child = spawn(process.execPath, [import.meta.filename, name, root, caller, finding], { env: {}, stdio: ['ignore', 'ignore', 'pipe'], timeout: 20_000 })
     const errors = child.stderr.setEncoding('utf8').toArray(), [code] = await once(child, 'close')
     assert.equal(code, 0, (await errors).join(''))
-  }
-  const expect = (arrived, receipts, why) => {
-    const { observed, booked, ...now } = look(root)
-    assert.deepEqual({ ...now, booked }, { arrived, receipts, booked: 1 }, why)
-    return observed
   }
   const at = { targetAttempt: 'W1', account: 'team', route: 'local', session: 'S1' }, elsewhere = { ...at, session: 'S2' }
   const edit = use => { using host = open(root); use(host) }
@@ -208,6 +219,16 @@ async function story(t, caller) {
     const { key } = endpoint.get('inbox').at(-1)
     endpoint.change('facts', facts => facts.push({ key: { ...key, ...place }, kind: 'consumed', turn: 'turn-' + facts.length, atMs: 10 }))
   })
+  return { root, step, edit, writerIs, moveTo, read, elsewhere }
+}
+
+async function story(t, caller) {
+  const { root, step, edit, writerIs, moveTo, read, elsewhere } = setting(t, caller)
+  const expect = (arrived, receipts, why) => {
+    const { observed, booked, history, ...now } = look(root, caller)
+    assert.deepEqual({ ...now, booked }, { arrived, receipts, booked: 1 }, why)
+    return observed
+  }
   const woken = ['F1', 'wake', 'W1', 'S1'], followed = ['F2', 'nextTurn', 'W1', 'S1']
   const held = [['F1', 'consumed'], ['F2', 'held']]
 
@@ -250,12 +271,72 @@ async function story(t, caller) {
   expect([woken, followed], [['F1', 'consumed'], ['F2', 'consumed']], 'nothing is sent again')
 }
 
+// The same finding comes back on a new head. Its old receipt must not stand for the new notice.
+async function parksAgain(t, caller) {
+  const { root, step, edit, writerIs, read } = setting(t, caller)
+  const expect = (arrived, receipts, booked, why) => {
+    const now = look(root, caller)
+    assert.deepEqual([now.arrived, now.receipts, now.booked], [Array(arrived).fill(['F1', 'wake', 'W1', 'S1']), receipts, booked], why)
+    return now.history
+  }
+  const change = use => edit(host => host.change('view', use))
+  writerIs('idle')
+  await step('hook', 'F1')
+  read()
+  await step('pass')
+  const first = ['park', 'F1', 'consumed']
+  assert.deepEqual(expect(1, [['F1', 'consumed']], 1, 'the writer read F1 on H1'), [first])
+
+  // The repair of H1 did not help. The same writer parks again on H2, and its review finds F1 again.
+  change(({ ticket }) => {
+    ticket.publishedHead = ticket.evidence.prs[0].head = 'H2'
+    ticket.wait = { ...wait, id: 'park again' }
+    delete ticket.evidence.prs[0].finding
+  })
+  await step('pass')
+  assert.deepEqual(expect(1, [], 1, 'nothing is saved for the new wait yet'), [first])
+  writerIs(undefined)
+  await step('hook', 'F1')
+  await step('pass')
+  assert.deepEqual(expect(1, [['F1', 'held']], 2, 'the new notice waits'), [first, ['park again', 'F1', 'held']])
+  writerIs('idle')
+  await Promise.all([step('pass'), step('pass')])
+  await step('hook', 'F1')
+  await step('sweep', 'F1')
+  expect(2, [['F1', 'unknown']], 2, 'F1 goes out once more and nobody has read it')
+  read({ session: 'S2' })
+  await step('pass')
+  // The reply to the first message arrives again. It says nothing about the new one.
+  edit(({ endpoint }) => endpoint.change('facts', facts => facts.push(facts[0])))
+  await step('pass')
+  expect(2, [['F1', 'unknown']], 2, 'another session and the old message prove nothing')
+
+  // Nobody can say what belongs to the current wait. That is not the same as a wait without a notice.
+  for (const [lose, restore] of [
+    [({ writer }) => { writer.claimGeneration = '6' }, ({ writer }) => { writer.claimGeneration = '5' }],
+    [({ ticket }) => { ticket.evidence.prs[0].head = 'H3' }, ({ ticket }) => { ticket.evidence.prs[0].head = 'H2' }],
+  ]) {
+    change(lose)
+    assert.deepEqual(expect(2, 'unavailable', 2, 'an unavailable view is not an empty one'), [first, ['park again', 'F1', 'unknown']])
+    change(restore)
+  }
+  read()
+  for (const state of ['active', 'idle']) {
+    writerIs(state)
+    await step('pass')
+    await step('hook', 'F1')
+  }
+  assert.deepEqual(expect(2, [['F1', 'consumed']], 2, 'the matching reply settles the new message once'), [first, ['park again', 'F1', 'consumed']])
+}
+
 test('a later pass finds the held second finding in the reopened ledger and sends it once to its active writer', async t => {
-  const fails = (caller, why) => assert.rejects(story(t, caller), error => error instanceof assert.AssertionError && error.message.startsWith(why), caller)
+  const fails = (caller, why, tell = story) => assert.rejects(tell(t, caller), error => error instanceof assert.AssertionError && error.message.startsWith(why), caller)
   await Promise.all([
     story(t, 'retries'),
+    parksAgain(t, 'retries'),
     fails('sends while idle', 'an idle writer gets no second wake'),
     fails('receipts only', 'F2 goes out once without a new event'),
     fails('forgets F2', 'F2 goes out once without a new event'),
+    fails('reads by finding', 'the new notice waits', parksAgain),
   ])
 })

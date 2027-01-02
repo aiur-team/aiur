@@ -1,5 +1,4 @@
-import { analyzeOrder } from '../group-build-order/planner/analyzeOrder.ts'
-import { readQueueGroups } from '../group-queue/src/queue.ts'
+import { readQueue, type QueueDescription } from '../group-scheduler/examples/queue.mts'
 
 /** Public projection of a desk entry. Never put the journal or donor settings here. */
 export type Pick = {
@@ -57,7 +56,13 @@ export async function readOrderPage(get: (path: string) => unknown, base?: strin
   const row = await get(path) as { type: string, encoding: string, content: string }
   expect(row?.type === 'file' && row.encoding === 'base64' && typeof row.content === 'string')
   const page: OrderPage = JSON.parse(Buffer.from(row.content,'base64').toString('utf8'))
-  expect(base === undefined || page?.base === base)
+  if (base !== undefined && page?.base !== base) {
+    // A damaged page is no delay, however its reader fails.
+    let whole = false
+    try { whole = !!pickupQueue(page) } catch { /* The next line stops. */ }
+    expect(whole)
+    throw Error('The queue does not cover the newest V1 commit yet. Run next in this checkout and follow that answer.')
+  }
   return page
 }
 
@@ -81,25 +86,26 @@ function checkClaims(claims: Pick[]) {
 }
 
 /** Read one entry on its own. Each missing or unreadable field is a reason to wait, never a default. */
-function readUnit(issue: number, entry: unknown): { task?: Unit, waits: string[] } {
+function readUnit(issue: number, entry: unknown, { title, outcome }: QueueDescription = {}): { task?: Unit, waits: string[] } {
   if (!record(entry)) return { waits: ['No contribution is described'] }
-  const { title, outcome, files, needs, offered, holds, ownerAction } = entry
+  const { files, needs, offered, holds, ownerAction } = entry
   const waits: string[] = []
   if (offered !== true) waits.push('Not offered')
   if (!list(holds,line)) waits.push('Holds unreadable')
   else waits.push(...holds)
-  if (!line(title)) waits.push('No exact title')
-  if (!line(outcome)) waits.push('No bounded outcome')
+  if (!title) waits.push('No exact title')
+  if (!outcome) waits.push('No bounded outcome')
   if (!Array.isArray(files) || !files.length) waits.push('No exact files named')
   else if (!list(files,file)) waits.push('A file needs the owner')
   if (!merged(needs)) waits.push('Prerequisites unreadable')
   if (ownerAction !== undefined && !line(ownerAction)) waits.push('Owner action unreadable')
-  if (!line(title) || !line(outcome) || !list(files,file) || !files.length || !merged(needs)) return { waits }
+  if (!title || !outcome || !list(files,file) || !files.length || !merged(needs)) return { waits }
   return { waits, task: { issue, title, caller:outcome, files, needs:Object.keys(needs).map(Number), proofs:needs, ...(line(ownerAction) && { ownerAction }) } }
 }
 
 /**
- * Read canonical project rank and structural holds from the two V1 components. Every queued ticket takes this path.
+ * Take order, prerequisites, conflicts, title and outcome from the Scheduler's reader. Every queued ticket takes this path.
+ * The checks of a contributor's page, its claims and each reason to wait stay here.
  * An expired or unreturned pickup still occupies its scope. Only the desk can release it.
  */
 export function pickupQueue(page: OrderPage) {
@@ -112,34 +118,19 @@ export function pickupQueue(page: OrderPage) {
   expect(record(priorities) && Object.keys(priorities).length === order.length)
   expect(order.every((k,i) => positive(priorities[k]) && priorities[k] <= 99 &&
     (!i || priorities[order[i-1]] <= priorities[k])))
-  const projects = Object.fromEntries(order.map(k => [k,project]))
-  const saved = readQueueGroups({ project,queue,expected:revision }, {
-    allowed: name => name === queue,
-    read: () => ({ queue,revision,projects,order,holds,accounts:[],weights:{[project]:1},weeklyBps:{} })
-  })
-  expect(typeof saved !== 'string')
   expect(record(dependencies) && Array.isArray(conflicts) && record(donations))
-  const inputs = Object.entries(dependencies).flatMap(([from,needs]) => {
-    expect(keys.has(from) && Array.isArray(needs) && needs.every(positive))
-    return needs.map(n => ({ from,to:String(n),kind:'depends_on' as const }))
-  })
-  const pairs = conflicts.map(pair => {
-    expect(Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1])
-    return { from:pair[0],to:pair[1],kind:'serializes_with' as const }
-  })
-  const plan = analyzeOrder({ revision,tickets:saved.order.map(id=>({id})),gates:[],edges:[...inputs,...pairs] })
-  expect(plan.ok)
-  const { conflicts: serialized, holds: unmet } = plan
   const claims = mode === 'planning' ? [] : page.claims
   checkClaims(claims)
-  const positions = new Map(saved.order.map((key,i)=>[key,i+1]))
+  const shared = readQueue({ ...page,claims },page.base)
+  expect(shared)
+  const { order: issues, position: place, partners, needs, description } = shared
 
   /** @param own - This caller's confirmed operation. It never blocks itself. */
   function find(issue: number, own?: string): Standing | undefined {
-    const key = String(issue), position = positions.get(key)
+    const key = String(issue), position = place(issue)
     if (!position) return
-    const { task, waits } = readUnit(issue,donations[key])
-    const open = unmet.filter(hold => hold.ticket === key).map(hold => '#' + hold.on)
+    const { task, waits } = readUnit(issue,donations[key],description(issue))
+    const open = [...new Set(needs(issue))].map(n => '#' + n).sort()
     if (open.length) waits.push('Needs ' + open.join(', '))
     if (holds.includes(key) && !waits.length) waits.push('Held in the queue')
     const before = waits.length
@@ -147,12 +138,12 @@ export function pickupQueue(page: OrderPage) {
       if (other.op === own && other.issue === issue) continue
       if (other.issue === issue) waits.push('Someone works on it, or its return waits for a check')
       else if (task && other.files.some(name => task.files.includes(name))) waits.push('Shares a file with #' + other.issue)
-      else if (serialized.some(pair => pair.includes(key) && pair.includes(String(other.issue)))) waits.push('Must follow #' + other.issue)
+      else if (partners(issue).includes(other.issue)) waits.push('Must follow #' + other.issue)
     }
     const occupied = waits.length - before
     if (task?.needs.some(n => keys.has(String(n)))) waits.push('A prerequisite is still open')
     if (mode !== 'pickup') waits.push('Pickup is not open')
     return { issue, position, priority:priorities[key], waits, ...(task && { task }), busy:occupied > 0 && occupied === waits.length }
   }
-  return { revision, claims, find, issues: saved.order.map(Number) }
+  return { revision, claims, find, issues }
 }

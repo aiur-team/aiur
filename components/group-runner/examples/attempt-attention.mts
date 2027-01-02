@@ -5,7 +5,7 @@ import { readCommitted } from '../src/admission.ts'
 import { inspectAdmission } from '../src/attempt.ts'
 import { encodeAdmission, validAttemptKey, validAdmission } from '../src/identity.ts'
 import { recoverAttempt, type Recovery } from '../src/recovery.ts'
-import type { Saved } from '../src/session.ts'
+import type { Saved, Store } from '../src/session.ts'
 import { sessionStore } from '../src/store.ts'
 
 type Read = Parameters<typeof inspectAdmission>
@@ -41,6 +41,11 @@ const identity = (saved: Saved | undefined) => saved && [saved.binding, saved.ha
  * @returns 'withheld' without access. Then nothing is shown, not even that records are missing.
  */
 export async function showAttempt(known: Known, host: Host, show: (status: Status) => undefined) {
+  return readAttempt(known, host, status => show(status))
+}
+
+/** `showAttempt`, which also says whether the start stays unresolved because a saved session could not be read. Whoever lists several attempts needs that. */
+export async function readAttempt(known: Known, host: Host, show: (status: Status, unread: boolean) => undefined) {
   const { project, history, intent, binding } = structuredClone(known), { attempt } = binding
   const access = () => {
     try { return ['status', 'result'].includes(host.access(project, attempt, intent.coordinated?.generation)!) ? 'status' as const : undefined }
@@ -48,8 +53,12 @@ export async function showAttempt(known: Known, host: Host, show: (status: Statu
   }
   if (!access()) return 'withheld'
   let status: Status = 'Start not resolved'
+  // `failed` is about the last read only, because Runner waits for a lock and then reads again. `unread` keeps what its recovery ended with.
+  let failed = false, unread = false
+  function saves<T>(read: () => T) { failed = true; const saved = read(); failed = false; return saved }
   try {
-    const { reservations } = host, sessions = sessionStore(host.sessions, 'observe')
+    const { reservations } = host, store = saves(() => sessionStore(host.sessions, 'observe'))
+    const sessions: Store = { transact: (attempt, decide) => saves(() => store.transact(attempt, decide)) }
     // Ask for the history last, so that it also covers the two reads before it.
     const read = () => {
       const admitted = inspectAdmission(intent, reservations, binding) === 'admitted', saved = sessions.transact(attempt, saved => ({ result: identity(saved) }))
@@ -65,6 +74,7 @@ export async function showAttempt(known: Known, host: Host, show: (status: Statu
         reservations, sessions, access, lookup: (...request) => ask(host.lookup(...request)), refusal: id => ask(host.refusal(id)),
         async cancel() { throw Error('A reader cannot cancel') },
       })
+      unread = failed
       if (isDeepStrictEqual(read(), before)) {
         if (recovered !== 'uncertain') status = confirmed[recovered.disposition]
         else if (silent && !before.saved) status = 'Admitted, no confirmed start'
@@ -74,7 +84,7 @@ export async function showAttempt(known: Known, host: Host, show: (status: Statu
     }
   } catch { /* An unreadable record resolves nothing. */ }
   if (!access()) return 'withheld'
-  show(status)
+  show(status, status === 'Start not resolved' && (unread || failed))
   return 'shown'
 }
 
@@ -219,6 +229,8 @@ function checkMark({ project, viewer, pass, page, history, state, last, after, g
 
 /**
  * Show the attempts of one project whose start nobody confirmed, one page of records at a time. It saves nothing.
+ * A saved session that cannot be read is a gap, and its attempt stays on the page as unresolved. The next records are read all the same.
+ * Limit: reservations that become unreadable while one attempt is checked leave it unresolved without a gap.
  * A pass ends at the last key that existed when it began. What comes in meanwhile makes it incomplete, and the next pass finds it.
  * @param limit - The records that one request reads, so also the most attempts on its page. The owner of each is asked at most once.
  * @param mark - From `beginPass`, and then from the previous request of this pass.
@@ -256,7 +268,7 @@ export async function showOpenAttempts({ project, limit = 200, mark }: { project
     // New records have to be read from their first key. The pass still goes on, because the caller keeps what the old ones showed.
     const replaced = from.history !== undefined && from.history !== history, here = replaced || from.history === undefined
       ? { project, viewer, pass: from.pass, history, state: view()?.state } : from
-    const { rows, end, lost } = readRows(host.reservations, here, limit), found: Open[] = []
+    const { rows, end, lost } = readRows(host.reservations, here, limit), found: Open[] = [], unreadable = new Set<string>()
     if (replaced) gaps.add('the history was replaced')
     if (lost) gaps.add('the records changed during this pass')
     for (const row of rows) {
@@ -269,13 +281,16 @@ export async function showOpenAttempts({ project, limit = 200, mark }: { project
         continue
       }
       const { binding: { attempt }, intent: { coordinated } } = known
-      await showAttempt({ project, history, ...known }, one, status => {
+      await readAttempt({ project, history, ...known }, one, (status, unread) => {
         if (openTexts.includes(status)) found.push({ attempt, ...coordinated && { coordinated }, status })
+        if (unread) unreadable.add(attempt)
       })
     }
     // Under another name these answers say nothing. The next request reads the same records again.
     if (name() !== history) return 'the owner cannot vouch for the records'
     const after = rows.at(-1)?.place ?? undefined, done = rows.length < limit || after === end, open = found.filter(visible)
+    // Without its saved session, a confirmed start looks like an open one. Only an attempt on this page may say so.
+    if (open.some(({ attempt }) => unreadable.has(attempt))) gaps.add('a record is unreadable')
     // Ask for the view after everything else, so that it also covers the access to each attempt.
     const seen = view()
     if (unclear || here.state === undefined || !seen) gaps.add('the owner cannot vouch for the records')

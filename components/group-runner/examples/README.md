@@ -85,6 +85,44 @@ or recover a lost provider reply. The host remains responsible for detecting inc
 Run `node --test components/group-runner/src/store.test.ts` for a competing process, interruption
 during save, failed commit and recovery without a provider.
 
+## Pause one live turn
+
+`@aiur/group-runner/pause` is an optional, offline capability. No shipped adapter has it, including Codex, so each one reads `unsupported`. Keep any control hidden until the specific receiver has live evidence.
+
+```ts
+import { trackTurns, turnPause } from '@aiur/group-runner/pause'
+
+// Beside the worker. The db must be the connection behind sessions and hold the original admission.
+const session = await openSession(run, trackTurns(adapter, { db, sessions }), sessions, clock)
+
+// On any machine with its own connection to the same file.
+const turns = turnPause({ db, sessions, control, now, access })
+const found = await turns.find(attempt)           // Asks the receiver which turn it accepted.
+if (found.kind !== 'accepted') return             // Nobody can pause this turn now.
+const { target } = found
+await turns.pause(target, 'pause-7')             // Only { kind: 'paused' } is an acknowledged pause.
+await turns.read(target)                         // Looks up. Never repeats an effect.
+await turns.resume(target, 'pause-7', 'resume-7')
+```
+
+The tracked adapter learns how Runner names each turn that it sends: attempt, claim, saved worker handle, session and turn number. **That does not name one turn.** Runner takes back a turn that it could not send, and the next one can share all of it. So the receiver gives each turn that it accepts an identity of its own, and every request needs it. Without that, a request made for the undone turn could pause other work. A lost acceptance stays `uncertain` until the same receiver names the turn. Use a new operation ID for each new intent and the same one to ask again.
+
+| Answer | What it establishes |
+| --- | --- |
+| `unpaused` | No pause is in effect through Runner. The ticket can still be held and the worker can still be unhealthy. |
+| `pausing`, `resuming` | The request is saved. Nobody has confirmed its effect. Time alone never changes this. |
+| `paused` | The worker owner just confirmed this operation on this exact turn. |
+| `ended`, `stopped` | The turn completed, or the owner has evidence that the worker stopped. |
+| `uncertain` | The effect is not clear, for example right after a refused resume, which doesn't show that the pause still holds. Read again, or repeat the same operation. Never pick a new operation or a replacement worker. |
+| `unsupported`, `denied`, `expired`, `stale`, `busy`, `conflict` | This request had no effect. |
+
+- **The receiver** must never use one identity for two turns. It must name the exact target in its support claim and in each observation. It applies an operation at most once, checks authority and the deadline at the effect, and keeps the turn's promise pending until the turn is resumed and finished. Use `refused` only if the operation can never take effect.
+- **While paused** the turn stays open and counted, so the slot stays charged and neither this handle nor a reopened session can send another turn. Once `paused` is saved, a reply without the resume leaves the turn uncertain. Before that, Runner can't tell partial output from a normal finish and saves the turn as `done`, so the adapter must never return it. The original deadline still runs. After it, a resume is `expired` and the pause stays readable.
+- **Nothing here stops a worker.** A refused or unanswered pause never turns into a cancellation. Stop it separately, with its own authority.
+- **If the caller dies after a resume is saved but before it is sent,** the worker stays paused and the answer stays `resuming`. Repeating that operation only looks it up and a new one is `busy`. The receiver can end this with `refused`, and a new resume is then possible until the deadline. Otherwise whoever may stop the worker has to stop it separately.
+
+Run `node --test components/group-runner/src/pause.test.ts`. The [installed case](../../../scripts/packages/cases/turn-pause.handoff.test.mjs) uses separate client processes, a ticket hold and a simulated receiver. Neither shows that a live client can interrupt and resume.
+
 ## Recover a Codex first turn
 
 Choose `@aiur/group-runner/codex` when an operator already owns a trusted [Codex App Server](https://developers.openai.com/codex/app-server/) connection and an empty, durable thread reserved for one standalone job. The adapter has no SDK dependency. It starts no process, signs in to no account and issues no setup or resume requests. It cannot authorize a pilot.

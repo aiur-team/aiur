@@ -7,11 +7,12 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual as same } from 'node:util'
 import type { Observation } from '../repository-mirror/observe.ts'
 import { checkpointSweep } from '../repository-mirror/sweep.ts'
 import { openDesk } from '../work-claims/examples/desk.mts'
 import { openLead } from './desk.mts'
-import { operationFor, readRequest, readReturn } from './pickup.ts'
+import { answerName, operationFor, readRequest, readReturn } from './pickup.ts'
 // @ts-expect-error The existing plan is plain JavaScript. The part used here is typed below.
 import * as plan from './plan.mjs'
 import { readOrderPage, type OrderPage, type Pick, type Standing } from './queue.ts'
@@ -20,6 +21,7 @@ const { units }: { units(page: OrderPage): { issues: number[], find(issue: numbe
 
 const repo = 'repos/aiur-team/aiur/'
 const file = 'contents/docs/product-review/queue/queue.json', branch = 'handoff/v1-lead'
+const queuePath = file + '?ref=' + encodeURIComponent(branch), tipPath = 'git/ref/heads/v1'
 const minute = 60_000
 
 /** What a whole trial may do, also over several starts of the host. */
@@ -72,8 +74,8 @@ export function connect(exec: Exec): GitHub {
 
 /** A comment that waits for its turn. Only its number reaches the desk. `pass` is its last turn, `failed` counts refusals. */
 type Waiting = { id: number, issue: number, account: number, kind: 'request' | 'return', op: string, base?: string,
-  /** The draft that a return names. */
-  work?: { pr: number, head: string }, pass: number, failed: number }
+  /** The draft that a return names, or the open PR that a request continues. */
+  work?: { pr: number, head: string }, pr?: number, pass: number, failed: number }
 /** What waits for the desk. Losing it costs another read, never a second decision. */
 type Position = { waiting: Waiting[], pass: number, published: Claim[] }
 /** The desk's last words on a request. After any other answer, also one that is new here, the request waits and is tried again. */
@@ -90,6 +92,8 @@ class Over extends Error {}
 type Turn = { id: number, issue: number, account: number, pass: number, failed: number }
 const halt = (message: string): never => { throw new Halt(message) }
 const name = (row: Pick): Claim => [row.issue, row.generation, row.packetDigest]
+/** The Scheduler's reasons that say what it could not read. Every other one is a decision. */
+const unread = /^(?:cannot read |unknown |refresh queue$|missing history$|something moved )/
 const among = (rows: Claim[]) => {
   const keys = new Set(rows.map(row => row.join()))
   return (row: Claim) => keys.has(row.join())
@@ -112,7 +116,7 @@ function read(row: any): Waiting | undefined {
   if (!found) return
   return { id: row.id, issue: found.issue, account: row.user.id, kind: request ? 'request' : 'return',
     op: request ? operationFor(row.user.id, request) : back!.op,
-    ...(request && { base: request.base }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
+    ...(request && { base: request.base, ...(request.pr && { pr: request.pr }) }), ...(back?.work && { work: back.work }), pass: 0, failed: 0 }
 }
 
 const readerFile = 'host.reader.sqlite'
@@ -230,6 +234,11 @@ export type Setting = {
   /** Becomes true when a person asks for the end. The current step still finishes. */
   stopping?: () => boolean
   sleep?(ms: number): Promise<unknown>, log?(line: string): void
+  /**
+   * Publish the lead's answer for each pickup from an earlier V1 commit. Only an offline replay sets this, and the command line never
+   * does. It is the lead's choice and no donor's agreement. The host then has to run from the root of the lead's checkout.
+   */
+  answers?: boolean
 }
 
 /**
@@ -240,7 +249,7 @@ export type Setting = {
  * @returns Why the run ended. `person` means that somebody has to look before the next start.
  */
 export async function run(dir: string, setting: Setting): Promise<End> {
-  const { github, head, clock = Date.now, stopping = () => false, sleep = delay, log = console.log } = setting
+  const { github, head, clock = Date.now, stopping = () => false, sleep = delay, log = console.log, answers = false } = setting
   const limits = { ...usual, ...setting.limits }
   using _lock = alone(dir)
   const saved = trialIn(dir)
@@ -250,21 +259,30 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   const record = () => store(dir, trialFile, trial)
   const inTime = () => { if (clock() >= trial.endMs) throw new Over() }
   let reads = 0
+  /** What the open question to the lead is about. `moved` stays if any of its reads saw something else, also if that changed back. */
+  let question: { sha: string, base: string, desk: ReturnType<typeof rows>, moved: boolean } | undefined
   // A desk decision follows its last read without a pause. So a slow read cannot carry one past the end.
   const get = (path: string) => {
     if (++reads > limits.reads) throw new Spent()
     const answer = github.get(path)
     inTime()
+    if (question && ((path === queuePath && answer?.sha !== question.sha) || (path === tipPath && answer?.object?.sha !== question.base) ||
+      !same(rows(), question.desk))) question.moved = true
     return answer
   }
-  const lead = openLead(dir, { get, head, clock })
-  const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock)
+  const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock), rows = () => desk.snapshot().outstanding
+  const lead = openLead(dir, { get, clock, head() {
+    const at = head()
+    if (question && at !== question.base) question.moved = true
+    return at
+  } })
   const { position, save } = openPosition(dir)
   using comments = openReader(dir, get, new Date(clock() - 7 * 24 * 60 * minute).toISOString(), (id, row) => {
     if (position.waiting.length >= 500) return false
     const rest = position.waiting.filter(other => other.id !== id), line = read(row)
-    // Nobody else can fill the list of this trial. Work that the desk already knows still comes back.
-    const found = line && agreed && line.account !== agreed.account && !(line.kind === 'return' && desk.lookup(line.op)) ? undefined : line
+    // Nobody else can fill the list of this trial. A pickup is public, so its return counts only from the account that holds it.
+    const holder = line?.kind === 'return' ? desk.lookup(line.op)?.assignment.holder : undefined
+    const found = line && (holder ? holder === 'github-' + line.account : !agreed || line.account === agreed.account) ? line : undefined
     if (line && !found) log((line.kind === 'request' ? 'Request' : 'Return') + ' on #' + line.issue + ': outside this trial.')
     // A changed comment loses its place. The desk would refuse it as well.
     if (found || rest.length < position.waiting.length) {
@@ -288,7 +306,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
 
   /** Read the public queue and compare it with the desk. Reads for publishing do not count against the limit of a pass. */
   async function queue() {
-    const row = github.get(file + '?ref=' + encodeURIComponent(branch))
+    const row = github.get(queuePath)
     const page = await readOrderPage(() => row)
     return { page, sha: row.sha as string, text: Buffer.from(row.content, 'base64').toString('utf8') }
   }
@@ -308,19 +326,42 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   }
 
   async function check() {
-    const read = await queue(), { page } = read, base: string = github.get('git/ref/heads/v1').object.sha
+    const read = await queue(), { page } = read, base: string = github.get(tipPath).object.sha
     if (page.mode !== 'pickup') halt('The queue is not open for pickup.')
     if (head() !== base || page.base !== base) halt('V1 moved. Refresh the queue and this checkout.')
     const published = (page.claims ?? []).map(name), { open, known } = held()
     if (!published.every(known)) halt('The queue names a pickup that this desk does not know. Another or an older desk may exist.')
     if (!position.published.filter(open).every(among(published))) halt('A published claim is missing from the queue.')
+    // An answer changes only the public name. So every other field of a claim has to be the desk's already, also the order of its files, and
+    // no claim is there twice.
+    if (answers && !lead.claims().every(row => {
+      const shown = (page.claims ?? []).filter(other => name(other).join() === name(row).join())
+      return shown.length < 2 && shown.every(other => same({ ...other, op: row.op }, row))
+    })) halt('A published claim differs from the desk.')
     return { ...read, base }
   }
 
+  /**
+   * The desk's claims, each with the Scheduler's one answer for this V1 commit in its public name. The answer counts only if every read for it
+   * saw the page, V1 and desk that were checked. Without evidence the published name stays, so nothing is allowed again, and an `allowed` for
+   * this commit ends.
+   */
+  async function answered({ page, sha, base }: Awaited<ReturnType<typeof check>>) {
+    const asked = question = { sha, base, desk: rows(), moved: false }
+    const { claims, waiting } = await lead.follow().finally(() => { question = undefined })
+    const again = await check(), plain = lead.claims()
+    if (asked.moved || again.sha !== sha || !same(rows(), asked.desk)) throw Error('Something changed during the question.')
+    for (const { issue, decision, reason } of waiting) log('Pickup on #' + issue + ': ' + decision + ', ' + reason + '.')
+    return claims.map((row, i) => {
+      if (!waiting.some(({ issue, reason }) => issue === row.issue && unread.test(reason))) return row
+      const { op } = plain[i], shown = (page.claims ?? []).find(other => name(other).join() === name(row).join())?.op
+      return { ...row, op: shown === answerName(op, base, 'allowed') ? answerName(op, base, 'hold') : shown ?? op }
+    })
+  }
+
   async function publish() {
-    const checked = await check(), claims = lead.claims().sort((a, b) => a.issue - b.issue)
-    // The clock can also move back after the check.
-    desk.snapshot()
+    // This list is another look at the desk. It fails as well if the clock has moved back since the check.
+    const checked = await check(), claims = (answers ? await answered(checked) : lead.claims()).sort((a, b) => a.issue - b.issue)
     await write(checked, claims)
     position.published = claims.map(name)
     save()
@@ -364,7 +405,9 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   /** Only the agreed contributor gets a pickup, and never more than agreed. One that ended without a draft is not replaced. */
   const room = ({ op, account }: Waiting) => !agreed || trial.pickups.some(pickup => pickup.op === op) ||
     (account === agreed.account && trial.pickups.length < agreed.tickets)
-  const drafts = () => new Set(trial.pickups.flatMap(({ issue, draft }) => draft ? [issue] : [])).size
+  /** A newer return that has no answer yet puts the earlier one in doubt. Then that draft does not count. */
+  const unsettled = (op: string) => position.waiting.some(row => row.kind === 'return' && row.op === op)
+  const drafts = () => new Set(trial.pickups.flatMap(({ op, issue, draft }) => draft && !unsettled(op) ? [issue] : [])).size
 
   /** The desk has checked who returned it, the head and the files. A draft also has to be open for review. */
   function draftOf({ work, account }: Waiting) {
@@ -402,6 +445,8 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (row.kind === 'return') {
         const text = await handback(row)
         done()
+        // Earlier lines of this pickup are settled with it. The desk never goes back to an older return, so that one would stay open.
+        position.waiting = position.waiting.filter(({ op, id }) => op !== row.op || id > row.id)
         log(label + text)
       } else {
         const result = await take(row)
@@ -413,6 +458,10 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       if (error instanceof Refused && error.status === 404 && error.path === 'issues/comments/' + row.id) {
         done()
         log(label + 'the comment is gone.')
+      } else if (error instanceof Refused && error.status === 404 && error.path === 'pulls/' + (row.work?.pr ?? row.pr)) {
+        // Only this line is wrong. It must not fail the pass for everyone.
+        row.failed++
+        log(label + 'not accepted. Its pull request does not exist.')
       } else if (error instanceof Refused || error instanceof Spent || error instanceof Over || (error as { code?: unknown }).code) throw error
       else {
         row.failed++
@@ -477,7 +526,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
         log('Pass not finished. ' + reason(error))
         if (++failures === 10) halt('Ten passes failed in a row.')
       }
-      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ ended }) => ended))
+      if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ op, ended }) => ended && !unsettled(op)))
         return finish('Every agreed pickup has ended.', drafts() < agreed.tickets)
       // Stay below 3000 reads in an hour. After a failure wait longer each time.
       await sleep(Math.min(Math.max(minute, reads * 1200, failures && minute * 2 ** failures), 15 * minute, Math.max(trial.endMs - clock(), 0)))

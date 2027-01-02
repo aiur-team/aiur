@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { offers, eligible, expiry, nextOffer, policy } from './plan.mjs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { planTeam } from '../group-scheduler/examples/maintainers.mts'
+import { projectHost } from '../group-scheduler/examples/project-queue.mts'
+import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
+import { offers, eligible, expiry, nextOffer, policy, worksOn } from './plan.mjs'
 import { entry } from './test-services.mjs'
 
 const user = { id:57 }
@@ -146,4 +152,101 @@ test('all prerequisites require an accepted merge on v1 and completed issues', a
     await assert.rejects(eligible(task,user,get(patch),project),/prerequisite/)
   await assert.rejects(eligible(task,user,get(),{accepted:{[one]:1}}),/prerequisite/)
   assert.ok(await eligible(task,user,get(),project))
+})
+
+// Real: the project reader, the Scheduler, this choice and a temporary desk. Simulated: the page, GitHub and the lead's approval.
+const x = 'components/demo/x.ts', y = 'components/demo/y.ts', z = 'components/demo/z.ts', free = 'components/demo/free.ts'
+const A = 11, B = 12, C = 13, D = 14, head = 'c'.repeat(40)
+const pull = (body, files = [{filename:y,status:'modified'}]) => ({number:20,head:{ref:'work',sha:head},title:'',body,files})
+
+/** Ask both readers about the same page, pull requests and desk. */
+async function both(t, { order=[A,B,C,D], files={}, page:more={}, prs=[pull('Refs #12')], paused=[], claim }={}) {
+  const home = mkdtempSync(join(tmpdir(),'later-')), base = 'a'.repeat(40)
+  t.after(()=>rmSync(home,{recursive:true,force:true}))
+  const desk = openDesk(createDesk(join(home,'desk.sqlite'),'repo'),()=>1)
+  if (claim) assert.equal(typeof desk.reserve({repoId:'repo',workKey:String(claim),holder:'other',op:'c'.repeat(64),expectedGeneration:'0',action:'acquire',
+    scopes:[free],ttlMs:1000,base,packetDigest:'d'.repeat(64)}),'object')
+  const before = desk.snapshot().outstanding, scopes = {[A]:[x],[B]:[x,y],[C]:[free],[D]:['components/demo/last.ts'],...files}
+  const tasks = order.map(issue=>({issue,title:'T'+issue,caller:'local',files:scopes[issue],needs:[]}))
+  const claims = before.map(row=>({issue:Number(row.workKey),op:row.op,generation:row.generation,expiresAtMs:1000,files:row.scopes,packetDigest:row.packetDigest}))
+  const page = {...board(tasks.map(task=>[task,1])),claims,...more}, reads = []
+  const donor = () => nextOffer(user,async path => {
+    const issue = /^issues\/(\d+)$/.exec(path)
+    if (path.startsWith('issues/')) reads.push(path)
+    if (issue) return {...item,number:Number(issue[1]),title:'T'+issue[1],assignees:[],comments:0,
+      labels:[{name:'priority:1'},{name:'donate:open'},...paused.includes(Number(issue[1])) ? [{name:'hold'}] : []]}
+    if (path.startsWith('pulls?')) return prs
+    if (path.startsWith('pulls/20/files?')) return prs[0].files
+    if (path==='pulls/20') return prs[0]
+    if (path.includes('/dependencies/blocked_by?')) return []
+    throw Error('Unexpected request '+path)
+  },policy,page)
+  const key = number => ({number,id:'i'+number,updated:'1'})
+  const reader = projectHost([],{desk,now:()=>1,
+    published:async()=>({page,pulls:prs.map(({number,files})=>({number,files:files.flatMap(f=>f.status==='renamed' ? [f.filename,f.previous_filename] : [f.filename])}))}),
+    approved:async()=>({receipts:{},steps:new Map(),batch:{revision:base,observedMs:1,validUntilMs:2,newWork:1,
+      issues:order.map(n=>{
+        const pr = prs.find(pr=>worksOn(pr).has(n))
+        return {...key(n),open:true,clear:!paused.includes(n) && !page.holds.includes(String(n)),pull:pr ? {number:pr.number,head,action:null,writer:'other'} : null}
+      }),
+      jobs:order.map(n=>({...key(n),original:null,operation:'code',workers:['w'],needs:[],scopes:scopes[n]})),
+      offers:[{gateway:'local',optionId:'w',budget:'w',sampleId:'s',slots:1,observedMs:1,validUntilMs:2,capabilities:['code'],
+        binding:{service:'peer',tenantRef:'t',projectRef:'aiur',connectionRevision:base}}]}})})
+  return { page, donor, reads, project:async()=>(await reader.batch()).batch, next:batch=>planTeam(batch,[],1).choices[0]?.number,
+    async same() {
+      const chosen = [(await donor())?.task.issue,this.next(await this.project())]
+      assert.deepEqual(desk.snapshot().outstanding,before)
+      return chosen
+    } }
+}
+
+test('a later ticket with an open pull request keeps its files, as for the project', async t => {
+  const same = async setting => (await both(t,setting)).same()
+  for (const order of [[A,B,C,D],[B,A,C,D],[A,C,D,B]]) {
+    assert.deepEqual(await same({order}),[C,C])
+    assert.deepEqual(await same({order,page:{holds:['12']}}),[C,C])
+    // Only the owner may edit one of its files, so no donor sees it as a task.
+    assert.deepEqual(await same({order,files:{[B]:[x,'components/donate/plan.mjs']}}),[C,C])
+    // No link, no pull request, no shared file.
+    for (const setting of [{prs:[pull('Background: #12')]},{files:{[B]:[z,y]}}]) assert.deepEqual(await same({order,...setting}),[A,A])
+    assert.deepEqual(await same({order,prs:[]}),[order.find(n=>n!==C),order.find(n=>n!==C)])
+    assert.deepEqual(await same({order,prs:[],page:{holds:['12']}}),[A,A])
+  }
+  // A renamed file also keeps its old name, without any link.
+  const renamed = previous_filename => [pull('',[{filename:z,status:'renamed',previous_filename}])]
+  assert.deepEqual([await same({prs:renamed(x)}),await same({prs:renamed(y)})],[[C,C],[A,A]])
+  // C is not clear, or somebody has it already.
+  assert.deepEqual([await same({paused:[C]}),await same({claim:C})],[[D,D],[D,D]])
+})
+
+test('control: the tickets up to the first one alone would choose it', async t => {
+  const world = await both(t), batch = await world.project()
+  assert.equal(world.next({...batch,jobs:batch.jobs.slice(0,1)}),A)
+  assert.equal(world.next(batch),C)
+})
+
+test('an uncertain file list stops both readers', async t => {
+  for (const files of [[],[{filename:y,status:'renamed'}]]) {
+    const world = await both(t,{prs:[pull('Refs #12',files)]})
+    await assert.rejects(world.donor(),/Incomplete pull request files/)
+    await assert.rejects(world.project(),/incomplete pull requests/)
+  }
+})
+
+test('tickets after the choice cost no read, and an unusable file name holds only its own ticket', async t => {
+  const world = await both(t,{prs:[]})
+  assert.equal((await world.donor()).task.issue,A)
+  assert.deepEqual(world.reads,['issues/11','issues/11/dependencies/blocked_by?per_page=100'])
+  const held = await both(t,{page:{holds:['12']}})
+  assert.equal((await held.donor()).task.issue,C)
+  assert.deepEqual(held.reads,['issues/11','issues/13','issues/13/dependencies/blocked_by?per_page=100'])
+  for (const files of [undefined,'x',[],[7,'','a//b','../a','a\\b']]) {
+    const world = await both(t)
+    world.page.donations[B].files = files
+    assert.equal((await world.donor()).task.issue,A)
+  }
+  // A usable name next to a broken one still counts.
+  const mixed = await both(t)
+  mixed.page.donations[B].files = [x,'../a']
+  assert.equal((await mixed.donor()).task.issue,C)
 })
