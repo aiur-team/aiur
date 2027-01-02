@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
+import { takeCase } from '@aiur/attention-inbox/assignment'
 import { inbox } from '@aiur/attention-inbox/inbox'
 import { deliver } from '@aiur/message-delivery/receipts'
 import { request } from '@aiur/request-service/open'
 import { request as answers } from '@aiur/request-service/respond'
-import { applyStanding, listWaits } from '@aiur/request-service/waits'
+import { applyStanding, listChecks, listWaits } from '@aiur/request-service/waits'
 
 // Simulated project transaction, authenticated clients, current instructions and messaging endpoint.
 const project = 'studio', user = 'creator', executor = 'coordinator'
@@ -15,16 +16,16 @@ function studio() {
   const requests = { history: new Map(), receipts: new Map(), notifications: new Map(), gaps: [] }
   const followUps = new Map()
   const grant = { respond: true, delegated: true }
-  function ask(object, kind, route = 'reachable', person = user, review) {
+  function ask(object, kind, route = 'reachable', person = user, review, revision = 1) {
     const opened = request.open({ project, transact: (_, run) => run(requests, 'author', 1) }, {
-      request_id: object, revision: 1, key: object, question: 'Private context', evidenceHash: 'image',
+      request_id: object, revision, key: object + revision, question: 'Private context', evidenceHash: 'image',
       options: review ? [] : ['continue', 'change'], ...(review && { review }), blocking: true, requiredEffect: { step: object, reason: 'private reason' },
       responder: { user: person, executor },
     })
     assert.equal(typeof opened, 'object')
     const instruction = {
-      kind: 'standing', id: 'layout defaults', project, user: person, executor, object, revision: 1, step: object,
-      evidenceHash: 'image', optionsHash: requests.history.get(object)[0].optionsHash, choice: 'continue',
+      kind: 'standing', id: 'layout defaults', project, user: person, executor, object, revision, step: object,
+      evidenceHash: 'image', optionsHash: requests.history.get(object)[revision - 1].optionsHash, choice: 'continue',
       opening: opened.receipt, expiresMs: 40,
     }
     const facts = { kind, route, instruction, remindAtMs: 10 }
@@ -60,7 +61,7 @@ function studio() {
     }
   }
   // One designated host checks every reminder, regardless of which session noticed the wait.
-  return { login, requests, ask, grant, ...endpoint(login().host) }
+  return { login, requests, followUps, ask, grant, ...endpoint(login().host) }
 }
 
 function due(page, wanted) {
@@ -228,9 +229,58 @@ function recoverReview(keep) {
   assert.deepEqual(requests, before)
 }
 
+// The creator stays silent. The host names who checks next: the Inbox handler, or the holder of the follow-up role.
+function checkSilentReader() {
+  const { ask, login, requests, followUps, pings } = studio()
+  ask('layout', 'hold')
+  const facts = ask('layout', 'hold', 'unreachable', user, undefined, 2)
+  const role = { holder: 'lead' }, link = { project, source: 'requests', object: 'layout', revision: 2 }
+  // These cases look alike and come first. None of them may name the checker.
+  const others = [{ project: 'another studio' }, { source: 'incidents' }, { object: 'spacing' }, { revision: 1 }].map(part => ({ ...link, ...part }))
+  const routes = new Map(others.map((other, i) => [String(i), { link: other, actor: 'stranger', key: 'old', handler: 'stranger', receipt: 'old' + i, replaces: null }]))
+  const release = () => { for (const [id, row] of routes) if (row.handler !== 'stranger') routes.delete(id) }
+  const before = structuredClone(requests)
+  const take = actor => takeCase({ link, key: actor }, { transact: (_, decide) => decide(routes, {
+    actor, allowed: () => true, current: { ...link, open: !requests.history.get('layout')[1].command },
+  }) })
+  function checks(person, nowMs = 12) {
+    const same = other => ['project', 'source', 'object', 'revision'].every(part => other[part] === link[part])
+    const handler = [...routes.values()].find(row => same(row.link))?.handler
+    facts.checker = handler && ![user, executor].includes(handler) ? handler : role.holder
+    // Only saved facts reach this read, as after a restart.
+    const saved = structuredClone({ requests, followUps })
+    return listChecks({ transact: (permission, run) => permission === 'request:read'
+      ? run({ project, user: person, nowMs, ...saved }) : 'forbidden' })
+  }
+  const check = { project, object: 'layout', revision: 2, step: 'layout', responder: user, route: 'unreachable', dueAtMs: 10, due: true }
+  const nothing = { complete: true, items: [] }
+  assert.equal(login().list().items[0].reminderDue, false)
+  assert.deepEqual([checks('lead', 9).items[0].due, checks('lead')], [false, { complete: true, items: [check] }])
+  for (const person of ['backup', 'stranger']) assert.deepEqual(checks(person), nothing)
+
+  // A responder who takes the case does not become the one who checks it.
+  assert.equal(take(user).handler, user)
+  assert.deepEqual(checks('lead').items, [check])
+  release()
+  assert.equal(take('editor').handler, 'editor')
+  assert.deepEqual([checks('editor').items, checks('lead')], [[check], nothing])
+  release()
+  role.holder = 'backup'
+  assert.deepEqual([checks('backup').items, checks('lead')], [[check], nothing])
+  role.holder = undefined
+  for (const person of ['lead', 'backup']) assert.deepEqual(checks(person), { complete: false, items: [] })
+  assert.deepEqual([requests, pings], [before, []])
+
+  role.holder = 'backup'
+  const human = login().answer({ request_id: 'layout', revision: 2, key: 'mine', choice: 'change' })
+  assert.equal(human.responder, user)
+  assert.deepEqual(checks('backup'), nothing)
+}
+
 test('show every wait to its person, apply routine permission once and recheck before a reminder', () => {
   recheckResponseGrant()
   restoreBeforeDispatch()
+  checkSilentReader()
   for (const keep of ['receipt', 'notification', 'both']) recoverReview(keep)
   const { ask, login, requests, remind, pings } = studio()
   ask('layout', 'routine')

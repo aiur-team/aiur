@@ -24,6 +24,37 @@ const results = typeof page === 'object' && page.complete
 
 Pass the page directly to the Inbox requests reader for this project. A route can be unreachable or unknown. Keep the question visible. The default is to stay blocked. Optional feedback remains in the [general Request list](../request-service/open.ts).
 
+## Check on a silent person
+
+`lead` opens a question for `reader` with a follow-up time of 20, and the reader says nothing. At 25 the reader's own list shows the wait. The list of waits for `lead` is complete and empty, because it holds only questions that `lead` must answer. If the reader cannot be reached, no reminder is due either.
+
+Name one person who checks next in `FollowUp.checker`. That person reads their own list:
+
+```ts
+import { listChecks, type WaitAuthority } from '@aiur/request-service/waits'
+
+declare const host: WaitAuthority
+const page = listChecks(host)
+const overdue = typeof page === 'object' ? page.items.filter(check => check.due) : []
+```
+
+- **Due** · From `remindAtMs` on, while no answer is saved. That also covers a person who is still working on it, a route that is down and a standing instruction that nobody has applied.
+- **Who** · Resolve the checker under the Request lock on every read. Use the [Attention Inbox](../../attention-inbox/src/assignment.ts) handler if there is one who is neither the responder nor the Executor named in the question. Otherwise use the present holder of the project's follow-up role. Save no second owner.
+- **All facts** · Supply the follow-up facts of every open question in the project. With the facts of one person only, the other questions look as if nobody checks them.
+- **Complete** · It means that this person has nothing else to check. It does not mean that nothing is overdue in the project. If the checker ignores the list too, another lead still gets a complete empty page. A backup sees the question only once the host names them.
+- **Incomplete for everyone** · A question has no checker, or only its responder or named Executor. Or its record is in doubt: a history gap, a lost or damaged answer, an opening that does not match or lies in the future, or a receipt or notice of a question or revision that is gone. The page never says which question it is. A checker keeps their own row, and it stays due.
+- **Incomplete for the checker only** · The time is missing. The row has `dueAtMs: null`.
+- **No rights** · A check lets nobody answer, approve, remind or release a step. Read the question through its owner with your own permission.
+- **Unavailable for everyone** · One saved question is malformed: Request would not open it like that. That counts for an optional or answered question too, because it could hide an open one.
+
+Three cases cannot be detected, so the host must declare the gap:
+
+- A lost answer that left no receipt or notice. The question looks unanswered and stays due.
+- A lost question or revision that left no receipt or notice. Nobody sees it, and the page can be complete.
+- An ordinary blocking question that was rewritten into a valid optional one with the same options. Its saved hash covers only the options. The hash of a review covers the whole question.
+
+Nothing calls this list by itself. A host has to read it on a schedule.
+
 ## Find a changed provisional answer
 
 A layout question let work go ahead with `compact`. The creator later chose `wide`, and the notice was lost. The question is answered, so `request.list` no longer shows it. Nothing was blocked, so neither `request.revisions` nor the waits show it.
@@ -90,6 +121,7 @@ The [installed example](../../../scripts/packages/cases/standing-decisions.hando
 - Lose one of two routine replies. A new authorized session recovers the saved answer without a second notification.
 - Answer, revoke access or lose the route between planning and dispatch. Each blocks the ping.
 - Restore the route and retry from another session. One ping is recorded.
+- Leave a question unanswered without a route. The person named to check it finds it, also after a change of lead. Without such a person no page is complete.
 
 The [changed-answer example](../../../scripts/packages/cases/provisional-changes.handoff.test.mjs) loses the reply and the notice. A second coordinator finds the change once, across two retries. Then two coordinators see one Inbox row and one takes it. A review in the same project still goes to its author.
 
