@@ -1,7 +1,7 @@
 {
-  "revision": "2027-01-02.139",
+  "revision": "2027-01-02.140",
   "base": "5d6d671774433ccf04d150a96ed6590022250427",
-  "taken": "2027-01-02 01:14:57 UTC",
+  "taken": "2027-01-02 01:55:37 UTC",
   "issues": [
     [
       9064,
@@ -19,7 +19,7 @@
       [],
       false,
       0,
-      "2027-01-01T21:47:58Z"
+      "2027-01-02T01:54:40Z"
     ],
     [
       9095,
@@ -650,7 +650,7 @@
       [],
       false,
       0,
-      "2027-01-02T01:13:30Z"
+      "2027-01-02T01:43:55Z"
     ],
     [
       10233,
@@ -1106,7 +1106,7 @@
       [],
       false,
       0,
-      "2027-01-02T01:11:59Z"
+      "2027-01-02T01:38:22Z"
     ],
     [
       10452,
@@ -1138,7 +1138,7 @@
       [],
       false,
       0,
-      "2027-01-02T01:00:14Z"
+      "2027-01-02T01:54:49Z"
     ],
     [
       10457,
@@ -1189,7 +1189,7 @@
       ],
       false,
       0,
-      "2027-01-01T21:29:59Z"
+      "2027-01-02T01:54:53Z"
     ],
     [
       10488,
@@ -1332,7 +1332,7 @@
       [],
       false,
       0,
-      "2027-01-02T01:04:42Z"
+      "2027-01-02T01:43:58Z"
     ],
     [
       10634,
@@ -1824,6 +1824,326 @@
       false,
       0,
       "2027-01-01T21:32:43Z"
+    ],
+    [
+      10808,
+      "Review · Recover an outside draft’s exact reader and next check after lead exit",
+      [
+        "complexity:3",
+        "priority:1",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:code"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:40:23Z"
+    ],
+    [
+      10809,
+      "Runner · Carry the current qualification policy through the installed caller",
+      [
+        "complexity:3",
+        "priority:1",
+        "lane:execution",
+        "feature:v1-agents-workspaces",
+        "donate:open",
+        "role:code"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:48:55Z"
+    ],
+    [
+      10810,
+      "Code Health · Reuse the resolved owner when checking imports",
+      [
+        "complexity:1",
+        "priority:2",
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:code"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:41:50Z"
+    ],
+    [
+      10811,
+      "PR Evidence · Give rerun order one owner across ticket and branch checks",
+      [
+        "complexity:3",
+        "priority:2",
+        "lane:evidence",
+        "feature:v1-quality-contracts",
+        "donate:open",
+        "role:code"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:42:22Z"
+    ],
+    [
+      10812,
+      "Tickets · Distinguish missed estimates from project waits for every worker",
+      [
+        "complexity:2",
+        "priority:1",
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:42:38Z"
+    ],
+    [
+      10813,
+      "Contributions · Reconcile small unclaimed PRs and configurable participation tiers",
+      [
+        "complexity:2",
+        "priority:1",
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:42:55Z"
+    ],
+    [
+      10814,
+      "Composer · Distinguish an intentional clear from a missing draft at the host boundary",
+      [
+        "complexity:2",
+        "priority:2",
+        "lane:interfaces",
+        "feature:v1-ui-components",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:43:13Z"
+    ],
+    [
+      10815,
+      "Scheduler · Compare occupied time with measured usage across two projects",
+      [
+        "complexity:2",
+        "priority:3",
+        "lane:evidence",
+        "feature:v1-usage-capacity",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:43:28Z"
+    ],
+    [
+      10816,
+      "Shared Chat · Select one adequate route for the current worker and audience",
+      [
+        "complexity:3",
+        "priority:2",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:50:14Z"
+    ],
+    [
+      10817,
+      "Shared Chat · Preserve one conversation and reply state through transport changes",
+      [
+        "complexity:3",
+        "priority:2",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:50:37Z"
+    ],
+    [
+      10818,
+      "Shared Chat · Keep public fallback summaries separate from private delivery",
+      [
+        "complexity:2",
+        "priority:2",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:51:26Z"
+    ],
+    [
+      10819,
+      "Shared Chat · Compare agent-created and human-invited conversations",
+      [
+        "complexity:2",
+        "priority:3",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:51:42Z"
+    ],
+    [
+      10820,
+      "Events · Verify a scoped agent update from publish to observed receipt",
+      [
+        "complexity:2",
+        "priority:2",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:52:00Z"
+    ],
+    [
+      10821,
+      "Listeners · Verify addressed wake after idle, restart and a change of login",
+      [
+        "complexity:3",
+        "priority:1",
+        "lane:automation",
+        "feature:v1-communication",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:52:15Z"
+    ],
+    [
+      10822,
+      "Workspace Prewarming · Measure repository setup on a heavy dependency graph",
+      [
+        "complexity:3",
+        "priority:3",
+        "lane:execution",
+        "feature:v1-agents-workspaces",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:52:30Z"
+    ],
+    [
+      10823,
+      "Intake · Separate actual collision costs from overlap and verify targeted follow-up",
+      [
+        "complexity:3",
+        "priority:3",
+        "lane:work",
+        "feature:v1-planning-tickets",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:52:46Z"
+    ],
+    [
+      10824,
+      "Merge Queue · Attribute branch updates and compare pacing on a game landing burst",
+      [
+        "complexity:3",
+        "priority:3",
+        "lane:delivery",
+        "feature:v1-code-releases",
+        "donate:open",
+        "role:research"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:53:02Z"
+    ],
+    [
+      10825,
+      "Claude Design · Revise ticket detail and the consolidated agent inbox",
+      [
+        "complexity:3",
+        "priority:3",
+        "lane:interfaces",
+        "donate:open",
+        "role:design",
+        "feature:website-design"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:53:18Z"
+    ],
+    [
+      10826,
+      "Claude Design · Compare per-project queues and combined gateway views",
+      [
+        "complexity:3",
+        "priority:3",
+        "lane:interfaces",
+        "donate:open",
+        "role:design",
+        "feature:website-design"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:53:30Z"
+    ],
+    [
+      10827,
+      "Documentation · Validate one reviewed design bundle and a collision episode on the Build Order example",
+      [
+        "complexity:3",
+        "priority:3",
+        "lane:interfaces",
+        "donate:open",
+        "role:research",
+        "feature:website-design"
+      ],
+      [],
+      false,
+      0,
+      "2027-01-02T01:53:45Z"
     ]
   ],
   "pulls": [
@@ -2488,7 +2808,8 @@
   },
   "reports": {
     "9064": [
-      8291718570
+      8291718570,
+      8296206900
     ],
     "9210": [
       8291926274
@@ -2513,7 +2834,10 @@
       8291667814,
       8292495533,
       8293871512,
-      8294781410
+      8294781410,
+      8295903860,
+      8296010678,
+      8296023068
     ],
     "10233": [
       8291382747,
@@ -2628,7 +2952,10 @@
       8295416876,
       8295435440,
       8295449489,
-      8295463031
+      8295463031,
+      8295918029,
+      8295925097,
+      8295927729
     ],
     "10456": [
       8273185650,
@@ -2639,7 +2966,8 @@
       8294475365,
       8294496397,
       8294914625,
-      8295254458
+      8295254458,
+      8296209332
     ],
     "10457": [
       8274168604
@@ -2649,6 +2977,9 @@
       8273421896,
       8273527813,
       8286842623
+    ],
+    "10487": [
+      8296210388
     ],
     "10488": [
       8273321627,
@@ -2685,7 +3016,9 @@
       8291161044,
       8291185585,
       8291303007,
-      8295335488
+      8295335488,
+      8295898239,
+      8296016801
     ],
     "10634": [
       8286840294
@@ -2755,6 +3088,9 @@
       8289685280,
       8291098214,
       8291304117
+    ],
+    "10809": [
+      8296110125
     ]
   },
   "pullFiles": {
@@ -2940,7 +3276,7 @@
       ]
     }
   },
-  "claimsDigest": "311ad8e366740141c9590a950841f0fff9483a4ea21dd75198c138ca358e8f7d",
+  "claimsDigest": "846d76e26856aec059049af3c7baa71096b14f6e9b47474e718f74f2b8ee8bb1",
   "closed": {
     "9064": [
       9062,
@@ -3407,5 +3743,5 @@
       ]
     }
   },
-  "observation": "e039b2bc5d8664e2a1c98d6b3f98783408f7f8c9e35fca4fe49e5c1cff3cc421"
+  "observation": "005dfc0a3ca871969e94dc57d6ae2358af8bd89bb81259765517fcc6d7522586"
 }

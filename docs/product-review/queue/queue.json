@@ -1,25 +1,30 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-02.139",
+  "revision": "2027-01-02.140",
   "base": "5d6d671774433ccf04d150a96ed6590022250427",
-  "taken": "2027-01-02 01:14:57 UTC",
+  "taken": "2027-01-02 01:55:37 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
     "claimable": 0,
-    "queued": 104,
+    "queued": 124,
     "reason": "Shared pickup is pending. Tickets exist but this snapshot cannot confirm ownership.",
     "nextAction": "Check every row in rank order for an independent action already in scope. Shared file pickup waits for #10456.",
     "url": "https://github.com/aiur-team/aiur/issues/10456"
   },
   "order": [
     "10456",
+    "10808",
+    "10809",
+    "9064",
+    "10764",
+    "10413",
+    "10821",
+    "10447",
     "10406",
     "10433",
-    "10413",
     "10291",
-    "9064",
     "10600",
     "10613",
     "10659",
@@ -33,28 +38,28 @@
     "10751",
     "10753",
     "10757",
-    "10764",
     "10773",
     "10775",
     "10782",
     "10795",
-    "10447",
     "10461",
-    "10488",
+    "10812",
+    "10813",
     "10487",
-    "10408",
+    "10488",
+    "10770",
     "10437",
+    "10408",
     "10414",
     "9254",
-    "10602",
     "10643",
     "10717",
-    "10770",
     "10790",
     "10797",
     "10494",
-    "10412",
+    "10602",
     "10380",
+    "10412",
     "10538",
     "10457",
     "9906",
@@ -77,6 +82,10 @@
     "10794",
     "10796",
     "10800",
+    "10810",
+    "10811",
+    "10816",
+    "10820",
     "10376",
     "10235",
     "10237",
@@ -84,6 +93,9 @@
     "9095",
     "9133",
     "10720",
+    "10814",
+    "10817",
+    "10818",
     "10234",
     "9346",
     "10236",
@@ -93,6 +105,13 @@
     "10262",
     "10332",
     "10452",
+    "10815",
+    "10819",
+    "10822",
+    "10823",
+    "10824",
+    "10825",
+    "10826",
     "9179",
     "9202",
     "9419",
@@ -100,15 +119,16 @@
     "9206",
     "9183",
     "9187",
+    "10827",
     "9210",
     "9318",
     "9321",
     "9354",
     "9820",
     "10107",
-    "10133",
     "9319",
     "9322",
+    "10133",
     "9258",
     "9278",
     "9282",
@@ -121,13 +141,16 @@
   ],
   "holds": [
     "10456",
+    "10809",
+    "9064",
+    "10764",
+    "10413",
+    "10821",
+    "10447",
     "10406",
     "10433",
-    "10413",
     "10291",
-    "9064",
     "10600",
-    "10613",
     "10659",
     "10673",
     "10674",
@@ -139,28 +162,28 @@
     "10751",
     "10753",
     "10757",
-    "10764",
     "10773",
     "10775",
     "10782",
     "10795",
-    "10447",
     "10461",
-    "10488",
+    "10812",
+    "10813",
     "10487",
-    "10408",
+    "10488",
+    "10770",
     "10437",
+    "10408",
     "10414",
     "9254",
-    "10602",
     "10643",
     "10717",
-    "10770",
     "10790",
     "10797",
     "10494",
-    "10412",
+    "10602",
     "10380",
+    "10412",
     "10538",
     "10457",
     "9906",
@@ -172,7 +195,6 @@
     "10295",
     "10238",
     "10296",
-    "10153",
     "10544",
     "10559",
     "10634",
@@ -183,6 +205,9 @@
     "10794",
     "10796",
     "10800",
+    "10811",
+    "10816",
+    "10820",
     "10376",
     "10235",
     "10237",
@@ -190,6 +215,9 @@
     "9095",
     "9133",
     "10720",
+    "10814",
+    "10817",
+    "10818",
     "10234",
     "9346",
     "10236",
@@ -199,6 +227,13 @@
     "10262",
     "10332",
     "10452",
+    "10815",
+    "10819",
+    "10822",
+    "10823",
+    "10824",
+    "10825",
+    "10826",
     "9179",
     "9202",
     "9419",
@@ -206,15 +241,16 @@
     "9206",
     "9183",
     "9187",
+    "10827",
     "9210",
     "9318",
     "9321",
     "9354",
     "9820",
     "10107",
-    "10133",
     "9319",
     "9322",
+    "10133",
     "9258",
     "9278",
     "9282",
@@ -329,12 +365,31 @@
     "10795": 1,
     "10796": 2,
     "10797": 1,
-    "10800": 2
+    "10800": 2,
+    "10808": 1,
+    "10809": 1,
+    "10810": 2,
+    "10811": 2,
+    "10812": 1,
+    "10813": 1,
+    "10814": 2,
+    "10815": 3,
+    "10816": 2,
+    "10817": 2,
+    "10818": 2,
+    "10819": 3,
+    "10820": 2,
+    "10821": 1,
+    "10822": 3,
+    "10823": 3,
+    "10824": 3,
+    "10825": 3,
+    "10826": 3,
+    "10827": 3
   },
   "waves": [
     [
       "10107",
-      "10133",
       "10153",
       "10233",
       "10238",
@@ -383,6 +438,22 @@
       "10795",
       "10796",
       "10800",
+      "10808",
+      "10809",
+      "10810",
+      "10811",
+      "10812",
+      "10813",
+      "10815",
+      "10816",
+      "10819",
+      "10820",
+      "10821",
+      "10822",
+      "10823",
+      "10824",
+      "10825",
+      "10826",
       "9064",
       "9318",
       "9321",
@@ -393,6 +464,7 @@
       "9906"
     ],
     [
+      "10133",
       "10235",
       "10237",
       "10376",
@@ -402,13 +474,15 @@
       "10437",
       "10487",
       "10488",
-      "10602",
       "10643",
       "10717",
       "10720",
       "10770",
       "10790",
       "10797",
+      "10814",
+      "10817",
+      "10818",
       "9095",
       "9133",
       "9179",
@@ -424,6 +498,8 @@
       "10380",
       "10412",
       "10494",
+      "10602",
+      "10827",
       "9183",
       "9187",
       "9206",
@@ -665,6 +741,10 @@
     "9422": [
       9064
     ],
+    "10133": [
+      10825,
+      10826
+    ],
     "10234": [
       10408,
       10431
@@ -723,13 +803,11 @@
       10764
     ],
     "10488": [
-      10757,
-      10659
+      10757
     ],
     "10494": [
       10673,
-      10770,
-      10659
+      10770
     ],
     "10538": [
       10717,
@@ -737,7 +815,6 @@
       10797,
       10494,
       10456,
-      10600,
       10602
     ],
     "10602": [
@@ -745,7 +822,8 @@
       10673,
       10740,
       10741,
-      10764
+      10764,
+      10770
     ],
     "10643": [
       10613
@@ -765,18 +843,33 @@
     ],
     "10797": [
       10757
+    ],
+    "10814": [
+      10613
+    ],
+    "10817": [
+      10816
+    ],
+    "10818": [
+      10816
+    ],
+    "10827": [
+      10825,
+      10826,
+      10133
     ]
   },
   "donations": {
     "9064": {
       "reports": [
-        "https://github.com/aiur-team/aiur/issues/9064#issuecomment-8291718570"
+        "https://github.com/aiur-team/aiur/issues/9064#issuecomment-8291718570",
+        "https://github.com/aiur-team/aiur/issues/9064#issuecomment-8296206900"
       ],
       "question": "Which retained evidence would let a second operator distinguish a lost start reply from an attempt the provider never received? Use existing reports only.",
       "offered": true,
       "title": "Agent Runner — Delegate from an isolated Node caller",
       "scope": "Runner pilot",
-      "outcome": "Assigned operator only. Keep live dispatch and ordinary pickup stopped. The supervised standalone check is independent of #10406 and #10433. Separate submission, confirmed start, saved result, independent readback and exit.",
+      "outcome": "#10809 owns the offline rule update. Verify the installed path and repeat the control first. A designated operator and separate observer must reconcile one real lost reply, confirmed worker, saved report, exit and use. Keep #10406 and #10433 distinct. No launch from this page.",
       "holds": [
         "Awaiting exact return files",
         "human:todo",
@@ -1372,9 +1465,10 @@
       "offered": true,
       "title": "Docs: keep the dashboard design canvas in the repository",
       "scope": "Design export",
-      "outcome": "Reconcile main PR #10132 against the current canvas. Preserve a readable, versioned export and the original source.",
+      "outcome": "Resolve overlap with #10132 first. Export the reviewed Aiur boards for #10825 and #10826. Verify assets offline. Hold functional changes for a separate explicit design decision. #10827 owns the preview check.",
       "holds": [
         "Awaiting exact return files",
+        "Waiting for #10825, #10826",
         "PR #10132",
         "review · site owner"
       ],
@@ -1392,16 +1486,17 @@
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8291667814",
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8292495533",
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8293871512",
-        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8294781410"
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8294781410",
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8295903860",
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8296010678",
+        "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8296023068"
       ],
       "question": "Can the two readers show every stage ran once, including a failing omission control, with the 370-second target and 480-second limit measured separately?",
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "The CI maintainer confirmed the six-file task on 5d6d6717. Check omission against the file inventory, then measure the complete local groups. Keep the draft, eight-minute limit and both readings. No push or hosted action. #10790 still waits on #10779.",
-      "holds": [
-        "active · CI maintainer"
-      ],
+      "outcome": "The earlier local attempt stopped with three failures. Preserve its six files for the CI maintainer. Check all 418 inputs against the independent inventory, partial reruns, critical path and both limits. No hosted run, push or transfer.",
+      "holds": [],
       "files": [
         ".github/workflows/v1.yml",
         "TESTING.md",
@@ -1569,7 +1664,7 @@
       "offered": true,
       "title": "V1 · January 4 delivery plan and Open Game Maker acceptance",
       "scope": "OGM and delivery",
-      "outcome": "Keep the OGM writer. Intake informed a shared edit decision on two merged PRs. The 61-step Build Order replay is separate. Retain the dates and fix two guide links in #10335. The rating needs a round and an option version. Record the next choice and playable result separately. No live start.",
+      "outcome": "Keep the OGM dispatcher. Separate the 61-step local replay from actual use. Recheck nine extra prerequisites, real round and option evidence, a surviving chat line and one reversible game change on an identified build. Preserve unrelated work.",
       "holds": [
         "Awaiting exact return files",
         "PR #10335",
@@ -1760,7 +1855,7 @@
       "offered": true,
       "title": "Intake · deliver an acceptance change even when the requested work looks familiar",
       "scope": "Intake correction",
-      "outcome": "The two-check case in #10793 landed. Verify the actual earlier keys and notice with #10674 and confirm both current checks reach the same worker.",
+      "outcome": "Retain the full chat-route and Runner qualification requirements after every narrower ticket closes. Reconcile the earlier keys and ensure the changed expectations arrive at the worker. Use #10816 and #10809 as the new controls.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10674, #10782",
@@ -1912,13 +2007,16 @@
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295416876",
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295435440",
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295449489",
-        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295463031"
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295463031",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295918029",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295925097",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295927729"
       ],
       "question": "After the lead changes, which open request still has no named successor, exact acceptance or time to check again?",
       "offered": true,
       "title": "Aiur V1 · Agent coordination and handoffs",
       "scope": "Handoffs",
-      "outcome": "Use one order and preserve current assignments. Record a return, review, verified landing and operational result separately. Request names the responder. The project lead owns follow-up until a reader accepts. Keep the next check across account changes.",
+      "outcome": "Use one order. Reserve independent readers before matching writers, reconcile earlier returns and check who owes the next action across logins. A role acknowledgment alone is no start or publication authority.",
       "holds": [
         "Awaiting exact return files",
         "active · Codex"
@@ -1950,13 +2048,14 @@
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294475365",
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294496397",
         "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294914625",
-        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8295254458"
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8295254458",
+        "https://github.com/aiur-team/aiur/issues/10456#issuecomment-8296209332"
       ],
-      "question": "In the existing offline assessment, can a successor connect the exact handoff to its answer and next check without treating a shared login as proof?",
+      "question": "Can a new lead identify the exact invited reader, accepted revision, time owed and next owner from retained facts alone?",
       "offered": true,
       "title": "Donate · Use Build Order and Build Queue for shared V1 pickup",
       "scope": "Bounded pickup host",
-      "outcome": "Keep the trial stopped. Use one project review handoff. The reader owes the answer. The lead owns follow-up until acceptance. Request has a due hint, and the host must check it even when the Inbox is unchanged. No live start.",
+      "outcome": "Ordinary pickup stays stopped. The replay returned two drafts with no review booking. #10808 covers the Request link. Prove several cycles with an eligible reader, lost wake, restart, repair after the pickup limit and a second task. Record project wait separately.",
       "holds": [
         "assessment · Codex lead"
       ],
@@ -2014,11 +2113,14 @@
       "ownerAction": "Installed fixture and two explanatory notes. Keep one dispatch and a single atomic endpoint operation. No live retry."
     },
     "10487": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10487#issuecomment-8296210388"
+      ],
       "question": "Can a returning worker distinguish a stale reading that can be refreshed from an active session whose window has changed?",
       "offered": true,
       "title": "Donate · Continue authorized work after each checkpoint and resume after interruptions",
       "scope": "Contributor instructions",
-      "outcome": "#10735 recorded. Explain an expired allowance before any session, interrupted pickup, review-only access and re-entry. Keep the current assignment and limits. #10602 owns the command responses. No restart.",
+      "outcome": "Recheck real list output for each title, question and report. Explain allowance, interrupted return, review-only access and repair after pickup exhaustion. Keep pickup and project waits separate. No return invitation.",
       "holds": [
         "Awaiting exact return files",
         "Waiting for #10735, #10764",
@@ -2047,7 +2149,7 @@
       "outcome": "The two readers agreed in 14 complete first-choice examples. Two restart and duplicate cases remain after #10807. Use the shared PR reader planned under #10494. Hold a new choice on an incomplete read. Preserve existing work and keep #10797 paused.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10757, #10659",
+        "Waiting for #10757",
         "assessment · integration"
       ],
       "files": [],
@@ -2065,7 +2167,7 @@
       "outcome": "After #10770 and the two local checks, scope one move of PR reading to Scheduler for both callers. Separate missing text from verified empty text, reject repeated PRs and check for a changed link at the same head. Preserve withdrawal and checkout handback. No file grant.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10673, #10770, #10659",
+        "Waiting for #10673, #10770",
         "assessment · integration"
       ],
       "files": [],
@@ -2081,7 +2183,7 @@
       "outcome": "Earlier comparisons showed a changed input outside the target files. #10757 covers a known link within one pass. #10488 keeps the two open cases. Compare host and worker on the same evidence. Preserve the fixed base. #10773 and #10797 are paused. No continuation.",
       "holds": [
         "Awaiting exact return files",
-        "Waiting for #10717, #10773, #10797, #10494, #10456, #10600, #10602",
+        "Waiting for #10717, #10773, #10797, #10494, #10456, #10602",
         "PR #10805",
         "assessment · Cloud lead"
       ],
@@ -2140,7 +2242,7 @@
       "scope": "Confirmed claim read",
       "outcome": "#10702 landed. Local acceptance evidence recorded. #10538 · Use the confirmed Scheduler answer after a landing in #10602 and #10717.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/donate/desk.mts",
@@ -2161,9 +2263,9 @@
       "offered": true,
       "title": "Donate · Show the shared decision at command boundaries and preserve the same return",
       "scope": "Command continuation",
-      "outcome": "Use #10764 for list, #10740 for feedback and #10741 for lag. Distinguish an elapsed session, changed ownership and missing history. Reconcile the six files with the broader filing. No extra paths or continuation.",
+      "outcome": "#10764 owns visible descriptions. #10770 owns one structural read. Reuse their results. Test the actual command when history is missing, a session elapsed or the original assignment changed. No wider continuation.",
       "holds": [
-        "Waiting for #10600, #10673, #10740, #10741, #10764",
+        "Waiting for #10600, #10673, #10740, #10741, #10764, #10770",
         "waiting · available worker"
       ],
       "files": [
@@ -2191,16 +2293,16 @@
         "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8291161044",
         "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8291185585",
         "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8291303007",
-        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8295335488"
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8295335488",
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8295898239",
+        "https://github.com/aiur-team/aiur/issues/10613#issuecomment-8296016801"
       ],
       "question": "Can the reader distinguish a genuinely new choice of the same words from an unchanged retry, and show exactly what survives a refused save and reload?",
       "offered": true,
       "title": "Composer · Keep a new edit when its words match the prior send and saving briefly fails",
       "scope": "Unstored draft version",
-      "outcome": "The writer stopped and reported the same five files. The independent reader is comparing refused picture saves, repeated sends, two corrected expectations and the current package checks. Keep this work held. No publication or new writer. #10643 keeps the two-panel replay.",
-      "holds": [
-        "active · cloud-ci"
-      ],
+      "outcome": "Resume only the original five files after a fresh assignment. Require exactly one accepted visible choice, no hidden or repeated picture, and retention of later edits. Recheck read failure and a later clear. #10814 tracks host semantics and #10643 owns the second panel.",
+      "holds": [],
       "files": [
         "components/conversation-widget/src/bind.ts",
         "components/conversation-widget/src/bind.test.ts",
@@ -2214,7 +2316,7 @@
         "9288": 9939,
         "10560": 10579
       },
-      "ownerAction": "Original author only. Preserve 6fd97914 and the separate unfinished draft. Fresh confirmation on current V1 and independent review required. Keep #10643 for the replay after landing."
+      "ownerAction": "Original author only. Preserve the reported local work and require fresh confirmation on current V1. Keep independent review and the #10643 replay separate."
     },
     "10634": {
       "reports": [
@@ -2225,7 +2327,7 @@
       "scope": "Current Usage read",
       "outcome": "#10649 landed. Local acceptance evidence recorded. #10291 · Read the corrected cost at settlement. Preserve uncertainty about the current attempt.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/group-usage/events.ts",
@@ -2273,7 +2375,7 @@
       "scope": "Shared linked PR scopes",
       "outcome": "#10669 landed. Local acceptance evidence recorded. #10488 · Compare the first eligible scope on both routes when a linked PR touches one file of a larger ticket.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/donate/plan.mjs",
@@ -2296,7 +2398,7 @@
       "scope": "Checkout handback",
       "outcome": "#10678 landed. Local acceptance evidence recorded. #10494 · Observe the interrupted handback and next session on one checkout.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/donate/dispatch.mjs",
@@ -2366,7 +2468,7 @@
       "scope": "Installed evidence order",
       "outcome": "#10703 landed. Local acceptance evidence recorded. #10405 · Compare the independent Verify response for an unordered failure and an older disputed report.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "scripts/packages/cases/evidence.test.mjs"
@@ -2385,7 +2487,7 @@
       "scope": "Third repair finding",
       "outcome": "#10723 landed. Local acceptance evidence recorded. #10437 · Show that a third finding waits until the writer reads the second, across event and sweep.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "scripts/packages/cases/review-cycle.handoff.test.mjs"
@@ -2457,7 +2559,7 @@
       "scope": "Wait for a queue refresh",
       "outcome": "#10746 landed. Guide cases recorded. #10487 · Keep an expired window distinct from planning, a held ticket or an unrelated refusal.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/donate/SKILL.md"
@@ -2477,7 +2579,7 @@
       "scope": "Read an existing draft",
       "outcome": "#10750 landed. Local acceptance evidence recorded. #10602 · Read feedback after V1 moves. Verify a read alone cannot resume edits.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/donate/feedback.mjs",
@@ -2500,7 +2602,7 @@
       "scope": "Command refresh reason",
       "outcome": "#10752 landed. Local acceptance evidence recorded. #10602 · Show a recoverable mismatch for a valid older page and a distinct response for missing facts.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/donate/queue.ts",
@@ -2523,7 +2625,7 @@
       "scope": "Reused finding on a new wait",
       "outcome": "#10760 landed. Local acceptance evidence recorded. #10437 · Require the receipt for the new wait even when the writer and finding are unchanged.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "scripts/packages/cases/held-repair.handoff.test.mjs"
@@ -2547,7 +2649,7 @@
       "scope": "Attention pass recovery",
       "outcome": "#10761 landed. Local acceptance evidence recorded. #10414 · Compare the recovered history and gaps with the real Inbox source after an interrupted pass.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/group-runner/examples/attempt-source.mts",
@@ -2718,7 +2820,7 @@
       "scope": "Review after restart",
       "outcome": "#10785 landed. Local acceptance evidence recorded. #10380 · Name the live reader and follow one ready signal through a restart and repair.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "scripts/packages/cases/review-start.handoff.test.mjs"
@@ -2764,7 +2866,7 @@
       "scope": "Multi-outcome handoff",
       "outcome": "#10793 landed. Local acceptance evidence recorded. #10408 · Show both current checks reach the worker after one promise changes.",
       "holds": [
-        "assessment · Intake owner"
+        "evidenced · Intake owner"
       ],
       "files": [
         "scripts/packages/cases/corrected-worker.handoff.test.mjs"
@@ -2867,7 +2969,7 @@
       "scope": "Filed repair priority",
       "outcome": "#10802 landed. Local acceptance evidence recorded. #10236 · Follow one real Tracker filing and delivery. Only the filed repair may rise once.",
       "holds": [
-        "assessment · integration"
+        "evidenced · integration"
       ],
       "files": [
         "components/group-queue/examples/filed-repair.mts",
@@ -2939,6 +3041,295 @@
         "10780": 10787
       },
       "ownerAction": "Project writer for the formal and generated documents. Leave the original filing and its receipt intact."
+    },
+    "10808": {
+      "question": "Can the backup distinguish delivered, read, explicitly accepted and actually started for the same revision?",
+      "offered": true,
+      "title": "Review · Recover an outside draft’s exact reader and next check after lead exit",
+      "scope": "Returned draft review",
+      "outcome": "Exercise one exact review invitation and independent due check across restart. Preserve ordinary draft protections. Use simulated peers only.",
+      "holds": [],
+      "files": [
+        "components/group-triggers/examples/review-handoff.mts",
+        "components/group-triggers/examples/review-handoff.test.mts"
+      ],
+      "needs": {
+        "9116": 9449,
+        "9117": 9484,
+        "9127": 9539
+      }
+    },
+    "10809": {
+      "reports": [
+        "https://github.com/aiur-team/aiur/issues/10809#issuecomment-8296110125"
+      ],
+      "question": "Can the same explicitly scoped test be represented without ever calling metered use included, and does the default path remain unchanged?",
+      "offered": true,
+      "title": "Runner · Carry the current qualification policy through the installed caller",
+      "scope": "Qualification policy",
+      "outcome": "Apply the current qualification rule in docs, preflight, adapter and tests. Preserve standard controls. Check expected and measured use separately.",
+      "holds": [
+        "reserved · Runner maintainer"
+      ],
+      "files": [
+        "components/group-runner/examples/README.md",
+        "components/group-runner/examples/SUPERVISED.md",
+        "components/group-runner/examples/app-server.mts",
+        "components/group-runner/examples/native.mts",
+        "components/group-runner/examples/native.test.mts",
+        "components/group-runner/examples/supervised.mts",
+        "components/group-runner/src/codex.test.ts",
+        "components/group-runner/src/codex.ts"
+      ],
+      "needs": {
+        "9062": 9483,
+        "9063": 9497
+      },
+      "ownerAction": "Runner maintainer only. Offline fixtures and an installed caller. No live rights from this task."
+    },
+    "10810": {
+      "question": "Does one selection per path feed both consumers without changing ownership violations or import decisions?",
+      "offered": true,
+      "title": "Code Health · Reuse the resolved owner when checking imports",
+      "scope": "Resolved code owner",
+      "outcome": "Use one resolved map for diagnostics and imports. Compare unique, absent, tied, moved and repeated matches with no output change.",
+      "holds": [],
+      "files": [
+        "components/group-code-health/examples/review-change.mts",
+        "components/group-code-health/examples/review-change.test.mts",
+        "components/group-code-health/src/ownership.test.ts",
+        "components/group-code-health/src/ownership.ts"
+      ],
+      "needs": {
+        "9104": 9447,
+        "9105": 9880,
+        "9108": 9899
+      }
+    },
+    "10811": {
+      "question": "Can both callers reject a negative order and give the same result after removing only an older trigger?",
+      "offered": true,
+      "title": "PR Evidence · Give rerun order one owner across ticket and branch checks",
+      "scope": "Rerun order",
+      "outcome": "Align rerun selection across PR Evidence and Branch Health. Settle the package boundary first. Preserve uncertainty on missing or tied evidence.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · PR Evidence maintainer"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10812": {
+      "question": "When is waiting charged to the project, and what evidence lets the successor act safely?",
+      "offered": true,
+      "title": "Tickets · Distinguish missed estimates from project waits for every worker",
+      "scope": "Estimate recovery",
+      "outcome": "Compare active time, revised estimates and project waits for both worker types. Trace late return and pre-turn context on the original claim.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Tickets maintainer"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10813": {
+      "question": "Can a small ordinary PR be reviewed without claiming first while an existing author keeps first repair rights?",
+      "offered": true,
+      "title": "Contributions · Reconcile small unclaimed PRs and configurable participation tiers",
+      "scope": "Participation policy",
+      "outcome": "Review the four action-based participation defaults and ambiguous unclaimed PR case. Keep policy implementation held.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Project policy owner"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10814": {
+      "question": "Can a clear survive a late reply while a genuinely new authorized edit still works?",
+      "offered": true,
+      "title": "Composer · Distinguish an intentional clear from a missing draft at the host boundary",
+      "scope": "Clear versus missing",
+      "outcome": "Resolve the host distinction without changing either active Composer repair. Compare explicit clear evidence with an empty later revision.",
+      "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10613",
+        "assessment · Composer host maintainer"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10815": {
+      "question": "Which limit is enforced, and do the two labels resolve to one authoritative quota window?",
+      "offered": true,
+      "title": "Scheduler · Compare occupied time with measured usage across two projects",
+      "scope": "Service and consumption",
+      "outcome": "Separate service shares, provider use, cost and hard holds. Compare 50/50 and 75/25 on pinned fixtures and retain the field check.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Scheduler owner"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10816": {
+      "question": "Which caller can prove a fallback still reaches the intended current worker without widening the audience?",
+      "offered": true,
+      "title": "Shared Chat · Select one adequate route for the current worker and audience",
+      "scope": "Conversation selection",
+      "outcome": "Resolve worker and purpose once. Compare native, bridge, local and hosted routes and an explicit pending result.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Shared Chat owner"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10817": {
+      "question": "Which evidence differentiates unresolved delivery from a verified recipient who has yet to reply?",
+      "offered": true,
+      "title": "Shared Chat · Preserve one conversation and reply state through transport changes",
+      "scope": "Conversation continuity",
+      "outcome": "Trace one logical exchange through delivery, missed receipt, unanswered request, quiet reminder and reply after closure.",
+      "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10816",
+        "assessment · Shared Chat owner"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10818": {
+      "question": "Does an identical safe summary remain attributable after the display name changes?",
+      "offered": true,
+      "title": "Shared Chat · Keep public fallback summaries separate from private delivery",
+      "scope": "Public summary",
+      "outcome": "Check independent public composition, audience, display name and lost-response behavior without forwarding private content.",
+      "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10816",
+        "assessment · Shared Chat publisher"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10819": {
+      "question": "Is creation explicitly supported for that pair and scope, and who can see each project reference?",
+      "offered": true,
+      "title": "Shared Chat · Compare agent-created and human-invited conversations",
+      "scope": "Conversation creation",
+      "outcome": "Confirm product support for scoped creation and one collapsed cross-project reference. Keep human invitations where required.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Shared Chat maintainer"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10820": {
+      "question": "Can the independent observer tell an accepted publication from a real recipient wake?",
+      "offered": true,
+      "title": "Events · Verify a scoped agent update from publish to observed receipt",
+      "scope": "One way updates",
+      "outcome": "Check scoped publication, replay and a real receiving action. A journal cursor alone proves no wake.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Events owner"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10821": {
+      "question": "Which host process can produce the first action while the model is asleep?",
+      "offered": true,
+      "title": "Listeners · Verify addressed wake after idle, restart and a change of login",
+      "scope": "Attention and reconnect",
+      "outcome": "Verify addressed attention and idle wake across reconnects. Separate transport health and stale-reply checks. Report the first missing owner.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Listeners operator"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10822": {
+      "question": "Does the exact build pass before reuse, and is the net benefit still measurable under contention?",
+      "offered": true,
+      "title": "Workspace Prewarming · Measure repository setup on a heavy dependency graph",
+      "scope": "Native setup study",
+      "outcome": "Plan the paired heavy-repository benchmark. Keep the research hold and use the native toolchain.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Workspace maintainer"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10823": {
+      "question": "What evidence proves the intended owner learned of a material change once?",
+      "offered": true,
+      "title": "Intake · Separate actual collision costs from overlap and verify targeted follow-up",
+      "scope": "Collision study",
+      "outcome": "Measure rework and actual notice or scoped follow-up on both projects. Keep new warning behavior and wider continuation paused.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Intake and delivery owners"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10824": {
+      "question": "Which update advanced the branch, who initiated it, and what would change under another pacing decision?",
+      "offered": true,
+      "title": "Merge Queue · Attribute branch updates and compare pacing on a game landing burst",
+      "scope": "Refresh and pacing",
+      "outcome": "Separate native queue rebuilds, branch updates and CI. Compare per-target pacing against the observed burst.",
+      "holds": [
+        "Awaiting exact return files",
+        "assessment · Merge Queue owner"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10825": {
+      "question": "Can each audience determine the next action, the owner and what actually happened with no privileged context?",
+      "offered": true,
+      "title": "Claude Design · Revise ticket detail and the consolidated agent inbox",
+      "scope": "Ticket and inbox design",
+      "outcome": "Revise the Chat-first ticket, timeline and inbox in Claude Design. Show unobserved events and separate decisions. Require exact artifact approval.",
+      "holds": [
+        "Awaiting exact return files",
+        "design · Claude Design author"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10826": {
+      "question": "Can a reader reconstruct which project was paused and which metrics are unavailable without misreading a configured share?",
+      "offered": true,
+      "title": "Claude Design · Compare per-project queues and combined gateway views",
+      "scope": "Shared gateway design",
+      "outcome": "Mock per-project and combined lists with gateway filters, real versus configured service and missing capacity. Keep implementation held.",
+      "holds": [
+        "Awaiting exact return files",
+        "design · Claude Design author"
+      ],
+      "files": [],
+      "needs": {}
+    },
+    "10827": {
+      "question": "Can a reader verify the preview and identify the exact reviewed contents without confusing the preview timer with an implementation decision?",
+      "offered": true,
+      "title": "Documentation · Validate one reviewed design bundle and a collision episode on the Build Order example",
+      "scope": "Bundled preview",
+      "outcome": "Plan the docs and canvas preview with the collision story and responsive checks. Preserve the separate publication and implementation decisions.",
+      "holds": [
+        "Awaiting exact return files",
+        "Waiting for #10825, #10826, #10133",
+        "assessment · Documentation publisher"
+      ],
+      "files": [],
+      "needs": {}
     }
   },
   "claims": [
@@ -2952,35 +3343,6 @@
         "components/dashboard/src/build-ticket-views.ts"
       ],
       "packetDigest": "07d1e984558997058e048ca0c2f70c5a1c139050d5fe723134abd71f307a94cc"
-    },
-    {
-      "issue": 10613,
-      "op": "8d5ecbe52e98bf2aa7bd54ede1826d7a32e69ee5de6aad9b1a064e2204ed73c3",
-      "generation": "6",
-      "expiresAtMs": 1798854581776,
-      "files": [
-        "components/conversation-widget/examples/game-editor.test.ts",
-        "components/conversation-widget/examples/game-editor.ts",
-        "components/conversation-widget/src/bind.test.ts",
-        "components/conversation-widget/src/bind.ts",
-        "components/documentation-site/test/public-site.spec.ts"
-      ],
-      "packetDigest": "edd9816c78f6937ed32f1aeaced3330be0ec45e52be91b39d8567e929e86f5bb"
-    },
-    {
-      "issue": 10153,
-      "op": "06b112264e28264a28702054448a6f9d00ce24edf3d2e6ba67b947933579592f",
-      "generation": "2",
-      "expiresAtMs": 1798859344800,
-      "files": [
-        ".github/workflows/v1.yml",
-        "TESTING.md",
-        "checks/ci-groups.test.mjs",
-        "checks/outside-work.test.mjs",
-        "scripts/ci/groups.mts",
-        "scripts/ci/run.mts"
-      ],
-      "packetDigest": "02503ae204a48568e4aba72dc62f7f827a03210d29640ae7b0caadfa1334b54b"
     }
   ]
 }

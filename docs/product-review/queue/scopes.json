@@ -163,7 +163,7 @@
       "9288": 9939,
       "10560": 10579
     },
-    "ownerAction": "Original author only. Preserve 6fd97914 and the separate unfinished draft. Fresh confirmation on current V1 and independent review required. Keep #10643 for the replay after landing."
+    "ownerAction": "Original author only. Preserve the reported local work and require fresh confirmation on current V1. Keep independent review and the #10643 replay separate."
   },
   "10634": {
     "files": [
@@ -575,5 +575,46 @@
       "10780": 10787
     },
     "ownerAction": "Project writer for the formal and generated documents. Leave the original filing and its receipt intact."
+  },
+  "10808": {
+    "files": [
+      "components/group-triggers/examples/review-handoff.mts",
+      "components/group-triggers/examples/review-handoff.test.mts"
+    ],
+    "needs": {
+      "9116": 9449,
+      "9117": 9484,
+      "9127": 9539
+    }
+  },
+  "10809": {
+    "files": [
+      "components/group-runner/examples/README.md",
+      "components/group-runner/examples/SUPERVISED.md",
+      "components/group-runner/examples/app-server.mts",
+      "components/group-runner/examples/native.mts",
+      "components/group-runner/examples/native.test.mts",
+      "components/group-runner/examples/supervised.mts",
+      "components/group-runner/src/codex.test.ts",
+      "components/group-runner/src/codex.ts"
+    ],
+    "needs": {
+      "9062": 9483,
+      "9063": 9497
+    },
+    "ownerAction": "Runner maintainer only. Offline fixtures and an installed caller. No live rights from this task."
+  },
+  "10810": {
+    "files": [
+      "components/group-code-health/examples/review-change.mts",
+      "components/group-code-health/examples/review-change.test.mts",
+      "components/group-code-health/src/ownership.test.ts",
+      "components/group-code-health/src/ownership.ts"
+    ],
+    "needs": {
+      "9104": 9447,
+      "9105": 9880,
+      "9108": 9899
+    }
   }
 }
