@@ -138,6 +138,25 @@ Ben continues Ann's work and never sees the message. Exit status 3 means that th
 
 A right in the settings counts only with its exact value: a known `access`, `true` for `wording` and `release`, and a whole number above 0 for `grant`. Without a grant, a login can read tickets and write none. An open host keeps the grant that it was opened with, so open it again after a new grant.
 
+### Cover open outcomes again
+
+Nothing calls `coverOutcome` again by itself. [later-cover.mts](later-cover.mts) makes one pass over the saved outcomes that are still open and covers at most as many as you say. It uses the login and grant of the caller, like `cover`.
+
+```bash
+node "${host%outcomes.mts}later-cover.mts" settings.json ben 5          # at most 5, from the newest to the oldest
+node "${host%outcomes.mts}later-cover.mts" settings.json ben 5 O7       # go on with the ones older than O7
+node "${host%outcomes.mts}later-cover.mts" settings.json ben 5 - chat-1 # also the withdrawn outcomes of this message
+```
+
+- **You decide when.** There is no timer, queue or retry rule. One pass ends after its limit.
+- **Keep `last` and pass it on.** It is the last outcome that was covered. New ones are newer, so they wait for the next round and skip nobody. After the oldest one the pass starts again with the newest. Nothing saves the name for you. If it is lost, the round starts again and no second notice is saved, but old outcomes can wait forever if it is lost in every round. `resumed: false` says that no name was given or that it was not found.
+- **`endOfRound` and `open` are two answers.** The first one says only that the pass reached the end of its list. `open` is what is still open in the records, with the reason and the next human action. For an outcome that this pass did not cover it is the last saved answer.
+- **Withdrawn outcomes count only if you name their message**, also if `open` is empty. `noOutcomes` lists named messages without a saved outcome, for example after a typing error. If an old request is still unsettled, look in the tracker for its ticket. If there is one, its owner decides. If there is none, there is nothing to stop, and the entry stays.
+- **It never makes the first cover of a version.** Such an outcome is left out with `no cover of this version is saved`. This does not say that nobody tried. A new version also waits, even if the notice of the version before is still open. Before its release it is left out, too, so nobody looks for its old requests until the first cover. `open` still shows them. A cover that was begun goes on, and that can make its first ticket.
+- **It settles no dispute and proves no delivery.** If nobody has the ticket, a notice can stay `not confirmed` in every pass.
+
+Exit status 3 means that the login has no access or the limit is wrong. The place in the round is then the same as before, or after the last one that was covered. Status 0 means that the pass ran, not that everything is done.
+
 ## What the host must do
 
 - Run each decision and its save under one lock, and give this login's rights as they are at that moment.
