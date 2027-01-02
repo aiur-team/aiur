@@ -1,6 +1,11 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 2, 2027 at 00:12 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+Worker status updated January 2, 2027 at 00:34 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+
+## January 2, 2027 · 00:34 UTC
+
+- **[Intake informed a real OGM decision](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8294701077).** Two workers sent text back for a single page edit. [The public instructions and the 75 file entries](../plans/2027-01-01-v1-work/ogm-baseline.md#one-decision-two-workers) support that observation. The Build Order comparison and a playable recovery still need separate evidence.
+- **[CI rehearsal](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8294781410).** Two disjoint halves reproduced 418 files and 5,173 passes. Together they took 5.5% more machine time locally. The hosted time remains unknown. [#10335](https://github.com/aiur-team/aiur/pull/10335#pullrequestreview-6586995961) needs two contributor links updated.
 
 ## January 2, 2027 · 00:12 UTC
 

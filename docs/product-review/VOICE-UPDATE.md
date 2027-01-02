@@ -37,6 +37,8 @@ A [lead check][table] and [outside reading](https://github.com/aiur-team/aiur/is
 
 ## What the January 4 demonstration would prove
 
+**January 2 · [A real OGM decision](https://github.com/aiur-team/aiur/issues/10291#issuecomment-8294701077)** · The OGM lead used Aiur’s read-only Intake preview when asking two workers to defer a shared page and its test to one edit. Both sent proposed text and both PRs merged without touching those files. A previous word-limit failure also influenced the decision. Credit assisted coordination. The effect on elapsed time, the deferred edit, autonomous dispatch and the player outcome remain separate questions. [Evidence and limits](../plans/2027-01-01-v1-work/ogm-baseline.md#one-decision-two-workers)
+
 **[New OGM baseline](../plans/2027-01-01-v1-work/ogm-baseline.md)** · All 51 listed files across four V1 packages matched the recorded digests at OGM `66ec606a`. OGM reports those comparisons are off by default. A release check identifies the app revision. Without the switches and package versions, we still cannot say a player used Aiur or that a package was restored.
 
 1. **Game outcome.** Ask the creator to pick a version in a disposable game. OGM stores a commit for the round. [Individual options still lack a version link][ogm]. I recommend saving both the round ID and displayed option version with every new rating, showing “unknown” for ambiguous history. This needs the owner's answer. Keep OGM's existing dispatcher and one writer.
