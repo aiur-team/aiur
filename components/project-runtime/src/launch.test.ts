@@ -186,7 +186,7 @@ test('accepted launch loses its reply, then a caller after reload reconciles onl
 })
 
 test('a saved launch of another key, intent, host, project or instance is neither looked up nor disclosed', async t => {
-  const { ports, scope, starts, slots, stages } = machine(t, 2)
+  const { a, ports, scope, starts, slots, stages } = machine(t, 2)
   const first = await bindAttempt(scope(), task, ports)
   const [own] = starts, find = ports.runner.find, before = stages.slice(), held = [...slots]
   const looked: Launch[] = []
@@ -201,10 +201,12 @@ test('a saved launch of another key, intent, host, project or instance is neithe
   }
   assert.deepEqual(looked, [])
   assert.deepEqual([...slots], held)
-  // A later generation of the same instance still recovers the exact launch.
-  ports.runner.find = intent => ({ ...find(intent)!, generation: '2' })
+  // A later generation of the same instance still recovers the exact saved launch.
+  ports.runner.find = find
+  a.generation = '4'
   assert.deepEqual(await bindAttempt(scope(), task, ports), { ...first as object, kind: 'stopped' })
-  assert.equal(looked.length, 1)
+  assert.equal(own.generation, '3')
+  assert.deepEqual(looked, [own])
   assert.equal(slots.size, 0)
   assert.deepEqual(stages, before)
   assert.equal(starts.length, 1)
