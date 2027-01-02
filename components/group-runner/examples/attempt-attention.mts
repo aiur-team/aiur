@@ -44,8 +44,8 @@ export async function showAttempt(known: Known, host: Host, show: (status: Statu
   return readAttempt(known, host, status => show(status))
 }
 
-/** `showAttempt`, which also says whether the start stays unresolved because a saved session could not be read. Only a list needs that. */
-async function readAttempt(known: Known, host: Host, show: (status: Status, unread: boolean) => undefined) {
+/** `showAttempt`, which also says whether the start stays unresolved because a saved session could not be read. Whoever lists several attempts needs that. */
+export async function readAttempt(known: Known, host: Host, show: (status: Status, unread: boolean) => undefined) {
   const { project, history, intent, binding } = structuredClone(known), { attempt } = binding
   const access = () => {
     try { return ['status', 'result'].includes(host.access(project, attempt, intent.coordinated?.generation)!) ? 'status' as const : undefined }
