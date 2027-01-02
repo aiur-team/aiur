@@ -541,6 +541,7 @@ function nothing(seen: ReturnType<typeof look>, page: 'forbidden' | 'empty', mes
 
 /** State and next check of each row, without its other facts. */
 const steps = ({ owed }: ReturnType<typeof look>) => owed.items.map(item => 'next' in item ? [item.state, item.next.check] : [item.state])
+const named = ({ owed }: ReturnType<typeof look>) => owed.items.map(({ ticket, pull }) => [ticket, pull])
 
 /** An ordinary blocking question of the same project, which has nothing to do with a review. */
 function askPainter(desk: Desk) {
@@ -632,6 +633,32 @@ test('a decline, a refusal by Workflow and an expired grant leave the step with 
   assert.equal(desk.show().next, null)
 })
 
+test('a refusal by Workflow is the step of the lead before an answer and after a decline too', t => {
+  const desk = start(t).restart(), { opening } = desk.show(), next = { check: 'refusal', overdue: false, refused: 'reviewed' }
+  desk.evidence = { refused: { opening, reason: 'reviewed' } }
+  for (const state of ['no answer', 'declined']) {
+    if (state === 'declined') desk.answer('decline')
+    assert.deepEqual(look(desk, 'first').owed.items.map(item => 'next' in item && item.next), [next], state)
+    assert.deepEqual(desk.show().next, next, state)
+    assert.deepEqual(look(desk, 'reader').owed.items, [], state)
+    // The limit: the list of ordinary waits knows no refusal, so it shows the reader the question until the answer.
+    assert.equal(look(desk, 'reader').rows.length, state === 'no answer' ? 1 : 0, state)
+  }
+  // A result without an acceptance settles nothing.
+  desk.evidence = { ...desk.evidence, result: opening }
+  assert.deepEqual(desk.show().next, next)
+})
+
+test('a step of the lead is never shown to somebody without that right', t => {
+  const desk = start(t).restart()
+  desk.show()
+  desk.answer('decline')
+  desk.leads = new Set(['second'])
+  nothing(look(desk, 'reader'), 'empty')
+  nothing(look(desk, 'first'), 'forbidden')
+  assert.deepEqual(steps(look(desk, 'second')), [['pending', 'another reader']])
+})
+
 test('a changed return needs its own invitation, and nothing of an earlier one clears it', t => {
   const desk = start(t).restart(), { opening } = desk.show()
   desk.answer()
@@ -639,6 +666,7 @@ test('a changed return needs its own invitation, and nothing of an earlier one c
   for (const change of [{ head: 'H2' }, { base: 'C' }, { claim: '6' }, { generation: '2' }]) {
     const returns = [{ ...back, ...change }], seen = look(desk, 'first', { returns })
     assert.deepEqual([steps(seen), seen.rows, seen.gaps.length], [[['superseded']], [], 1], JSON.stringify(change))
+    assert.deepEqual(named(seen), [['42', '8']])
     nothing(look(desk, 'reader', { returns }), 'empty', JSON.stringify(change))
   }
   // H1, then H2, then H1 again. Each opening was saved, so the result of the first one does not count for the third.
@@ -671,6 +699,7 @@ test('several returns stay apart, and a full page or an unopened return is a gap
   desk.answer()
   const seen = look(desk, 'first', { returns })
   assert.deepEqual(steps(seen), [['pending', 'result'], ['pending', 'answer'], ['not opened']])
+  assert.deepEqual(named(seen), [['42', '8'], ['42', '9'], ['43', '8']])
   assert.deepEqual([seen.rows.length, seen.gaps.length], [2, 1])
   const two = returns.slice(0, 2)
   assert.deepEqual(look(desk, 'reader', { returns: two, limit: 2 }).gaps, [])
@@ -687,8 +716,34 @@ test('contradictory facts about one return settle nothing', t => {
   for (const returns of [[back, pushed], [pushed, back]]) {
     const lead = look(desk, 'first', { returns }), reader = look(desk, 'reader', { returns })
     assert.deepEqual([steps(lead), lead.gaps.length, steps(reader), reader.gaps.length], [[['contradictory']], 1, [], 1])
+    assert.deepEqual(named(lead), [['42', '8']])
   }
   nothing(look(desk, 'first', { returns: [back, back] }), 'empty')
+})
+
+test('a lost due time alone or a lost owner alone is unknown', t => {
+  for (const [lost, dueMs, owner] of [['followUps', null, 'first'], ['routes', 20, null]] as const) {
+    const desk = start(t).restart()
+    desk.show()
+    desk.answer()
+    desk.edit(state => state[lost].clear())
+    for (const actor of ['reader', 'first']) {
+      const seen = look(desk, actor), [item] = seen.owed.items
+      assert.deepEqual([item.state, 'dueMs' in item && item.dueMs, 'owner' in item && item.owner], ['unknown', dueMs, owner], lost + ' for ' + actor)
+      assert.equal(seen.gaps.length, 1)
+    }
+  }
+})
+
+test('a return of another project or without a field is a gap and no row', t => {
+  const desk = start(t).restart()
+  desk.show()
+  for (const change of [{ project: 'other' }, { audience: ' ' }]) {
+    for (const actor of ['reader', 'first']) {
+      const { owed } = look(desk, actor, { returns: [{ ...back, ...change }] })
+      assert.deepEqual([owed.items, owed.page], [[], { complete: false, items: [] }], actor + JSON.stringify(change))
+    }
+  }
 })
 
 test('a lost due time, owner, history or clock is a gap of this page and never looks done', t => {

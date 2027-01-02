@@ -25,7 +25,7 @@ export type Evidence = {
   attempt?: { key: string, found: Awaited<ReturnType<typeof recoverAttempt>> }
   /** The opening receipt whose review result is saved. */
   result?: string
-  /** Workflow cannot take the review of this opening now. That is no result, and the lead has to resolve it. */
+  /** Workflow cannot take the review of this opening now. That is no result, and the lead has to resolve it, also before an answer or after a decline. */
   refused?: { opening: string, reason: Refusal }
 }
 /** Everything from one moment. `current` is a fresh reading by the owners of the pull request, ticket, claim and grant, never the return itself. */
@@ -43,7 +43,7 @@ export type HandoffView = {
 export type HandoffHost = { transact<T>(project: string, run: (view: HandoffView) => T): T | 'forbidden' | 'unavailable' }
 
 /**
- * One step that is owed by `owner` for the newest opening. After a refusal a person must decide on `another reader`, and nobody is asked instead. `overdue` follows the clock only, so it is also true if no reminder can reach the reader.
+ * One step that is owed by `owner` for the newest opening. After a decline a person must decide on `another reader`, and nobody is asked instead. `overdue` follows the clock only, so it is also true if no reminder can reach the reader.
  */
 type Next = { check: 'answer' | 'result' | 'another reader', overdue: boolean } | { check: 'refusal', overdue: boolean, refused: Refusal }
 /** `reassign` means that the saved owner lost the right. An operator moves the case, and after an answer the Inbox cannot. */
@@ -168,10 +168,10 @@ function owed(view: Pick<HandoffView, 'evidence' | 'nowMs'>, { question, opening
   const overdue = due !== null && view.nowMs >= due
   const refused = evidence.refused?.opening === opening ? evidence.refused.reason : undefined
   let next: Next | null = { check: 'result', overdue }
-  if (!command) next = { check: 'answer', overdue }
-  else if (command.choice !== 'accept') next = { check: 'another reader', overdue }
-  else if (facts.result) next = null
+  if (command?.choice === 'accept' && facts.result) next = null
   else if (refused) next = { check: 'refusal', overdue, refused }
+  else if (!command) next = { check: 'answer', overdue }
+  else if (command.choice !== 'accept') next = { check: 'another reader', overdue }
   return { ...facts, answer, next }
 }
 
@@ -213,6 +213,7 @@ function grouped(returns: OwedView['returns']) {
  *
  * `inbox` takes one page for each source, so the host joins this one with the page of the ordinary waits.
  * `readRequestSource` in `request-source.mts` builds its page alone and does not show these rows yet.
+ * `listWaits` still shows the reader the question until it is answered, also if Workflow refused or the grant is over.
  */
 export function owedReviews(view: OwedView): OwedReviews {
   const { project, actor, nowMs, requests, followUps, routes } = view
