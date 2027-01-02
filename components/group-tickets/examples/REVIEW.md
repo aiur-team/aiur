@@ -21,3 +21,15 @@ const key = reviewerKey(ticket, writerGrant, reviewGrant, currentHandoff, reques
 | H3, both addressed | Workflow verifies all answers, prior reviewer stop and complete pages. Save a new notice for H3 and check that round afresh. A delayed H1 request fails. |
 
 On `null`, offer nothing. Otherwise use the key as the Workflow run ID and reserve once at the destination. Workflow must keep the reviewer, key and definition stable for the round. Recheck the same facts, holds, capacity and limits at actual admission, including on retry. The check reads only. It neither launches an agent nor grants publication or merge rights.
+
+## Admit the writer after a pause or a finding
+
+The [installed caller](../../../scripts/packages/cases/resume.test.mjs) shows why an earlier `mayStartStep` result cannot authorize admission. A pause can commit between a Workflow offer and the call to Runner.
+
+1. Reserve the intent with Runner. Keep the original key and attempt for retries.
+2. Take the ticket authority's writer lock. In the example, both the operator and the admitting caller use `BEGIN IMMEDIATE` on separate connections to the same authority file. Read the current ticket and grant under that lock. Sample the trusted clock there. Check the actor, ticket generation, claim, holds and prerequisites for the exact step. A first start needs the start right. A repair also needs the saved wait, current PR and finding, and the matching notice to this writer.
+3. Pass the fresh decision to Runner as `holdsClear`. Keep the lock through `reserveAttempt`. Runner writes to **its own database**. Asking a second connection to write to the locked authority file would contend with the caller itself.
+
+A pause committed first prevents admission. A later pause cannot undo a committed admission. Read the original receipt after an interrupted call. Only a new admission can authorize a start, and a receipt alone cannot tell you whether a worker ran.
+
+The example uses real local SQLite locks and simulated grants, time and host capacity. It includes a deliberately early unlock that admits work after a pause. The host must keep all relevant authorities current through admission and check them again at the actual effect. Separate databases provide no joint rollback. This exercise does not establish distributed coordination, process launch or provider recovery.

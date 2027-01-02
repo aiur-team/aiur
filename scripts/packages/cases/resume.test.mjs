@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { deserialize, serialize } from 'node:v8'
 import { commitQueue } from '@aiur/group-queue/commit'
 import { restoreRank } from '@aiur/group-queue/restore'
-import { reserveAttempt } from '@aiur/group-runner/attempt'
+import { inspectAdmission, reserveAttempt } from '@aiur/group-runner/attempt'
 import { checkDeferrals, currentProposal, deferTicket } from '@aiur/group-tickets/deferral'
 import { mayStartStep, reconcileTicket } from '@aiur/group-tickets/reconcile'
 import { advance } from '@aiur/group-workflow/graph'
@@ -28,6 +29,7 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   const ticket = { ...scope, attempt: null, revision: 'r', atMs: 100, publishedHead: null, evidence,
     holds: {}, receipts: new Map(), notifications: new Map() }
   const start = { ...scope, kind: 'start', step: 'build' }
+  const first = structuredClone(ticket)
   assert.equal(mayStartStep(ticket, grant, start), true)
   assert.equal(mayStartStep(ticket, grant, { ...start, step: 'other' }), false)
   evidence.steps = [{ id: 'build' }]
@@ -97,11 +99,13 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   const { attempt } = reserveAttempt(intent, db)
   assert.match(attempt, /\S/)
   const payload = { inputHash: definition, revision: 'r1', deadlineMs: offers[0].deadlineMs, limitRef: 'local' }
-  function admit() {
-    const holdsClear = allowed(input.step)
+  function admit(holdsClear = allowed(input.step)) {
     const grant = { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear }
     return reserveAttempt(intent, db, { attempt, payload, grant })
   }
+  checkStartOrder(dir, first, grant, start, payload)
+  checkRepair(ticket, grant, { ...wake, step: input.step }, notification, admit)
+  assert.equal(inspectAdmission(intent, db, { attempt, payload }), 'reserved')
   // A control arrives after Workflow's offer but before the Runner admission.
   evidence.labels = ['aiur:paused', 'aiur:blocked']
   assert.equal(admit(), 'denied')
@@ -138,6 +142,125 @@ test('Overlapping Workflow resumes share one Runner admission after a lost save 
   await restoreSiblings()
   await returnOnceAfterReload()
 })
+
+// Both steps can run. The repair still belongs to just one step of one waiting writer.
+function checkRepair(original, grant, request, notification, admit) {
+  const ticket = structuredClone(original)
+  ticket.evidence.steps.push({ id: 'docs', prerequisiteCoverage: 'complete', prerequisites: [] })
+  assert.equal(mayStartStep(ticket, grant, request), true)
+  const docs = structuredClone(ticket)
+  docs.evidence.prs[0].finding.step = 'docs'
+  assert.equal(mayStartStep(docs, grant, { ...request, step: 'docs' }), true)
+  for (const [name, change] of [
+    ['requested wait', ({ turn }) => { turn.wait = 'other' }],
+    ['requested attempt', ({ turn }) => { turn.attempt = 'old' }],
+    ['another ticket', ({ turn, permission }) => { turn.ref = permission.ref = 'other' }],
+    ['saved attempt', ({ wait }) => { wait.attempt = 'old' }],
+    ['saved claim', ({ wait }) => { wait.claimGeneration = '2' }],
+    ['finding step', ({ pr }) => { pr.finding.step = 'docs' }],
+    ['current PR head', ({ pr }) => { pr.head = pr.finding.head = 'new' }],
+    ['notice kind', ({ sent }) => { sent.kind = 'requestReview' }],
+    ['notice writer', ({ sent }) => { sent.writer = 'other' }],
+    ['notice claim', ({ sent }) => { sent.claimGeneration = '2' }],
+    ['notice wait', ({ sent }) => { sent.wait = 'other' }],
+    ['notice attempt', ({ sent }) => { sent.attempt = 'old' }],
+    ['notice head', ({ sent }) => { sent.pull.head = 'old' }],
+  ]) {
+    const [current, permission, turn] = structuredClone([ticket, grant, request])
+    change({ turn, permission, wait: current.wait, pr: current.evidence.prs[0], sent: current.notifications.get(notification) })
+    const before = structuredClone(current)
+    const allowed = mayStartStep(current, permission, turn)
+    assert.equal(allowed, false, name)
+    assert.equal(admit(allowed), 'denied', name)
+    assert.deepEqual(current, before, name)
+  }
+}
+
+// The authority has two competing connections. Runner commits on its own database.
+function checkStartOrder(dir, ticket, grant, start, payload) {
+  for (const order of ['pause first', 'grant expired', 'admit first', 'release too early']) {
+    const file = join(dir, order + '.db')
+    const reader = new DatabaseSync(file)
+    const writer = new DatabaseSync(file, { timeout: 0 })
+    const runner = new DatabaseSync(join(dir, order + '-runner.db'))
+    try {
+      reader.exec('CREATE TABLE authority (snapshot BLOB NOT NULL) STRICT')
+      reader.prepare('INSERT INTO authority VALUES (?)').run(serialize({ ticket, grant }))
+      const read = db => deserialize(db.prepare('SELECT snapshot FROM authority').get().snapshot)
+      const operator = { scope: start.scope, ref: start.ref, generation: start.generation, actor: 'operator' }
+      function pause() {
+        writer.exec('BEGIN IMMEDIATE')
+        const current = read(writer)
+        const control = { ...operator, kind: 'pause', reason: 'wait', revision: ticket.revision, key: 'pause-1' }
+        const result = reconcileTicket(control, { transact(_, apply) {
+          const decision = apply(current.ticket, { ...operator, actions: ['pause'], expiresAtMs: 300 }, 'paused')
+          writer.prepare('UPDATE authority SET snapshot = ?').run(serialize(current))
+          writer.exec('COMMIT')
+          return decision
+        } })
+        assert.equal(result.status, 'applied')
+      }
+      const coordinated = { work: start.ref, generation: start.claimGeneration, child: start.step }
+      const intent = { key: 'first', intentDigest: payload.inputHash, coordinated }
+      const { attempt } = reserveAttempt(intent, runner)
+      assert.match(attempt, /\S/)
+      const inspect = () => inspectAdmission(intent, runner, { attempt, payload })
+      function admit(holdsClear) {
+        return reserveAttempt(intent, runner, { attempt, payload,
+          grant: { ...coordinated, attempt, owned: true, host: true, spend: true, holdsClear } })
+      }
+      const pauseOnly = { ...grant, actions: ['pause'] }
+      const canStart = mayStartStep(ticket, pauseOnly, start)
+      assert.equal(canStart, false, 'a pause grant cannot start a worker')
+      assert.equal(admit(canStart), 'denied')
+      assert.equal(inspect(), 'reserved')
+
+      // A stored timestamp can still look valid after the right to start has expired.
+      let now = ticket.atMs
+      function allowed() {
+        const current = read(reader)
+        current.ticket.atMs = now
+        return mayStartStep(current.ticket, current.grant, start)
+      }
+      function lockedPermission() {
+        assert.equal(reader.isTransaction, true)
+        if (order === 'admit first') assert.throws(pause, { errcode: 5 }) // SQLITE_BUSY
+        return allowed()
+      }
+      assert.equal(allowed(), true)
+      if (order === 'pause first') pause()
+      if (order === 'grant expired') now = grant.expiresAtMs
+      reader.exec('BEGIN IMMEDIATE')
+      const permitted = lockedPermission()
+      if (order === 'release too early') {
+        // Negative control. Runner only sees the caller's stale positive answer.
+        reader.exec('COMMIT')
+        pause()
+        assert.equal(allowed(), false)
+        assert.deepEqual(admit(permitted), { attempt, admitted: true })
+        assert.equal(inspect(), 'admitted')
+        continue
+      }
+      const result = admit(permitted)
+      assert.equal(reader.isTransaction, true)
+      reader.exec('COMMIT')
+      if (order === 'pause first' || order === 'grant expired') {
+        assert.equal(result, 'denied')
+        assert.equal(inspect(), 'reserved')
+      } else {
+        assert.deepEqual(result, { attempt, admitted: true })
+        pause()
+        assert.equal(inspect(), 'admitted')
+        assert.deepEqual(admit(allowed()), { attempt, admitted: false })
+      }
+      assert.equal(allowed(), false)
+    } finally {
+      runner.close()
+      writer.close()
+      reader.close()
+    }
+  }
+}
 
 /** Work held until release 5 returns after a missed event, and only the Runner admits it. */
 async function returnAfterRelease(db) {
