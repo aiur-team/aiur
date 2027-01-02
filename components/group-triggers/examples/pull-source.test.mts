@@ -275,6 +275,43 @@ test('a full page is followed, a repeated row or too many pages are unknown', as
   assert.equal(reasonOf((await pullPass(source.read)).pulls[0]), 'a list is too long')
 })
 
+test('an incomplete row is unknown without an invented number, and complete rows keep their result', async () => {
+  const outside = { user: { id: 5, type: 'User' } }
+  for (const change of [{}, outside]) for (const number of [undefined, null, 0, 1.5, '7']) {
+    const broken = { ...pull(7, change), id: 70, number } as unknown as Row, source = github([pull(8)], { reviews: [review(1, head)] })
+    const rows = [broken, pull(8)], lists = [rows, [pull(8), { ...broken, id: 71 }]]
+    for (const second of lists) {
+      let seen = 0
+      const result = await pullPass(async path => path === page(openList) ? [rows, second][seen++] : source.read(path))
+      assert.equal(result.complete, false)
+      assert.deepEqual(result.pulls[0], { number: null, head, unknown: 'the pull request has no number' })
+      assert.deepEqual(dueOf(result.pulls[1]), [candidate])
+      assert.equal(result.pulls.length, second === rows ? 2 : 3)
+      assert.match(report(result), /^no number d{40} · UNKNOWN for the lead/)
+      assert.doesNotMatch(JSON.stringify(result) + report(result), /NaN|#null|#undefined|#0/)
+    }
+  }
+  // Without these fields nobody can say if the work is donated.
+  for (const field of ['labels', 'title', 'body']) {
+    const { result, pull: row } = await one({}, { [field]: undefined })
+    assert.deepEqual([result.complete, reasonOf(row)], [false, 'the pull request is not readable'])
+  }
+  const complete = await pullPass(github([pull(7, outside), pull(8)]).read)
+  assert.equal(complete.complete, true)
+  assert.deepEqual(complete.pulls.map(row => [row.number, dueOf(row)]), [[7, [{ what: 'decide', role: 'owner' }]], [8, [firstReview]]])
+})
+
+test('a review without a known state is no candidate and makes its pull request unknown', async () => {
+  for (const state of [undefined, null, '', 'commented', 'SUBMITTED', 5]) for (const commit of [head, older]) {
+    const { result, pull } = await one({ reviews: [review(1, commit, { state }), review(2, head)] })
+    assert.equal(result.complete, false)
+    assert.deepEqual(pull, { number: 7, head, unknown: 'a review has no known state' })
+    assert.doesNotMatch(report(result), /candidate/)
+  }
+  const { result, pull } = await one({ reviews: [review(2, head)] })
+  assert.deepEqual([result.complete, dueOf(pull)], [true, [candidate]])
+})
+
 test('an unusable answer makes only its own pull request unknown', async () => {
   for (const broken of [null, {}, [null], [{ id: 0 }], [review(1, 'short')]]) {
     const source = github([pull(7), pull(8)])
@@ -335,6 +372,9 @@ test('a pull request that changes, opens or closes during the read is unknown', 
   }
   const opened = await pullPass(github([pull(7)], {}, [pull(7), pull(9)]).read)
   assert.deepEqual(opened.pulls[1], { number: 9, head, unknown: 'it was opened during the read' })
+  // The internal ID of another pull request can equal the new number.
+  const first = { ...pull(7), id: 9 }, alike = await pullPass(github([first], {}, [first, { ...pull(9), id: 10 }]).read)
+  assert.deepEqual(alike.pulls.map(row => [row.number, 'unknown' in row]), [[7, false], [9, true]])
   assert.equal(opened.complete, false)
 })
 

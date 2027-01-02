@@ -7,6 +7,7 @@ import { gh, hosted, type Read } from '../../work-claims/examples/observed.mts'
 const { classify } = createRequire(import.meta.url)('../../../scripts/review-pr.mjs')
 const repo = 'aiur-team/aiur', repoId = '1241902373', root = 'repos/' + repo + '/', appId = 15368
 const pageSize = 100, maxPages = 10
+const states: readonly unknown[] = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING']
 
 /** GitHub accounts are shared, so a role is known and the person is not. */
 export type Due = { what: 'decide' | 'repair' | 'look at the check' | 'confirm candidate' | 'read again' | 'first review', role: 'owner' | 'writer' | 'lead' | 'reader' }
@@ -23,9 +24,9 @@ export type Facts = {
   otherComments: number
 }
 /** `unknown` gives the reason why nothing can be said. `compared` is false if the pass ended before its second look. */
-export type Pull = { number: number, head: string | null } & (
-  | { due: Due[], facts?: Facts, compared: boolean }
-  | { unknown: string })
+export type Pull =
+  | { number: number, head: string, due: Due[], facts?: Facts, compared: boolean }
+  | { number: number | null, head: string | null, unknown: string }
 /** `complete` is false if anything is unknown. `reads` counts every request that was sent, also a refused one. */
 export type Pass = { complete: boolean, reads: number, reason?: string, pulls: Pull[] }
 
@@ -91,6 +92,7 @@ function stamp(pull: Row) {
 /** Posted words for this head, and the number for another one. Only the commit counts, never what the words say. */
 async function readings(get: Read, number: number, head: string) {
   const listed = await all(get, 'pulls/' + number + '/reviews')
+  need(listed.every(({ state }) => states.includes(state)), 'a review has no known state')
   const comments = await all(get, 'issues/' + number + '/comments'), notes = await all(get, 'pulls/' + number + '/comments')
   // An unsubmitted review is visible only to its own login. Neither it nor its inline comments were posted.
   const unsent = new Set(listed.filter(({ state }) => state === 'PENDING').map(({ id }) => id)), known = new Set(listed.map(({ id }) => id))
@@ -169,7 +171,8 @@ function internal(pull: Row) {
 
 async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
   const head = at(pull, 'head', 'sha')
-  need(sha(head) && sha(at(pull, 'base', 'sha')) && typeof pull.draft === 'boolean' && typeof pull.updated_at === 'string', 'the pull request is not readable')
+  need(sha(head) && sha(at(pull, 'base', 'sha')) && typeof pull.draft === 'boolean' && typeof pull.updated_at === 'string' &&
+    Array.isArray(pull.labels) && typeof pull.title === 'string' && (pull.body === null || typeof pull.body === 'string'), 'the pull request is not readable')
   if (!internal(pull)) return { number, head, due: [{ what: 'decide', role: 'owner' }], compared: false }
   const posted = await readings(get, number, head)
   let check = await reported(get, number, head)
@@ -193,38 +196,39 @@ export async function pullPass(read: Read, limit = 500): Promise<Pass> {
   let first: Row[]
   try { first = await openPulls(get) } catch (error) { return end([], 'The list of pull requests is unknown, ' + why(error) + '.') }
 
+  const unknown = (row: Row, reason: string): Pull => {
+    const { number } = row, head = at(row, 'head', 'sha')
+    return { number: positive(number) ? number : null, head: sha(head) ? head : null, unknown: positive(number) ? reason : 'the pull request has no number' }
+  }
   const pulls: Pull[] = []
   for (const row of first) {
-    const number = Number(row.number), head = at(row, 'head', 'sha')
-    const unknown = (reason: string): Pull => ({ number, head: sha(head) ? head : null, unknown: reason })
-    // Nothing can be compared any more, so outside work that needs no read of its own is unknown as well.
-    if (state.ended) { pulls.push(unknown(state.ended)); continue }
+    // After a refusal nothing can be compared any more, so outside work that needs no read of its own is unknown as well.
+    if (state.ended || !positive(row.number)) { pulls.push(unknown(row, state.ended ?? '')); continue }
     try {
-      const pull = await inspect(get, row, number)
+      const pull = await inspect(get, row, row.number)
       // `hosted` turns a refused read into an unclear check. The pass has ended all the same.
-      pulls.push(state.ended && 'facts' in pull ? unknown(state.ended) : pull)
-    } catch (error) { pulls.push(unknown(why(error))) }
+      pulls.push(state.ended && 'facts' in pull ? unknown(row, state.ended) : pull)
+    } catch (error) { pulls.push(unknown(row, why(error))) }
   }
 
-  let last: Map<number, Row>
-  try { last = new Map((await openPulls(get)).map(row => [Number(row.number), row])) }
+  let last: Row[]
+  try { last = await openPulls(get) }
   catch (error) { return end(pulls, 'The pull requests were not compared a second time, ' + why(error) + '.') }
-  const same = new Set(first.filter(row => last.has(Number(row.number)) && stamp(row) === stamp(last.get(Number(row.number))!)).map(row => Number(row.number)))
-  const known = new Set(first.map(row => Number(row.number)))
+  const again = new Map(last.map(row => [row.number, row])), known = new Set(first.flatMap(({ id, number }) => ['#' + number, 'id ' + id]))
   return end([
-    ...pulls.map((pull): Pull => 'unknown' in pull ? pull : same.has(pull.number) ? { ...pull, compared: true }
-      : { number: pull.number, head: pull.head, unknown: 'it changed during the read' }),
-    ...[...last].filter(([number]) => !known.has(number)).map(([number, row]): Pull => {
-      const head = at(row, 'head', 'sha')
-      return { number, head: sha(head) ? head : null, unknown: 'it was opened during the read' }
+    ...pulls.map((pull, i): Pull => {
+      if ('unknown' in pull) return pull
+      const row = again.get(pull.number)
+      return row && stamp(row) === stamp(first[i]) ? { ...pull, compared: true } : unknown(first[i], 'it changed during the read')
     }),
+    ...last.filter(({ id, number }) => !known.has(positive(number) ? '#' + number : 'id ' + id)).map(row => unknown(row, 'it was opened during the read')),
   ])
 }
 
 /** Print the pass for a person, without a word from a pull request. */
 export function report({ complete, reads, reason, pulls }: Pass) {
   const lines = pulls.flatMap(pull => {
-    const name = '#' + pull.number + ' ' + (pull.head ?? 'no head')
+    const name = (pull.number === null ? 'no number' : '#' + pull.number) + ' ' + (pull.head ?? 'no head')
     if ('unknown' in pull) return [name + ' · UNKNOWN for the lead: ' + pull.unknown]
     const { due, facts } = pull, late = pull.compared ? '' : ' · not compared a second time'
     const what = due.map(row => row.what + ' (' + row.role + ')').join(', ') || 'draft, facts only'
