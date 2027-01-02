@@ -23,7 +23,7 @@ type Donate = { home: string, seed: string, lead: string, location: Location, co
 type Checkout = { cwd: string, run(...args: unknown[]): { ok: boolean, text: string } }
 const source = 'components/group-queue/src/commit.ts', note = 'docs/note.md', answers = ['allowed', 'fresh', 'hold'] as const
 /** Its file imports the source, so a landing there can reach this work. */
-const work: Task = { ...second, files: ['components/group-queue/src/commit.test.ts'] }, other: Task = third
+const work: Task = { ...second, files: ['components/group-queue/src/commit.test.ts'] }, other: Task = { ...third, files: [...third.files, 'components/dashboard/examples/build/pointer.mjs'] }
 const load = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
 const home = process.cwd()
 
@@ -35,7 +35,7 @@ function world(t: TestContext) {
   const show = (change: object = {}) => writeFileSync(queue, JSON.stringify({ ...page(), ...change }, null, 2) + '\n')
   /** What GitHub does at one call. Each stays until it is replaced. */
   const on: { read?(path: string, count: number): void, write?(): void, written?(): void } = {}
-  const v = { ...w, git, page, show, on, log: [] as string[], written: [] as (string | undefined)[][], v1: w.common.BASE, counts: new Map<string, number>(), later: 0 }
+  const v = { ...w, git, page, show, on, log: [] as string[], written: [] as (string | undefined)[][], v1: w.common.BASE, counts: new Map<string, number>(), later: 0, tries: 0, refused: 0 }
   const github: GitHub = {
     get(path) {
       v.counts.set(path, (v.counts.get(path) ?? 0) + 1)
@@ -51,6 +51,8 @@ function world(t: TestContext) {
       throw Error('unexpected endpoint ' + path)
     },
     publish(content, expected) {
+      // Counted before anything can fail, because the host catches a failed assertion here.
+      v.tries++
       on.write?.()
       if (sha(text()) !== expected) throw new Refused(409, 'queue')
       const next = Buffer.from(content, 'base64').toString('utf8'), { claims } = JSON.parse(next)
@@ -95,9 +97,11 @@ function world(t: TestContext) {
     /** Run the host again in the same trial, in this process, and stop it after one pass. */
     async pass(on = true) {
       let ended = false
-      v.written.length = v.log.length = 0
+      v.written.length = v.log.length = v.tries = 0
       v.counts.clear()
-      return run(w.lead, { github, head: () => git('rev-parse', 'HEAD'), log: line => v.log.push(line), stopping: () => ended, clock: () => Date.now() + v.later, sleep: async () => { ended = true }, ...(on && { answers: true }) })
+      const end = await run(w.lead, { github, head: () => git('rev-parse', 'HEAD'), log: line => v.log.push(line), stopping: () => ended, clock: () => Date.now() + v.later, sleep: async () => { ended = true }, ...(on && { answers: true }) })
+      assert.equal(v.tries, v.written.length + v.refused)
+      return end
     },
     trial: () => { const { passes: _, ...rest } = load(join(w.lead, 'host.trial.json')); return rest },
   }
@@ -222,14 +226,16 @@ test('a pause, a lost reply and a change between the question and the write neve
   assert(w.counts.get(queue)! > 6)
   w.show({ claims: w.page().claims.map((row, i) => ({ ...row, op: w.donors.find(({ task }) => task.issue === row.issue)!.op })) })
   let order = 0
-  for (const at of [2, 5, 6]) {
+  for (let at = 2; at <= 6; at++) {
     w.on.read = (path, count) => { if (path === queue && count === at) w.show({ revision: 'edit-' + ++order }) }
     await w.pass()
     assert.deepEqual([w.written, w.page().revision, a.may()], [[], 'edit-' + order, 'hold'], String(at))
   }
   w.on.read = undefined
   w.on.write = () => w.show({ revision: 'late' })
+  w.refused = 1
   await w.pass()
+  w.refused = 0
   assert.deepEqual([w.written, w.page().revision, w.named()], [[], 'late', ['plain', 'plain']])
   w.on.write = undefined
   // The reply is lost after GitHub has saved it. The next pass finds the page as it should be.
@@ -305,6 +311,25 @@ test('a page, V1, checkout or desk that changes during the question gives no ans
   assert.deepEqual(await late(4, () => { w.later = 80 * 3_600_000 }), changed)
   await w.pass()
   assert.deepEqual(w.written, [[undefined, 'hold']])
+})
+
+test('a published claim that differs from the desk in anything but its name stops the host before any question', async t => {
+  const w = world(t), before = w.rows()
+  w.refresh(note)
+  const exact = w.page().claims, row = exact.find(({ issue }) => issue === other.issue)!
+  assert.equal(row.files.length, 2)
+  for (const [name, patch] of [['expiry', { expiresAtMs: row.expiresAtMs + 1 }], ['another file', { files: ['docs/x.md', row.files[1]] }],
+    ['one more file', { files: [...row.files, 'docs/x.md'] }], ['the reverse order', { files: [...row.files].reverse() }], ['another field', { extra: 1 }], ['a second name', { op: 'c'.repeat(64) }]] as const) {
+    // The second name stands beside the first one. Every other case replaces the claim.
+    w.show({ claims: exact.flatMap(one => one !== row ? one : 'op' in patch ? [row, { ...row, ...patch }] : { ...row, ...patch }) })
+    const text = JSON.stringify(w.page())
+    assert.deepEqual([await w.pass(), w.tries, w.log, JSON.stringify(w.page())], [{ person: true, reason: 'A published claim differs from the desk.' }, 0, [], text], name)
+  }
+  // The same claims exactly as the desk has them go on.
+  w.show({ claims: exact })
+  await w.pass()
+  assert.deepEqual([w.tries, w.written], [1, [['allowed', 'allowed']]])
+  assert.deepEqual(w.rows(), before)
 })
 
 test('the command line cannot switch the answers on', () => {

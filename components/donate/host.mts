@@ -332,6 +332,12 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     const published = (page.claims ?? []).map(name), { open, known } = held()
     if (!published.every(known)) halt('The queue names a pickup that this desk does not know. Another or an older desk may exist.')
     if (!position.published.filter(open).every(among(published))) halt('A published claim is missing from the queue.')
+    // An answer changes only the public name. So every other field of a claim has to be the desk's already, also the order of its files, and
+    // no claim is there twice.
+    if (answers && !lead.claims().every(row => {
+      const shown = (page.claims ?? []).filter(other => name(other).join() === name(row).join())
+      return shown.length < 2 && shown.every(other => same({ ...other, op: row.op }, row))
+    })) halt('A published claim differs from the desk.')
     return { ...read, base }
   }
 
