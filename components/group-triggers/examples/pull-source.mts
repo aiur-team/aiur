@@ -81,9 +81,10 @@ const openPulls = (get: Read) => all(get, 'pulls?state=open&base=v1&sort=created
  */
 function stamp(pull: Row) {
   const { draft, state, updated_at, title, body, labels, author_association } = pull
-  const side = (name: 'head' | 'base') => [['ref'], ['sha'], ['repo', 'id'], ['repo', 'full_name'], ['repo', 'fork']].map(keys => at(pull, name, ...keys))
+  const source = [['ref'], ['repo', 'id'], ['repo', 'full_name'], ['repo', 'fork']].map(keys => at(pull, 'head', ...keys))
   const names = Array.isArray(labels) ? labels.map(label => String(at(label, 'name'))).sort() : labels
-  return JSON.stringify([side('head'), side('base'), draft, state, updated_at, title, body, names, author_association,
+  // The class also names the head, the base and the target branch.
+  return JSON.stringify([source, draft, state, updated_at, title, body, names, author_association,
     at(pull, 'user', 'id'), at(pull, 'user', 'type'), classify(pull, [])])
 }
 

@@ -296,7 +296,8 @@ test('the second list has to confirm everything that decides who the work belong
     ['association', { author_association: 'NONE' }], ['donated by label', { labels: [...labels, { name: 'donate:open' }] }], ['fewer labels', { labels: labels.slice(1) }],
     ['title', { title: 'Edit it' }], ['donated by title', { title: 'Donate · Edit' }], ['donated by text', { body: 'From Donate' }],
     ['outside repository', { head: { ref: 'aiur/7-edit', sha: head, repo: outside } }], ['lost repository', { head: { ref: 'aiur/7-edit', sha: head, repo: null } }],
-    ['branch', { head: { ref: 'donate/7', sha: head, repo } }], ['base repository', { base: { ref: 'v1', sha: base, repo: outside } }],
+    ['branch', { head: { ref: 'aiur/7-renamed', sha: head, repo } }], ['donated by branch', { head: { ref: 'donate/7', sha: head, repo } }],
+    ['base repository', { base: { ref: 'v1', sha: base, repo: outside } }],
   ]
   for (const [name, change] of changes) for (const [first, second] of [[before, { ...before, ...change }], [{ ...before, ...change }, before]]) {
     const result = await pullPass(github([pull(7, first), pull(8)], { reviews: [review(1, head)] }, [pull(7, second), pull(8)]).read)
