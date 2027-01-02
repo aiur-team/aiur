@@ -150,6 +150,7 @@ export function reordered(a: readonly string[], b: readonly string[]) {
 
 /**
  * Read a native group that landed as one commit per pull request, each tested together with all before it.
+ * Each commit must name only its own pull request, and its check every pull request up to it. A commit that names an earlier one too gives that one two commits, and proves neither.
  * A member is proven only at its own commit, by its own check, after every member before it.
  * @returns Nothing for any other landing, such as one shared squash. `steps` is empty without the original admissions.
  * `orders` has every order that the report gives. `later` names the work on commits after the first one, proven or not.

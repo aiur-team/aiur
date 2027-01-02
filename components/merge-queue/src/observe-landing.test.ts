@@ -398,10 +398,14 @@ test('in each of 27 combinations the credit ends at the first commit without its
   }
 })
 
-test('a moved base, a red first commit or a conflicting order holds the whole group', () => {
+test('a moved base, a red first commit, another form of report or a conflicting order holds the whole group', () => {
   const cases: [string, (x: Chain) => void][] = [
     ['base moved', x => { x.history.path.splice(0, 1, { parent: 'base', commit: 'M', tree: 'm' }, { parent: 'M', commit: 'S0', tree: 'tree-0' }) }],
     ['first check failed', x => { x.mappings[0].test.result = 'failure' }],
+    ['each commit names all pull requests so far', x => {
+      x.mappings.forEach(row => { row.association.members = row.test.members })
+    }],
+    ['the last commit names the whole group', x => { x.mappings[2].association.members = x.mappings[2].test.members }],
     ['admissions in another order', x => { x.admissions.reverse() }],
     ['one check in another order', x => {
       const route = { kind: 'group' as const, sha: 'G2', entries: ['E1', 'E0', 'E2'] }
