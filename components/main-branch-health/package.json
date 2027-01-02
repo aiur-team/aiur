@@ -12,5 +12,8 @@
   "exports": {
     "./health": { "types": "./dist/health.d.ts", "import": "./dist/health.js" },
     "./observe": { "types": "./dist/observe.d.ts", "import": "./dist/observe.js" }
-  }
+  },
+  "aiurPeers": { "./health": ["@aiur/pr-evidence-check"] },
+  "peerDependencies": { "@aiur/pr-evidence-check": "0.0.0-local" },
+  "peerDependenciesMeta": { "@aiur/pr-evidence-check": { "optional": true } }
 }
