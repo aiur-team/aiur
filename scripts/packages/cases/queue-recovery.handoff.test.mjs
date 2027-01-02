@@ -236,6 +236,7 @@ test('SIZE-15, OPS-17 and LAND-02 recover each lost reply, recheck after landing
   await recoverExit(join(dir, 'exit'))
   await shareSquash(dir)
   await interruptExit(join(dir, 'interrupted'))
+  await waitForOwnRead(join(dir, 'unconfirmed'))
 })
 
 async function recoverExit(file) {
@@ -349,4 +350,42 @@ async function interruptExit(file) {
   assert.notEqual(saved.settlement?.kind, 'landed')
   if (line.state === 'landed') ticket.settle(saved.settlement)
   assert.equal(ticket.writes(), 0)
+}
+
+// An observer stops after it saved a green chain. The next one closes no ticket before its own read proves the landing.
+async function waitForOwnRead(file) {
+  initialize(file, { operations: new Map() })
+  const provider = { entries: new Map(), sends: [], reads: [], current: second }, tickets = new Map()
+  async function resume(landing, next = []) {
+    const store = client(file, provider), lines = await resumeQueue(store, { ...store, landing }, next)
+    for (const { key, state } of lines) {
+      const { observation, settlement } = client(file, provider).transact(({ operations }) => operations.get(key))
+      if (!tickets.has(key)) tickets.set(key, tracker(observation))
+      if (state === 'landed') tickets.get(key).settle(settlement)
+    }
+    return lines.map(({ key, state, check }) => [key, state, check?.commit, check?.result, tickets.get(key).writes()])
+  }
+  const admissions = []
+  await resume(async request => { admissions.push(request) }, [plan(first), plan(second)])
+  await resume(async request => { admissions.push(request) })
+  const [a, b] = admissions.slice(-2), members = [...a.members, ...b.members], entries = [a.entry, b.entry]
+  const chain = result => ({ admissions: [a, b], history: { repo, branch, tip: 'T',
+    path: [{ parent: a.base, commit: 'S', tree: 'one' }, { parent: 'S', commit: 'T', tree: 'two' }] },
+  mappings: [a, b].map((request, i) => {
+    const route = { kind: 'group', sha: 'group-' + i, entries: entries.slice(0, i + 1) }
+    return { test: { request, members: members.slice(0, i + 1), tree: ['one', 'two'][i], route, authorized: true, result: i ? result : 'success' },
+      association: { repo, branch, base: a.base, commit: ['S', 'T'][i], route, members: request.members } }
+  }) })
+  const waiting = Promise.withResolvers()
+  void resume(async request => {
+    if (request.key === '8') return chain('success')
+    waiting.resolve()
+    return new Promise(() => {})
+  })
+  await waiting.promise
+  assert.deepEqual(await resume(async () => undefined), [['8', 'queued', 'S', 'success', 0], ['9', 'queued', 'T', 'success', 0]])
+  // The own read comes back red for 9. Only 8 is closed, once.
+  const late = [['8', 'landed', 'S', 'success', 1], ['9', 'contested', 'T', 'failure', 0]]
+  assert.deepEqual(await resume(async () => chain('failure')), late)
+  assert.deepEqual(await resume(async () => undefined), late)
 }
