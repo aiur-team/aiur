@@ -34,8 +34,15 @@ export type LandingRead = {
   }
 }
 
+/**
+ * The group check of one member's own commit, tested with every member before it. `result` is the host's word for it,
+ * `missing` without a check and `unverified` for a success that does not fit the admission. It explains a hold and never earns credit.
+ */
+type Check = { commit?: string, result: string }
+
 type Resolution = {
   request: Submission, target: string, verifiedMembers: readonly Member[], unresolved: readonly Member[]
+  check?: Check // Only for a group that landed as one commit per pull request.
 } & (
   | { kind: 'landed' | 'partial', commit: string }
   | { kind: 'left', followUp: { key: string, reason: string } }
@@ -112,15 +119,20 @@ function proves(plan: Submission, result: Commit, mapping: Mapping) {
   }
 }
 
-function joinedGroup(plan: Submission, result: Commit, mappings: Mapping[], admissions?: readonly Submission[]) {
+// Separate single admissions that one native group can hold. Their order is the group order.
+function together(plan: Submission, admissions?: readonly Submission[]): admissions is readonly Submission[] {
   if (plan.action !== 'merge_queue' || !Array.isArray(admissions) || admissions.length < 2 ||
       ![...admissions].every(a => a && valid(a) && a.action === 'merge_queue' && a.members.length === 1 &&
         a.repo === plan.repo && a.branch === plan.branch && a.base === plan.base && a.provider === plan.provider &&
         a.generation === plan.generation && a.policyRev === plan.policyRev && a.method === plan.method) ||
       !admissions.some(a => same(a, plan))) return false
+  return [admissions.map(a => a.entry), admissions.map(a => a.members[0].pr), admissions.map(a => a.key)]
+    .every(xs => new Set(xs).size === admissions.length)
+}
+
+function joinedGroup(plan: Submission, result: Commit, mappings: Mapping[], admissions?: readonly Submission[]) {
+  if (!together(plan, admissions)) return false
   const members = admissions.map(a => a.members[0]), entries = admissions.map(a => a.entry)
-  if ([entries, members.map(m => m.pr), admissions.map(a => a.key)].some(xs => new Set(xs).size !== admissions.length))
-    return false
 
   // The journal pins independent approvals. The host supplies the candidate and ordered associations.
   const rows = mappings.filter(m => same(m.test?.members, members) && admissions.some(a => same(m.test?.request, a)))
@@ -128,6 +140,62 @@ function joinedGroup(plan: Submission, result: Commit, mappings: Mapping[], admi
   return route?.kind === 'group' && text(route.sha) && same(route.entries, entries) &&
     admissions.every(a => rows.some(m => same(m.test.request, a))) &&
     rows.every(m => same(m.test.route, route) && passed(m.test.request, result, m) && same(m.association.members, members))
+}
+
+/** Do two reports put the same two entries in opposite order? A shorter or incomplete list is no contradiction. @internal */
+export function reordered(a: readonly string[], b: readonly string[]) {
+  const places = a.filter(entry => b.includes(entry)).map(entry => b.indexOf(entry))
+  return places.some((place, i) => i > 0 && place < places[i - 1])
+}
+
+/**
+ * Read a native group that landed as one commit per pull request, each tested together with all before it.
+ * A member is proven only at its own commit, by its own check, after every member before it.
+ * @returns Nothing for any other landing, such as one shared squash. `steps` is empty without the original admissions.
+ * `orders` has every order that the report gives. `later` names the work on commits after the first one, proven or not.
+ * @internal
+ */
+export function readChain(plan: Submission, { history, mappings, admissions }: LandingRead) {
+  if (!reaches(plan, history) || !Array.isArray(mappings)) return
+  const { path } = history, place = (m: Mapping) => path.findIndex(row => linked(plan, row, m?.association))
+  const rows = mappings.filter((m: Mapping) => {
+    const { request, members, route } = m?.test ?? {}
+    return place(m) >= 0 && route?.kind === 'group' && Array.isArray(route.entries) && Array.isArray(members) &&
+      request?.provider === plan.provider && request.generation === plan.generation &&
+      m.association.members.length === 1 && same(m.association.members[0], members.at(-1))
+  }).sort((a: Mapping, b: Mapping) => place(a) - place(b))
+  // A first commit that names several pull requests is a shared landing. Its own rules decide.
+  if (!rows.length || mappings.some((m: Mapping) => place(m) === 0 && m.association.members.length > 1)) return
+  const group = together(plan, admissions) ? admissions : []
+  const members = group.map(a => a.members[0]), entries = group.map(a => a.entry!)
+  // Entries on one commit have no order among themselves. A second commit for one entry is no second place.
+  const single = rows.filter((m: Mapping) => !rows.some((other: Mapping) => place(other) === place(m) && other.test.request.entry !== m.test.request.entry))
+  const landed = [...new Set(single.map((m: Mapping) => m.test.request.entry).filter(entry => entry !== undefined))]
+  const orders = [entries, landed, ...rows.map((m: Mapping) => m.test.route.kind === 'group' ? [...m.test.route.entries] : [])]
+    .filter(order => order.length > 1)
+  const disputed = orders.some(a => orders.some(b => reordered(a, b)))
+
+  let open = !disputed
+  const steps = group.map((request, i) => {
+    const result = path[i], at = mappings.filter((m: Mapping) => result && m?.association?.commit === result.commit)
+    const elsewhere = mappings.map((m: Mapping) => m?.association).some((x?: Mapping['association']) => x?.repo === plan.repo && x.branch === plan.branch &&
+      x.commit !== result?.commit && Array.isArray(x.members) && x.members.some((m: Member) => m?.pr === members[i].pr))
+    const own = !elsewhere && at.length > 0 && at.every((m: Mapping) => {
+      const { test, association } = m
+      return linked(plan, result, association) && passed(request, result, m) && test.route.kind === 'group' && text(test.route.sha) &&
+        same(test.members, members.slice(0, i + 1)) && same(test.route.entries, entries.slice(0, i + 1)) &&
+        same(association.members, request.members)
+    })
+    open &&= own
+    const checks = rows.filter((m: Mapping) => same(m.association.members, request.members))
+    const shown = checks.find((m: Mapping) => m.test.result !== 'success') ?? checks[0]
+    const check: Check = { ...(shown && { commit: shown.association.commit }),
+      result: !shown || !text(shown.test.result) ? 'missing' : shown.test.result === 'success' && !own ? 'unverified' : shown.test.result }
+    return { request, check, proven: open }
+  })
+  const later = rows.filter((m: Mapping) => place(m) > 0)
+    .map(({ association: { commit, members } }: Mapping) => ({ commit, members: structuredClone(members) }))
+  return { steps, orders, later }
 }
 
 function exitReceipt(plan: Submission, read: LandingRead) {
@@ -164,7 +232,15 @@ function resolve(request: Submission, read: LandingRead, prior?: Resolution): Re
     return { ...unknown, kind: 'left', followUp }
   }
 
-  // Only the first commit can have the exact approved parent. A later descendant cannot borrow its checks.
+  const step = readChain(request, read)?.steps.find(item => same(item.request, request))
+  if (step) {
+    const { check, proven } = step, { commit } = check
+    if (proven && commit) return { kind: 'landed', request, target, commit, verifiedMembers: request.members, unresolved: [], check }
+    if (saved?.kind === 'uncertain' && saved.observed && saved.observed.commit !== commit) return saved
+    return { ...unknown, check, ...(commit && { observed: { commit, members: request.members } }) }
+  }
+
+  // Apart from such a group, only the first commit can have the exact approved parent. A later descendant cannot borrow its checks.
   const result = read.history.path[0]
   if (result && (!saved || !('commit' in saved) || result.commit === saved.commit)) {
     const mappings: Mapping[] = read.mappings.filter(m => linked(request, result, m?.association))
