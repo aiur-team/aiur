@@ -2,7 +2,7 @@
 // The record is evidence for the Scheduler, which alone decides whether work may continue.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -22,7 +22,7 @@ export type Checks =
     state: 'complete' | 'incomplete' | 'inconclusive', revision: { base: string, head: string, tree: string, clean: boolean }, selection: string[] }
 /**
  * A trusted check of this project: a name and the exact test files. It takes no command and no option.
- * With an `operation` it belongs to one confirmed assignment and may run only that assignment's own tests.
+ * With an `operation` it belongs to one confirmed assignment and may run only that assignment's own tests. Without one it must be registered here.
  */
 export type Check = { name: string, files: readonly string[], operation?: string }
 /** Says whether CI would run this test file after a change of that input. */
@@ -96,10 +96,12 @@ function readWork(root: string, files: readonly string[]): Work {
   }))
 }
 
-/** What keeps an assignment's own selection from being the whole check. */
-function unselected(check: Check, files: readonly string[]) {
-  if (!check.operation?.trim() || !isDeepStrictEqual(check, assignedCheck(check.operation, files))) return ['not the check of this assignment']
-  return check.files.length || (files.length && !files.some(path => script.test(path))) ? [] : ['no test selected']
+/** Why this check may not run here. Without an `operation` only a registered check may. A blank one is no operation, and it is not the same as none. */
+function refusal(root: string, check: Check, files: readonly string[]) {
+  if (check.operation === undefined) return registered.some(one => isDeepStrictEqual(one, check)) ? undefined : 'not a registered check'
+  // An assigned path, or a link in it, must not lead to a test outside the checkout.
+  const outside = check.files.some(path => { const full = join(root, path); return !full.startsWith(root + sep) || (existsSync(full) && realpathSync(full) !== full) })
+  return !outside && check.operation.trim() && isDeepStrictEqual(check, assignedCheck(check.operation, files)) ? undefined : 'not the check of this assignment'
 }
 
 const maxOutput = 8 * 1024 * 1024
@@ -146,12 +148,14 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
   const checkout = realpathSync(root), command = commandOf(check)
   const stamps = stampsOf(checkout, files), before = stateOf(checkout, base), { base: start } = before.revision, work = readWork(checkout, files), isDeclared = declared(work, checkout)
   const reads = new Set<string>(), gaps = new Set<string>()
-  if (check.operation !== undefined) for (const gap of unselected(check, files)) gaps.add(gap)
-  else if (!check.files.length) gaps.add('no test selected')
+  // A refused check starts no test. The copy keeps its list as it was checked.
+  const refused = refusal(checkout, check, files), selection = refused ? [] : [...check.files]
+  if (refused) gaps.add(refused)
+  // Guides and data alone have no test of their own. They get a gap below.
+  else if (!selection.length && (check.operation === undefined || !files.length || files.some(path => script.test(path)))) gaps.add('no test selected')
   for (const path of before.changed) if (!files.includes(path)) gaps.add('another changed file ' + path)
   for (const path of before.hidden) gaps.add('hidden from Git ' + path)
-  for (const file of check.files) {
-    // This also refuses a path out of the checkout.
+  for (const file of selection) {
     if (stamps.get(file) === undefined) { gaps.add('no test ' + file); continue }
     const run = await runFile(checkout, file, limitMs)
     for (const gap of run.gaps) gaps.add(gap)
@@ -172,7 +176,7 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
   for (const path of reads) if (stamps.get(path) !== after.get(path)) gaps.add('changed during the check ' + path)
   if (!isDeepStrictEqual(before, stateOf(checkout, start)) || !isDeepStrictEqual(work, readWork(checkout, files)) || command !== commandOf(check)) gaps.add('the checkout changed during the check')
   return { ran: true, checkout, command, work: workDigest(work), reads: [...reads].sort(), gaps: [...gaps].sort(),
-    state: unclear ? 'inconclusive' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection: [...check.files] }
+    state: unclear ? 'inconclusive' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection }
 }
 
 /** Say on purpose that no check has run. Name everything earlier that nobody can account for. */

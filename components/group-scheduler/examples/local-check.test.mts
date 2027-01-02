@@ -28,8 +28,12 @@ function project(t: TestContext, change: Record<string, string | null> = {}) {
   git('commit', '-qm', 'base')
   const base = git('rev-parse', 'HEAD')
   /** `other.txt` is the only file that nobody declared. */
-  const record = (more: Partial<Parameters<typeof recordCheck>[1]> = {}, which = check) =>
-    recordCheck(which, { root, base, files: ['work.ts'], workDigest, declared: () => input => input !== 'other.txt', ...more }) as Promise<Extract<Checks, { ran: true }>>
+  function record(more: Partial<Parameters<typeof recordCheck>[1]> = {}, which = check, listed = which.operation === undefined) {
+    // The small checks of these tests count as registered. The list is read before the first wait.
+    const list = registered as Check[]
+    if (listed) list.push(which)
+    try { return recordCheck(which, { root, base, files: ['work.ts'], workDigest, declared: () => input => input !== 'other.txt', ...more }) as Promise<Extract<Checks, { ran: true }>> } finally { if (listed) list.pop() }
+  }
   return { root, base, git, write, record }
 }
 const body = (code: string) => ({ 'case.test.ts': start + code + passing })
@@ -214,7 +218,7 @@ function assigned(t: TestContext, files: string[], change: Record<string, string
     'components/a/more.test.ts': code + passing, 'components/a/GUIDE.md': 'guide\n', 'components/a/SKILL.md': 'skill\n', 'components/a/data.json': '[1]', 'components/d/x.ts': 'export {}\n', 'components/d/other.txt': 'x', ...change })
   t.after(() => process.chdir(home))
   process.chdir(p.root)
-  const note = (operation = 'op-1', which = assignedCheck(operation, files)) => p.record({ files, workDigest: digestOf, declared: ciInputs }, which)
+  const note = (operation = 'op-1', which = assignedCheck(operation, files), listed?: boolean) => p.record({ files, workDigest: digestOf, declared: ciInputs }, which, listed)
   /** Ask after one unrelated landing, with this record. */
   async function ask(checks: Checks | undefined, operation = 'op-1', base = p.base, tree = landed, which = assignedCheck(operation, files)) {
     const tip = p.git('commit-tree', tree + '^{tree}', '-p', base, '-m', 'landed'), packetDigest = 'a'.repeat(64)
@@ -260,6 +264,47 @@ test('a confirmed assignment records its own tests, and only for its own operati
     assert.ok(other.state !== 'complete' && other.gaps.includes(gap), which.files.join())
     assert.match(await w.ask({ ...other, command: commandOf(assignedCheck('op-1', [own])) }), /^hold .*not the check of this assignment/)
   }
+})
+
+test('a check that is not allowed starts no test at all', async t => {
+  const more = 'components/a/more.test.ts', third = 'components/a/third.test.ts', log = '.git/calls', files = [work, own, more]
+  // Each test file writes its own name down as soon as it runs.
+  const loud = (path: string) => start + passing + `fs.appendFileSync('${log}', '${path} ')\n`
+  const w = assigned(t, files, { [own]: loud(own), [more]: loud(more), [third]: loud(third) }), fine = assignedCheck('op-1', files)
+  async function calls(which: Check, listed?: boolean) {
+    writeFileSync(join(w.root, log), '')
+    const note = await w.note('op-1', which, listed)
+    return { note, ran: readFileSync(join(w.root, log), 'utf8').split(' ').filter(Boolean) }
+  }
+  // Controls: the exact check of the assignment, and a registered one.
+  assert.deepEqual((await calls(fine)).ran, [own, more])
+  const listed: Check = { name: 'small', files: [third] }
+  assert.deepEqual((await calls(listed)).ran, [third])
+
+  const { operation: _, ...bare } = fine, other = 'not the check of this assignment', unknown = 'not a registered check'
+  const rows: [Check, string][] = [[{ ...fine, operation: '' }, other], [{ ...fine, operation: ' ' }, other], [{ ...fine, name: 'telemetry' }, other], [{ ...fine, files: [own] }, other], [{ ...fine, files: [...fine.files, third] }, other],
+    [{ ...fine, files: [more, own] }, other], [bare, unknown], [{ ...fine, operation: undefined }, unknown], [listed, unknown], [{ ...registered[0], files: [own] }, unknown], [{ ...registered[0], name: 'other' }, unknown]]
+  for (const [which, gap] of rows) {
+    const { note, ran } = await calls(which, false)
+    assert.deepEqual([ran, note.state, note.gaps.includes(gap), note.reads, note.selection], [[], 'incomplete', true, [], []], JSON.stringify(which))
+    // Not even a confirmed command of its own makes it count.
+    assert.match(await w.ask(note, 'op-1', w.base, undefined, which), /^hold inputs that nobody declared or recorded, /)
+  }
+  // An assigned path that leaves the checkout, also through a link.
+  const away = mkdtempSync(join(tmpdir(), 'away-')), link = 'components/a/link.test.ts', up = '../' + away.split('/').at(-1) + '/up.test.ts'
+  t.after(() => rmSync(away, { recursive: true, force: true }))
+  writeFileSync(join(away, 'up.test.ts'), `import fs from 'node:fs'\nfs.appendFileSync('${log}', 'up ')\n`)
+  symlinkSync(join(away, 'up.test.ts'), join(w.root, link))
+  for (const path of [up, link]) {
+    writeFileSync(join(w.root, log), '')
+    const note = await w.record({ files: [path], workDigest: digestOf, declared: ciInputs }, assignedCheck('op-1', [path]))
+    assert.deepEqual([readFileSync(join(w.root, log), 'utf8'), note.gaps.includes(other), note.selection], ['', true, []], path)
+  }
+  rmSync(join(w.root, link))
+  // A list that grows while the first test runs adds no test.
+  const growing = [...fine.files], late = calls({ ...fine, files: growing })
+  growing.push(third)
+  assert.deepEqual((await late).ran, [own, more])
 })
 
 test('what an assigned test does beside its declared reads still holds the work', async t => {
