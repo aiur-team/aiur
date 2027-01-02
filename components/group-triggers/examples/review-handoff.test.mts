@@ -671,6 +671,26 @@ test('a refusal that is gone leaves the same invitation, its due time and its an
   assert.deepEqual(look(desk, 'painter'), painter)
 })
 
+test('a draft whose formal review cannot start is a step of the lead, and its reader owes nothing until it can', t => {
+  const { restart } = start(t), { opening } = restart().show()
+  for (const check of ['answer', 'result']) {
+    if (check === 'result') restart().answer()
+    const desk = restart(25), answer = desk.show().answer
+    // The host has identified this draft. Each look also checks that no saved byte changes.
+    desk.evidence = { refused: { opening, reason: 'source' } }
+    for (const _ of ['first look', 'second look']) {
+      const [item] = look(desk, 'first').owed.items
+      assert.deepEqual('next' in item && [item.next, item.dueMs], [{ check: 'refusal', overdue: true, refused: 'source' }, 20], check)
+      assert.deepEqual(look(desk, 'reader').owed.items, [], check)
+    }
+    // Now it is ready, or nobody knows a reason. Nothing is claimed, and the first invitation stands as it was.
+    desk.evidence = {}
+    const [item] = look(desk, 'reader').owed.items, single = desk.show()
+    assert.deepEqual('next' in item && [item.next, item.dueMs], [{ check, overdue: true }, 20], check)
+    assert.deepEqual([single.opening, single.dueMs, single.answer], [opening, 20, answer], check)
+  }
+})
+
 test('a step of the lead is never shown to somebody without that right', t => {
   const desk = start(t).restart()
   desk.show()
