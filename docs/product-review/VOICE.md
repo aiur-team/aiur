@@ -46,6 +46,8 @@ Three different sets of work have been confused.
 
 **A read can hide an unanswered request.** In [18 local observations](2027-01-01-orchestration.md#a-read-receipt-can-hide-an-unanswered-request), a lead opening the message view could see an on-time read for three different outcomes. The reviewer may have accepted the exact work, given no answer or supplied conflicting answers. Ask whether the lead should keep responsibility until one reader explicitly takes the current review. Keep that responsibility in the project’s existing review process for every worker.
 
+**Try this voice example.** “GitHub says zero formal reviews. The PR conversation shows the exact question and a reader’s reply on the current commit. Should the next lead ask again?” First [open the answer](2027-01-01-v1-prs.md#what-github-can-tell-a-returning-lead), check who took the work, what was answered and what changed. Reuse [the review handoff](2027-01-01-orchestration.md#what-already-works-across-components) for every worker. A shared GitHub login alone cannot identify the agent.
+
 **The listener gap.** A local command could check repeatedly while alive. It had no demonstrated durable wake after exit. The draft route required a permitted reader, and automatic review excluded outside drafts. A reminder to check GitHub could neither receive a claim nor arrange that review. A new PR could stall even after a successful return. [Failure points and timings][evidence] · [Required return path][gate]
 
 **The worker remains stopped.** The owner ended participation and the follow-up is paused. Do not contact, restart, count or schedule that worker. The [previous two-ticket agreement][pilot] is historical. Measure the project's wait separately from time the contributor is off duty.

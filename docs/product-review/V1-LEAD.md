@@ -1,6 +1,10 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 2, 2027 at 00:34 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+Worker status updated January 2, 2027 at 00:41 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+
+## January 2, 2027 · 00:41 UTC
+
+[Who took the review?](2027-01-01-v1-prs.md#what-github-can-tell-a-returning-lead) Some authors and readers shared an account. One PR had a precise answer only in conversation. [Workflow already describes the review](2027-01-01-orchestration.md#what-already-works-across-components). Keep one handoff for all workers and check the answer against that assignment. The lead keeps the next check until a permitted reader accepts. [Project note](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8294914625)
 
 ## January 2, 2027 · 00:34 UTC
 
