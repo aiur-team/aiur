@@ -635,7 +635,7 @@ test('a page for another V1 commit stops every command, and the same request goe
   assert.equal(posted.length,1)
   const all = text => {
     for (const [donor,...args] of [[b,'check',second.issue],[b,'request',second.issue,'--post'],[b,...begin(second.issue)],[a,'verify',first.issue],[a,'ready',first.issue]])
-      assert.equal(donor.run(...args).said,'Donate stopped. '+text,args[0])
+      assert.equal(donor.run(...args).said.trim(),'Donate stopped. '+text,args[0])
   }
   w.set({base:'e'.repeat(40)})
   all(behind)

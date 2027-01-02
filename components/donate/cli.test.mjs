@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createDesk } from '../work-claims/examples/desk.mts'
 import { root, offers } from './plan.mjs'
-import { begin, first, given, hold, project, setup } from './test-services.mjs'
+import { begin, first, given, hold, parsed, project, setup } from './test-services.mjs'
 
 test('one donor, one branch and one reviewable commit, with no service writes', t => {
   const [task] = offers()
@@ -117,7 +117,8 @@ test('one donor, one branch and one reviewable commit, with no service writes', 
   env.PUBLISHED = git('rev-parse','HEAD')
   run(true,'stop')
   assert.match(run(false,'check',issue),/overlapping/)
-  assert.equal(JSON.parse(call(true,'review',issue,'701').stdout).state,'CHANGES_REQUESTED')
+  const seen = call(true,'review',issue,'701')
+  assert.equal(parsed(seen.stdout,seen.stdout+seen.stderr).state,'CHANGES_REQUESTED')
   assert.match(run(false,'revise',issue,'701'),/spare usage/)
   env.COMPETING = 'yes'
   assert.match(run(false,'revise',issue,'701','--spare-only'),/overlapping/)
