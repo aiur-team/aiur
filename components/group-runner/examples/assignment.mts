@@ -38,7 +38,7 @@ export type Checkout = {
   state(): { head: string, clean: boolean }
   committed(base: string, path: string): Uint8Array
   current(path: string): Uint8Array
-  /** The path of every SKILL.md in this commit under .agents/skills or components. An untracked file is none. */
+  /** The path of every SKILL.md in this commit under .agents/skills or components. An untracked file, a folder or a link is none. */
   guides(base: string): readonly string[]
   folder(path: string): boolean
   card(role: string): string
@@ -90,7 +90,7 @@ function parse(value: unknown) {
     paths: list('paths', item => portable(item) && !/^\.git(?:\/|$)/i.test(item)),
     tools: list('tools', item => tools.includes(item)),
     // Skills takes only actions that start with aiur-. So the general guide called just aiur cannot be named here.
-    guides: named ? list('guides', item => /^aiur(?:-[a-z0-9]+)+$/.test(item)) : [],
+    guides: named ? list('guides', item => item.length <= 64 && /^aiur(?:-[a-z0-9]+)+$/.test(item)) : [],
     scope: line('scope'), stop: line('stop'), check: line('check'),
   }
   need(Object.hasOwn(steps, input.role), 'Unknown role. Choose ' + Object.keys(steps).join(', ') + '.')
@@ -103,27 +103,32 @@ function parse(value: unknown) {
 }
 
 /** Find each named guide by the name in its committed header. Local skills come first. Nothing is left out or replaced silently. */
-function findGuides(base: string, names: readonly string[], checkout: Checkout) {
+function findGuides({ base, role, guides: names }: ReturnType<typeof parse>, checkout: Checkout) {
   const found = new Map<string, { path: string, bytes: number }>()
   if (!names.length) return found
   const files = checkout.guides(base).map(path => {
-    const body = Buffer.from(checkout.committed(base, path)), header = /^---\n([\s\S]*?)\n---\n/.exec(body.toString())?.[1]
+    let body: Buffer
+    try { body = Buffer.from(checkout.committed(base, path)) } catch { throw new Refusal('Cannot read guide ' + path + '.') }
+    const header = /^---\n([\s\S]*?)\n---\n/.exec(body.toString())?.[1]
     return { path, bytes: body.length, sha256: sha(body), name: header?.match(/^name: (\S+)$/m)?.[1] }
   })
   // Two files have this name on purpose. The short guide only points to the procedure, so neither may stand in for the other.
-  if (names.includes('aiur-verify')) {
-    const pair = [guidePath('aiur-verify'), procedure].map(path => ({ path, row: files.find(row => row.path === path && row.name === 'aiur-verify') }))
-    const missing = pair.filter(({ row }) => !row).map(({ path }) => path)
+  // A role can bring Verify without naming it. Then the same file twice would count as one.
+  const verify = [guidePath('aiur-verify'), procedure].map(path => ({ path, row: files.find(row => row.path === path && row.name === 'aiur-verify') }))
+  if (names.includes('aiur-verify') || steps[role].includes('aiur-verify')) {
+    const missing = verify.filter(({ row }) => !row).map(({ path }) => path)
     need(!missing.length, 'Guide aiur-verify needs two files with that name. Missing ' + missing.join(' and ') + '.')
-    need(pair[0].row?.sha256 !== pair[1].row?.sha256, 'Guide aiur-verify needs two different files. ' + pair.map(({ path }) => path).join(' and ') + ' are the same.')
+    need(verify[0].row?.sha256 !== verify[1].row?.sha256, 'Guide aiur-verify needs two different files. ' + verify.map(({ path }) => path).join(' and ') + ' are the same.')
   }
   for (const name of names) {
-    const rows = files.filter(row => row.name === name), own = rows.filter(row => row.path.startsWith('.agents/skills/'))
-    const matches = own.length ? own : rows
-    need(matches.length, 'Unknown guide ' + name + '. No SKILL.md in this commit has that name.')
+    const rows = files.filter(row => row.name === name), own = rows.filter(row => row.path === guidePath(name))
+    const matches = own.length ? own : rows, [match] = matches
+    need(match, 'Unknown guide ' + name + '. No regular SKILL.md in this commit has that name.')
     need(matches.length === 1, 'Ambiguous guide ' + name + '. Found ' + matches.map(row => row.path).join(', ') + '.')
-    need(!fixed.has(name) || matches[0].path === guidePath(name), 'Guide ' + name + ' must be ' + guidePath(name) + '. Found ' + matches[0].path + '.')
-    found.set(name, matches[0])
+    need(own.length || (!fixed.has(name) && match.path.startsWith('components/')),
+      'Guide ' + name + ' must be ' + guidePath(name) + (fixed.has(name) ? '' : ' or under components') + '. Found ' + match.path + '.')
+    // Verify brings its procedure, so its size counts too.
+    found.set(name, { path: match.path, bytes: match.bytes + (name === 'aiur-verify' ? verify[1].row?.bytes ?? 0 : 0) })
   }
   return found
 }
@@ -212,7 +217,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       const extra = input.paths.find(path => !source.paths.includes(path))
       need(!extra, 'Outside original #' + original + ': ' + extra + '.')
     } else need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
-    const named = findGuides(base, input.guides, checkout)
+    const named = findGuides(input, checkout)
     const { verify } = source
     const verdict = typeof verify === 'function' ? verify() : verify
     if (input.explicit) need(verdict.trim() && !verdict.startsWith('Unverified.'), 'Standalone verification unavailable.')
@@ -275,8 +280,9 @@ function localCheckout(root: string) {
     },
     committed: (base: string, path: string) => git(['show', base + ':' + path]),
     current: (path: string) => readFileSync(join(root, path)),
+    // Mode 100 is a regular file. Git can check out a link as a plain file with the same bytes.
     guides: (base: string) => git(['ls-tree', '-r', '-z', base, '--', '.agents/skills', 'components']).toString().split('\0')
-      .map(row => row.split('\t')[1]).filter(path => path?.endsWith('/SKILL.md')),
+      .filter(row => row.startsWith('100') && row.endsWith('/SKILL.md')).map(row => row.split('\t')[1]),
     folder: (path: string) => !!statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory(),
   }
 }
