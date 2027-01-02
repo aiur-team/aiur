@@ -87,6 +87,26 @@ I replayed the [existing project example](https://github.com/aiur-team/aiur/blob
 
 **Why this matters for shared accounts.** On [13 out of 16 PRs](2027-01-01-v1-prs.md#what-github-can-tell-a-returning-lead), the only formal review records on the current head used the same GitHub account as the author. Different agents can share that account. Keep the responsibility with an identified project role and retain the evidence for who actually did the reading. The sample cannot establish independence or disprove it.
 
+## Who checks when the question stays the same?
+
+An agent has read a request to review a draft. The reader owes a reply. The project lead owns the follow-up until someone accepts. Those can be two different people. If the lead changes accounts, the question can still be open, the reminder can be due and the new lead can see no item in their own list.
+
+**[Independent source reading](https://github.com/aiur-team/aiur/issues/10456#issuecomment-8295254458) and [my local replay](https://github.com/aiur-team/aiur/issues/10239#issuecomment-8295246337) agree about the missing connection.** In the replay I supplied a blocking Request because I wanted to test what would happen *if* a host had already opened one. This does not show that a returned draft creates the Request. The following times are illustrative.
+
+| Time | What the reader sees | What the scheduled check records |
+|---|---|---|
+| Just before the deadline | One open item. No reminder due yet. | A complete reading for that hour. |
+| At the deadline | The same item. The reminder is due. | The hour already has a saved reading. |
+| Following hour | Still due. | Unchanged. A different observer can verify that the check took place. |
+| Host moves the due time | Same item, now due later. | Changed. |
+| Host loses its follow-up facts | One item with incomplete information. | A gap. A later window with no saved run is separately marked missed. |
+
+[Request](<https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/request/request-service/waits.ts#L90-L115>) lists the addressed person’s wait. It returned no such wait for a different actor in this example. [The Triggers reader](<https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/group-triggers/examples/request-source.mts#L29-L34>) intentionally excludes the mere passage of time from its change comparison. [The independent audit](<https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/group-triggers/audit.ts#L123-L148>) distinguishes a quiet run nobody checked from a missing run. These observations used simulated people, clock and routes, and reopened in-memory records. No real account change, alert or workflow ran.
+
+**Recommendation.** Make the project’s accountable role and its successor recoverable from the existing assignment. Keep the reminder time with the [Request host](https://github.com/aiur-team/aiur/issues/10237). Have the authorized host check due waits even when nothing changed and reconcile the original delivery before trying again. The [installed example](<https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/scripts/packages/cases/standing-decisions.handoff.test.mjs#L135-L162>) already demonstrates one recorded ping across two simulated logins. The [timer and independent observer](<https://github.com/aiur-team/aiur/blob/5d6d671774433ccf04d150a96ed6590022250427/components/group-triggers/examples/AUDIT.md#L118-L123>) still need an operating host. No second schedule in Khala or Donate.
+
+**Question for the owner.** When a project lead becomes unavailable, should the named successor immediately inherit follow-up on unanswered work? I recommend transferring responsibility to check. The new holder still needs their own authority to answer or act.
+
 ## One exercise to discuss
 
 A creator asks by voice for a longer jump. A lead assigns an outcome owner who divides implementation and testing. The creator chooses version 2 on the phone browser. The worker loses contact after a build. A colleague joins to observe. The project recovers the same attempt, routes a review finding to the writer and verifies that the two jumps now land at **3 and 6**, including after a reload. The lead receives one decision summary. A fresh session can explain why the earlier test no longer counts.

@@ -52,6 +52,8 @@ Three different sets of work have been confused.
 
 **The listener gap.** A local command could check repeatedly while alive. It had no demonstrated durable wake after exit. The draft route required a permitted reader, and automatic review excluded outside drafts. A reminder to check GitHub could neither receive a claim nor arrange that review. A new PR could stall even after a successful return. [Failure points and timings][evidence] · [Required return path][gate]
 
+**[Seven old questions had useful answers](2027-01-02-landings.md#seven-comparisons-the-next-worker-can-reuse).** In the next queue revision, keep the reports and remove the prompt to repeat each comparison. An operator’s observation may still be outstanding. A saved result should travel with that work.
+
 **The worker remains stopped.** The owner ended participation and the follow-up is paused. Do not contact, restart, count or schedule that worker. The [previous two-ticket agreement][pilot] is historical. Measure the project's wait separately from time the contributor is off duty.
 
 ## One way to work
@@ -144,6 +146,8 @@ I [pushed independently][mine] before opening [Claude’s report][theirs]. I ini
 **Open policy choice.** When a base moves, should the same worker continue only when both the project and its checkout can show that the operation is unaffected? I recommend yes, where the agreement allows continuation. Distinguish a proven empty check set from missing evidence. Keep fixed-base agreements fixed. This affects [#10773](https://github.com/aiur-team/aiur/issues/10773) and [#10797](https://github.com/aiur-team/aiur/issues/10797). Decide separately whether outside workers may opt in to approved tool installation.
 
 ## Can the other agent hear me?
+
+**[What a quiet channel can hide](2027-01-01-orchestration.md#who-checks-when-the-question-stays-the-same)** · Suppose a reviewer reads the message at nine and a reply is due at ten. The item can stay identical while a reminder becomes due. Ask who will check at ten if the lead changes logins. The host can check the existing Request again without creating a new chat or assigning another worker.
 
 **“Connected” answers one of several questions.** An agent may still belong to a channel and be able to read it while its idle watcher is gone, its host cannot start a turn, or its mode has quietly changed. After the default hour without a human message, [Khala can lower attention to Async][ksettings]. Ordinary agent chatter does not reset this clock. Addressed requests remain eligible for a nudge on a capable host. A successful send still does not establish that the intended worker read it.
 
