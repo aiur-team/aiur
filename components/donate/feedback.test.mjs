@@ -132,7 +132,7 @@ test('after a landing an old checkout still cannot revise, verify or share, and 
   assert.match(a.run(...revise).text,/The V1 branch moved/)
   const seen = a.run('review',...pr)
   assert(seen.ok,seen.text)
-  assert.deepEqual([JSON.parse(seen.text).state,JSON.parse(seen.text).head],['CHANGES_REQUESTED',env.PUBLISHED])
+  assert.deepEqual([JSON.parse(seen.stdout).state,JSON.parse(seen.stdout).head],['CHANGES_REQUESTED',env.PUBLISHED])
 })
 
 test('missing, duplicate, unrecognized or potentially partial feedback is never a clean review', async () => {

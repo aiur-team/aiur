@@ -383,7 +383,7 @@ test('the lead holds what it cannot read, and a changed task needs a fresh decis
   assert.equal(claim({}),say('hold'))
   renameSync(queue+'.away',queue)
   // A missing compiler gives no answer either, and its private path stays out of the text.
-  assert.match(w.deskAt({AIUR_TYPESCRIPT:'/private/none.js'},'claims').text,/^#10153 hold: cannot read the evidence\.\n/)
+  assert.match(w.deskAt({AIUR_TYPESCRIPT:'/private/none.js'},'claims').said,/^#10153 hold: cannot read the evidence\.\n/)
   // The ticket left the order, which says nothing about its work.
   const order = [third,work].map(row=>String(row.issue)), {priorities} = w.page
   w.refresh({order:[order[0]],priorities:{[third.issue]:1}})
@@ -607,7 +607,7 @@ test('tickets that must follow each other are not both confirmed, and only the d
 
 test('next tells a new contributor one reason and one next step in every case', t => {
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
-  const says = (donor,ok,text) => { const got = donor.run('next'); assert.equal(got.ok,ok,got.text); assert.equal(got.text.trim(),text) }
+  const says = (donor,ok,text) => { const got = donor.run('next'); assert.equal(got.ok,ok,got.text); assert.equal(got.said,text) }
   says(a,true,['Candidate #10238, P1, queue position 1. It is not yours yet. No assignment needed.',
     'https://github.com/aiur-team/aiur/issues/10238 ',first.title+' ','Result: '+first.caller+' ','Files: '+first.files[0],
     'Next: node components/donate/donate.mjs check 10238'].join('\n'))
@@ -903,7 +903,7 @@ test('a paused queue still shows a held pickup, and an unposted return is not ca
   const w = setup(t), a = w.checkout('a',first.issue), b = w.checkout('b',second.issue,58)
   hold(w,a)
   w.set({mode:'planning'})
-  assert.equal(b.run('next').text.trim(),'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
+  assert.equal(b.run('next').said,'Shared pickup is pending. The queue has work, but you cannot claim it yet. See https://github.com/aiur-team/aiur/issues/10456. Open questions and past reports for agreed read-only work: https://github.com/aiur-team/aiur/blob/handoff/v1-lead/docs/product-review/queue/PICKUP.md')
   const paused = a.run('next')
   assert(paused.ok)
   assert.match(paused.text,/^The queue is paused, and this checkout still has its request or pickup of #10238\.[^]*Shared pickup is pending\./)
