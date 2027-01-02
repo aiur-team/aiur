@@ -9,17 +9,13 @@ import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openLead } from './desk.mts'
-import { github, load, queuePath, text, type Hooks } from './host-fixture.mts'
+import { donate, first, github, load, queuePath, second, tasks, text, third, type Hooks, type Project } from './host-fixture.mts'
 import { begin, connect, Refused, run, turns, type Bounds, type Setting } from './host.mts'
 import { formatRequest, formatReturn, operationFor, prepare, readRequest } from './pickup.ts'
 // @ts-expect-error The existing helpers are plain JavaScript.
 import * as donor from './test-services.mjs'
 // @ts-expect-error The same plan as the donor's command line.
 import { root } from './plan.mjs'
-
-type Checkout = { cwd: string, env: Record<string, string>, git(...args: string[]): string, run(...args: unknown[]): { ok: boolean, text: string } }
-type Project = { home: string, lead: string, common: Record<string, string>, write(file: string, text: string): void
-  checkout(name: string, issue: number, account: number): Checkout, desk(env: object, ...args: unknown[]): { ok: boolean, text: string } }
 
 /** Whether the desk has saved a reservation that nobody acknowledged. It works while the desk itself is deciding. */
 function reserved(lead: string) {
@@ -36,12 +32,6 @@ if (process.argv[2] === '--host') {
     log: line => { if ((point === 'after the decision' && line.includes('confirmed')) || (point === 'after the return' && line.startsWith('Return'))) die() } })
   process.exit(0)
 }
-
-// Real queued tickets with simulated file names.
-const tasks = [[10238, 'group-tickets/examples/abandoned.test.mts'], [10153, 'group-testing/examples/coverage.md'],
-  [10376, 'dashboard/examples/build/keyboard.mjs']].map(([issue, file]) =>
-  ({ issue: Number(issue), title: 'Ticket ' + issue, caller: 'One bounded result for ' + issue, files: ['components/' + file], needs: [] as number[] }))
-const [first, second, third] = tasks
 
 function setup(t: TestContext) {
   const world: Project = donor.project(t, root, tasks), remote = join(world.home, 'remote')
@@ -96,39 +86,6 @@ async function internal(w: World, workKey: string, scopes: string[]) {
   assert(typeof assignment === 'object', String(assignment))
   assert(desk.acknowledge(assignment))
   return () => assert(desk.returnEvidence(assignment, 'e'.repeat(64)) && desk.release(assignment, 'e'.repeat(64)))
-}
-
-/** One donor in one checkout, as the Donate guide describes it. */
-function donate(w: World, name: string, account: number) {
-  const a = w.checkout(name, first.issue, account), pulled: object[] = []
-  const say = (...args: unknown[]) => { const got = a.run(...args); assert(got.ok, got.text); return got.text as string }
-  let issue = 0
-  return { a, pulled, get issue() { return issue },
-    request() {
-      issue = Number(/^Candidate #(\d+),/.exec(say('next'))?.[1])
-      a.env.ISSUE = String(issue)
-      assert.match(say('request', issue, '--post'), /Posted/)
-    },
-    /** Work on the confirmed ticket, open a draft and return it. */
-    deliver(pr: number, change: object = {}) {
-      const { files } = tasks.find(task => task.issue === issue)!
-      a.git('switch', '-C', 'donate/' + issue)
-      say('start', issue, '--spare-only')
-      w.write(join(a.cwd, files[0]), '// fixture\n')
-      a.git('add', '.')
-      a.git('commit', '-m', 'fixture')
-      say('ready', issue)
-      const head = a.git('rev-parse', 'HEAD')
-      pulled.push({ number: pr, state: 'open', draft: true, title: '[Donate]', body: '', user: { id: account, type: 'User' }, base: { ref: 'v1' },
-        head: { ref: 'donate/' + issue, sha: head }, files: files.map(filename => ({ filename, status: 'added' })), ...change })
-      w.pull(pulled)
-      say('stop')
-      Object.assign(a.env, { PUBLISHED: head, FILES: JSON.stringify(files) })
-      say('return', issue, pr, '--post')
-      // This simulated donor view knows one PR. The host sees all of them.
-      delete a.env.PUBLISHED
-      a.git('switch', '--detach', w.common.BASE)
-    } }
 }
 
 /** The bounded trial: one contributor and two pickups. */

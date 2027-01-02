@@ -13,6 +13,18 @@ export const load = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
 export const text = (remote: string) => readFileSync(join(remote, 'queue.json'), 'utf8')
 /** What a test does before a read, before a write or after one. */
 export type Hooks = { read?(path: string): void, write?(): void, written?(): void }
+/** One checkout of a donor. */
+export type Checkout = { cwd: string, env: Record<string, string>, git(...args: string[]): string, run(...args: unknown[]): { ok: boolean, text: string } }
+/** The simulated project around the host. */
+export type Project = { home: string, lead: string, common: Record<string, string>, write(file: string, text: string): void
+  checkout(name: string, issue: number, account: number): Checkout, desk(env: object, ...args: unknown[]): { ok: boolean, text: string } }
+
+/** Real queued tickets with simulated file names. */
+export const tasks = [[10238, 'group-tickets/examples/abandoned.test.mts'], [10153, 'group-testing/examples/coverage.md'],
+  [10376, 'dashboard/examples/build/keyboard.mjs']].map(([issue, file]) =>
+  ({ issue: Number(issue), title: 'Ticket ' + issue, caller: 'One bounded result for ' + issue, files: ['components/' + file], needs: [] as number[] }))
+/** The same three, in the order of the queue. */
+export const [first, second, third] = tasks
 
 /** GitHub as files. A second process sees the same state. Each write is one line in `writes`. */
 export function github(remote: string, hooks: Hooks = {}): GitHub {
@@ -59,4 +71,37 @@ export function github(remote: string, hooks: Hooks = {}): GitHub {
       hooks.written?.()
     },
   }
+}
+
+/** One donor in one checkout, as the Donate guide describes it. */
+export function donate(w: Pick<Project, 'checkout' | 'write' | 'common'> & { pull(rows: object[]): void }, name: string, account: number) {
+  const a = w.checkout(name, first.issue, account), pulled: object[] = []
+  const say = (...args: unknown[]) => { const got = a.run(...args); assert(got.ok, got.text); return got.text as string }
+  let issue = 0
+  return { a, pulled, get issue() { return issue },
+    request() {
+      issue = Number(/^Candidate #(\d+),/.exec(say('next'))?.[1])
+      a.env.ISSUE = String(issue)
+      assert.match(say('request', issue, '--post'), /Posted/)
+    },
+    /** Work on the confirmed ticket, open a draft and return it. */
+    deliver(pr: number, change: object = {}) {
+      const { files } = tasks.find(task => task.issue === issue)!
+      a.git('switch', '-C', 'donate/' + issue)
+      say('start', issue, '--spare-only')
+      w.write(join(a.cwd, files[0]), '// fixture\n')
+      a.git('add', '.')
+      a.git('commit', '-m', 'fixture')
+      say('ready', issue)
+      const head = a.git('rev-parse', 'HEAD')
+      pulled.push({ number: pr, state: 'open', draft: true, title: '[Donate]', body: '', user: { id: account, type: 'User' }, base: { ref: 'v1' },
+        head: { ref: 'donate/' + issue, sha: head }, files: files.map(filename => ({ filename, status: 'added' })), ...change })
+      w.pull(pulled)
+      say('stop')
+      Object.assign(a.env, { PUBLISHED: head, FILES: JSON.stringify(files) })
+      say('return', issue, pr, '--post')
+      // This simulated donor view knows one PR. The host sees all of them.
+      delete a.env.PUBLISHED
+      a.git('switch', '--detach', w.common.BASE)
+    } }
 }
