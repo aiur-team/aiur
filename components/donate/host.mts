@@ -270,7 +270,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
       !same(rows(), question.desk))) question.moved = true
     return answer
   }
-  const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock), rows = () => desk.snapshot().outstanding
+  const location = JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), desk = openDesk(location, clock), rows = () => desk.snapshot().outstanding
   const lead = openLead(dir, { get, clock, head() {
     const at = head()
     if (question && at !== question.base) question.moved = true
@@ -510,11 +510,31 @@ export async function run(dir: string, setting: Setting): Promise<End> {
     return trial.end
   }
 
+  /**
+   * Tell the lead about each confirmed pickup of this trial whose claim the host never read back. That is no proof that the page lacks it,
+   * because a write can succeed and lose its reply. Only the desk and the last confirmed page are used, and nothing is decided or kept.
+   */
+  function unverified() {
+    try {
+      // The desk remembers the latest time it is given. A wrong clock at the end must not stop its next user, so it gets none here.
+      const look = openDesk(location, () => 0), seen = among(position.published)
+      const open = trial.pickups.flatMap(({ op, issue }) => {
+        const row = look.lookup(op), held = row?.status === 'acknowledged' || row?.status === 'returned'
+        return held && !seen([issue, row.assignment.generation, row.assignment.packetDigest]) ? ['#' + issue] : []
+      })
+      if (open.length) log('Confirmed pickup without a verified publication: ' + [...new Set(open)].join(', ') + '. Compare the desk with the page, which may already show it.')
+    } catch { /* Without the desk nothing is known. The run still ends with its own reason. */ }
+  }
+
   async function repeat(): Promise<End> {
     for (let failures = 0; ;) {
       if (stopping()) return { person: false, reason: 'Stopped by a person. The trial is still open.' }
       // Here something is missing, if only the last confirmed publication.
-      if (clock() >= trial.endMs || trial.passes >= trial.minutes) return finish('The time limit is reached.', true)
+      if (clock() >= trial.endMs || trial.passes >= trial.minutes) {
+        const end = finish('The time limit is reached.', true)
+        unverified()
+        return end
+      }
       // The pass saves this count before it does anything else.
       trial.passes++
       try {
@@ -524,7 +544,10 @@ export async function run(dir: string, setting: Setting): Promise<End> {
         if (error instanceof Over) continue
         if (error instanceof Halt) throw error
         log('Pass not finished. ' + reason(error))
-        if (++failures === 10) halt('Ten passes failed in a row.')
+        if (++failures === 10) {
+          unverified()
+          halt('Ten passes failed in a row.')
+        }
       }
       if (agreed && !failures && trial.pickups.length >= agreed.tickets && trial.pickups.every(({ op, ended }) => ended && !unsettled(op)))
         return finish('Every agreed pickup has ended.', drafts() < agreed.tickets)

@@ -932,6 +932,57 @@ test('a failing GitHub makes the host wait longer and then call a person', async
   assert.deepEqual(limit, { person: false, reason: 'The time limit is reached.' })
 })
 
+const unverified = (w: World) => w.log.filter(line => line.startsWith('Confirmed pickup without a verified publication: '))
+const unverifiedLine = (issue: number) => `Confirmed pickup without a verified publication: #${issue}. Compare the desk with the page, which may already show it.`
+
+test('a run that ends names a confirmed pickup whose page it never read back, and only that', async t => {
+  const down = () => { throw new Refused(503, queuePath) }
+  for (const [minutes, reason, person] of [[3, 'The time limit is reached.', false], [1440, 'Ten passes failed in a row.', true]] as const)
+    for (const fault of ['refused', 'lost reply', 'verified', 'no request', 'retry']) {
+      const w = setup(t), note = fault + ', ' + reason
+      let off = fault === 'no request', tries = 0
+      if (!off) w.ask(1, 57)
+      const end = await w.host(Array(20).fill(() => { off ||= ['verified', 'retry'].includes(fault) && !!w.claims().length }), { bounds: { minutes }, hooks: {
+        read() { if (off) down() }, write() { if (fault === 'refused' || (fault === 'retry' && !tries++)) down() },
+        written() { if (fault === 'lost reply') { off = true; down() } } } })
+      assert.deepEqual(end, { person, reason }, note)
+      // The page can already be right after a lost reply. Both cases get the same words, and neither says that the write failed.
+      assert.deepEqual(unverified(w), ['refused', 'lost reply'].includes(fault) ? [unverifiedLine(first.issue)] : [], note)
+      assert.deepEqual([w.claims().length, w.desk().snapshot().outstanding.length], [Number(!['refused', 'no request'].includes(fault)), Number(fault !== 'no request')], note)
+    }
+})
+
+test('a verified page proves nothing for another ticket or a later pickup of the same one, and a broken desk hides no reason', async t => {
+  const w = setup(t), refuse = { write() { if (w.desk().snapshot().outstanding.length > 2) throw new Refused(409, queuePath) } }
+  w.ask(1, 57)
+  await w.host([async () => { await internal(w, '10999', third.files); w.ask(2, 58, second) }, () => {}], { bounds: { minutes: 9 }, hooks: refuse })
+  // The run only stopped. Its time passes meanwhile, so the next start ends it without any call, and a further one repeats the reason alone.
+  const late = { clock: () => Date.now() + 3_600_000, github: { get: () => assert.fail('a read'), publish: () => assert.fail('a write') } }
+  assert.deepEqual(unverified(w), [])
+  for (let i = 0; i < 2; i++) assert.deepEqual(await w.resume([], late), { person: false, reason: 'The time limit is reached.' })
+  assert.deepEqual(unverified(w), [unverifiedLine(second.issue)])
+  // A wrong clock at the end is not kept. Otherwise nobody could use this desk until then.
+  assert.equal(w.desk().snapshot().outstanding.length, 3)
+  // The lead frees the first pickup in the middle of a pass, and the same pass confirms the next one. The last verified page names only the first.
+  const v = setup(t)
+  v.ask(1, 57)
+  await v.host([() => {}, () => {}, () => {}], { bounds: { minutes: 3 }, hooks: { write() { if (v.claims().length) throw new Refused(409, queuePath) }, read(path) {
+    const held = v.desk(), row = path.startsWith('issues/comments?') && v.claims()[0] && held.lookup(v.claims()[0].op)
+    if (!row || row.status !== 'acknowledged') return
+    assert(held.reconcile(row.assignment, { workerStopped: true, checkoutChecked: true, digest: 'e'.repeat(64) }))
+    v.ask(2, 57)
+  } } })
+  assert.deepEqual([v.claims().map(row => row.generation), v.desk().snapshot().generation(String(first.issue)), unverified(v)], [['1'], '2', [unverifiedLine(first.issue)]])
+
+  // The desk is gone, or the lead has already freed the files. Then there is nothing to name.
+  for (const gone of [true, false]) {
+    const u = setup(t), { body } = u.ask(1, 57), free = () => u.desk().reconcile(u.desk().lookup(operationFor(57, readRequest(body)!))!.assignment,
+      { workerStopped: true, checkoutChecked: true, digest: 'e'.repeat(64) })
+    const end = await u.host([() => gone ? rmSync(u.location.file) : assert(free()), () => {}, () => {}], { bounds: { minutes: 3 }, hooks: { write() { throw new Refused(409, queuePath) } } })
+    assert.deepEqual([end, unverified(u)], [{ person: false, reason: 'The time limit is reached.' }, []])
+  }
+})
+
 test('the host can write one file on one branch and nothing else', () => {
   const calls: { args: string[], input?: string }[] = []
   const hub = connect((args, input) => { calls.push({ args, input }); return '{}' })
