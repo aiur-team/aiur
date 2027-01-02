@@ -238,8 +238,15 @@ test('if the saved run lost a child, Workflow offers its old key again and Runne
   }
 })
 
-test('a saved offer that Runner never admitted goes out again under its own key, once and only when a caller may', async t => {
+test('a saved offer that Runner never admitted goes out again under its own key, and only when a caller may', async t => {
+  const rows = (dir: string) => admissions(dir).map(row => [row.key, row.binding !== null])
   for (const stop of stops) {
+    // A caller without permission has its own stopped run, because its question alone reserves the key. It gets no offer, and nobody is admitted.
+    const denied = await abandoned(t, stop), kept = load(denied.dir, 'workflow.json')
+    assert.deepEqual(await carryOn(denied.dir, 'docs', false), { status: 'held' }, stop)
+    assert.deepEqual(load(denied.dir, 'workflow.json'), kept, stop)
+    assert.deepEqual(rows(denied.dir), [[denied.keys.build, true], [denied.keys.docs, false]], stop)
+
     const left = await abandoned(t, stop), { dir, attempts, keys } = left, before = admissions(dir), plan = load<Plan>(dir, 'workflow.json')
     assert.deepEqual(plan.run.attempts.docs, [{ key: keys.docs, deadlineMs: 500 }], stop)
     // Reopening only reads. Twice, and nobody is offered, reserved or started.
@@ -247,15 +254,14 @@ test('a saved offer that Runner never admitted goes out again under its own key,
     Object.assign(wanted.children.docs, { runner: 'uncertain', workflow: 'unknown' })
     for (let i = 0; i < 2; i++) assert.deepEqual(await look(dir), wanted, stop)
     assert.deepEqual([admissions(dir), load(dir, 'workflow.json')], [before, plan], stop)
-    // A caller without permission gets no offer. It may reserve the key, and that admits nobody.
-    assert.deepEqual(await carryOn(dir, 'docs', false), { status: 'held' }, stop)
-    assert.deepEqual(load(dir, 'workflow.json'), plan, stop)
-    assert.deepEqual(admissions(dir).map(row => [row.key, row.binding !== null]), [[keys.build, true], [keys.docs, false]], stop)
-    // Two callers at once. One of them offers the original key, and Runner admits it once.
+    // The permitted callers find what the stop left: no reservation of the key, or one that admits nobody.
+    assert.deepEqual(rows(dir), [[keys.build, true], ...(stop === 'before the key is reserved' ? [] : [[keys.docs, false]])], stop)
+    // Two callers overlap. In this order the first one offers the original key and is admitted once, and the second one finds a newer run.
+    // The offer itself is not unique: a caller that dies before the admission leaves it to be offered again.
     const answers = await Promise.all([carryOn(dir, 'docs', true), carryOn(dir, 'docs', true)])
     assert.deepEqual(answers, [{ status: 'start', key: keys.docs, admitted: true }, { status: 'stale' }], stop)
     const after = admissions(dir), saved = load<Plan>(dir, 'workflow.json')
-    assert.deepEqual(after.map(row => [row.key, row.binding !== null]), [[keys.build, true], [keys.docs, true]], stop)
+    assert.deepEqual(rows(dir), [[keys.build, true], [keys.docs, true]], stop)
     assert.deepEqual(saved.run.attempts, plan.run.attempts, stop)
     // Now each child is admitted. Nobody is offered again, also the one that was admitted before the stop.
     for (const child of children) assert.deepEqual(await carryOn(dir, child, true), { status: 'unknown' }, stop + ' ' + child)
