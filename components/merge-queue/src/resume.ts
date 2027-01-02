@@ -10,7 +10,9 @@ type Claim = { commit: string, keys: readonly string[], members: Submission['mem
 type Association = { commit: string, members: Submission['members'] }
 type Against = { commit: string, result: string }
 type Order = readonly string[] // Queue entries
-type Fact = { order: Order } | { base: string, path: readonly string[] } | { key: string, commit: string, result?: string } // A result speaks against the commit. Without one the commit names the member.
+// What one report said. A result without a key speaks against its commit, whoever it names. `proven` needs every earlier member and a reader in the group.
+type Fact = { order: Order } | { base: string, path: readonly string[] } | { key: string, commit: string } | { commit: string, result: string } |
+  { key: string, check: NonNullable<Resolution['check']>, proven: boolean }
 type Contest = { claims: readonly Claim[], associatedAt?: string, reserved?: Submission['members'], orders?: readonly Order[], results?: readonly Against[], after?: string }
 type Operation = {
   request: ReviewRequest, observation: Observation, settlement?: Resolution, associatedAt?: string
@@ -123,8 +125,9 @@ const unique = <T>(list: readonly T[]) => [...new Map(list.map(item => [JSON.str
 function weigh(rows: readonly { key: string, row: Operation, entry: string, intent: Queued['intent'] }[], found: Map<string, Contest>) {
   const heard = rows.flatMap(({ row }) => row.heard ?? []), orders = unique(heard.flatMap(fact => 'order' in fact ? [fact.order] : []))
   if (!orders.length) return
+  const against = unique(heard.flatMap(fact => 'result' in fact ? [fact] : []))
   const clashes = orders.filter(a => orders.some(b => reordered(a, b))), listed = new Set(orders.flat())
-  const facts = Map.groupBy(heard.flatMap(fact => 'key' in fact ? [fact] : []), ({ key }) => key)
+  const facts = Map.groupBy(heard.flatMap(fact => 'key' in fact && 'commit' in fact ? [fact] : []), ({ key }) => key)
   const paths = new Map([...Map.groupBy(rows, ({ intent }) => intent.base)].map(([base, peers]) => {
     const saved = unique(heard.flatMap(fact => 'path' in fact && fact.base === base ? [fact.path] : [])), known = new Set(saved.flat())
     return [base, [...saved, ...unique(peers.flatMap(({ row }) => firsts(row))).filter(commit => !known.has(commit)).map(commit => [commit])]]
@@ -137,7 +140,7 @@ function weigh(rows: readonly { key: string, row: Operation, entry: string, inte
     const places = new Set(from.map(path => path.findIndex(proven)).filter(place => place >= 0))
     const commits = [...said, ...associationsOf(row)].map(({ commit }) => commit).concat(from.flatMap(path => path.filter((_, i) => places.has(i))))
     const other = own.length ? commits.filter(commit => !proven(commit)).sort()[0] : undefined
-    const results = unique(said.flatMap(({ commit, result }) => result !== undefined && proven(commit) ? [{ commit, result }] : []))
+    const results = against.filter(({ commit }) => proven(commit))
     const clash = clashes.filter(a => clashes.some(b => reordered(a, b) && (a.includes(entry) || b.includes(entry))))
     if (other || results.length || clash.length) found.set(key, { ...(found.get(key) ?? { claims: own }),
       ...(other && { associatedAt: other }), ...(results.length && { results }), ...(clash.length && { orders: clash }) })
@@ -245,28 +248,28 @@ function savedGroup(operations: QueueRecord['operations'], original: Submission,
   if (group.has(original.key)) return group
 }
 
-// Each commit of a chain belongs to one member. Doubt about one holds it and all after it. Those before it keep their own credit.
-function settleChain(operations: QueueRecord['operations'], read: LandingRead, steps: NonNullable<ReturnType<typeof readChain>>,
-  contested: ReadonlyMap<string, Contest>) {
-  let after: string | undefined
-  for (const { request, check } of steps) {
-    const row = operations.get(request.key)
-    const prior = row && row.observation.kind === 'queued' && same(submission(row.observation), request) ? resolution(row) : 'unknown'
-    if (!row || prior === 'unknown') {
-      after ??= request.key
-      continue
+// Credit each member from the saved facts, like every doubt. So neither a reader that has settled since nor a restart can lose a report.
+function settleChains(operations: QueueRecord['operations'], contested: ReadonlyMap<string, Contest>) {
+  const steps = Map.groupBy([...operations.values()].flatMap(row => (row.heard ?? []).flatMap(fact => 'check' in fact ? [fact] : [])), ({ key }) => key)
+  for (const [key, facts] of steps) {
+    const row = operations.get(key)
+    if (row?.observation.kind !== 'queued') continue
+    const prior = resolution(row), proof = facts.find(({ proven }) => proven)?.check
+    if (prior && prior.kind !== 'uncertain') continue
+    const request = submission(row.observation), base = { request, target: request.branch }
+    if (proof?.commit && !contested.has(key)) row.settlement = { ...base, kind: 'landed', commit: proof.commit, verifiedMembers: request.members, unresolved: [], check: proof }
+    else {
+      const check = worst(facts.map(fact => fact.check))
+      row.settlement = { ...base, kind: 'uncertain', verifiedMembers: [], unresolved: request.members, check,
+        ...(check.commit && { observed: { commit: check.commit, members: request.members } }) }
     }
-    // A saved exit stays. A landing of the same work contests it.
-    const result = confirmLanding(request, read, prior)
-    const proven = !contested.has(request.key) && result.kind === 'landed' && result.commit === check.commit
-    if (proven && !after) row.settlement = result
-    else if (!prior || prior.kind === 'uncertain') {
-      const shown = { ...check, ...(after && { after }) }
-      row.settlement = result.kind === 'uncertain' ? { ...result, check: shown } : { kind: 'uncertain', request, target: request.branch,
-        verifiedMembers: [], unresolved: request.members, check: shown, ...(check.commit && { observed: { commit: check.commit, members: request.members } }) }
-    }
-    if (!proven) after ??= request.key
   }
+}
+
+// An empty result never hides a failed one.
+function worst(checks: readonly NonNullable<Resolution['check']>[]) {
+  const rank = ({ result }: { result: string }) => ['missing', 'success', 'unverified'].indexOf(result)
+  return unique(checks).sort((a, b) => (rank(a) < 0 ? -1 : 3 - rank(a)) - (rank(b) < 0 ? -1 : 3 - rank(b)))[0]
 }
 
 function settleGroup(operations: QueueRecord['operations'], original: Submission, read: LandingRead, admissions: readonly Submission[]) {
@@ -383,11 +386,18 @@ function rememberFacts(operations: QueueRecord['operations'], original: Submissi
   // No member of a group stands further from the base than the group is long. Keep a name further out with its path too.
   const named = facts.path.findLastIndex(commit => facts.names.some(name => name.commit === commit && known.some(({ intent }) => intent.members.some(m => m.pr === name.pr))))
   const path = facts.path.slice(0, Math.max(known.length, named + 1, Array.isArray(read.admissions) ? read.admissions.length : 0))
+  // Only a reader in the group credits it. An admission that this record does not hold stops the credit at its place.
+  let after: string | undefined
+  const steps = (readChain(original, read) ?? []).flatMap(({ request, check, proven }) => {
+    if (!known.some(item => same(submission(item), request))) after ??= request.key
+    return after === request.key ? [] : [{ key: request.key, proven: proven && !after, check: { ...check, ...(after && { after }) } }]
+  })
   const said: Fact[] = [
+    ...steps,
     ...(path.length > 1 || (path.length && !firsts(row).includes(path[0])) ? [{ base: original.base, path }] : []),
     ...facts.orders.map(order => ({ order })),
     ...facts.names.flatMap(({ commit, pr }) => known.filter(({ key, intent }) => intent.members.some(m => m.pr === pr) && !kept(key, commit)).map(({ key }) => ({ key, commit }))),
-    ...facts.against.flatMap(({ request, commit, result }) => known.filter(item => same(submission(item), request)).map(({ key }) => ({ key, commit, result }))),
+    ...facts.against,
   ]
   const fresh = said.filter((fact, i) => said.findIndex(other => same(other, fact)) === i && !row.heard?.some(old => same(old, fact)))
   if (fresh.length) row.heard = [...row.heard ?? [], ...fresh]
@@ -411,8 +421,8 @@ function rememberExit(operations: QueueRecord['operations'], row: Operation, { o
 
 function credit(operations: QueueRecord['operations'], current: Operation, { original, read }: Seen, contested: ReadonlyMap<string, Contest>) {
   const { admissions } = read, chain = readChain(original, read)
-  // Its reader can be in doubt while an earlier member is not.
-  if (chain) return settleChain(operations, read, chain, contested)
+  // Its members are credited from the saved facts.
+  if (chain) return
   if (contested.has(original.key)) return
   if (admissions !== undefined) {
     if (!Array.isArray(admissions)) return
@@ -441,14 +451,14 @@ function remember(store: QueueStore, item: Seen) {
 }
 
 // Decide only after every read has reported. Otherwise the first read would win.
-function settle(store: QueueStore, provider: string, seen: readonly Seen[]) {
+function settle(store: QueueStore, provider: string, seen: readonly Seen[], pass: boolean) {
   store.transact(({ operations }) => {
     const current = seen.flatMap(item => {
       const row = unchanged(operations, item)
       return row ? [{ item, row }] : []
     })
     // An earlier pass may have stopped after it saved an exit.
-    for (const row of operations.values()) {
+    for (const row of pass ? operations.values() : []) {
       if (!row.departure || row.observation.intent.provider !== provider) continue
       if (mayLeave(row)) {
         row.settlement = row.departure
@@ -456,6 +466,7 @@ function settle(store: QueueStore, provider: string, seen: readonly Seen[]) {
       } else row.passed = true
     }
     const contested = contests(operations)
+    settleChains(operations, contested)
     for (const { item, row } of current)
       if (!settled(row)) credit(operations, row, item, contested)
   })
@@ -494,7 +505,8 @@ export async function resumeQueue(store: QueueStore, host: QueueHost, next: read
     remember(store, read)
     seen.push(read)
   }
-  if (seen.length || known.some(([, row]) => row.departure && !settled(row))) settle(store, host.provider, seen)
+  const pass = seen.length > 0 || known.some(([, row]) => row.departure && !settled(row))
+  if (pass || known.some(([, row]) => row.heard)) settle(store, host.provider, seen, pass)
   const refused: QueueLine[] = []
   for (const request of requests) {
     const answer = await enqueueReviewed(request, writer(store, host, request))

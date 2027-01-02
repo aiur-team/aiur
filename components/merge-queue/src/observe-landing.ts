@@ -176,8 +176,8 @@ export function readFacts(plan: Submission, { history, mappings, admissions }: L
   const names = rows.flatMap(({ association: { commit, members } }) => members.filter(member).map(({ pr }) => ({ commit, pr })))
   const against = rows.flatMap(m => {
     const { request, result } = m.test ?? {}, { commit } = m.association, row = path[place(m)]
-    if (!request || !text(result) || (row ? passed(request, row, m) : result === 'success')) return []
-    return [{ request, commit, result: result === 'success' ? 'unverified' : result! }]
+    if (!text(result) || (result === 'success' && !request) || (row ? request && passed(request, row, m) : result === 'success')) return []
+    return [{ commit, result: result === 'success' ? 'unverified' : result! }]
   })
   if (rows.some(m => place(m) === 0 && m.association.members.length > 1)) return { names, against, path: path.map(row => row.commit), orders: [] }
 
@@ -187,7 +187,9 @@ export function readFacts(plan: Submission, { history, mappings, admissions }: L
   const single = checks.filter(m => same(m.association.members, m.test.request.members) &&
     !checks.some(other => place(other) === place(m) && other.test.request.entry !== m.test.request.entry))
   const lists = checks.map(({ test: { route } }) => route?.kind === 'group' && Array.isArray(route.entries) ? route.entries : [])
-  const listed = Array.isArray(admissions) ? admissions.filter(ours).map(a => a.entry!) : []
+  // Before one of them has landed, the queue can still change its order.
+  const group = Array.isArray(admissions) ? admissions.filter(ours) : []
+  const listed = names.some(({ pr }) => group.some(a => a.members?.some((m: Member) => m?.pr === pr))) ? group.map(a => a.entry!) : []
   const orders = [listed, [...new Set(single.map(m => m.test.request.entry!))], ...lists].map(order => order.filter(text))
   return { names, against, path: path.map(row => row.commit), orders: orders.filter(order => order.length > 1) }
 }
