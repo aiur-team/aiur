@@ -23,8 +23,6 @@ export type Project = { home: string, lead: string, common: Record<string, strin
 export const tasks = [[10238, 'group-tickets/examples/abandoned.test.mts'], [10153, 'group-testing/examples/coverage.md'],
   [10376, 'dashboard/examples/build/keyboard.mjs']].map(([issue, file]) =>
   ({ issue: Number(issue), title: 'Ticket ' + issue, caller: 'One bounded result for ' + issue, files: ['components/' + file], needs: [] as number[] }))
-/** The same three, in the order of the queue. */
-export const [first, second, third] = tasks
 
 /** GitHub as files. A second process sees the same state. Each write is one line in `writes`. */
 export function github(remote: string, hooks: Hooks = {}): GitHub {
@@ -75,7 +73,7 @@ export function github(remote: string, hooks: Hooks = {}): GitHub {
 
 /** One donor in one checkout, as the Donate guide describes it. */
 export function donate(w: Pick<Project, 'checkout' | 'write' | 'common'> & { pull(rows: object[]): void }, name: string, account: number) {
-  const a = w.checkout(name, first.issue, account), pulled: object[] = []
+  const a = w.checkout(name, tasks[0].issue, account), pulled: object[] = []
   const say = (...args: unknown[]) => { const got = a.run(...args); assert(got.ok, got.text); return got.text as string }
   let issue = 0
   return { a, pulled, get issue() { return issue },

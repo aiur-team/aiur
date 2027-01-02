@@ -9,13 +9,15 @@ import test, { type TestContext } from 'node:test'
 import { createDesk, openDesk } from '../work-claims/examples/desk.mts'
 import { reserveSelected } from '../group-scheduler/examples/team.mts'
 import { openLead } from './desk.mts'
-import { donate, first, github, load, queuePath, second, tasks, text, third, type Hooks, type Project } from './host-fixture.mts'
+import { donate, github, load, queuePath, tasks, text, type Hooks, type Project } from './host-fixture.mts'
 import { begin, connect, Refused, run, turns, type Bounds, type Setting } from './host.mts'
 import { formatRequest, formatReturn, operationFor, prepare, readRequest } from './pickup.ts'
 // @ts-expect-error The existing helpers are plain JavaScript.
 import * as donor from './test-services.mjs'
 // @ts-expect-error The same plan as the donor's command line.
 import { root } from './plan.mjs'
+
+const [first, second, third] = tasks
 
 /** Whether the desk has saved a reservation that nobody acknowledged. It works while the desk itself is deciding. */
 function reserved(lead: string) {
