@@ -17,8 +17,8 @@ export type Facts = {
   draft: boolean, check: Check
   /** Links to what was posted for this head. Nobody has confirmed what it says. */
   candidates: string[]
-  /** Reviews and inline comments that were written for another head. Nothing here settles them. */
-  earlier: number
+  /** Reviews and inline comments for other heads. Nothing here settles them. `heads` counts the different heads, and `lost` the ones whose commit GitHub no longer names. */
+  earlier: { readings: number, heads: number, lost: number }
   /** Comments that do not name this head. */
   otherComments: number
 }
@@ -108,20 +108,33 @@ async function readings(get: Read, number: number, head: string) {
   need(posted.every(({ commit }) => commit === null || sha(commit)), 'a review names no commit')
   need(comments.every(({ body }) => typeof body === 'string' || body === null), 'a comment is not readable')
   const here = comments.filter(({ body }) => names.test(String(body)))
-  const current = posted.filter(({ commit }) => commit === head)
+  const current = posted.filter(({ commit }) => commit === head), past = posted.filter(({ commit }) => commit !== head)
+  const named = past.filter(({ commit }) => commit !== null)
   const links = [...current.map(({ link }) => link), ...here.map(({ id }) => '#issuecomment-' + id)]
   return {
     candidates: links.map(link => 'https://github.com/' + repo + '/pull/' + number + link),
-    earlier: posted.length - current.length, otherComments: comments.length - here.length,
+    earlier: { readings: past.length, heads: new Set(named.map(({ commit }) => commit)).size, lost: past.length - named.length },
+    otherComments: comments.length - here.length,
   }
 }
 
-/** Read what GitHub reports for this head. It costs one request and proves no result. */
-async function reported(get: Read, head: string): Promise<Check> {
+/**
+ * Read what GitHub reports for this head. It costs one request and proves no result.
+ * Two pull requests can share a commit, so a check counts only if it names exactly this one.
+ * A check without a name, or with several, could belong here. It makes the answer unclear, also next to a green one.
+ */
+async function reported(get: Read, number: number, head: string): Promise<Check> {
   const answer = await get(root + 'commits/' + head + '/check-runs?check_name=V1%20verification&filter=latest&per_page=100')
-  const runs = at(answer, 'check_runs')
-  if (!Array.isArray(runs) || at(answer, 'total_count') !== runs.length) return 'unclear'
+  const listed = at(answer, 'check_runs')
+  if (!Array.isArray(listed) || at(answer, 'total_count') !== listed.length) return 'unclear'
+  const only = (run: unknown): unknown => {
+    const names = at(run, 'pull_requests')
+    return Array.isArray(names) && names.length === 1 ? names[0] : undefined
+  }
+  const elsewhere = (run: unknown) => positive(at(only(run), 'number')) && at(only(run), 'number') !== number
+  const runs = listed.filter(run => !elsewhere(run))
   if (!runs.length) return 'missing'
+  if (!runs.every(run => at(only(run), 'number') === number && at(only(run), 'head', 'sha') === head)) return 'unclear'
   if (!runs.every(run => at(run, 'app', 'id') === appId && at(run, 'name') === 'V1 verification' && at(run, 'head_sha') === head)) return 'unclear'
   if (runs.some(run => at(run, 'status') !== 'completed')) return 'pending'
   const results = runs.map(run => at(run, 'conclusion'))
@@ -144,7 +157,7 @@ function dueFor({ draft, check, candidates, earlier }: Facts): Due[] {
   if (check === 'failed') due.push({ what: 'repair', role: 'writer' })
   else if (check !== 'success reported') due.push({ what: 'look at the check', role: 'lead' })
   if (candidates.length) due.push({ what: 'confirm candidate', role: 'lead' })
-  else due.push({ what: earlier ? 'read again' : 'first review', role: 'reader' })
+  else due.push({ what: earlier.readings ? 'read again' : 'first review', role: 'reader' })
   return due
 }
 
@@ -159,7 +172,7 @@ async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
   need(sha(head) && sha(at(pull, 'base', 'sha')) && typeof pull.draft === 'boolean' && typeof pull.updated_at === 'string', 'the pull request is not readable')
   if (!internal(pull)) return { number, head, due: [{ what: 'decide', role: 'owner' }], compared: false }
   const posted = await readings(get, number, head)
-  let check = await reported(get, head)
+  let check = await reported(get, number, head)
   // A draft shows facts only, so a closer look at its check would change nothing.
   if (check === 'failure reported' && !pull.draft) check = await confirmed(get, pull, number, head)
   const facts = { draft: pull.draft, check, ...posted }
@@ -184,6 +197,8 @@ export async function pullPass(read: Read, limit = 500): Promise<Pass> {
   for (const row of first) {
     const number = Number(row.number), head = at(row, 'head', 'sha')
     const unknown = (reason: string): Pull => ({ number, head: sha(head) ? head : null, unknown: reason })
+    // Nothing can be compared any more, so outside work that needs no read of its own is unknown as well.
+    if (state.ended) { pulls.push(unknown(state.ended)); continue }
     try {
       const pull = await inspect(get, row, number)
       // `hosted` turns a refused read into an unclear check. The pass has ended all the same.
@@ -215,7 +230,8 @@ export function report({ complete, reads, reason, pulls }: Pass) {
     const what = due.map(row => row.what + ' (' + row.role + ')').join(', ') || 'draft, facts only'
     if (!facts) return [name + ' · ' + what + late]
     const { check, candidates, earlier, otherComments } = facts
-    return [name + ' · ' + what + ' · check ' + check + ' · earlier heads ' + earlier + ' · other comments ' + otherComments + late,
+    return [name + ' · ' + what + ' · check ' + check + ' · earlier readings ' + earlier.readings + ' on heads ' + earlier.heads +
+      (earlier.lost ? ', without a commit ' + earlier.lost : '') + ' · other comments ' + otherComments + late,
       ...candidates.map(link => '  candidate, unconfirmed: ' + link)]
   })
   return [...lines, ...(reason ? [reason] : []), (complete ? 'Complete' : 'PARTIAL') + ' · pull requests ' + pulls.length + ' · reads ' + reads].join('\n')
