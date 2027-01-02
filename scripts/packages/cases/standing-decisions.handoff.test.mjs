@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
+import { takeCase } from '@aiur/attention-inbox/assignment'
 import { inbox } from '@aiur/attention-inbox/inbox'
 import { deliver } from '@aiur/message-delivery/receipts'
 import { request } from '@aiur/request-service/open'
 import { request as answers } from '@aiur/request-service/respond'
-import { applyStanding, listWaits } from '@aiur/request-service/waits'
+import { applyStanding, listChecks, listWaits } from '@aiur/request-service/waits'
 
 // Simulated project transaction, authenticated clients, current instructions and messaging endpoint.
 const project = 'studio', user = 'creator', executor = 'coordinator'
@@ -60,7 +61,7 @@ function studio() {
     }
   }
   // One designated host checks every reminder, regardless of which session noticed the wait.
-  return { login, requests, ask, grant, ...endpoint(login().host) }
+  return { login, requests, followUps, ask, grant, ...endpoint(login().host) }
 }
 
 function due(page, wanted) {
@@ -228,9 +229,53 @@ function recoverReview(keep) {
   assert.deepEqual(requests, before)
 }
 
+// The creator stays silent. The host names who checks next: the Inbox handler, or the holder of the follow-up role.
+function checkSilentReader() {
+  const { ask, login, requests, followUps, pings } = studio()
+  const facts = ask('layout', 'hold', 'unreachable')
+  const routes = new Map(), role = { holder: 'lead' }
+  const link = { project, source: 'requests', object: 'layout', revision: 1 }
+  const before = structuredClone(requests)
+  const take = actor => takeCase({ link, key: actor }, { transact: (_, decide) => decide(routes, {
+    actor, allowed: () => true, current: { ...link, open: !requests.history.get('layout')[0].command },
+  }) })
+  function checks(person, nowMs = 12) {
+    const handler = [...routes.values()].find(row => row.link.object === 'layout')?.handler
+    facts.checker = handler && ![user, executor].includes(handler) ? handler : role.holder
+    // Only saved facts reach this read, as after a restart.
+    const saved = structuredClone({ requests, followUps })
+    return listChecks({ transact: (permission, run) => permission === 'request:read'
+      ? run({ project, user: person, nowMs, ...saved }) : 'forbidden' })
+  }
+  const check = { project, object: 'layout', revision: 1, step: 'layout', responder: user, route: 'unreachable', dueAtMs: 10, due: true }
+  const nothing = { complete: true, items: [] }
+  assert.equal(login().list().items[0].reminderDue, false)
+  assert.deepEqual([checks('lead', 9).items[0].due, checks('lead')], [false, { complete: true, items: [check] }])
+  assert.deepEqual(checks('backup'), nothing)
+
+  // A responder who takes the case does not become the one who checks it.
+  assert.equal(take(user).handler, user)
+  assert.deepEqual(checks('lead').items, [check])
+  routes.clear()
+  assert.equal(take('editor').handler, 'editor')
+  assert.deepEqual([checks('editor').items, checks('lead')], [[check], nothing])
+  routes.clear()
+  role.holder = 'backup'
+  assert.deepEqual([checks('backup').items, checks('lead')], [[check], nothing])
+  role.holder = undefined
+  for (const person of ['lead', 'backup']) assert.deepEqual(checks(person), { complete: false, items: [] })
+  assert.deepEqual([requests, pings], [before, []])
+
+  role.holder = 'backup'
+  const human = login().answer({ request_id: 'layout', revision: 1, key: 'mine', choice: 'change' })
+  assert.equal(human.responder, user)
+  assert.deepEqual(checks('backup'), nothing)
+}
+
 test('show every wait to its person, apply routine permission once and recheck before a reminder', () => {
   recheckResponseGrant()
   restoreBeforeDispatch()
+  checkSilentReader()
   for (const keep of ['receipt', 'notification', 'both']) recoverReview(keep)
   const { ask, login, requests, remind, pings } = studio()
   ask('layout', 'routine')

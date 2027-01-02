@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request, type Project, type Question } from './open.ts'
 import { request as answer } from './respond.ts'
-import { applyStanding, listWaits, type FollowUp, type StandingInstruction, type WaitAuthority, type WaitContext } from './waits.ts'
+import { applyStanding, listChecks, listWaits, type FollowUp, type StandingInstruction, type WaitAuthority, type WaitContext } from './waits.ts'
 
 const target = { project: 'editor', user: 'creator', object: 'layout', revision: 1 }
 const question: Question = {
@@ -287,6 +287,183 @@ test('a changed draft cannot switch the decision inside an authority check', () 
   assert.ok(typeof result === 'object')
   assert.equal(result.request_id, target.object)
   assert.equal(f.requests.history.get('other')![0].command, undefined)
+})
+
+/** The layout question waits for `creator`. `lead` checks it at 20. The clock shows 25. */
+function silent() {
+  const f = fixture()
+  Object.assign(f.policy, { checker: 'lead', remindAtMs: 20 })
+  f.policy.instruction = undefined
+  f.scope.nowMs = 25
+  f.scope.signer = undefined
+  const entry = f.requests.history.get(target.object)![0]
+  const see = (user = 'lead') => listChecks({ transact: (_, run) => run({ ...f.scope, user }) })
+  const check = { project: target.project, object: target.object, revision: 1, step: 'style', responder: target.user,
+    route: 'reachable', dueAtMs: 20, due: true }
+  return { ...f, entry, see, check }
+}
+const clear = { complete: true, items: [] }
+const unsure = { complete: false, items: [] }
+
+test('a silent reader stays visible to the person who checks next, also after a restart and without a route', () => {
+  const f = silent(), before = structuredClone([f.requests, f.followUps])
+  const saved = structuredClone(f.scope)
+  const restarted = (user: string) => listChecks({ transact: (_, run) => run({ ...saved, user }) })
+  for (let i = 0; i < 2; i++) assert.deepEqual(restarted('lead'), { complete: true, items: [f.check] })
+  // The same moment in the list of waits. It says that the lead has nothing to do.
+  assert.deepEqual(listWaits({ transact: (_, run) => run({ ...saved, user: 'lead' }) }), clear)
+  assert.deepEqual([f.requests, f.followUps], before)
+  for (const [nowMs, due] of [[19, false], [20, true], [500, true]] as const) {
+    f.scope.nowMs = nowMs
+    assert.deepEqual(f.see(), { complete: true, items: [{ ...f.check, due }] })
+  }
+  for (const route of ['unreachable', 'unknown', 'elsewhere'] as const) {
+    f.policy.route = route as FollowUp['route']
+    assert.deepEqual(f.see(), { complete: true, items: [{ ...f.check, route: route === 'elsewhere' ? 'unknown' : route, due: true }] })
+  }
+})
+
+test('only the present checker sees the case. A complete empty page says nothing about the others', () => {
+  const f = silent()
+  for (const user of ['backup', target.user, 'worker']) assert.deepEqual(f.see(user), clear)
+  f.policy.checker = 'backup'
+  assert.deepEqual([f.see(), f.see('backup')], [clear, { complete: true, items: [f.check] }])
+  const other = f.add({ request_id: 'colour', key: 'colour', responder: { user: 'other' } })
+  Object.assign(other.policy, { checker: 'lead', remindAtMs: 30 })
+  assert.deepEqual(f.see(), { complete: true, items: [{ ...f.check, object: 'colour', responder: 'other', dueAtMs: 30, due: false }] })
+  // Optional feedback blocks nothing, so nobody has to check it.
+  f.add({ request_id: 'preference', key: 'pref', blocking: false, provisionalOption: 'wide', requiredEffect: undefined })
+  assert.deepEqual(f.see('backup'), { complete: true, items: [f.check] })
+  f.policy.checker = 'lead'
+  const both = f.see()
+  assert.deepEqual(typeof both === 'object' && both.items.map(({ object }) => object), ['colour', 'layout'])
+})
+
+test('without an independent checker no page is complete, and none names the case', () => {
+  for (const checker of [undefined, null, '', '  ', 7, target.user, 'delegate']) {
+    const f = silent()
+    f.policy.checker = checker as string
+    for (const user of ['lead', 'backup', target.user, 'delegate']) assert.deepEqual(f.see(user), unsure, String(checker))
+  }
+  const lost = silent()
+  lost.followUps.clear()
+  for (const user of ['lead', 'backup']) assert.deepEqual(lost.see(user), unsure)
+  // A missing time is a gap for its checker only. The others have nothing to check.
+  for (const remindAtMs of [null, undefined, -1, 1.5, NaN, '20']) {
+    const f = silent()
+    f.policy.remindAtMs = remindAtMs as number
+    assert.deepEqual(f.see(), { complete: false, items: [{ ...f.check, dueAtMs: null, due: false }] }, String(remindAtMs))
+    assert.deepEqual(f.see('backup'), clear)
+  }
+})
+
+test('a person or a standing instruction ends the check once. A newer revision needs its own facts', () => {
+  const f = silent()
+  f.policy.instruction = f.instruction
+  f.scope.signer = { kind: 'executor', id: 'delegate', delegated: true }
+  // An instruction covers the question, but nobody has applied it yet.
+  assert.deepEqual(f.see(), { complete: true, items: [f.check] })
+  const standing = structuredClone(f.scope)
+  assert.ok(typeof applyStanding({ transact: (_, run) => run(standing) }, target) === 'object')
+  assert.deepEqual(listChecks({ transact: (_, run) => run({ ...standing, user: 'lead' }) }), clear)
+  const human = answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) },
+    { request_id: target.object, revision: 1, choice: 'wide', key: 'human' })
+  assert.ok(typeof human === 'object')
+  assert.deepEqual([f.see(), f.see('backup')], [clear, clear])
+
+  const { opened } = f.add({ revision: 2, key: 'next' })
+  assert.deepEqual(f.see(), unsure)
+  f.followUps.set(opened.receipt, { kind: 'routine', route: 'reachable', remindAtMs: 30, checker: 'lead' })
+  assert.deepEqual(f.see(), { complete: true, items: [{ ...f.check, revision: 2, dueAtMs: 30, due: false }] })
+})
+
+test('a lost or damaged answer and a doubtful opening keep the check, and every page is incomplete', () => {
+  type Silent = ReturnType<typeof silent>
+  const respond = (f: Silent) => assert.ok(typeof answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) },
+    { request_id: target.object, revision: 1, choice: 'wide', key: 'human' }) === 'object')
+  const doubts: Record<string, (f: Silent) => void> = {
+    'a history gap': f => { f.requests.gaps.push('private gap') },
+    'an answer lost before its receipt': f => { respond(f); delete f.entry.command },
+    'a choice that was never offered': f => { respond(f); f.entry.command!.choice = 'other' },
+    'an answer without an ID': f => { respond(f); f.entry.command!.command_id = ' ' },
+    'an opening receipt of another question': f => { f.entry.receipt = { ...f.entry.receipt, request_id: 'elsewhere' } },
+    'options that are not the opened ones': f => { f.entry.input.options = ['compact', 'other'] },
+    'an opening in the future': f => { f.entry.createdMs = 26 },
+    'an opening without a time': f => { f.entry.createdMs = null as unknown as number },
+  }
+  for (const [name, damage] of Object.entries(doubts)) {
+    const f = silent()
+    damage(f)
+    assert.deepEqual([f.see(), f.see('backup')], [{ complete: false, items: [f.check] }, unsure], name)
+  }
+  // With every trace lost and no gap noted, the question only looks unanswered. It stays due.
+  const f = silent(), before = structuredClone(f.requests)
+  respond(f)
+  assert.deepEqual(f.see(), clear)
+  assert.deepEqual(listChecks({ transact: (_, run) => run({ ...f.scope, user: 'lead', requests: before }) }), { complete: true, items: [f.check] })
+})
+
+test('a creator review is checked until its exact answer is saved', () => {
+  const { f, row } = visualWait()
+  const facts = f.followUps.get(row.receipt.receipt)!
+  Object.assign(facts, { checker: 'lead', remindAtMs: 20 })
+  f.policy.checker = 'lead'
+  const see = () => {
+    const page = listChecks({ transact: (_, run) => run({ ...f.scope, user: 'lead' }) })
+    assert.ok(typeof page === 'object')
+    return [page.complete, page.items.some(({ object, due }) => object === row.input.request_id && due)]
+  }
+  assert.deepEqual(see(), [true, true])
+  const saved = answer.review({ project: target.project, transact: (_, run) => run(f.requests, { kind: 'user', id: target.user }) }, {
+    request_id: row.input.request_id, revision: 1, key: 'pick', optionsHash: row.optionsHash,
+    review: { likes: [], dislikes: [], reviewAgain: false },
+  })
+  assert.ok(typeof saved === 'object')
+  assert.deepEqual(see(), [true, false])
+  row.reviewCommand!.command_id = ''
+  assert.deepEqual(see(), [false, true])
+})
+
+test('the checker gets no right to answer, and the page repeats nothing private', () => {
+  const f = silent()
+  f.policy.instruction = f.instruction
+  const before = structuredClone(f.requests), lead = { ...f.scope, user: 'lead', signer: { kind: 'user', id: 'lead' } as const }
+  assert.equal(applyStanding({ transact: (_, run) => run(lead) }, { ...target, user: 'lead' }), 'unavailable')
+  assert.equal(applyStanding({ transact: (_, run) => run(lead) }, target), 'forbidden')
+  assert.equal(answer.respond({ transact: (_, run) => run(f.requests, { kind: 'user', id: 'lead' }) },
+    { request_id: target.object, revision: 1, choice: 'wide', key: 'lead' }), 'forbidden')
+  assert.deepEqual(f.requests, before)
+  assert.doesNotMatch(JSON.stringify(f.see()), /compact|mock|needed|delegate|permission/)
+  // The list of waits does not change, and it does not name the checker.
+  const waits = listWaits(f.host)
+  delete f.policy.checker
+  assert.deepEqual(listWaits(f.host), waits)
+  assert.doesNotMatch(JSON.stringify(waits), /lead/)
+})
+
+test('a refused read, an unknown reader and a malformed Request never look like an empty page', () => {
+  for (const refusal of ['forbidden', 'unavailable'] as const) assert.equal(listChecks({ transact: () => refusal }), refusal)
+  const asked: string[] = []
+  listChecks({ transact: permission => { asked.push(permission); return 'forbidden' } })
+  assert.deepEqual(asked, ['request:read'])
+  for (const patch of [{ user: ' ' }, { project: '' }, { nowMs: NaN }]) {
+    const f = silent()
+    assert.equal(listChecks({ transact: (_, run) => run({ ...f.scope, user: 'lead', ...patch }) }), 'unavailable')
+  }
+  const damage: Record<string, (f: ReturnType<typeof silent>) => void> = {
+    'no revision': f => { f.requests.history.set('empty', []) },
+    'another question in its place': f => { f.entry.input.request_id = 'elsewhere' },
+    'another revision in its place': f => { f.entry.input.revision = 2 },
+    'not clear if it blocks': f => { f.entry.input.blocking = undefined as unknown as boolean },
+    'no step': f => { f.entry.input.requiredEffect = undefined },
+    'no responder': f => { f.entry.input.responder = undefined as unknown as Question['responder'] },
+    'no opening': f => { f.entry.receipt = undefined as unknown as typeof f.entry.receipt },
+  }
+  for (const [name, act] of Object.entries(damage)) {
+    const f = silent()
+    act(f)
+    for (const user of ['lead', 'backup']) assert.equal(f.see(user), 'unavailable', name)
+  }
 })
 
 type Weak = 'ignore hold' | 'expired is current' | 'any delegate' | 'all revisions' | 'gaps are safe' | 'overwrite a person'
