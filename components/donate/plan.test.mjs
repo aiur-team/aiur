@@ -182,8 +182,8 @@ async function both(t, { order=[A,B,C,D], files={}, page:more={}, prs=[pull('Ref
     throw Error('Unexpected request '+path)
   },policy,page)
   const key = number => ({number,id:'i'+number,updated:'1'})
-  const reader = projectHost([],{desk,now:()=>1,
-    published:async()=>({page,pulls:prs.map(({number,files})=>({number,files:files.flatMap(f=>f.status==='renamed' ? [f.filename,f.previous_filename] : [f.filename])}))}),
+  const published = async()=>({page,pulls:prs.map(pr=>({number:pr.number,tickets:[...worksOn(pr)],files:pr.files.flatMap(f=>f.status==='renamed' ? [f.filename,f.previous_filename] : [f.filename])}))})
+  const reader = projectHost([],{desk,now:()=>1,published,
     approved:async()=>({receipts:{},steps:new Map(),batch:{revision:base,observedMs:1,validUntilMs:2,newWork:1,
       issues:order.map(n=>{
         const pr = prs.find(pr=>worksOn(pr).has(n))
@@ -192,7 +192,7 @@ async function both(t, { order=[A,B,C,D], files={}, page:more={}, prs=[pull('Ref
       jobs:order.map(n=>({...key(n),original:null,operation:'code',workers:['w'],needs:[],scopes:scopes[n]})),
       offers:[{gateway:'local',optionId:'w',budget:'w',sampleId:'s',slots:1,observedMs:1,validUntilMs:2,capabilities:['code'],
         binding:{service:'peer',tenantRef:'t',projectRef:'aiur',connectionRevision:base}}]}})})
-  return { page, donor, reads, project:async()=>(await reader.batch()).batch, next:batch=>planTeam(batch,[],1).choices[0]?.number,
+  return { page, donor, reads, published, project:async()=>(await reader.batch()).batch, next:batch=>planTeam(batch,[],1).choices[0]?.number,
     async same() {
       const chosen = [(await donor())?.task.issue,this.next(await this.project())]
       assert.deepEqual(desk.snapshot().outstanding,before)
@@ -249,4 +249,23 @@ test('tickets after the choice cost no read, and an unusable file name holds onl
   const mixed = await both(t)
   mixed.page.donations[B].files = [x,'../a']
   assert.equal((await mixed.donor()).task.issue,C)
+})
+
+test('a branch without a ticket number links nothing itself and keeps every other link', async t => {
+  const links = (ref,title,body) => [...worksOn({head:{ref},title,body})]
+  // The branch of a real pull request that stopped the project reader. Its ticket numbers are replaced.
+  const real = pull('Advances #12, which stays open. Follows #14.')
+  Object.assign(real,{title:'Attention Inbox · one more source (#12)',head:{ref:'claude/project-thread-83kfoi',sha:head}})
+  assert.deepEqual(links(real.head.ref,real.title,real.body),[12])
+  const world = await both(t,{prs:[real]}), { pulls } = await world.published()
+  assert.deepEqual(pulls,[{number:20,tickets:[12],files:[y]}])
+  assert.deepEqual(await world.same(),[C,C])
+  for (const ref of ['fix/menu','aiur/menu','aiur/12x','work/aiur/12']) {
+    assert.deepEqual(links(ref,'',null),[])
+    assert.deepEqual(links(ref,'Part (#12)','Refs #13 and #14'),[12,13,14])
+  }
+  assert.deepEqual(links('aiur/11-menu','Part (#12)','Refs #11'),[11,12])
+  // An unusable number stays in the list, so the project reader still stops. A missing branch stops here.
+  for (const ref of ['aiur/0-menu','donate/'+'9'.repeat(17)]) await assert.rejects((await both(t,{prs:[{...real,head:{ref,sha:head}}]})).project(),/incomplete pull requests/)
+  assert.throws(()=>links(undefined,'Part (#12)',null))
 })

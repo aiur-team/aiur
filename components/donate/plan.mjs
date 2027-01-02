@@ -113,7 +113,7 @@ const first = /^\s*(?:(?:[-+]|\d{1,3}[.)])\s+(?:\[[ x]?\]\s+)?)?\[?$/i
  * A mention as background is no work on a ticket. Anyone can write this text, so each step looks at a short piece only.
  */
 export function worksOn({ head, title, body }) {
-  const found = [/^(?:donate|aiur)\/(\d+)(?:-|$)/.exec(head.ref)?.[1], ...[...(title ?? '').matchAll(ticket)].map(([,n]) => n)]
+  const found = [...(head.ref.match(/^(?:donate|aiur)\/(\d+)(?:-|$)/)?.slice(1) ?? []), ...[...(title ?? '').matchAll(ticket)].map(([,n]) => n)]
   // A linking word or an unfinished list can end one line and continue on the next.
   let open = false
   for (const raw of (body ?? '').split('\n')) {
