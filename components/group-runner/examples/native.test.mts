@@ -128,7 +128,7 @@ async function main(live?: { directory: string, env: Record<string, string> }) {
         return JSON.parse(result.stdout)
       }
       const start = performance.now()
-      const { first, recovered } = await collect(run)
+      const { first, recovered } = await collect(run, childEnv)
       assert.equal(recovered.receipt, scenario === 'deadline' ? 'late-refused' : 'terminal')
       console.log(JSON.stringify({ mode: live ? 'supervised' : 'offline', version, scenario,
         ...first, freshReads: 2, ...recovered, wallMs: Math.round(performance.now() - start) }))
@@ -702,7 +702,7 @@ if (import.meta.main && process.argv.length > 2 && process.argv[2] !== '--offlin
         assert(Date.now() - began < 150_000, action + ' was stopped')
         return printed.at(-1)!
       }
-      const { found, error } = await collect(run).then(found => ({ found, error: undefined }), error => ({ found: undefined, error }))
+      const { found, error } = await collect(run, env).then(found => ({ found, error: undefined }), error => ({ found: undefined, error }))
       const submissions = calls().filter(x => x === 'turn/start').length
       const proof = existsSync(join(root, 'proof')) ? JSON.parse(String(read(join(root, 'proof')))) : undefined
       return { calls: calls(), error, submissions, started: found?.first, read: found?.recovered.result, proof }

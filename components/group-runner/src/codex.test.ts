@@ -12,7 +12,7 @@ import { setImmediate } from 'node:timers/promises'
 import test, { type TestContext } from 'node:test'
 import { connection } from '../examples/app-server.mts'
 import { reproduceFailure } from '../examples/delegate.mts'
-import { unverified } from '../examples/native.mts'
+import { collect, unverified } from '../examples/native.mts'
 import { balanceChange, creditBalance, existingSetup, readApproval } from '../examples/supervised.mts'
 import { reserveAttempt } from './attempt.ts'
 import { openSession, type Run, type Saved, type Store } from './public-session.ts'
@@ -615,14 +615,14 @@ test('a slow connection takes nothing from the connected client, and each of the
 })
 
 test('a client never starts on an approved setup that is open to others or has command rules', async t => {
-  const { open, root, starts } = scripted(t), profile = join(root, 'codex')
+  const { after, open, root, starts } = scripted(t), profile = join(root, 'codex')
   mkdirSync(profile, { mode: 0o700 })
   const live = { profile, approval: { reference: 'owner', route: 'codex-credits', funding: 'metered', maximum: 50, expiresMs: 1, limitRef: 'one', current: () => true } } as const
-  chmodSync(profile, 0o755)
-  await assert.rejects(open(live), /private profile required/)
-  chmodSync(profile, 0o700)
-  mkdirSync(join(profile, 'rules'))
-  await assert.rejects(open(live), /setting not verified: rules/)
+  for (const [change, reason] of [[() => chmodSync(profile, 0o755), /private profile required/],
+    [() => { chmodSync(profile, 0o700); mkdirSync(join(profile, 'rules')) }, /setting not verified: rules/]] as const) {
+    change(); const refused = assert.rejects(open(live), reason)
+    await after(40_000); await refused // A client that started anyway ends here instead of hanging the test.
+  }
   assert.equal(starts(), 0)
 })
 
@@ -664,32 +664,36 @@ test('a balance change is exact or unknown, never rounded to nothing', () => {
   ]) assert.equal(balanceChange(before, after), change, before + ' to ' + after)
 })
 
-test('an approval file that is linked, foreign, oversized or misplaced is refused', t => {
+test('an approval file that is linked, foreign, oversized, misplaced or changed before the end is refused', async t => {
   const trial = mkdtempSync(join(realpathSync(tmpdir()), 'runner-approval-')), folder = join(trial, 'approval'), home = join(trial, 'home')
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); rmSync(trial, { recursive: true, force: true }) })
   for (const dir of [folder, home]) mkdirSync(dir, { mode: 0o700 })
-  const file = join(folder, 'approval.json'), aside = join(trial, 'aside')
+  const file = join(folder, 'approval.json'), aside = join(trial, 'aside'), expiresMs = Date.now() + 60_000
   const save = (change: object = {}, space = '') => writeFileSync(file, JSON.stringify({ reference: 'owner', route: 'codex-credits', funding: 'metered',
-    maximumCredits: 50, automaticTopUp: false, expiresMs: Date.now() + 60_000, profile: home, folder, ...change }) + space, { mode: 0o600 })
+    maximumCredits: 50, automaticTopUp: false, expiresMs, profile: home, folder, ...change }) + space, { mode: 0o600 })
   const held = (reason: RegExp, path = file) => assert.throws(() => readApproval(path), reason)
   save()
   const { current } = readApproval(file).approval
   linkSync(file, aside)
-  held(/private approval/)
-  assert.equal(current(), false)
-  rmSync(file)
-  symlinkSync(aside, file)
+  held(/private approval/); assert.equal(current(), false)
+  rmSync(file); symlinkSync(aside, file)
   held(/private approval/)
   assert.equal(current(), false, 'the same bytes behind a link')
-  rmSync(file)
-  renameSync(aside, file)
+  rmSync(file); renameSync(aside, file)
   assert.equal(current(), true)
   symlinkSync(folder, aside)
   held(/private approval/, join(aside, 'approval.json'))
-  save({}, ' '.repeat(4096))
-  held(/private approval/)
+  save({}, ' '.repeat(4096)); held(/private approval/)
   for (const profile of [trial, folder, join(folder, 'codex')]) { save({ profile }); held(/approval incomplete/) }
   save()
+  // The balance read fails in every case. Only an unchanged approval lets the verified result through.
+  const env = { AIUR_RUNNER_APPROVAL: file, AIUR_RUNNER_APPROVAL_REF: readApproval(file).approval.limitRef }, usage = { balanceChange: 'unknown' }
+  for (const [change, reason] of [[() => {}], [() => save({ maximumCredits: 60 }), /approval changed/], [() => rmSync(file), /private approval/]] as [() => void, RegExp?][]) {
+    const ended = collect(action => { if (action === 'balance') { change(); throw Error('no balance') } return { usage } }, env)
+    if (reason) await assert.rejects(ended, reason)
+    else assert.deepEqual((await ended).first, { usage })
+    save()
+  }
   // Tests can run as root, so only the reported owner changes.
   const real = fs.lstatSync
   for (const [path, check] of [[file, () => held(/private approval/)], [folder, () => held(/private approval/)],
@@ -702,14 +706,10 @@ test('an approval file that is linked, foreign, oversized or misplaced is refuse
   }
   assert.equal(readApproval(file).profile, existingSetup(home))
   for (const name of ['rules', 'AGENTS.md', 'AGENTS.override.md', 'instructions.md']) {
-    mkdirSync(join(home, name))
-    assert.throws(() => existingSetup(home), /setting not verified/)
-    rmSync(join(home, name), { recursive: true })
+    mkdirSync(join(home, name)); assert.throws(() => existingSetup(home), /setting not verified/); rmSync(join(home, name), { recursive: true })
   }
   for (const [dir, mode] of [[home, 0o755], [trial, 0o777]] as const) {
-    chmodSync(dir, mode)
-    assert.throws(() => existingSetup(home), /private profile/)
-    chmodSync(dir, 0o700)
+    chmodSync(dir, mode); assert.throws(() => existingSetup(home), /private profile/); chmodSync(dir, 0o700)
   }
 })
 

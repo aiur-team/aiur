@@ -205,13 +205,14 @@ export function target(env: NodeJS.ProcessEnv, action: Action): Subscription | u
   return found
 }
 
-/** Every step has its own process and time limit. The balance comes last, so a failure there leaves it unknown and nothing else. */
-export async function collect(run: (action: Action) => Summary | Promise<Summary>) {
+/** Every step has its own process and time limit. The balance comes last, so a failure there leaves it unknown and nothing else.
+ * The approval must still be the same after that. */
+export async function collect(run: (action: Action) => Summary | Promise<Summary>, env: NodeJS.ProcessEnv) {
   const first = await run('start'), recovered = await run('read')
   assert.deepEqual(await run('read'), recovered)
-  if (!first.usage) return { first, recovered }
-  try { return { first: { ...first, usage: { ...first.usage, ...await run('balance') } }, recovered } }
-  catch { return { first, recovered } }
+  if (first.usage) try { first.usage = { ...first.usage, ...await run('balance') } } catch {}
+  target(env, 'read')
+  return { first, recovered }
 }
 
 async function recover(root: string, runner: Runner, scenario: Scenario, codex: Client, live?: Subscription) {
