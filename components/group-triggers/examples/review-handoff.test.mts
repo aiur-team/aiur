@@ -619,11 +619,11 @@ test('a decline, a refusal by Workflow and an expired grant leave the step with 
   assert.deepEqual([expired.grant, steps(look(desk, 'first', { grantUntilMs: 10 }))], ['expired', [['pending', 'result']]])
 
   const { rows } = look(desk, 'first')
-  desk.evidence = { refused: { opening: 'another opening', reason: 'source' } }
+  desk.evidence = { refused: { opening: 'another opening', reason: 'reviewed' } }
   assert.deepEqual(steps(look(desk, 'reader')), [['pending', 'result']])
-  desk.evidence = { refused: { opening, reason: 'source' } }
+  desk.evidence = { refused: { opening, reason: 'reviewed' } }
   nothing(look(desk, 'reader'), 'empty')
-  const next = { check: 'refusal', overdue: false, refused: 'source' }, refused = look(desk, 'first')
+  const next = { check: 'refusal', overdue: false, refused: 'reviewed' }, refused = look(desk, 'first')
   assert.deepEqual(refused.owed.items.map(item => 'next' in item && item.next), [next])
   assert.deepEqual(refused.rows, rows, 'the link says nothing about the reason')
   // The single handoff has the same step. A result for this opening still ends it.

@@ -25,7 +25,11 @@ export type Evidence = {
   attempt?: { key: string, found: Awaited<ReturnType<typeof recoverAttempt>> }
   /** The opening receipt whose review result is saved. */
   result?: string
-  /** Workflow cannot take the review of this opening now. That is no result, and the lead has to resolve it, also before an answer or after a decline. */
+  /**
+   * Why this round really cannot happen. That is no result, and the lead has to resolve it, also before an answer or after a decline.
+   * Never pass on each hold of Workflow. It holds every draft with `source`, and the same word covers a closed pull request, changed facts and
+   * incomplete data. A draft that is only not ready yet is no refusal, so leave it out. Otherwise its reader loses the question.
+   */
   refused?: { opening: string, reason: Refusal }
 }
 /** Everything from one moment. `current` is a fresh reading by the owners of the pull request, ticket, claim and grant, never the return itself. */
