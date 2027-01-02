@@ -102,7 +102,11 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | Something cannot be read | The name stays as it is. An `allowed` for this same commit becomes `hold` |
 | The page, V1, the checkout or the desk changed during the question, also if it changed back | Nothing is written. If V1 is still another commit, the run stops. Otherwise the next pass asks again |
 
-The ticket, files, generation, packet and expiry of the claim stay, and so do the desk and the bounds of the trial. An answer names one V1 commit, so it means nothing after the next landing. If the page changes during each question, an earlier `allowed` for the same commit stays until a pass can write. The donor commands do not use these answers yet. They stop after a landing, as before.
+The ticket, files, generation, packet and expiry of the claim stay, and so do the desk and the bounds of the trial. An answer names one V1 commit, so it means nothing after the next landing. The donor commands do not use these answers yet. They stop after a landing, as before.
+
+**An earlier `allowed` stays for as long as the host cannot write.** That happens when the time of the trial ends during the question, after a halt or ten failed passes, while GitHub does not answer, or while the page or the desk changes during every question. It counts only for that one V1 commit and ends when the pickup expires. Live use would need the owner's own decision about this.
+
+A pass that has used up its reads cannot ask any more. Its last publication turns each `allowed` into `hold`, and the next pass asks again. In a busy trial donors can wait because of that.
 
 ## Limits
 

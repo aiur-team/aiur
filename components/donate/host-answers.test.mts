@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
@@ -16,10 +16,10 @@ import type { OrderPage } from './queue.ts'
 import { second, setup, third } from './test-services.mjs'
 
 type Task = { issue: number, title: string, caller: string, files: string[], needs: number[] }
-type Line = { id: number, updated_at: string, issue_url: string }
+type Line = { id: number, body: string, updated_at: string, issue_url: string }
 type Donate = { home: string, seed: string, lead: string, location: Location, common: Record<string, string>, comments(): Line[], requests(issue: number): number[]
   checkout(name: string, issue: number, account: number): Checkout, branch(donor: Checkout, issue: number): void, front(task: Task): void, publish(): void
-  desk(...args: unknown[]): { value: { op: string } }, write(file: string, text: string): void }
+  desk(...args: unknown[]): { value: { op: string, recorded?: boolean } }, write(file: string, text: string): void }
 type Checkout = { cwd: string, run(...args: unknown[]): { ok: boolean, text: string } }
 const source = 'components/group-queue/src/commit.ts', note = 'docs/note.md', answers = ['allowed', 'fresh', 'hold'] as const
 /** Its file imports the source, so a landing there can reach this work. */
@@ -35,7 +35,7 @@ function world(t: TestContext) {
   const show = (change: object = {}) => writeFileSync(queue, JSON.stringify({ ...page(), ...change }, null, 2) + '\n')
   /** What GitHub does at one call. Each stays until it is replaced. */
   const on: { read?(path: string, count: number): void, write?(): void, written?(): void } = {}
-  const v = { ...w, git, page, show, on, log: [] as string[], written: [] as (string | undefined)[][], v1: w.common.BASE, counts: new Map<string, number>() }
+  const v = { ...w, git, page, show, on, log: [] as string[], written: [] as (string | undefined)[][], v1: w.common.BASE, counts: new Map<string, number>(), later: 0 }
   const github: GitHub = {
     get(path) {
       v.counts.set(path, (v.counts.get(path) ?? 0) + 1)
@@ -92,17 +92,18 @@ function world(t: TestContext) {
     },
     /** V1 moves. The page and the host's checkout are then refreshed, each by its own step. */
     refresh(path: string, change: object = {}) { more.land(path); show({ base: v.v1, ...change }) },
-    /** Start the host again in the same trial and stop it after one pass. */
+    /** Run the host again in the same trial, in this process, and stop it after one pass. */
     async pass(on = true) {
       let ended = false
       v.written.length = v.log.length = 0
       v.counts.clear()
-      return run(w.lead, { github, head: () => git('rev-parse', 'HEAD'), log: line => v.log.push(line), stopping: () => ended, sleep: async () => { ended = true }, ...(on && { answers: true }) })
+      return run(w.lead, { github, head: () => git('rev-parse', 'HEAD'), log: line => v.log.push(line), stopping: () => ended, clock: () => Date.now() + v.later, sleep: async () => { ended = true }, ...(on && { answers: true }) })
     },
     trial: () => { const { passes: _, ...rest } = load(join(w.lead, 'host.trial.json')); return rest },
   }
   show()
-  begin(w.lead, { minutes: 240 })
+  // Long enough for a pickup to expire inside it.
+  begin(w.lead, { minutes: 10_000 })
   // The host and the Scheduler work from the root of the lead's checkout.
   process.chdir(w.seed)
   t.after(() => process.chdir(home))
@@ -120,7 +121,7 @@ test('after an unrelated landing both donors go on with the answer, and the plai
   assert.deepEqual([w.written, a.may(), b.may(), w.log], [[['allowed', 'allowed']], 'continue', 'continue', ['Published 2 claims.']])
   // The checkout still decides about its own files, and without its agreement nothing goes on.
   assert.deepEqual([a.may('fresh'), a.may('continue', a.saved())], ['fresh', 'fresh'])
-  // A restart repeats nothing. It is the same claim, operation, first base, expiry and trial.
+  // A new run in the same trial repeats nothing. It is the same claim, operation, first base, expiry and trial.
   await w.pass()
   assert.deepEqual([w.written, w.named()], [[], ['allowed', 'allowed']])
   assert.deepEqual([w.rows(), w.trial()], before)
@@ -171,6 +172,12 @@ test('missing evidence writes nothing, but it ends an earlier permission for the
   const w = world(t), [a, b] = w.donors, before = w.rows()
   w.refresh(note)
   const silent = (path: string) => { if (path.startsWith('issues/' + work.issue + '/comments')) throw new Refused(502, path) }
+  // The lead's checkout lacks the commits between the two bases.
+  const cut = join(w.seed, '.git/shallow')
+  writeFileSync(cut, w.v1 + '\n')
+  await w.pass()
+  assert.deepEqual([w.written, w.named(), w.log.filter(line => line.endsWith(': hold, missing history.')).length], [[], ['plain', 'plain'], 4])
+  rmSync(cut)
   // Only one of the two pickups can be judged.
   w.on.read = silent
   await w.pass()
@@ -235,8 +242,8 @@ test('a pause, a lost reply and a change between the question and the write neve
   assert.deepEqual(w.rows(), before)
 })
 
-test('a page, V1 or desk that changes for the question and then changes back gives no answer', async t => {
-  const w = world(t), [, b] = w.donors, queue = 'contents/docs/product-review/queue/queue.json?ref=handoff%2Fv1-lead'
+test('a page, V1, checkout or desk that changes during the question gives no answer, also if it changes back', async t => {
+  const w = world(t), [a, b] = w.donors, queue = 'contents/docs/product-review/queue/queue.json?ref=handoff%2Fv1-lead'
   w.refresh(note, { dependencies: { [other.issue]: [work.issue] } })
   const start = w.v1, desk = openDesk(w.location), claims = (patch: object) => ({ claims: w.page().claims.map(row => row.issue === other.issue ? { ...row, ...patch } : row) })
   /** The question sees `there`, and the host's own second look, at read `last`, sees the first state again. */
@@ -265,29 +272,39 @@ test('a page, V1 or desk that changes for the question and then changes back giv
   await visit('desk', v1, () => {
     claim = desk.reserve({ action: 'acquire', repoId: w.location.repoId, workKey: '9', holder: 'maintainer', op: 'short', scopes: ['docs/other.md'], base: start, packetDigest: 'd'.repeat(64), expectedGeneration: '0', ttlMs: 3_600_000 })
   }, () => { assert(typeof claim === 'object' && desk.acknowledge(claim) && desk.returnEvidence(claim, 'e'.repeat(64)) && desk.release(claim, 'e'.repeat(64))) }, 6, { ...w.page(), ...plain })
-})
 
-test('V1 or the desk that changes right after the last question gets no answer', async t => {
-  const w = world(t), [a] = w.donors
-  /** Runs once, at the read of V1 after the two looks at each of the two pickups. */
-  const last = (act: () => unknown) => { w.on.read = (path, count) => { if (path === 'git/ref/heads/v1' && count === 6) act() } }
-  w.refresh(note)
+  // Now each change stays, and it comes right after the last look at the last pickup.
+  const late = async (read: number, act: () => unknown) => {
+    const text = JSON.stringify(w.page())
+    w.on.read = (at, count) => { if (at === v1 && count === read) act() }
+    const end = await w.pass()
+    w.on.read = undefined
+    assert.deepEqual([w.written, JSON.stringify(w.page())], [[], text])
+    return end.person ? end.reason : w.log
+  }
+  const changed = ['Pass not finished. Something changed during the question.']
+  w.refresh(note, { dependencies: {} })
   // Internal work takes other files. Its claim is on the page only after a whole new question.
-  last(() => {
-    const claim = openDesk(w.location).reserve({ action: 'acquire', repoId: w.location.repoId, workKey: '9', holder: 'maintainer', op: 'internal', scopes: ['docs/other.md'],
-      base: w.v1, packetDigest: 'd'.repeat(64), expectedGeneration: '0', ttlMs: 3_600_000 })
-    assert(typeof claim === 'object', String(claim))
-  })
+  assert.deepEqual(await late(6, () => assert(typeof desk.reserve({ action: 'acquire', repoId: w.location.repoId, workKey: '8', holder: 'maintainer', op: 'internal',
+    scopes: ['docs/other.md'], base: start, packetDigest: 'd'.repeat(64), expectedGeneration: '0', ttlMs: 100 * 3_600_000 }) === 'object')), changed)
   await w.pass()
-  assert.deepEqual([w.written, w.log], [[], ['Pass not finished. Something changed during the question.']])
-  w.on.read = undefined
+  assert.deepEqual([w.written, w.page().claims.length], [[['allowed', 'allowed']], 3])
+  // A donor returns the work and the lead records it. The ticket, generation and packet of the claim stay the same.
+  assert.deepEqual(await late(6, () => {
+    assert(a.a.run('return', work.issue, '--post').ok)
+    assert.equal(w.desk('handback', w.comments().find(row => row.body.startsWith('Donate return'))!.id).value.recorded, true)
+  }), changed)
   await w.pass()
-  assert.deepEqual([w.written, w.page().claims.length, a.may()], [[['allowed', 'allowed']], 3, 'continue'])
-  w.refresh(note)
-  const start = w.v1
-  last(() => w.land(note))
-  const end = await w.pass()
-  assert.deepEqual([end.reason, w.written, w.named(start), a.may()], ['V1 moved. Refresh the queue and this checkout.', [], [undefined, undefined], 'hold'])
+  assert.deepEqual([w.written, b.may()], [[[undefined, 'allowed']], 'continue'])
+  assert.equal(await late(4, () => w.land(note)), 'V1 moved. Refresh the queue and this checkout.')
+  assert.equal(b.may(), 'hold')
+  w.show({ base: w.v1 })
+  await w.pass()
+  assert.deepEqual(w.written, [[undefined, 'allowed']])
+  // The pickup expires.
+  assert.deepEqual(await late(4, () => { w.later = 80 * 3_600_000 }), changed)
+  await w.pass()
+  assert.deepEqual(w.written, [[undefined, 'hold']])
 })
 
 test('the command line cannot switch the answers on', () => {
