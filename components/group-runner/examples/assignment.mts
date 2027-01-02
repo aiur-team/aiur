@@ -36,6 +36,8 @@ export type Checkout = {
   state(): { head: string, clean: boolean }
   committed(base: string, path: string): Uint8Array
   current(path: string): Uint8Array
+  /** The path of every SKILL.md in this commit under .agents/skills or components. An untracked file is none. */
+  guides(base: string): readonly string[]
   folder(path: string): boolean
   card(role: string): string
   /** Whether this ticket has any packet of its own, including optional account work. */
@@ -55,8 +57,8 @@ function parse(value: unknown) {
   need(value && typeof value === 'object' && !Array.isArray(value), 'Expected one JSON object.')
   const row = new Map<string, unknown>(Object.entries(value))
   for (const name of fields) need(row.has(name), 'Missing field ' + name + '.')
-  const explicit = row.has('standalone')
-  need(row.size === fields.length + Number(explicit), 'Unknown field. Use only ' + fields.join(', ') + ' and optional standalone.')
+  const explicit = row.has('standalone'), named = row.has('guides')
+  need(row.size === fields.length + Number(explicit) + Number(named), 'Unknown field. Use only ' + fields.join(', ') + ' and optional guides or standalone.')
   const ticket = (name: string) => {
     const id = row.get(name)
     need(typeof id === 'number' && Number.isSafeInteger(id) && id > 0, name + ' must be an issue number.')
@@ -85,6 +87,8 @@ function parse(value: unknown) {
     languages: list('languages', item => languages.includes(item)),
     paths: list('paths', item => portable(item) && !/^\.git(?:\/|$)/i.test(item)),
     tools: list('tools', item => tools.includes(item)),
+    // Skills takes only actions that start with aiur-. So the general guide called just aiur cannot be named here.
+    guides: named ? list('guides', item => /^aiur(?:-[a-z0-9]+)+$/.test(item)) : [],
     scope: line('scope'), stop: line('stop'), check: line('check'),
   }
   need(Object.hasOwn(steps, input.role), 'Unknown role. Choose ' + Object.keys(steps).join(', ') + '.')
@@ -96,7 +100,25 @@ function parse(value: unknown) {
   return input
 }
 
-function instructions({ role, base, languages, tools }: ReturnType<typeof parse>, checkout: Checkout) {
+/** Find each named guide by the name in its committed header. Local skills come first, as for a role. Nothing is left out silently. */
+function findGuides(base: string, names: readonly string[], checkout: Checkout) {
+  const found = new Map<string, { path: string, bytes: number }>()
+  if (!names.length) return found
+  const files = checkout.guides(base).map(path => {
+    const body = Buffer.from(checkout.committed(base, path)), header = /^---\n([\s\S]*?)\n---\n/.exec(body.toString())?.[1]
+    return { path, bytes: body.length, name: header?.match(/^name: (\S+)$/m)?.[1] }
+  })
+  for (const name of names) {
+    const rows = files.filter(row => row.name === name), own = rows.filter(row => row.path.startsWith('.agents/skills/'))
+    const matches = own.length ? own : rows
+    need(matches.length, 'Unknown guide ' + name + '. No SKILL.md in this commit has that name.')
+    need(matches.length === 1, 'Ambiguous guide ' + name + '. Found ' + matches.map(row => row.path).join(', ') + '.')
+    found.set(name, matches[0])
+  }
+  return found
+}
+
+function instructions({ role, base, languages, tools }: ReturnType<typeof parse>, named: ReturnType<typeof findGuides>, checkout: Checkout, sizes: string) {
   const files = new Map<string, Uint8Array>()
   // Pin the committed bytes. Skills then compares the files that are read now.
   const pin = (path: string) => {
@@ -106,8 +128,10 @@ function instructions({ role, base, languages, tools }: ReturnType<typeof parse>
       return { path, sha256, clients: ['local'] }
     } catch { throw new Refusal('Missing guide ' + path + '.') }
   }
-  const actions = [...steps[role], ...languages.map(name => 'aiur-' + name)]
-  const pins: Skill[] = actions.map(action => ({ id: action, action, ...pin(guidePath(action)) }))
+  // A named guide that the role already brings stays where it is, once.
+  const actions = [...new Set([...steps[role], ...languages.map(name => 'aiur-' + name), ...named.keys()])]
+  const source = (action: string) => named.get(action)?.path ?? guidePath(action)
+  const pins: Skill[] = actions.map(action => ({ id: action, action, ...pin(source(action)) }))
   const verify = pins.find(row => row.id === 'aiur-verify')
   if (verify) {
     const child = { id: 'verify', ...pin(procedure) }
@@ -130,11 +154,14 @@ function instructions({ role, base, languages, tools }: ReturnType<typeof parse>
       tools: { required: [], permitted: tools }, limits: { turns: 0, callsPerTurn: 0, deadlineMs: 1, spendCap: '0 USD' },
     },
     directory: { host: 'local', installed: {}, catalog: actions.map(action => ({
-      ...operation(action), guide: action, hosts: ['local'], effect: 'read', example: guidePath(action),
+      ...operation(action), guide: action, hosts: ['local'], effect: 'read', example: source(action),
     })) },
     skills: { client: 'local', files, manifest: pins, grants: new Set(pins.map(row => row.id)), maxBytes },
   }, () => 0)
-  if (preview.kind === 'unsupported') throw new Refusal('Instructions refused: ' + preview.unmet.join(', ') + '.')
+  if (preview.kind === 'unsupported') {
+    need(!sizes || !preview.unmet.some(reason => /^(?:overflow|guide size)/.test(reason)), 'Instructions are over ' + maxBytes + ' bytes.' + sizes)
+    throw new Refusal('Instructions refused: ' + preview.unmet.join(', ') + '.')
+  }
   return preview.required.map(({ digest, body }, i) => {
     const name = preview.sources.find(source => source.digest === digest)?.path ?? 'role ' + role
     const label = 'guide ' + (i + 1) + ' · ' + name + ' · sha256 ' + digest
@@ -175,10 +202,13 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
       const extra = input.paths.find(path => !source.paths.includes(path))
       need(!extra, 'Outside original #' + original + ': ' + extra + '.')
     } else need(!checkout.known(followUp), '#' + followUp + ' has its own packet. Use node docs/v1.mts ' + followUp + '.')
+    const named = findGuides(base, input.guides, checkout)
     const { verify } = source
     const verdict = typeof verify === 'function' ? verify() : verify
     if (input.explicit) need(verdict.trim() && !verdict.startsWith('Unverified.'), 'Standalone verification unavailable.')
-    const guides = instructions(input, checkout)
+    // Say which named guides take the space, so the lead can choose.
+    const sizes = named.size ? ' Named guides · ' + [...named].map(([name, { bytes }]) => name + ' ' + bytes + ' bytes').join(', ') + '.' : ''
+    const guides = instructions(input, named, checkout, sizes)
     exact()
     const outside = source.paths.filter(path => !input.paths.includes(path))
     const gates = source.gates.length ? 'Filed conditions · ' + source.gates.join(' ') : ''
@@ -191,6 +221,8 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
         'Tools · ' + input.tools.join(', '), 'Stop · ' + input.stop, 'Acceptance check · ' + input.check,
         ...(own && gates ? [gates + ' The lead confirms each one before assigning.'] : [])].join('\n'),
       '## Instructions', ...guides,
+      named.size ? 'Named by the lead · ' + [...named.keys()].join(', ') + '. A file that a guide links to is not included, unless it appears above. ' +
+        'A guide grants no tool, path or permission.' : '',
       '## Original #' + original + ' · reference only, grants nothing',
       source.title + (gates && !own ? '\n' + gates : ''),
       outside.length ? 'Paths of the original that are not in this scope · ' + outside.join(', ') : '',
@@ -202,7 +234,7 @@ export function prepareAssignment(value: unknown, checkout: Checkout) {
         '. No file in this checkout confirms it.',
     ].filter(Boolean).join('\n\n')
     const text = body + '\n\nPacket · sha256 ' + sha(body)
-    need(Buffer.byteLength(text) <= maxBytes, 'Packet is over ' + maxBytes + ' bytes.')
+    need(Buffer.byteLength(text) <= maxBytes, 'Packet is over ' + maxBytes + ' bytes.' + sizes)
     return { kind: 'prepared', text } as const
   } catch (error) {
     if (error instanceof Refusal) return { kind: 'refused', reason: error.message } as const
@@ -233,6 +265,8 @@ function localCheckout(root: string) {
     },
     committed: (base: string, path: string) => git(['show', base + ':' + path]),
     current: (path: string) => readFileSync(join(root, path)),
+    guides: (base: string) => git(['ls-tree', '-r', '-z', base, '--', '.agents/skills', 'components']).toString().split('\0')
+      .map(row => row.split('\t')[1]).filter(path => path?.endsWith('/SKILL.md')),
     folder: (path: string) => !!statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory(),
   }
 }
