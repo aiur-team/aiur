@@ -34,7 +34,7 @@ const base = git(root, 'rev-parse', 'HEAD').trim()
 
 const verify = '.agents/skills/aiur-verify/SKILL.md', procedure = 'components/verify/SKILL.md'
 const checker = 'components/verify/tools/check.mts'
-const skill = (name: string) => '.agents/skills/aiur-' + name + '/SKILL.md'
+const guidePath = (name: string) => '.agents/skills/' + name + '/SKILL.md', skill = (name: string) => guidePath('aiur-' + name)
 const lead = {
   original: 9062, followUp: 10102, role: 'code', base, languages: ['typescript'],
   paths: ['docs/v1.mts', 'components/group-runner/examples/future.mts'], tools: ['read', 'edit', 'test'],
@@ -277,6 +277,56 @@ test('naming Verify needs its short guide and the procedure, and no list keeps t
     assert.deepEqual(ask('code', lost(gone)), { kind: 'refused', reason: 'Missing guide ' + gone + '.' })
     assert.equal(ask('lead', lost(gone)).kind, 'prepared')
   }
+})
+
+test('the real command refuses another file for the own guide of a role', () => {
+  const tdd = skill('tdd'), decoy = guide('aiur-tdd', 'Decoy')
+  for (const [name, edit, reason] of [
+    ['aiur-verify', () => rmSync(join(root, verify)), /Missing \.agents\/skills\/aiur-verify\/SKILL\.md\.$/m],
+    ['aiur-tdd', () => { rmSync(join(root, tdd)); put(lion, decoy) }, /Guide aiur-tdd must be \.agents\/skills\/aiur-tdd\/SKILL\.md\. Found components\/group-test\/inner\/SKILL\.md\./],
+    ['aiur-tdd', () => { put(tdd, readFileSync(join(root, tdd), 'utf8').replace('name: aiur-tdd', 'name: aiur-renamed')); put(skill('copy'), decoy) }, /Found \.agents\/skills\/aiur-copy\/SKILL\.md\./],
+  ] as const) {
+    try {
+      edit()
+      git(root, 'add', '-A')
+      commit()
+      refused(assign({ ...lead, base: git(root, 'rev-parse', 'HEAD').trim(), guides: [name] }), reason)
+    } finally { git(root, 'reset', '-q', '--hard', base) }
+  }
+})
+
+test('a name never takes a guide from a role or turns a refusal into a packet', () => {
+  const names = ['code-review', 'ponytail', 'tdd', 'verify', 'typescript', 'bash', 'rust'].map(name => 'aiur-' + name)
+  const real = Object.fromEntries([...names.map(name => guidePath(name)), procedure].map(path => [path, readFileSync(join(root, path), 'utf8')]))
+  const jobs = ['lead', 'research', 'design', 'image', 'audio'].map(role => [role, [] as string[]] as const)
+    .concat(['code', 'review'].flatMap(role => [[], ['typescript'], ['typescript', 'bash', 'rust']].map(languages => [role, languages] as const)))
+  const answers = { prepared: 0, refused: 0 }
+  for (const name of names) for (const damage of ['none', 'gone', 'other name']) for (const decoys of [[], [lion], ['.agents/skills/aiur-copy/SKILL.md'], [lion, '.agents/skills/aiur-copy/SKILL.md']]) {
+    // One fixed guide is lost or has another name, and other files have its name.
+    const files: Record<string, string> = { ...real, [zebra]: guide('aiur-test-zebra'), ...Object.fromEntries(decoys.map(path => [path, guide(name, 'Decoy')])) }
+    const fixed = guidePath(name)
+    if (damage === 'gone') delete files[fixed]
+    if (damage === 'other name') files[fixed] = files[fixed].replace('name: ' + name, 'name: aiur-renamed')
+    const read = (path: string) => { assert.ok(Object.hasOwn(files, path), path); return Buffer.from(files[path]) }
+    const ports = local({ committed: (_, path) => read(path), current: read, guides: () => Object.keys(files) })
+    for (const [role, languages] of jobs) {
+      const ask = (guides?: string[]) => prepareAssignment({ ...lead, role, languages, paths: [], tools: ['read'], ...(guides && { guides }) }, ports)
+      const plain = ask(), before = plain.kind === 'prepared' ? paths(plain.text).map(String) : []
+      for (const guides of [[name], ['aiur-test-zebra'], ['aiur-test-zebra', name]]) {
+        const result = ask(guides), about = [name, damage, decoys, role, languages, guides].join(' · ')
+        answers[result.kind]++
+        if (result.kind === 'refused') continue
+        assert.equal(plain.kind, 'prepared', about)
+        const after = paths(result.text)
+        assert.deepEqual(before.filter(row => !after.map(String).includes(row)), [], about)
+        // A name of the project's own steps means the same file for every role. No other one may take its place.
+        assert.ok(!guides.includes(name) || after.some(([path]) => path === fixed), about)
+        assert.ok(!after.some(([path]) => decoys.includes(path)), about)
+        assert.equal(new Set(after.map(([path]) => path)).size, after.length, about)
+      }
+    }
+  }
+  assert.ok(answers.prepared > 100 && answers.refused > 100, JSON.stringify(answers))
 })
 
 test('a name without exactly one guide, or with other bytes than its commit, gives no packet', () => {

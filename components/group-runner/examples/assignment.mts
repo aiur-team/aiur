@@ -21,6 +21,8 @@ const steps: Record<string, readonly string[]> = {
 }
 const languages = ['typescript', 'bash', 'rust']
 const tools = ['read', 'edit', 'test']
+// A guide of any role or language has one fixed path. Naming it can never select another file.
+const fixed = new Set([...Object.values(steps).flat(), ...languages.map(name => 'aiur-' + name)])
 const fields = ['original', 'followUp', 'role', 'base', 'languages', 'paths', 'tools', 'scope', 'stop', 'check']
 
 type Original = { title: string, paths: readonly string[], gates: readonly string[], order: string, reuse: string
@@ -100,7 +102,7 @@ function parse(value: unknown) {
   return input
 }
 
-/** Find each named guide by the name in its committed header. Local skills come first, as for a role. Nothing is left out silently. */
+/** Find each named guide by the name in its committed header. Local skills come first. Nothing is left out or replaced silently. */
 function findGuides(base: string, names: readonly string[], checkout: Checkout) {
   const found = new Map<string, { path: string, bytes: number }>()
   if (!names.length) return found
@@ -120,6 +122,7 @@ function findGuides(base: string, names: readonly string[], checkout: Checkout) 
     const matches = own.length ? own : rows
     need(matches.length, 'Unknown guide ' + name + '. No SKILL.md in this commit has that name.')
     need(matches.length === 1, 'Ambiguous guide ' + name + '. Found ' + matches.map(row => row.path).join(', ') + '.')
+    need(!fixed.has(name) || matches[0].path === guidePath(name), 'Guide ' + name + ' must be ' + guidePath(name) + '. Found ' + matches[0].path + '.')
     found.set(name, matches[0])
   }
   return found
