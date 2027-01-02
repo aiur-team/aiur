@@ -100,6 +100,21 @@ test('an inline comment belongs to the head where it was written, also after Git
   assert.deepEqual([dueOf(fresh.pull), factsOf(fresh.pull).candidates], [[candidate], [link + 'discussion_r5']])
 })
 
+test('a verdict without words stays visible, also if its only inline comment answers an older thread', async () => {
+  const note = (id: number, pull_request_review_id: number) => ({ id, pull_request_review_id, commit_id: head, original_commit_id: older, body: 'Still open.' })
+  for (const state of ['CHANGES_REQUESTED', 'APPROVED', 'DISMISSED', 'COMMENTED']) for (const body of ['', null, ' \n']) for (const commit of [head, older]) {
+    const { result, pull } = await one({ reviews: [review(9, older, { body: '' }), review(10, commit, { state, body })], inline: [note(5, 9), note(6, 10)] })
+    const verdict = state !== 'COMMENTED', shown = verdict && commit === head
+    assert.equal(result.complete, true)
+    assert.deepEqual(factsOf(pull).candidates, shown ? [link + 'pullrequestreview-10'] : [], state)
+    assert.deepEqual(dueOf(pull), [shown ? candidate : readAgain])
+    assert.deepEqual(factsOf(pull).earlier, { readings: verdict && !shown ? 3 : 2, heads: 1, lost: 0 })
+  }
+  // A COMMENTED one is dropped only if it is empty and an inline comment stands for it.
+  const words = await one({ reviews: [review(9, older, { body: '' }), review(10, head)], inline: [note(5, 9), note(6, 10)] }), alone = await one({ reviews: [review(10, head, { body: '' })] })
+  for (const { pull } of [words, alone]) assert.deepEqual(factsOf(pull).candidates, [link + 'pullrequestreview-10'])
+})
+
 test('inline comments of an unsubmitted review are no candidate, and those of a submitted one are', async () => {
   const note = (id: number, pull_request_review_id: number | null, original_commit_id = head) => ({ id, pull_request_review_id, commit_id: head, original_commit_id, body: 'Fix this.' })
   // A made-up fixture. No answer of GitHub with an unsubmitted review and its inline comments was seen or saved.
@@ -112,7 +127,8 @@ test('inline comments of an unsubmitted review are no candidate, and those of a 
   for (const state of ['COMMENTED', 'CHANGES_REQUESTED', 'APPROVED', 'DISMISSED']) {
     const both = await one({ reviews: [open, { ...sent, state }], inline: [note(1, 9), note(2, 10)] })
     assert.deepEqual(dueOf(both.pull), [candidate])
-    assert.deepEqual(factsOf(both.pull).candidates, [link + 'discussion_r2'])
+    // A verdict without words is a review of its own. Only an empty COMMENTED one just holds its inline comment.
+    assert.deepEqual(factsOf(both.pull).candidates, [...(state === 'COMMENTED' ? [] : [link + 'pullrequestreview-10']), link + 'discussion_r2'])
   }
   assert.deepEqual(factsOf((await one({ inline: [note(3, null)] })).pull).candidates, [link + 'discussion_r3'])
   // Nobody can say if this review was submitted. It can be newer than the list of reviews.
@@ -301,6 +317,26 @@ test('an incomplete row is unknown without an invented number, and complete rows
   assert.deepEqual(complete.pulls.map(row => [row.number, dueOf(row)]), [[7, [{ what: 'decide', role: 'owner' }]], [8, [firstReview]]])
 })
 
+test('a fact of the list that is missing or wrong is unknown, although the list was asked for open V1 work', async () => {
+  const foreign = { id: 5, full_name: 'someone/aiur', fork: true }
+  const wrong: object[] = [
+    { labels: [{}] }, { labels: [null] }, { labels: ['donate:open'] }, { labels: [{ name: 5 }] }, { labels: [{ name: 'role:code' }, {}] }, { labels: {} },
+    { state: 'closed' }, { state: undefined }, { state: 'OPEN' }, { base: { ref: 'main', sha: base, repo } }, { base: { sha: base, repo } },
+    { base: { ref: 'v1', sha: base, repo: foreign } }, { base: { ref: 'v1', sha: base, repo: null } }, { base: { ref: 'v1', sha: 'short', repo } },
+  ]
+  for (const change of wrong) for (const draft of [false, true]) {
+    const source = github([pull(7, { ...change, draft }), pull(8)]), result = await pullPass(source.read)
+    assert.deepEqual(result.pulls[0], { number: 7, head, unknown: 'the pull request is not readable' }, JSON.stringify(change))
+    assert.equal(result.complete, false)
+    assert.deepEqual(dueOf(result.pulls[1]), [firstReview])
+    // Nothing else is read for it. Two lists and four reads for the other one.
+    assert.equal(result.reads, 6)
+  }
+  // Outside work with an unreadable fact is no decision for the owner either.
+  assert.equal(reasonOf((await one({}, { user: null, state: 'closed' })).pull), 'the pull request is not readable')
+  for (const labels of [[], [{ name: 'role:code' }], [{ name: '' }]]) assert.deepEqual(dueOf((await one({}, { labels })).pull), [firstReview])
+})
+
 test('a review without a known state is no candidate and makes its pull request unknown', async () => {
   for (const state of [undefined, null, '', 'commented', 'SUBMITTED', 5]) for (const commit of [head, older]) {
     const { result, pull } = await one({ reviews: [review(1, commit, { state }), review(2, head)] })
@@ -394,7 +430,8 @@ test('the second list has to confirm everything that decides who the work belong
   for (const [name, change] of changes) for (const [first, second] of [[before, { ...before, ...change }], [{ ...before, ...change }, before]]) {
     const result = await pullPass(github([pull(7, first), pull(8)], { reviews: [review(1, head)] }, [pull(7, second), pull(8)]).read)
     assert.equal(result.complete, false, name)
-    assert.equal(reasonOf(result.pulls[0]), 'it changed during the read', name)
+    const unreadable = name === 'base repository' && first !== before
+    assert.equal(reasonOf(result.pulls[0]), unreadable ? 'the pull request is not readable' : 'it changed during the read', name)
     assert.deepEqual(dueOf(result.pulls[1]), [candidate])
   }
   // The author alone, in a list of one.
@@ -404,6 +441,20 @@ test('the second list has to confirm everything that decides who the work belong
   const calm = await pullPass(github([pull(7, before)], {}, [pull(7, { ...before, labels: labels.toReversed(), assignees: [user] })]).read)
   assert.equal(calm.complete, true)
   assert.deepEqual(dueOf(calm.pulls[0]), [firstReview])
+})
+
+test('a label name that is no text never ends the program, in the first list or in the second', async () => {
+  // JSON can hold an object that cannot become text.
+  const names: unknown[] = [{}, { toString: 1, valueOf: 1 }, [], null, 5], good = pull(7, { labels: [{ name: '5' }] })
+  for (const name of names) {
+    const bad = pull(7, { labels: [{ name }] })
+    for (const [first, second] of [[bad, bad], [bad, good], [good, bad]]) {
+      const result = await pullPass(github([first, pull(8)], {}, [second, pull(8)]).read)
+      assert.equal(result.complete, false)
+      assert.equal(reasonOf(result.pulls[0]), first === bad ? 'the pull request is not readable' : 'it changed during the read')
+      assert.deepEqual(dueOf(result.pulls[1]), [firstReview])
+    }
+  }
 })
 
 test('an unreadable list never looks like a list without work', async () => {

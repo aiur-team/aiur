@@ -83,7 +83,7 @@ const openPulls = (get: Read) => all(get, 'pulls?state=open&base=v1&sort=created
 function stamp(pull: Row) {
   const { draft, state, updated_at, title, body, labels, author_association } = pull
   const source = [['ref'], ['repo', 'id'], ['repo', 'full_name'], ['repo', 'fork']].map(keys => at(pull, 'head', ...keys))
-  const names = Array.isArray(labels) ? labels.map(label => String(at(label, 'name'))).sort() : labels
+  const names = Array.isArray(labels) ? labels.map(label => JSON.stringify(at(label, 'name'))).sort() : labels
   // The class also names the head, the base and the target branch.
   return JSON.stringify([source, draft, state, updated_at, title, body, names, author_association,
     at(pull, 'user', 'id'), at(pull, 'user', 'type'), classify(pull, [])])
@@ -99,10 +99,12 @@ async function readings(get: Read, number: number, head: string) {
   need(notes.every(({ pull_request_review_id: id }) => id === null || known.has(id)), 'an inline comment names no known review')
   const reviews = listed.filter(({ id }) => !unsent.has(id)), inline = notes.filter(row => !unsent.has(row.pull_request_review_id))
   const names = new RegExp('(?<![a-f0-9])' + head + '(?![a-f0-9])', 'i')
-  // A reply to an inline comment creates an empty review on the newest head. Its inline comment has the real one.
+  // A reply to an inline comment creates an empty COMMENTED review on the newest head. Its inline comment has the real one.
+  // An empty review with another state is a verdict, so it stays.
   const carriers = new Set(inline.map(row => row.pull_request_review_id))
+  const carries = ({ id, state, body }: Row) => state === 'COMMENTED' && !String(body ?? '').trim() && carriers.has(id)
   const posted = [
-    ...reviews.filter(({ id, body }) => String(body ?? '').trim() || !carriers.has(id)).map(({ id, commit_id }) => ({ link: '#pullrequestreview-' + id, commit: commit_id })),
+    ...reviews.filter(row => !carries(row)).map(({ id, commit_id }) => ({ link: '#pullrequestreview-' + id, commit: commit_id })),
     // GitHub carries an inline comment to a later head in `commit_id`. The original one says where it was written.
     ...inline.map(({ id, original_commit_id }) => ({ link: '#discussion_r' + id, commit: original_commit_id })),
   ]
@@ -172,7 +174,10 @@ function internal(pull: Row) {
 async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
   const head = at(pull, 'head', 'sha')
   need(sha(head) && sha(at(pull, 'base', 'sha')) && typeof pull.draft === 'boolean' && typeof pull.updated_at === 'string' &&
-    Array.isArray(pull.labels) && typeof pull.title === 'string' && (pull.body === null || typeof pull.body === 'string'), 'the pull request is not readable')
+    Array.isArray(pull.labels) && pull.labels.every(label => typeof at(label, 'name') === 'string') &&
+    typeof pull.title === 'string' && (pull.body === null || typeof pull.body === 'string') &&
+    // GitHub was asked for open work on V1. The row itself has to say so: state, base repository and target.
+    classify(pull, []).target === 'v1', 'the pull request is not readable')
   if (!internal(pull)) return { number, head, due: [{ what: 'decide', role: 'owner' }], compared: false }
   const posted = await readings(get, number, head)
   let check = await reported(get, number, head)
