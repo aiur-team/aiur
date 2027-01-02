@@ -145,7 +145,7 @@ const { recovery } = codexTurn(reader)
 const checked = await reproduceFailure(runner, job, { kind: 'recover', recovery, observe: inspectPublication })
 ```
 
-1. **Before sending**, bind the exact admission and the SHA-256 of the UTF-8 prompt to the thread, native session, workspace, route, account, effective model, effort if requested, role and permitted tools. `grant` returns a current `CodexGrant` or nothing. Require included subscription allowance, no paid fallback and current result access. A login or configured model alone cannot establish these facts. For this example the host allows exactly one fixed test invocation and publication of only `report.txt`. It must enforce the deadline, cap and operations at dispatch and throughout the turn. Never translate these two tools into general shell authority.
+1. **Before sending**, bind the exact admission and the SHA-256 of the UTF-8 prompt to the thread, native session, workspace, route, account, effective model, effort if requested, role and permitted tools. `grant` returns a current `CodexGrant` or nothing. Require included subscription allowance, no paid fallback and current result access. The one exception is a [separately approved test](#approve-one-test-on-credits). A login or configured model alone cannot establish these facts. For this example the host allows exactly one fixed test invocation and publication of only `report.txt`. It must enforce the deadline, cap and operations at dispatch and throughout the turn. Never translate these two tools into general shell authority.
 2. **Send once.** Use a private, durable SQLite file in autocommit mode shared by all writers and a durable, serialized session store. Runner commits a single claim for the attempt and thread before calling `start('turn/start', params)`. Forward those exact arguments once. Disable transport retries. The caller always gets an uncertain turn and must recover.
 3. **Recover by key.** The trusted reader's `observe` supplies a `CodexObservation` from the original worker owner, including scope, turn ID, exclusivity and coverage from the start. Its `read` forwards `thread/read` with `includeTurns: true`. Only complete, single-turn legacy history with full items, the original input label and exact text can match. This route accepts only agent messages after that first user message. Unknown, steered or partial history stays uncertain. Only pass the output of `recoverAttempt` to a status viewer. The trusted host can see private history even when the viewer receives only the attempt, disposition and an empty event list.
 4. **Verify separately.** The observer must independently establish worker exit and finish time. A final reply or a cancellation request cannot do this. An answer also requires a successful turn and exit, the witnessed publication reference and its SHA-256 digest. The caller's `inspectPublication` checks the subject test, snapshot and publication against the same job. The expected subject test fails while the worker succeeds. Re-read on missing evidence without starting another turn.
@@ -172,6 +172,20 @@ Runner recognizes exactly these two shapes. Any other value for `clientTurnId`, 
 An outstanding start, invalid response, interrupted client or failed database write before settlement leaves no usable receipt, even after restart. Keep the claim. Never resubmit to resolve uncertainty.
 
 Run `node --test components/group-runner/src/codex.test.ts` and [the offline package check](../../../TESTING.md#check-a-package) with `node scripts/packages/check.mts group-runner`. The [installed consumer](../../../scripts/packages/cases/runner.test.mjs) tests denial, cancellation availability, a lost start reply and read-only recovery with controlled responses. It does not exercise a native service or model.
+
+### Approve one test on credits
+
+`CodexGrant` has one optional field, `qualification`. Omit it for ordinary and contributed work, which stays included only. Set it only when the owner explicitly approved this one test.
+
+| Field | Must match |
+| --- | --- |
+| `reference` | The admission's `limitRef`, so the saved attempt names the approval |
+| `route`, `attempt` | The grant's binding |
+| `funding` | `billing`. With `metered`, `included` must be false. With `subscription`, it must be true. |
+| `maximum` | The approved credits above zero, or exactly zero with `subscription` |
+| `expiresMs` | Not before the deadline |
+
+`paidFallback` stays false. Anything missing, expired or different opens nothing. Runner can't authenticate an approval or cap what one turn uses, and a receipt never reports consumption. The [supervised procedure](./SUPERVISED.md#use-an-existing-setup-with-an-explicit-approval) shows a host that fills this in.
 
 ## One answer from a peer
 

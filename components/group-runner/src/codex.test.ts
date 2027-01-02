@@ -480,6 +480,74 @@ test('a first send requires the original standalone admission and live, included
   assert.equal(calls.reads.length, 0)
 })
 
+// The host's approval names this admission's limit, route and attempt. Nothing else about the job changes.
+function approved(t: TestContext) {
+  const f = fixture(t)
+  const { attempt, route } = f.grant.binding
+  Object.assign(f.grant, { billing: 'metered', included: false,
+    qualification: { reference: f.grant.limitRef, expiresMs: f.grant.deadlineMs, funding: 'metered', maximum: 50, route, attempt } })
+  return f
+}
+
+test('one explicitly approved credit test sends once as metered, and its lost reply is recovered without a second start', async t => {
+  const { calls, grant, lookup, open, submit, witness } = approved(t)
+  await submit()
+  assert.deepEqual([grant.billing, grant.included], ['metered', false])
+  assert.equal((await open()).kind, 'uncertain')
+  const found = await lookup()
+  assert(found !== 'uncertain' && found.outcome === 'answer' && found.outputDigest === witness.outputDigest)
+  assert.equal(calls.starts.length, 1)
+  witness.finishedMs = witness.deadlineMs + 1
+  assert.equal(await lookup(), 'uncertain', 'a late completion stays unresolved')
+  assert.equal(calls.starts.length, 1)
+})
+
+test('cancelling an approved test asks once and never starts again', async t => {
+  const { attempt, calls, lookup, open, recovery, submit, turn, witness } = approved(t)
+  await submit()
+  await recovery.cancel(attempt)
+  turn.status = 'interrupted'
+  delete witness.answerRef
+  delete witness.outputDigest
+  const found = await lookup()
+  assert(found !== 'uncertain' && found.disposition === 'Terminal' && found.outcome === undefined)
+  assert.equal((await open()).kind, 'uncertain')
+  assert.deepEqual([calls.cancellations, calls.starts.length], [1, 1])
+})
+
+test('an incomplete, stale or foreign approval opens nothing and never turns credits into included use', async t => {
+  const { calls, grant, host, open } = approved(t)
+  const { qualification: given } = grant
+  const patches: object[] = [
+    { qualification: undefined }, { qualification: null }, { qualification: true }, { qualification: {} },
+    { included: true }, { billing: 'subscription' }, { billing: 'subscription', included: true }, { billing: 'unknown' }, { paidFallback: true }, { authorized: false },
+    ...[{ reference: 'other' }, { reference: undefined }, { expiresMs: grant.deadlineMs - 1 }, { expiresMs: NaN }, { expiresMs: undefined },
+      { funding: 'subscription' }, { funding: 'unknown' }, { maximum: 0 }, { maximum: -1 }, { maximum: Infinity }, { maximum: '50' }, { maximum: undefined },
+      { route: 'other' }, { route: undefined }, { attempt: 'other' }, { attempt: undefined }].map(change => ({ qualification: { ...given, ...change } })),
+  ]
+  for (const patch of patches) {
+    host.grant = () => ({ ...grant, ...patch }) as CodexGrant
+    assert.equal((await open()).kind, 'unsupported', JSON.stringify(patch))
+  }
+  const included = { ...grant, billing: 'subscription', included: true } as const
+  for (const [maximum, kind] of [[1, 'unsupported'], [0, 'ready']] as const) {
+    host.grant = () => ({ ...included, qualification: { ...given!, funding: 'subscription', maximum } })
+    assert.equal((await open()).kind, kind, 'an included test approves no credits')
+  }
+  assert.equal(calls.starts.length, 0)
+})
+
+test('an approval that changes after the session opened stops the send', async t => {
+  for (const change of [{ maximum: 60 }, { expiresMs: 90_000 }, { reference: 'other' }]) {
+    const { calls, grant, open } = approved(t)
+    const handle = await open()
+    assert.equal(handle.kind, 'ready')
+    Object.assign(grant.qualification!, change)
+    assert.deepEqual(await handle.turn(prompt), { kind: 'stopped', reason: 'permissions' })
+    assert.equal(calls.starts.length, 0)
+  }
+})
+
 test('a changed payload, deadline, tool set or prompt cannot reach the native connection', async t => {
   for (const patch of [
     { inputHash: 'wrong' }, { deadlineMs: 60_000 }, { revision: 'wrong' }, { limitRef: 'wrong' },

@@ -1,8 +1,16 @@
-import { existsSync, mkdirSync, lstatSync, realpathSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, sep } from 'node:path'
 
-export type Subscription = { profile: string }
+/** One approved test on an existing setup. limitRef carries the digest of the whole approval into the admission. */
+export type Approval = {
+  reference: string, route: string, funding: 'subscription' | 'metered', maximum: number, expiresMs: number, limitRef: string
+  /** The same file is still there and has not expired. */
+  current(): boolean
+}
+/** Without an approval this is the dedicated, included-only profile. */
+export type Subscription = { profile: string, approval?: Approval }
 
 /** Public diagnostics contain no provider response or account information. */
 export class TrialHold extends Error {}
@@ -37,6 +45,151 @@ export function claimRun(profile: string) {
   return directory
 }
 
+const sha256 = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
+
+const routes = { subscription: 'codex-subscription', metered: 'codex-credits' }
+
+/**
+ * Read the operator's approval of one test from its own private folder. It is a statement by that operator.
+ * Nothing here can authenticate it. A reader of the original turn may still use it after it expired.
+ */
+export function readApproval(path: string | undefined, use: 'start' | 'read' = 'start') {
+  let bytes: Buffer, folder: string
+  function load(file: string) {
+    const info = lstatSync(file)
+    if (!info.isFile() || info.nlink !== 1 || info.uid !== process.getuid?.() || (info.mode & 0o077) || info.size > 4096) throw Error()
+    return readFileSync(file)
+  }
+  try {
+    if (!path || !isAbsolute(path) || path !== realpathSync(path)) throw Error()
+    folder = privateProfile(dirname(path))
+    bytes = load(path)
+  } catch { throw new TrialHold('private approval required') }
+  let given: Record<string, unknown>
+  try { given = record(JSON.parse(bytes.toString('utf8'))) } catch { throw new TrialHold('approval incomplete') }
+  const { reference, route, funding, maximumCredits: maximum, automaticTopUp, expiresMs, profile } = given
+  const fields = 'automaticTopUp,expiresMs,folder,funding,maximumCredits,profile,reference,route'
+  if (Object.keys(given).sort().join() !== fields || typeof reference !== 'string' || !reference.trim() ||
+      (funding !== 'subscription' && funding !== 'metered') || route !== routes[funding] ||
+      typeof maximum !== 'number' || !Number.isFinite(maximum) || (funding === 'metered' ? maximum <= 0 : maximum !== 0) ||
+      automaticTopUp !== false || typeof expiresMs !== 'number' || !Number.isSafeInteger(expiresMs) || given.folder !== folder ||
+      typeof profile !== 'string' || !isAbsolute(profile) || (profile + sep).startsWith(folder + sep) || (folder + sep).startsWith(profile + sep))
+    throw new TrialHold('approval incomplete')
+  if (use === 'start' && (expiresMs <= Date.now() || expiresMs > Date.now() + 86_400_000)) throw new TrialHold('approval not current')
+  const current = () => {
+    try { return Date.now() < expiresMs && load(path).equals(bytes) } catch { return false }
+  }
+  const approval: Approval = { reference, route, funding, maximum, expiresMs, limitRef: 'test-approval:' + sha256(bytes), current }
+  return { profile, folder, approval }
+}
+
+const unverified = (name: string) => new TrialHold('setting not verified: ' + name)
+
+/** An approved test may use the operator's ordinary Codex home. Its settings need readControls before any start. */
+export function existingSetup(path: string) {
+  try {
+    if (!isAbsolute(path) || path !== realpathSync(path)) throw Error()
+    const info = lstatSync(path), parent = lstatSync(dirname(path))
+    if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077) || (parent.mode & 0o022)) throw Error()
+  } catch { throw new TrialHold('private profile required') }
+  // No reply reports command rules. Hold for instruction files here too, before the attempt is reserved.
+  for (const name of ['rules', 'AGENTS.md', 'AGENTS.override.md', 'instructions.md'])
+    if (existsSync(join(path, name))) throw unverified(name)
+  return path
+}
+
+// The exercise sets these itself. They must still hold after every other source was applied.
+const required: Record<string, unknown> = {
+  model_provider: 'openai', forced_login_method: 'chatgpt', web_search: 'disabled', project_doc_max_bytes: 0,
+  analytics: { enabled: false }, check_for_update_on_startup: false,
+}
+const switches = ['shell_tool', 'view_image', 'goals', 'apps', 'plugins', 'unified_exec', 'multi_agent', 'multi_agent_v2', 'hooks',
+  'memories', 'skill_mcp_dependency_install']
+// Display and model choices, or values that the thread request sets and its reply confirms.
+const harmless = new Set(['model', 'review_model', 'model_reasoning_effort', 'model_reasoning_summary', 'model_verbosity', 'personality',
+  'approval_policy', 'approvals_reviewer', 'sandbox_mode', 'sandbox_workspace_write', 'projects', 'tui', 'notice', 'file_opener',
+  'hide_agent_reasoning', 'show_raw_agent_reasoning'])
+
+/** Nothing configured, including a group in which nothing is configured. */
+function unset(value: unknown): boolean {
+  return value == null || (typeof value === 'object' && Object.values(value).every(unset))
+}
+
+/** A name can be private too. Only print what looks like an ordinary setting. */
+const label = (name: string) => /^[a-z][a-z0-9_]{0,60}$/.test(name) ? name : 'a setting'
+
+function checkSettings(config: Record<string, unknown>) {
+  for (const [name, value] of Object.entries(required)) if (!isDeepStrictEqual(config[name], value)) throw unverified(name)
+  const { features } = config
+  if (!features || typeof features !== 'object' || Array.isArray(features)) throw unverified('features')
+  const found = new Map<string, unknown>(Object.entries(features))
+  for (const name of switches) if (found.get(name) !== false) throw unverified('features.' + name)
+  for (const [name, value] of found) if (value !== false && !unset(value)) throw unverified('features.' + label(name))
+  for (const [name, value] of Object.entries(config))
+    if (!(name in required) && name !== 'features' && !harmless.has(name) && !unset(value)) throw unverified(label(name))
+}
+
+/** Only our flags and this home's own file may set anything. */
+function checkLayers(raw: unknown, file: string) {
+  if (!Array.isArray(raw)) throw unverified('layer')
+  const seen: unknown[] = []
+  for (const { name, config, disabledReason } of raw.map(record)) {
+    const source = record(name)
+    seen.push(source.type)
+    const known = source.type === 'sessionFlags' || source.type === 'packagedDefaults' ||
+      (source.type === 'user' && source.file === file && source.profile === null) ||
+      (source.type === 'system' && unset(config))
+    if (!known || disabledReason !== null) throw unverified('layer')
+  }
+  if (!seen.includes('sessionFlags') || !seen.includes('user')) throw unverified('layer')
+}
+
+/** One complete answer for exactly this folder. */
+function only(reply: unknown, cwd: string, name: string) {
+  const { data } = record(reply)
+  const entry = Array.isArray(data) && data.length === 1 ? record(data[0]) : undefined
+  if (!entry || entry.cwd !== cwd || !Array.isArray(entry[name]) || !Array.isArray(entry.errors) || entry.errors.length ||
+      (entry.warnings !== undefined && !unset(entry.warnings))) throw unverified(name)
+  return entry[name].map(record)
+}
+
+/**
+ * Prove an existing setup's effective controls from the running client. An unknown, unreadable or changed setting holds
+ * and is named without its value. No raw reply leaves this function. Call it again before the send and compare the digests.
+ */
+export async function readControls(server: Reader, cwd: string, profile: string) {
+  const file = join(profile, 'config.toml')
+  const settings = () => existsSync(file) ? sha256(readFileSync(file)) : 'none'
+  const initial = settings()
+  const current = () => { try { return settings() === initial } catch { return false } }
+  const managed = record(await server.call('configRequirements/read', {}))
+  if (managed.requirements !== null) throw unverified('requirements')
+  const { config, layers } = record(await server.call('config/read', { includeLayers: true, cwd }))
+  const effective = record(config)
+  checkSettings(effective)
+  checkLayers(layers, file)
+  const hooks = only(await server.call('hooks/list', { cwds: [cwd] }), cwd, 'hooks')
+  if (hooks.some(hook => hook.enabled !== false)) throw unverified('hooks')
+  const skills = only(await server.call('skills/list', { cwds: [cwd], forceReload: true }), cwd, 'skills')
+  if (skills.some(skill => skill.enabled !== false && skill.scope !== 'system')) throw unverified('skills')
+  if (!current()) throw new TrialHold('settings changed')
+  return { digest: sha256(JSON.stringify([initial, effective, hooks, skills])), current }
+}
+
+const amount = /^\d{1,12}(\.\d{1,6})?$/
+
+/** Read only the account's credit balance. */
+export async function creditBalance(server: Reader) {
+  const { balance } = record(record(record(await server.call('account/rateLimits/read', null)).rateLimits).credits)
+  return typeof balance === 'string' ? balance : undefined
+}
+
+/** What the whole account gained or lost between two readings. Other sessions and late charges count too. */
+export function balanceChange(before: string | undefined, after: string | undefined) {
+  if (!before || !after || !amount.test(before) || !amount.test(after)) return 'unknown'
+  return String(Number((Number(after) - Number(before)).toFixed(6)))
+}
+
 type Reader = { call(method: string, params: object | null): Promise<unknown> }
 
 function record(value: unknown): Record<string, unknown> {
@@ -67,8 +220,20 @@ export function boundedClock() {
   }
 }
 
+/** Spendable credits need an approval, a finite balance and no more than it allows. This does not cap one turn. */
+function checkCredits(raw: unknown, approval?: Approval) {
+  const { hasCredits, unlimited, balance } = record(raw)
+  if (approval?.funding === 'metered') {
+    if (hasCredits !== true || unlimited !== false || typeof balance !== 'string' || !amount.test(balance) ||
+        Number(balance) <= 0 || Number(balance) > approval.maximum) throw new TrialHold('approved credits unconfirmed')
+  } else if (hasCredits !== false || unlimited !== false ||
+      typeof balance !== 'string' || !/^0+(\.0+)?$/.test(balance))
+    throw new TrialHold('paid fallback not excluded')
+  return balance
+}
+
 /** Only a current personal plan with one unambiguous bucket. No raw reply leaves this function. */
-export async function readPlan(server: Reader, remainingMs: number, writerDeadline = 0) {
+export async function readPlan(server: Reader, remainingMs: number, writerDeadline = 0, approval?: Approval) {
   const clock = boundedClock(), observed = clock()
   const current = () => Date.now() >= observed && clock() - observed < 10_000
   if (!Number.isSafeInteger(writerDeadline) || writerDeadline < 0 ||
@@ -91,13 +256,10 @@ export async function readPlan(server: Reader, remainingMs: number, writerDeadli
       (bucket.normalModelSlug !== null && bucket.normalModelSlug !== model) ||
       bucket.spendControlReached !== false || bucket.rateLimitReachedType !== null)
     throw new TrialHold('included access unconfirmed')
-  const { hasCredits, unlimited, balance } = record(bucket.credits)
-  if (hasCredits !== false || unlimited !== false ||
-      typeof balance !== 'string' || !/^0+(\.0+)?$/.test(balance))
-    throw new TrialHold('paid fallback not excluded')
+  const credits = checkCredits(bucket.credits, approval)
   const deadline = Math.max(writerDeadline, clock() + remainingMs)
   if (!current() || !headroom(bucket.primary, deadline) ||
       (bucket.secondary !== null && !headroom(bucket.secondary, deadline)))
     throw new TrialHold('insufficient or stale allowance')
-  return { model, current }
+  return { model, current, credits }
 }

@@ -5,7 +5,7 @@ import { accessSync, constants, readFileSync, realpathSync, statSync } from 'nod
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { model } from './local-responses.mts'
-import { privateProfile, TrialHold, type Subscription } from './supervised.mts'
+import { existingSetup, privateProfile, TrialHold, type Subscription } from './supervised.mts'
 
 /** The operator's approved App Server: an absolute, resolved path to the native program and its SHA-256. */
 export type Client = { path?: string, sha256?: string }
@@ -76,7 +76,8 @@ export function guardTurn(deadlineMs: number, interrupt: () => Promise<void>, st
 /** The host uses a new process for every read. Only the writer gets tool handlers. */
 export async function connection(root: string, target: string | Subscription, client: Client, handler?: Handler) {
   const program = approvedClient(client)
-  const profile = typeof target === 'string' ? join(root, 'profile') : privateProfile(target.profile)
+  const profile = typeof target === 'string' ? join(root, 'profile') :
+    target.approval ? existingSetup(target.profile) : privateProfile(target.profile)
   const env = { HOME: root, PATH: process.env.PATH, CODEX_HOME: profile, TMPDIR: root }
   const child = spawn(program, ['app-server', '--listen', 'stdio://', ...flags(target)],
     { cwd: join(root, 'work'), env, timeout: 40_000, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'ignore'] })
@@ -151,7 +152,7 @@ export async function connection(root: string, target: string | Subscription, cl
 }
 
 /** Require a new, durable thread on the requested provider with no attached execution environment. */
-export async function newThread(server: Awaited<ReturnType<typeof connection>>, cwd: string, selected?: string) {
+export async function newThread(server: Awaited<ReturnType<typeof connection>>, cwd: string, selected?: string, existing = false) {
   const provider = selected ? 'openai' : 'fixture'
   const requested = selected ?? model
   const dynamicTools = ['run_trim', 'write_report'].map((name, i) => ({
@@ -164,7 +165,7 @@ export async function newThread(server: Awaited<ReturnType<typeof connection>>, 
     ephemeral: false, allowProviderModelFallback: false, environments: [], cwd, approvalPolicy: 'never',
     sandbox: 'read-only', dynamicTools,
     ...(selected && { developerInstructions: 'Only call run_trim once, then write_report once with its output and one LF. Finish immediately.' }) }) as {
-      model: string, modelProvider: string, approvalPolicy: string, sandbox: unknown,
+      model: string, modelProvider: string, approvalPolicy: string, sandbox: unknown, instructionSources?: unknown
       thread: { model: string, modelProvider: string, cwd: string, id: string, sessionId: string, historyMode: string,
         ephemeral: boolean, environments: unknown[], turns: unknown[] }
     }
@@ -176,5 +177,7 @@ export async function newThread(server: Awaited<ReturnType<typeof connection>>, 
   assert(thread.historyMode === 'legacy' && thread.ephemeral === false && thread.id && thread.sessionId)
   assert.deepEqual(thread.environments, [])
   assert.deepEqual(thread.turns, [])
+  // An existing setup can have its own instruction files. The server names the ones that it loaded.
+  if (existing) assert.deepEqual(opened.instructionSources, [])
   return { threadId: thread.id, sessionId: thread.sessionId, cwd, modelProvider: provider }
 }
