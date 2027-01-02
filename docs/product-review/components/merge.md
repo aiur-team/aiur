@@ -1,5 +1,7 @@
 # Merge · Why branches keep chasing main
 
+**Product design approved January 2, 2027. The refresh investigation remains open.** See [the new owner handoff](../2027-01-02-v1-research-handoff.md). Identify which actor forces updates during an OGM burst and measure the existing scheduling modes before adding infrastructure. The earlier checkpoint follows.
+
 **Research checkpoint · 23 December 2026 · No sign-off.** [Card and component sources](../README.md#merge) · [BO-11](https://github.com/aiur-team/aiur/blob/996e89cb267d809d8d0f494d59427642f0d57255/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-11.md)
 
 ## Takeaways for the researcher

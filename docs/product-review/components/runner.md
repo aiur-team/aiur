@@ -1,6 +1,6 @@
 # Runner
 
-In discussion · No sign-off.
+**Product design approved January 2, 2027. Engineering acceptance remains open.** See [the new owner handoff](../2027-01-02-v1-research-handoff.md) and [live recovery #9064](https://github.com/aiur-team/aiur/issues/9064). Recover the original accepted turn, output and exit after losing a reply. Do not restart an uncertain attempt to discover if it ran. The discussion below is historical.
 
 Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. Unknown start blocks replacement even after expiry under BO-09 V1-09-D. No new takeover policy agreed. A change of login must not create another claim. Reviewer accepts limited loss of unpublished edits. Favor frequent pushes to the ticket branch over synchronizing unfinished work across machines.
 
