@@ -6,7 +6,8 @@ const unproven = (launch: unknown) => launch === 'unknown' || launch === 'uncert
 /**
  * @internal Until an approved view uses it. Read verified planning even if nobody can say which tickets have a worker.
  * This is no board. It has no sections and its kind is never `ready`, so the Build views refuse it.
- * @param read - The same pin and pages as `projectPlanning`. Filters in control are ignored.
+ * @param read - The same pin and pages as `projectPlanning`. A control of another view is
+ * refused. Its filters are ignored.
  * @returns Every ticket with its rank, holds and dependencies, or `unavailable` for every other gap. With activity
  * `unknown`, ready is null: never show that ticket as queued, idle or free. While unknownActivity is above zero, a
  * count of active tickets is only a lower bound.
@@ -20,7 +21,9 @@ export function verifiedPlanning(read: PlanningRead) {
       missing.add(row.ref)
       return { ...row, values: { ...row.values, launch: 'none' } }
     })
-    const board = projectPlanning({ ...read, control: undefined, tracker: { ...read.tracker, data } })
+    // Keep who asks, so a view from before stays refused. Drop only its filters.
+    const control = read.control && { ...read.control, state: undefined, action: undefined }
+    const board = projectPlanning({ ...read, control, tracker: { ...read.tracker, data } })
     if (board.kind !== 'ready' || !read.current) return { kind: 'unavailable' } as const
     const refs = new Map(read.current.members.map(({ id, ref }) => [id, ref]))
     const tickets = Object.values(board.sections).flat().map(row => {

@@ -49,9 +49,18 @@ test('with complete starts both readings agree, and every other gap closes verif
   }
   assert.deepEqual(verifiedPlanning({ ...a, control: { ...a.current, state: { scope: { lane: 'docs' } } } }), answer)
   const read = withoutStarts(a, 'unknown')
+  // The control says which view asks. Its filters do not matter, but a view from before is not this one, also on fresh pages.
+  const { repository, grant, executor, epoch } = a.current, view = { repository, grant, executor, epoch }
+  const filtered = { ...view, state: { scope: { lane: 'docs' } }, action: { type: 'filter', scope: { queueHeld: true } } } as const
+  for (const source of [a, read]) {
+    assert.deepEqual(verifiedPlanning({ ...source, control: filtered }), verifiedPlanning(source))
+    for (const old of [{ epoch: 'previous' }, { grant: 'old' }, { executor: 'other' }, { repository: 'example/other' }])
+      for (const control of [{ ...view, ...old }, { ...filtered, ...old }])
+        assert.deepEqual(verifiedPlanning({ ...source, control }), { kind: 'unavailable' }, JSON.stringify(old))
+  }
   for (const part of ['activity', 'tracker', 'order', 'queue'] as const)
     for (const change of [{ grant: 'old' }, { coverage: 'partial' }, { observedMs: a.asOfMs - a.maxAgeMs - 1 },
-      { observedMs: a.asOfMs + 1 }])
+      { observedMs: a.asOfMs + 1 }, { epoch: 'previous' }, { generation: a.current.generation + 1 }])
       assert.deepEqual(verifiedPlanning({ ...read, [part]: { ...read[part], ...change } }), { kind: 'unavailable' })
   for (const launch of ['started', undefined]) assert.deepEqual(verifiedPlanning(withoutStarts(a, launch)), { kind: 'unavailable' })
   // A reopened ticket is another one, also if nobody can say whether the old one had a worker.
