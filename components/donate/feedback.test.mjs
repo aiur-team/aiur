@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { feedback } from './feedback.mjs'
-import { first, setup } from './test-services.mjs'
+import { answer, first, heard, parsed, setup } from './test-services.mjs'
 
 const donor = {id:57,type:'User'}
 const owner = {id:1020682,type:'User',login:'untrusted'}
@@ -132,7 +132,8 @@ test('after a landing an old checkout still cannot revise, verify or share, and 
   assert.match(a.run(...revise).text,/The V1 branch moved/)
   const seen = a.run('review',...pr)
   assert(seen.ok,seen.text)
-  assert.deepEqual([JSON.parse(seen.text).state,JSON.parse(seen.text).head],['CHANGES_REQUESTED',env.PUBLISHED])
+  const {state,head} = parsed(seen.stdout,seen.text)
+  assert.deepEqual([state,head],['CHANGES_REQUESTED',env.PUBLISHED])
 })
 
 test('missing, duplicate, unrecognized or potentially partial feedback is never a clean review', async () => {
@@ -174,4 +175,18 @@ test('the foreground watcher ignores advisory churn and exits on an owner reply 
   const bounded = watch(...Array(10).fill(first))
   assert.equal(bounded.status,0,bounded.stderr)
   assert.match(bounded.stderr,/Watch ended/)
+})
+
+test('only the complete SQLite warning on stderr is left out, once', () => {
+  const line = '(node:12) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n'
+  const known = line+'(Use `node --trace-warnings ...` to show where the warning was created)\n', text = '#10153 hold\n'
+  assert.equal(heard(known+text),text)
+  assert.equal(heard(text+known),text)
+  for (const other of [line,known.replace('created)','created) PRIVATE'),known.replace('...','x'),known.replace('SQLite','Type Stripping'),
+    '(node:12) DeprecationWarning: old\n','\n',' ']) assert.equal(heard(other+text),other+text)
+  assert.equal(heard(known+known+text),known+text)
+  assert.equal(answer(1,known+text).said,known+text)
+  const both = answer(1,text,known)
+  assert.deepEqual([both.said,both.text],[text,known+text])
+  assert.throws(() => answer(0,'half',known),error => error.message.includes(known+'half'))
 })
