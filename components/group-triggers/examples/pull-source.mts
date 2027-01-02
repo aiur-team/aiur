@@ -1,0 +1,219 @@
+// Print what is due on the open V1 pull requests, and for which role. One pass, GET requests only.
+// It saves, sends and wakes nothing, and it runs no code from a pull request. A person or a host decides when to run it.
+import { createRequire } from 'node:module'
+import type { Assignment } from '../../work-claims/examples/desk.mts'
+import { gh, hosted, type Read } from '../../work-claims/examples/observed.mts'
+
+const { classify } = createRequire(import.meta.url)('../../../scripts/review-pr.mjs')
+const repo = 'aiur-team/aiur', repoId = '1241902373', root = 'repos/' + repo + '/', appId = 15368
+const pageSize = 100, maxPages = 10
+
+/** GitHub accounts are shared, so a role is known and the person is not. */
+export type Due = { what: 'decide' | 'repair' | 'look at the check' | 'confirm candidate' | 'read again' | 'first review', role: 'owner' | 'writer' | 'lead' | 'reader' }
+/** What GitHub reports for V1 verification on this head. Only `failed` was compared with its run and job. */
+export type Check = 'success reported' | 'failure reported' | 'failed' | 'pending' | 'missing' | 'unclear'
+/** What was read for one internal pull request. */
+export type Facts = {
+  draft: boolean, check: Check
+  /** Links to what was posted for this head. Nobody has confirmed what it says. */
+  candidates: string[]
+  /** Reviews and inline comments that were written for another head. Nothing here settles them. */
+  earlier: number
+  /** Comments that do not name this head. */
+  otherComments: number
+}
+/** `unknown` gives the reason why nothing can be said. `compared` is false if the pass ended before its second look. */
+export type Pull = { number: number, head: string | null } & (
+  | { due: Due[], facts?: Facts, compared: boolean }
+  | { unknown: string })
+/** `complete` is false if anything is unknown. `reads` counts every request that was sent, also a refused one. */
+export type Pass = { complete: boolean, reads: number, reason?: string, pulls: Pull[] }
+
+type Row = Record<string, unknown>
+/** The answer cannot be used. Only this pull request becomes unknown. */
+class Unreadable extends Error {}
+function need(condition: unknown, reason: string): asserts condition {
+  if (!condition) throw new Unreadable(reason)
+}
+
+const record = (value: unknown): value is Row => !!value && typeof value === 'object' && !Array.isArray(value)
+const at = (value: unknown, ...keys: string[]) => keys.reduce<unknown>((part, key) => record(part) ? part[key] : undefined, value)
+const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0
+const sha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
+
+/** Count each request and stop at the first refusal or at the limit. Afterwards nothing is sent, also not by a caller that hides the error. */
+function counted(read: Read, limit: number) {
+  const state: { reads: number, ended?: string } = { reads: 0 }
+  const get: Read = async path => {
+    if (!state.ended && state.reads >= limit) state.ended = 'the limit of ' + limit + ' reads was reached'
+    if (state.ended) throw Error(state.ended)
+    state.reads++
+    try { return await read(path) } catch {
+      // A provider error can quote private content.
+      state.ended = 'GitHub refused a read'
+      throw Error(state.ended)
+    }
+  }
+  return { state, get }
+}
+
+/** Follow every full page. A repeated row means that the list moved while it was read. */
+async function all(get: Read, path: string): Promise<Row[]> {
+  const rows: Row[] = [], seen = new Set<unknown>()
+  for (let page = 1; page <= maxPages; page++) {
+    const found = await get(root + path + (path.includes('?') ? '&' : '?') + 'per_page=' + pageSize + '&page=' + page)
+    need(Array.isArray(found) && found.length <= pageSize && found.every(record), 'a list is not readable')
+    for (const row of found) {
+      const id = row.id ?? row.number
+      need(positive(id) && !seen.has(id), 'a list is not readable')
+      seen.add(id)
+      rows.push(row)
+    }
+    if (found.length < pageSize) return rows
+  }
+  throw new Unreadable('a list is too long')
+}
+
+const openPulls = (get: Read) => all(get, 'pulls?state=open&base=v1&sort=created&direction=asc')
+/** Everything in the list that can change what is due. Checks are missing, because they do not change `updated_at`. */
+const stamp = (pull: Row) => JSON.stringify([at(pull, 'head', 'sha'), at(pull, 'base', 'sha'), pull.draft, pull.updated_at])
+
+/** Posted words for this head, and the number for another one. Only the commit counts, never what the words say. */
+async function readings(get: Read, number: number, head: string) {
+  const reviews = (await all(get, 'pulls/' + number + '/reviews')).filter(({ state }) => state !== 'PENDING')
+  const comments = await all(get, 'issues/' + number + '/comments'), inline = await all(get, 'pulls/' + number + '/comments')
+  const names = new RegExp('(?<![a-f0-9])' + head + '(?![a-f0-9])', 'i')
+  // A reply to an inline comment creates an empty review on the newest head. Its inline comment has the real one.
+  const carriers = new Set(inline.map(row => row.pull_request_review_id))
+  const posted = [
+    ...reviews.filter(({ id, body }) => String(body ?? '').trim() || !carriers.has(id)).map(({ id, commit_id }) => ({ link: '#pullrequestreview-' + id, commit: commit_id })),
+    // GitHub carries an inline comment to a later head in `commit_id`. The original one says where it was written.
+    ...inline.map(({ id, original_commit_id }) => ({ link: '#discussion_r' + id, commit: original_commit_id })),
+  ]
+  // GitHub can lose the commit of an old review after a force push.
+  need(posted.every(({ commit }) => commit === null || sha(commit)), 'a review names no commit')
+  need(comments.every(({ body }) => typeof body === 'string' || body === null), 'a comment is not readable')
+  const here = comments.filter(({ body }) => names.test(String(body)))
+  const current = posted.filter(({ commit }) => commit === head)
+  const links = [...current.map(({ link }) => link), ...here.map(({ id }) => '#issuecomment-' + id)]
+  return {
+    candidates: links.map(link => 'https://github.com/' + repo + '/pull/' + number + link),
+    earlier: posted.length - current.length, otherComments: comments.length - here.length,
+  }
+}
+
+/** Read what GitHub reports for this head. It costs one request and proves no result. */
+async function reported(get: Read, head: string): Promise<Check> {
+  const answer = await get(root + 'commits/' + head + '/check-runs?check_name=V1%20verification&filter=latest&per_page=100')
+  const runs = at(answer, 'check_runs')
+  if (!Array.isArray(runs) || at(answer, 'total_count') !== runs.length) return 'unclear'
+  if (!runs.length) return 'missing'
+  if (!runs.every(run => at(run, 'app', 'id') === appId && at(run, 'name') === 'V1 verification' && at(run, 'head_sha') === head)) return 'unclear'
+  if (runs.some(run => at(run, 'status') !== 'completed')) return 'pending'
+  const results = runs.map(run => at(run, 'conclusion'))
+  if (results.every(result => result === 'success')) return 'success reported'
+  return results.includes('failure') ? 'failure reported' : 'unclear'
+}
+
+/** A repair needs the full reading of Work Claims, which compares the run, its job and the check for this pull request. */
+async function confirmed(get: Read, pull: Row, number: number, head: string): Promise<Check> {
+  // `hosted` uses only these two fields of an assignment.
+  const assignment = { base: at(pull, 'base', 'sha'), repoId } as Assignment
+  const found = await hosted({ assignment, branch: String(at(pull, 'head', 'ref')), pr: number }, get)
+  if (found.kind !== 'hosted' || found.head !== head) return 'unclear'
+  return found.verdict === 'failed' ? 'failed' : found.verdict === 'satisfied' ? 'success reported' : 'unclear'
+}
+
+function dueFor({ draft, check, candidates, earlier }: Facts): Due[] {
+  if (draft) return []
+  const due: Due[] = []
+  if (check === 'failed') due.push({ what: 'repair', role: 'writer' })
+  else if (check !== 'success reported') due.push({ what: 'look at the check', role: 'lead' })
+  if (candidates.length) due.push({ what: 'confirm candidate', role: 'lead' })
+  else due.push({ what: earlier ? 'read again' : 'first review', role: 'reader' })
+  return due
+}
+
+/** Work of a maintainer on a branch of this repository. Everything else belongs to the owner and gets no further read. */
+function internal(pull: Row) {
+  const { origin, internalAuthor, donate } = classify(pull, [])
+  return origin === 'internal' && internalAuthor === true && donate === false
+}
+
+async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
+  const head = at(pull, 'head', 'sha')
+  need(sha(head) && sha(at(pull, 'base', 'sha')) && typeof pull.draft === 'boolean' && typeof pull.updated_at === 'string', 'the pull request is not readable')
+  if (!internal(pull)) return { number, head, due: [{ what: 'decide', role: 'owner' }], compared: false }
+  const posted = await readings(get, number, head)
+  let check = await reported(get, head)
+  // A draft shows facts only, so a closer look at its check would change nothing.
+  if (check === 'failure reported' && !pull.draft) check = await confirmed(get, pull, number, head)
+  const facts = { draft: pull.draft, check, ...posted }
+  return { number, head, due: dueFor(facts), facts, compared: false }
+}
+
+/**
+ * Read all open pull requests of V1 once and say what is due for each.
+ * @param read - One GET of the GitHub REST API. It must reject when there is no complete answer. Nothing is tried again.
+ * @param limit - How many requests this pass may send.
+ * @returns One line for each pull request. What cannot be read completely, or changed meanwhile, is unknown.
+ */
+export async function pullPass(read: Read, limit = 500): Promise<Pass> {
+  const { state, get } = counted(read, limit)
+  const why = (error: unknown) => state.ended ?? (error instanceof Unreadable ? error.message : 'the answer is not readable')
+  const end = (pulls: Pull[], reason?: string): Pass => ({
+    complete: !reason && pulls.every(pull => !('unknown' in pull)), reads: state.reads, ...(reason && { reason }), pulls })
+  let first: Row[]
+  try { first = await openPulls(get) } catch (error) { return end([], 'The list of pull requests is unknown, ' + why(error) + '.') }
+
+  const pulls: Pull[] = []
+  for (const row of first) {
+    const number = Number(row.number), head = at(row, 'head', 'sha')
+    const unknown = (reason: string): Pull => ({ number, head: sha(head) ? head : null, unknown: reason })
+    try {
+      const pull = await inspect(get, row, number)
+      // `hosted` turns a refused read into an unclear check. The pass has ended all the same.
+      pulls.push(state.ended && 'facts' in pull ? unknown(state.ended) : pull)
+    } catch (error) { pulls.push(unknown(why(error))) }
+  }
+
+  let last: Map<number, Row>
+  try { last = new Map((await openPulls(get)).map(row => [Number(row.number), row])) }
+  catch (error) { return end(pulls, 'The pull requests were not compared a second time, ' + why(error) + '.') }
+  const same = new Set(first.filter(row => last.has(Number(row.number)) && stamp(row) === stamp(last.get(Number(row.number))!)).map(row => Number(row.number)))
+  const known = new Set(first.map(row => Number(row.number)))
+  return end([
+    ...pulls.map((pull): Pull => 'unknown' in pull ? pull : same.has(pull.number) ? { ...pull, compared: true }
+      : { number: pull.number, head: pull.head, unknown: 'it changed during the read' }),
+    ...[...last].filter(([number]) => !known.has(number)).map(([number, row]): Pull => {
+      const head = at(row, 'head', 'sha')
+      return { number, head: sha(head) ? head : null, unknown: 'it was opened during the read' }
+    }),
+  ])
+}
+
+/** Print the pass for a person, without a word from a pull request. */
+export function report({ complete, reads, reason, pulls }: Pass) {
+  const lines = pulls.flatMap(pull => {
+    const name = '#' + pull.number + ' ' + (pull.head ?? 'no head')
+    if ('unknown' in pull) return [name + ' · UNKNOWN for the lead: ' + pull.unknown]
+    const { due, facts } = pull, late = pull.compared ? '' : ' · not compared a second time'
+    const what = due.map(row => row.what + ' (' + row.role + ')').join(', ') || 'draft, facts only'
+    if (!facts) return [name + ' · ' + what + late]
+    const { check, candidates, earlier, otherComments } = facts
+    return [name + ' · ' + what + ' · check ' + check + ' · earlier heads ' + earlier + ' · other comments ' + otherComments + late,
+      ...candidates.map(link => '  candidate, unconfirmed: ' + link)]
+  })
+  return [...lines, ...(reason ? [reason] : []), (complete ? 'Complete' : 'PARTIAL') + ' · pull requests ' + pulls.length + ' · reads ' + reads].join('\n')
+}
+
+if (import.meta.main) {
+  if (process.argv.length > 2) {
+    console.error('Use it without arguments.')
+    process.exitCode = 2
+  } else {
+    const result = await pullPass(gh)
+    console.log(report(result))
+    if (!result.complete) process.exitCode = 2
+  }
+}

@@ -1,0 +1,311 @@
+// Saved GitHub answers only. No case reads the network or runs code from a pull request.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { pullPass, report, type Pull } from './pull-source.mts'
+
+const repo = { id: 1241902373, full_name: 'aiur-team/aiur', fork: false }
+const root = 'repos/aiur-team/aiur/', page = (path: string, n = 1) => root + path + (path.includes('?') ? '&' : '?') + 'per_page=100&page=' + n
+const openList = 'pulls?state=open&base=v1&sort=created&direction=asc'
+const head = 'd'.repeat(40), older = 'e'.repeat(40), base = 'a'.repeat(40)
+const user = { id: 257914776, type: 'User' }, link = 'https://github.com/aiur-team/aiur/pull/7#'
+const candidate = { what: 'confirm candidate', role: 'lead' }, lookAtCheck = { what: 'look at the check', role: 'lead' }
+const firstReview = { what: 'first review', role: 'reader' }, readAgain = { what: 'read again', role: 'reader' }
+
+const pull = (number = 7, change: object = {}) => ({
+  number, state: 'open', draft: false, title: 'Edit', body: null, labels: [], auto_merge: null, updated_at: '2027-01-02T00:00:00Z',
+  user, base: { ref: 'v1', sha: base, repo }, head: { ref: 'aiur/' + number + '-edit', sha: head, repo }, ...change,
+})
+type Row = ReturnType<typeof pull>
+const review = (id: number, commit_id: string | null, change: object = {}) => ({ id, state: 'COMMENTED', commit_id, user, body: 'No blocking finding. Approved.', ...change })
+const run = (conclusion: string | null, change: object = {}) =>
+  ({ id: 3, name: 'V1 verification', head_sha: head, status: conclusion ? 'completed' : 'in_progress', conclusion, app: { id: 15368 }, ...change })
+const checkPath = root + 'commits/' + head + '/check-runs?check_name=V1%20verification&filter=latest&per_page=100'
+const checks = (...check_runs: object[]) => ({ total_count: check_runs.length, check_runs })
+
+type Posted = { reviews?: object[], comments?: object[], inline?: object[], check?: unknown }
+/** What GitHub would answer. `log` holds each path that was asked. A second list can differ from the first. */
+function github(rows: Row[], posted: Posted = {}, later: Row[] = rows) {
+  const answers = new Map<string, unknown>()
+  for (const { number } of rows) {
+    answers.set(page('pulls/' + number + '/reviews'), posted.reviews ?? [])
+    answers.set(page('issues/' + number + '/comments'), posted.comments ?? [])
+    answers.set(page('pulls/' + number + '/comments'), posted.inline ?? [])
+  }
+  answers.set(checkPath, posted.check ?? checks(run('success')))
+  const log: string[] = []
+  const read = async (path: string) => {
+    log.push(path)
+    if (path === page(openList)) return structuredClone(log.filter(other => other === path).length > 1 ? later : rows)
+    assert.ok(answers.has(path), 'unexpected read ' + path)
+    const answer = answers.get(path)
+    if (answer instanceof Error) throw answer
+    return structuredClone(answer)
+  }
+  return { read, answers, log }
+}
+async function one(posted: Posted, change: object = {}) {
+  const source = github([pull(7, change)], posted), result = await pullPass(source.read)
+  assert.equal(result.reads, source.log.length)
+  return { result, pull: result.pulls[0], ...source }
+}
+const dueOf = (row: Pull) => 'due' in row ? row.due : assert.fail(row.unknown)
+const factsOf = (row: Pull) => 'facts' in row && row.facts ? row.facts : assert.fail('no facts')
+const reasonOf = (row: Pull) => 'unknown' in row ? row.unknown : assert.fail('it is not unknown')
+
+test('a plain review on the current head is a candidate for the lead, never a finished review', async () => {
+  for (const state of ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']) {
+    const { result, pull } = await one({ reviews: [review(1, head, { state })] })
+    assert.equal(result.complete, true)
+    assert.equal(result.reads, 6)
+    assert.deepEqual(dueOf(pull), [candidate])
+    assert.deepEqual(factsOf(pull).candidates, [link + 'pullrequestreview-1'])
+    assert.doesNotMatch(JSON.stringify(result) + report(result), /blocking|approved|passed|finished/i)
+  }
+})
+
+test('without a word for this head a reader is due, and an unfinished review of this login changes nothing', async () => {
+  assert.deepEqual(dueOf((await one({})).pull), [firstReview])
+  assert.deepEqual(dueOf((await one({ reviews: [review(1, head, { state: 'PENDING' })] })).pull), [firstReview])
+})
+
+test('a review of an older head asks for a new reading and stays visible next to a newer one', async () => {
+  const old = await one({ reviews: [review(1, older), review(2, null)] })
+  assert.deepEqual(dueOf(old.pull), [readAgain])
+  assert.deepEqual([factsOf(old.pull).candidates, factsOf(old.pull).earlier], [[], 2])
+  const both = await one({ reviews: [review(1, older), review(3, head)] })
+  assert.deepEqual(dueOf(both.pull), [candidate])
+  assert.deepEqual([factsOf(both.pull).candidates, factsOf(both.pull).earlier], [[link + 'pullrequestreview-3'], 1])
+  assert.match(report(both.result), /earlier heads 1/)
+})
+
+test('an inline comment belongs to the head where it was written, also after GitHub carried it along', async () => {
+  const note = { id: 5, pull_request_review_id: 9, commit_id: head, original_commit_id: older, body: 'Fix this.' }
+  const carried = await one({ inline: [note] })
+  assert.deepEqual(dueOf(carried.pull), [readAgain])
+  assert.deepEqual([factsOf(carried.pull).candidates, factsOf(carried.pull).earlier], [[], 1])
+  // The writer replied to it on the new head. GitHub shows that as an empty review of the new head.
+  const reply = { ...note, id: 6, pull_request_review_id: 10 }
+  for (const body of ['', null, ' \n']) {
+    const answered = await one({ inline: [note, reply], reviews: [review(9, older, { body: '' }), review(10, head, { body })] })
+    assert.deepEqual(dueOf(answered.pull), [readAgain])
+    assert.equal(factsOf(answered.pull).earlier, 2)
+  }
+  const fresh = await one({ inline: [{ ...note, original_commit_id: head }], reviews: [review(9, head, { body: '' })] })
+  assert.deepEqual([dueOf(fresh.pull), factsOf(fresh.pull).candidates], [[candidate], [link + 'discussion_r5']])
+})
+
+test('a comment counts only if it names the full head, and the others stay visible as a number', async () => {
+  const comment = (id: number, body: string | null) => ({ id, body })
+  const named = await one({ comments: [comment(1, 'Read `' + head.toUpperCase() + '`.'), comment(2, 'Read ' + head.slice(0, 12)), comment(3, head + '0'), comment(4, null)] })
+  assert.deepEqual(dueOf(named.pull), [candidate])
+  assert.deepEqual([factsOf(named.pull).candidates, factsOf(named.pull).otherComments], [[link + 'issuecomment-1'], 3])
+  assert.deepEqual(dueOf((await one({ comments: [comment(2, 'Looks done at ' + older)] })).pull), [firstReview])
+})
+
+/** The full reading of Work Claims for a failed check, in the form that GitHub gives it. */
+function addRun({ answers }: ReturnType<typeof github>, row: Row, conclusion: string) {
+  const link = { number: row.number, base: row.base, head: row.head }, finished = { status: 'completed', conclusion, head_sha: head }
+  const ref = row.head.ref, set = (path: string, answer: unknown) => answers.set(root + path, answer)
+  const rules = [{ path: '.github/workflows', type: 'dir', sha: 'c'.repeat(40) }]
+  set('pulls/' + row.number, row)
+  set('git/ref/heads/' + ref, { ref: 'refs/heads/' + ref, object: { type: 'commit', sha: head } })
+  for (const commit of [base, head]) set('contents/.github?ref=' + commit, rules)
+  set('actions/workflows/460898544/runs?head_sha=' + head + '&per_page=100', { total_count: 1, workflow_runs: [{ ...finished, id: 1, run_number: 1, run_attempt: 1,
+    head_branch: ref, workflow_id: 460898544, path: '.github/workflows/v1.yml', event: 'pull_request', repository: repo, head_repository: repo,
+    actor: user, triggering_actor: user, check_suite_id: 2, pull_requests: [link] }] })
+  set('actions/runs/1/jobs?filter=all&per_page=100', { total_count: 1, jobs: [{ ...finished, id: 3, run_id: 1, run_attempt: 1, name: 'V1 verification',
+    head_branch: ref, check_run_url: 'https://api.github.com/repos/aiur-team/aiur/check-runs/3' }] })
+  set('commits/' + head + '/check-runs?check_name=V1%20verification&filter=all&per_page=100', checks({ ...run(conclusion), check_suite: { id: 2 }, pull_requests: [link] }))
+}
+
+test('only a failure that Work Claims confirms is a repair for the writer', async () => {
+  const row = pull(), posted = { check: checks(run('failure')), reviews: [review(1, head)] }
+  const failed = github([row], posted)
+  addRun(failed, row, 'failure')
+  const result = await pullPass(failed.read)
+  assert.deepEqual(dueOf(result.pulls[0]), [{ what: 'repair', role: 'writer' }, candidate])
+  assert.equal(factsOf(result.pulls[0]).check, 'failed')
+  assert.equal(result.complete, true)
+  assert.equal(result.reads, failed.log.length)
+  assert.ok(result.reads > 6)
+  // The same report, but the run cannot be matched to this pull request.
+  const foreign = github([row], posted)
+  addRun(foreign, pull(8), 'failure')
+  foreign.answers.set(root + 'pulls/7', pull(7, { head: { ref: 'aiur/other', sha: head, repo } }))
+  foreign.answers.set(root + 'git/ref/heads/aiur/other', { ref: 'refs/heads/aiur/other', object: { type: 'commit', sha: head } })
+  foreign.answers.set(root + 'git/ref/heads/aiur/7-edit', { ref: 'refs/heads/aiur/7-edit', object: { type: 'commit', sha: older } })
+  assert.deepEqual(dueOf((await pullPass(foreign.read)).pulls[0]), [lookAtCheck, candidate])
+  // It was repeated, and the newest attempt is green.
+  const repeated = github([row], posted)
+  addRun(repeated, row, 'success')
+  assert.deepEqual(dueOf((await pullPass(repeated.read)).pulls[0]), [candidate])
+})
+
+test('a missing, late, cancelled or foreign check is for the lead, and never a repair or silence', async () => {
+  const cases: [string, unknown][] = [
+    ['missing', checks()], ['pending', checks(run(null))], ['pending', checks(run('failure'), run(null))], ['unclear', checks(run('cancelled'))],
+    ['unclear', checks(run('success'), run('cancelled'))], ['unclear', checks(run('skipped'))], ['unclear', checks(run('success', { app: { id: 1 } }))],
+    ['unclear', checks(run('success', { head_sha: older }))], ['unclear', { total_count: 2, check_runs: [run('success')] }], ['unclear', {}],
+  ]
+  for (const [expected, check] of cases) {
+    const { pull, log } = await one({ check })
+    assert.equal(factsOf(pull).check, expected)
+    assert.deepEqual(dueOf(pull), [lookAtCheck, firstReview])
+    assert.equal(log.length, 6)
+  }
+})
+
+test('a check that ends without a change of the pull request is seen in the next pass', async () => {
+  const source = github([pull()], { check: checks(run(null)) })
+  assert.deepEqual(dueOf((await pullPass(source.read)).pulls[0]), [lookAtCheck, firstReview])
+  source.log.length = 0
+  source.answers.set(checkPath, checks(run('success')))
+  assert.deepEqual(dueOf((await pullPass(source.read)).pulls[0]), [firstReview])
+})
+
+test('a draft shows facts only, and its failed check costs no closer reading', async () => {
+  const { result, pull } = await one({ reviews: [review(1, head)], check: checks(run('failure')) }, { draft: true })
+  assert.deepEqual(dueOf(pull), [])
+  assert.deepEqual(factsOf(pull), { draft: true, check: 'failure reported', candidates: [link + 'pullrequestreview-1'], earlier: 0, otherComments: 0 })
+  assert.equal(result.reads, 6)
+  assert.match(report(result), /draft, facts only/)
+})
+
+test('outside, donated and unidentified work gives the owner a number and a head, without another read', async () => {
+  const changes = [
+    { head: { ref: 'fix', sha: head, repo: { id: 5, full_name: 'someone/aiur', fork: true } } }, { head: { ref: 'fix', sha: head, repo: null } },
+    { user: { id: 5, type: 'User' } }, { user: { id: 257914776, type: 'Bot' } }, { user: null },
+    { title: 'Docs: Donate follow-up SECRET' }, { labels: [{ name: 'donate:open' }] }, { head: { ref: 'donate/7', sha: head, repo } },
+  ]
+  for (const change of changes) for (const draft of [false, true]) {
+    const { result, log } = await one({}, { ...change, draft })
+    assert.deepEqual(result.pulls, [{ number: 7, head, due: [{ what: 'decide', role: 'owner' }], compared: true }])
+    assert.equal(log.length, 2)
+    assert.doesNotMatch(report(result), /SECRET|someone/)
+  }
+})
+
+test('a full page is followed, a repeated row or too many pages are unknown', async () => {
+  const many = (from: number, count: number) => Array.from({ length: count }, (_, i) => review(from + i, older))
+  const source = github([pull()], { reviews: many(1, 100) })
+  source.answers.set(page('pulls/7/reviews', 2), [review(500, head)])
+  const result = await pullPass(source.read)
+  assert.deepEqual(dueOf(result.pulls[0]), [candidate])
+  assert.equal(factsOf(result.pulls[0]).earlier, 100)
+  assert.equal(result.reads, 7)
+  source.log.length = 0
+  source.answers.set(page('pulls/7/reviews', 2), [review(100, older)])
+  const moved = await pullPass(source.read)
+  assert.equal(moved.complete, false)
+  assert.equal(reasonOf(moved.pulls[0]), 'a list is not readable')
+  for (let n = 1; n <= 10; n++) source.answers.set(page('pulls/7/reviews', n), many(n * 1000, 100))
+  source.log.length = 0
+  assert.equal(reasonOf((await pullPass(source.read)).pulls[0]), 'a list is too long')
+})
+
+test('an unusable answer makes only its own pull request unknown', async () => {
+  for (const broken of [null, {}, [null], [{ id: 0 }], [review(1, 'short')]]) {
+    const source = github([pull(7), pull(8)])
+    source.answers.set(page('pulls/7/reviews'), broken)
+    const result = await pullPass(source.read)
+    assert.equal(result.complete, false)
+    assert.ok(reasonOf(result.pulls[0]))
+    assert.deepEqual(dueOf(result.pulls[1]), [firstReview])
+    assert.match(report(result), /#7 d{40} · UNKNOWN for the lead[^]*PARTIAL/)
+  }
+  const { result } = await one({ comments: [{ id: 1, body: 5 }] })
+  assert.equal(reasonOf(result.pulls[0]), 'a comment is not readable')
+})
+
+test('a refused read ends the pass without a retry, and the rest is unknown', async () => {
+  const source = github([pull(7), pull(8), pull(9), pull(10, { labels: [{ name: 'donate:open' }] })])
+  source.answers.set(page('issues/8/comments'), Error('HTTP 403 private text'))
+  const result = await pullPass(source.read)
+  assert.equal(result.complete, false)
+  assert.equal(result.reads, 7)
+  assert.equal(source.log.length, 7)
+  assert.deepEqual(result.pulls.map(row => 'unknown' in row ? row.unknown : row.due), [[firstReview], 'GitHub refused a read', 'GitHub refused a read', [{ what: 'decide', role: 'owner' }]])
+  assert.match(report(result), /#7 .*not compared a second time/)
+  assert.doesNotMatch(report(result), /private|403/)
+})
+
+test('a refusal inside the closer reading of a failed check is no answer about the check', async () => {
+  const source = github([pull()], { check: checks(run('failure')) })
+  source.answers.set(root + 'pulls/7', Error('HTTP 429'))
+  const result = await pullPass(source.read)
+  assert.equal(reasonOf(result.pulls[0]), 'GitHub refused a read')
+  assert.equal(result.reads, 6)
+  assert.equal(source.log.length, 6)
+})
+
+test('the limit counts every request and sends none above it', async () => {
+  const source = github([pull(7), pull(8)])
+  const exact = await pullPass(source.read, 10)
+  assert.deepEqual([exact.complete, exact.reads], [true, 10])
+  source.log.length = 0
+  const short = await pullPass(source.read, 7)
+  assert.deepEqual([short.complete, short.reads, source.log.length], [false, 7, 7])
+  assert.deepEqual(dueOf(short.pulls[0]), [firstReview])
+  assert.match(reasonOf(short.pulls[1]), /limit of 7 reads/)
+})
+
+test('a pull request that changes, opens or closes during the read is unknown', async () => {
+  const changes = [{ head: { ref: 'aiur/7-edit', sha: older, repo } }, { updated_at: '2027-01-02T00:00:01Z' }, { draft: true }, { base: { ref: 'v1', sha: older, repo } }]
+  for (const later of [...changes.map(change => [pull(7, change), pull(8)]), [pull(8)]]) {
+    const result = await pullPass(github([pull(7), pull(8)], { reviews: [review(1, head)] }, later).read)
+    assert.equal(result.complete, false)
+    assert.equal(reasonOf(result.pulls[0]), 'it changed during the read')
+    assert.deepEqual(dueOf(result.pulls[1]), [candidate])
+  }
+  const opened = await pullPass(github([pull(7)], {}, [pull(7), pull(9)]).read)
+  assert.deepEqual(opened.pulls[1], { number: 9, head, unknown: 'it was opened during the read' })
+  assert.equal(opened.complete, false)
+})
+
+test('an unreadable list never looks like a list without work', async () => {
+  const empty = await pullPass(async () => [])
+  assert.deepEqual(empty, { complete: true, reads: 2, pulls: [] })
+  for (const answer of [null, [null], [pull(7), pull(7)]]) {
+    const result = await pullPass(async () => answer)
+    assert.deepEqual([result.complete, result.reads, result.pulls], [false, 1, []])
+    assert.match(report(result), /list of pull requests is unknown[^]*PARTIAL/)
+  }
+  const source = github([pull()], {}, [null] as unknown as Row[]), result = await pullPass(source.read)
+  assert.equal(result.complete, false)
+  assert.match(report(result), /not compared a second time/)
+  const broken = await pullPass(github([pull(7, { updated_at: undefined }), pull(8, { head: { ref: 'x', sha: 'bad', repo } })]).read)
+  assert.deepEqual(broken.pulls.map(reasonOf), ['the pull request is not readable', 'the pull request is not readable'])
+})
+
+test('the command sends GET requests only and exits with 2 for a partial result', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pull-source-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  // Only this stand-in for gh is on the path of the command. It refuses every other argument.
+  writeFileSync(join(dir, 'gh'), `#!${process.execPath}
+const answers = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(join(dir, 'answers.json'))}))
+const args = process.argv.slice(2), path = args[5]
+if (args.slice(0, 5).join(' ') !== 'api --hostname github.com --method GET' || args.length !== 6 || !(path in answers)) process.exit(1)
+console.log(JSON.stringify(answers[path]))
+`, { mode: 0o700 })
+  const command = join(import.meta.dirname, 'pull-source.mts')
+  const start = (...args: string[]) => spawnSync(process.execPath, [command, ...args], { env: { PATH: dir }, encoding: 'utf8', timeout: 30_000 })
+  const { answers } = github([pull()], { reviews: [review(1, head)] })
+  answers.set(page(openList), [pull()])
+  const save = () => writeFileSync(join(dir, 'answers.json'), JSON.stringify(Object.fromEntries(answers)))
+  save()
+  const done = start()
+  assert.equal(done.status, 0, done.stderr)
+  assert.equal(done.stdout, ['#7 ' + head + ' · confirm candidate (lead) · check success reported · earlier heads 0 · other comments 0',
+    '  candidate, unconfirmed: ' + link + 'pullrequestreview-1', 'Complete · pull requests 1 · reads 6', ''].join('\n'))
+  const extra = start('--post')
+  assert.deepEqual([extra.status, extra.stdout], [2, ''])
+  answers.delete(checkPath)
+  save()
+  const partial = start()
+  assert.equal(partial.status, 2)
+  assert.match(partial.stdout, /UNKNOWN for the lead: GitHub refused a read[^]*PARTIAL · pull requests 1 · reads 5/)
+})
