@@ -1,16 +1,16 @@
 # Aiur V1 engineering handoff
 
-Worker status updated January 2, 2027 at 01:06 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
+Worker status updated January 2, 2027 at 01:14 UTC · Earlier engineering snapshot January 1 at 16:09 UTC · Integration in progress
 
-## January 2, 2027 · 01:06 UTC · Planning revision .138
+## January 2, 2027 · 01:14 UTC · Planning revision .139
 
 **[Fifteen open issues traced to landed work](2027-01-02-landings.md)** · [What V1 still needs as an orchestrator](2027-01-01-orchestration.md) · [Next decisions for voice](VOICE.md)
 
 [January 1 evidence for all 11 stages](2027-01-01-factory-evidence.md) · [Shared Build Order and Build Queue](queue/README.md) · [Machine page](queue/queue.json) · [Agent coordination](https://github.com/aiur-team/aiur/issues/10447) · [OGM fallback](https://github.com/aiur-team/open-game-maker/issues/5086) · [Last detailed handoff](https://github.com/aiur-team/aiur/blob/64f14c732ac8720c474e6326daf54001b5bf558e/docs/product-review/V1-LEAD.md)
 
 - [V1 at 5d6d6717](https://github.com/aiur-team/aiur/tree/5d6d671774433ccf04d150a96ed6590022250427) passed 319 repository tests, 5,173 component tests, the installed checks for 67 packages and 84 reference models. [#10757](https://github.com/aiur-team/aiur/issues/10757#issuecomment-8293996275) stays open. The missing or repeated PR list cases across passes have an [existing owner](https://github.com/aiur-team/aiur/issues/10488#issuecomment-8294106393).
-- [#10806](https://github.com/aiur-team/aiur/pull/10806) remains a draft. The [#10613 writer stopped](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295278486). The independent reader is checking [picture recovery and repeated sends](https://github.com/aiur-team/aiur/issues/10613#issuecomment-8295335488). Preserve both open holds, including the earlier unresolved #10559. Time alone releases neither.
-- **[One queue](queue/README.md), 104 open issues, 20 open PRs and 16 targeting V1.** Every issue has a priority, role, complexity, feature and lane. A replay found one independent maintainer scope at rank 53, [#10153](https://github.com/aiur-team/aiur/issues/10153#issuecomment-8293871512), and zero outside file starts. The six paths are current. The planning page makes no assignment. Require a confirmed claim for edits. The outside trial stays stopped.
+- [#10806](https://github.com/aiur-team/aiur/pull/10806) remains a draft. The [#10613 writer stopped](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295278486). The independent reader is checking [picture recovery and repeated sends](https://github.com/aiur-team/aiur/issues/10613#issuecomment-8295335488). Protect this scope and unresolved #10559. Time alone releases neither.
+- **[One queue](queue/README.md), 104 open issues, 20 open PRs and 16 targeting V1.** Each issue has a priority, role, complexity, feature and lane. The [CI maintainer acknowledged the scope](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295435440) and [started #10153](https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295463031) at 01:12 UTC. All six paths stay reserved. Check the omitted-file control, then the complete local stage times and two independent readings. No hosted run is included. Zero new file starts are available. The next handoff review will update priorities and eligibility.
 
 - **Keep [seven contributor findings](2027-01-02-landings.md#seven-comparisons-the-next-worker-can-reuse).** The matching questions were removed from this revision. The reports and unresolved integration duties remain in the original order. Earlier guides describe their dated snapshots. Check the live issue and the current work desk before acting.
 

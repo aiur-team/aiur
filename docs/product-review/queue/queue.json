@@ -1,9 +1,9 @@
 {
   "queue": "aiur/v1",
   "project": "aiur",
-  "revision": "2027-01-02.138",
+  "revision": "2027-01-02.139",
   "base": "5d6d671774433ccf04d150a96ed6590022250427",
-  "taken": "2027-01-02 01:06:21 UTC",
+  "taken": "2027-01-02 01:14:57 UTC",
   "mode": "planning",
   "availability": {
     "status": "shared_pickup_pending",
@@ -172,6 +172,7 @@
     "10295",
     "10238",
     "10296",
+    "10153",
     "10544",
     "10559",
     "10634",
@@ -1393,12 +1394,14 @@
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8293871512",
         "https://github.com/aiur-team/aiur/issues/10153#issuecomment-8294781410"
       ],
-      "question": "Can the maintainer compare both halves to the files on disk independently, preserve every check and measure each group against the 370-second target?",
+      "question": "Can the two readers show every stage ran once, including a failing omission control, with the 370-second target and 480-second limit measured separately?",
       "offered": true,
       "title": "CI · fit complete V1 verification into the hosted time limit",
       "scope": "V1 verification",
-      "outcome": "Use the six-file brief for 5d6d6717. Both local halves together covered 418 files. The actual jobs still need the independent omission test and both readings. Keep the earlier draft, all checks and eight-minute limit. No hosted action. #10790 still waits on #10779.",
-      "holds": [],
+      "outcome": "The CI maintainer confirmed the six-file task on 5d6d6717. Check omission against the file inventory, then measure the complete local groups. Keep the draft, eight-minute limit and both readings. No push or hosted action. #10790 still waits on #10779.",
+      "holds": [
+        "active · CI maintainer"
+      ],
       "files": [
         ".github/workflows/v1.yml",
         "TESTING.md",
@@ -1905,13 +1908,17 @@
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8294475584",
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295197583",
         "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295254688",
-        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295278486"
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295278486",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295416876",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295435440",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295449489",
+        "https://github.com/aiur-team/aiur/issues/10447#issuecomment-8295463031"
       ],
-      "question": "For which return is there still no named reader, acknowledgment or next check?",
+      "question": "After the lead changes, which open request still has no named successor, exact acceptance or time to check again?",
       "offered": true,
       "title": "Aiur V1 · Agent coordination and handoffs",
       "scope": "Handoffs",
-      "outcome": "Track the next decision through a change of lead. Keep the exact reader’s answer, even when it lives in a conversation like #10489. Preserve original writers. Distinguish returns, reviewed drafts, landings and verified outcomes. Check the live issue before action.",
+      "outcome": "Use one order and preserve current assignments. Record a return, review, verified landing and operational result separately. Request names the responder. The project lead owns follow-up until a reader accepts. Keep the next check across account changes.",
       "holds": [
         "Awaiting exact return files",
         "active · Codex"
@@ -2959,6 +2966,21 @@
         "components/documentation-site/test/public-site.spec.ts"
       ],
       "packetDigest": "edd9816c78f6937ed32f1aeaced3330be0ec45e52be91b39d8567e929e86f5bb"
+    },
+    {
+      "issue": 10153,
+      "op": "06b112264e28264a28702054448a6f9d00ce24edf3d2e6ba67b947933579592f",
+      "generation": "2",
+      "expiresAtMs": 1798859344800,
+      "files": [
+        ".github/workflows/v1.yml",
+        "TESTING.md",
+        "checks/ci-groups.test.mjs",
+        "checks/outside-work.test.mjs",
+        "scripts/ci/groups.mts",
+        "scripts/ci/run.mts"
+      ],
+      "packetDigest": "02503ae204a48568e4aba72dc62f7f827a03210d29640ae7b0caadfa1334b54b"
     }
   ]
 }
