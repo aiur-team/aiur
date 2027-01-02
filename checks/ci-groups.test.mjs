@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { execFile, spawnSync } from 'node:child_process'
-import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { promisify } from 'node:util'
 import { covers, divide, onDisk, receipt, share } from '../scripts/ci/groups.mts'
@@ -117,4 +117,43 @@ test('only results of the same attempt count, so an older success never covers a
   // After Re-run failed jobs the selection is older, also for a part and for a focused run.
   for (const name of names) assert.throws(() => share(again, name, full, { select: old.select }), message)
   assert.throws(() => share(again, 'verify', focused, good(focused)), message)
+})
+
+test('the command itself compares the parts with the disk, checks the jobs before it and then does its own part', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'aiur-job-')), proof = join(dir, 'receipt'), less = join(dir, 'less')
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const git = (args, env = {}) => execFileSync('git', args, { encoding: 'utf8', env: { ...process.env, ...env } }).trim(), own = git(['rev-parse', '--absolute-git-dir'])
+  // Without a usable base this is a full run. Nothing prepares the Rust cache, so part A stops right at its first check.
+  const run = (group, jobs, repository = own) => {
+    rmSync(proof, { force: true })
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/ci/run.mts', '--group', group, '--base', '0'.repeat(40)], { encoding: 'utf8', maxBuffer: 2 ** 24, timeout: 60_000, env: {
+      PATH: process.env.PATH, HOME: dir, AIUR_TYPESCRIPT: process.env.AIUR_TYPESCRIPT, GIT_DIR: repository, AIUR_CI_JOBS: JSON.stringify(jobs), AIUR_CI_RUN: '7/1', AIUR_CI_RECEIPT: proof } })
+    const stages = [...stdout.matchAll(/^ci-stage (.*"started".*)$/gm)].map(([, line]) => JSON.parse(line).stage).filter(stage => !['verification', 'selection'].includes(stage))
+    return { status, stages, error: /^Error: (.*)$/m.exec(stderr)?.[1], receipt: existsSync(proof) && readFileSync(proof, 'utf8').split('\n')[0].slice('receipt='.length) }
+  }
+  const { receipt: selected, ...first } = run('select', {}), as = name => selected.replace(':select:', ':' + name + ':')
+  assert.deepEqual(first, { status: 0, stages: [], error: undefined })
+  assert(selected.startsWith('7/1:' + git(['rev-parse', 'HEAD']) + ':select:full:'), selected)
+  const jobs = Object.fromEntries(before.map(name => [name, { result: 'success', outputs: { receipt: as(name) } }]))
+  const { error, ...part } = run('part_a', { select: jobs.select })
+  assert.deepEqual(part, { status: 1, stages: ['wire'], receipt: false })
+  assert.match(error, /^Missing Rust wire evidence/)
+  assert.deepEqual(run('verify', jobs), { status: 0, stages: [], error: undefined, receipt: as('verify') })
+  assert.deepEqual(run('verify', { ...jobs, part_b: { ...jobs.part_b, result: 'failure' } }), { status: 1, stages: [], error: 'part_b did not pass: failure. Use Re-run all jobs.', receipt: false })
+  // A revision without one of the checks on disk, in a repository of its own that borrows the objects. Nothing changes here.
+  git(['init', '--quiet', '--bare', less])
+  writeFileSync(join(less, 'objects/info/alternates'), resolve(git(['rev-parse', '--git-path', 'objects'])) + '\n')
+  const there = { GIT_DIR: less, GIT_WORK_TREE: '.', GIT_INDEX_FILE: join(dir, 'index'), GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x' }
+  git(['read-tree', git(['rev-parse', 'HEAD^{tree}'])], there)
+  git(['update-index', '--force-remove', 'checks/order.test.mjs'], there)
+  git(['update-ref', 'HEAD', git(['commit-tree', git(['write-tree'], there), '-m', 'x'], there)], there)
+  for (const [group, needs] of [['select', {}], ['verify', jobs]])
+    assert.deepEqual(run(group, needs, less), { status: 1, stages: [], error: 'Not exactly once in a full run, checks: checks/order.test.mjs', receipt: false })
+})
+
+// Compares the text, because running every stage here would take minutes. Update it with a deliberate change of these calls.
+test('the command runs every stage of its part, each with its whole list', () => {
+  const runner = readFileSync('scripts/ci/run.mts', 'utf8')
+  for (const call of ['\n  for (const [stage, task] of stages(selection)) await timed(stage, task)\n', "'--checks', ...checks)", "'checks/verify-models.mjs', ...models)",
+    "'scripts/packages/check.mts', ...(full ? ['--all'] : packages))", "'--require-managers', ...(full && !group ? [] : ['--selected', ...tests])))"]) assert(runner.includes(call), call)
 })
