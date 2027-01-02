@@ -4,8 +4,9 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { takeCase, type Assignment } from '../../attention-inbox/src/assignment.ts'
-import type { CaseLink } from '../../attention-inbox/src/inbox.ts'
+import type { CaseLink, CasePage } from '../../attention-inbox/src/inbox.ts'
 import type { recoverAttempt } from '../../group-runner/src/recovery.ts'
+import type { reviewRound } from '../../group-workflow/round.ts'
 import { readReceipt, type ReceiptSnapshot } from '../../message-delivery/receipts.ts'
 import { request, type Project } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
@@ -14,6 +15,8 @@ import type { FollowUp } from '../../request/request-service/waits.ts'
 const fields = ['project', 'ticket', 'generation', 'claim', 'pull', 'base', 'head', 'audience', 'reader', 'grant'] as const
 /** One verified return. `generation` is the one of the ticket, `claim` the one of its claim, and `grant` lets `reader` read this head. */
 export type CheckedReturn = Readonly<Record<typeof fields[number], string>>
+/** Why Workflow gives no round. Its own fixed words, never free text. */
+type Refusal = Exclude<ReturnType<typeof reviewRound>, { status: 'ready' }>['reason']
 /** Facts of other owners about one opening. Leave out what nobody proved. They are only shown, and a result ends the check. */
 export type Evidence = {
   /** The saved invitation. Its `messageId` is the opening receipt. */
@@ -22,6 +25,8 @@ export type Evidence = {
   attempt?: { key: string, found: Awaited<ReturnType<typeof recoverAttempt>> }
   /** The opening receipt whose review result is saved. */
   result?: string
+  /** Workflow cannot take the review of this opening now. That is no result, and the lead has to resolve it. */
+  refused?: { opening: string, reason: Refusal }
 }
 /** Everything from one moment. `current` is a fresh reading by the owners of the pull request, ticket, claim and grant, never the return itself. */
 export type HandoffView = {
@@ -40,7 +45,7 @@ export type HandoffHost = { transact<T>(project: string, run: (view: HandoffView
 /**
  * One step that is owed by `owner` for the newest opening. After a refusal a person must decide on `another reader`, and nobody is asked instead. `overdue` follows the clock only, so it is also true if no reminder can reach the reader.
  */
-type Next = { check: 'answer' | 'result' | 'another reader', overdue: boolean }
+type Next = { check: 'answer' | 'result' | 'another reader', overdue: boolean } | { check: 'refusal', overdue: boolean, refused: Refusal }
 /** `reassign` means that the saved owner lost the right. An operator moves the case, and after an answer the Inbox cannot. */
 export type Handoff = {
   status: 'opened' | 'recovered' | 'completed', request_id: string, revision: number, opening: string
@@ -82,13 +87,14 @@ function stale(checked: CheckedReturn, { current }: HandoffView) {
 }
 
 /** An unknown time is no permission. */
-const granted = ({ nowMs, grantUntilMs }: HandoffView) => time(grantUntilMs) && nowMs < grantUntilMs
+const granted = ({ nowMs, grantUntilMs }: Pick<HandoffView, 'nowMs' | 'grantUntilMs'>) => time(grantUntilMs) && nowMs < grantUntilMs
 
-const authority = ({ project, requests, actor, nowMs }: HandoffView) => ({ project,
+type Requests = Pick<HandoffView, 'project' | 'requests' | 'actor' | 'nowMs'>
+const authority = ({ project, requests, actor, nowMs }: Requests) => ({ project,
   transact: <T,>(_: string, run: (requests: Project, actor: string, now: number, signer: { kind: 'user', id: string }) => T) => run(requests, actor, nowMs, { kind: 'user', id: actor }) })
 
 /** The newest revision, or undefined if there is none. */
-function newest(view: HandoffView, id: string) {
+function newest(view: Requests, id: string) {
   const rows = view.requests.history.get(id)
   if (!rows?.length) return
   const question = request.read(authority(view), id)
@@ -148,12 +154,122 @@ export function openHandoff(host: HandoffHost, checked: CheckedReturn, dueMs: nu
       if (typeof taken === 'string') refuse('owner: ' + taken)
       if (status === 'recovered') status = 'completed'
     }
-    const { handler: owner } = owned()!, facts = show(view.evidence(opening), opening, back.reader)
-    const answer = command ? { choice: command.choice, inTime: 'unknown' } as const : null
-    const check = !command ? 'answer' : command.choice !== 'accept' ? 'another reader' : facts.result ? null : 'result'
-    return { status, request_id: id, revision, opening, reader: back.reader, owner, reassign: view.mayLead(owner) !== true, dueMs: due, grant, ...facts, answer,
-      next: check && { check, overdue: nowMs >= due } }
+    const { handler: owner } = owned()!
+    return { status, request_id: id, revision, opening, reader: back.reader, owner, reassign: view.mayLead(owner) !== true, dueMs: due, grant,
+      ...owed(view, found!, due) }
   })
+}
+
+/** What is known and still owed for one opening. The single handoff and the list both use it, so they never disagree. */
+function owed(view: Pick<HandoffView, 'evidence' | 'nowMs'>, { question, opening }: NonNullable<ReturnType<typeof newest>>, due: number | null) {
+  const { command, responder } = question, evidence = view.evidence(opening)
+  const facts = show(evidence, opening, responder.user)
+  const answer = command ? { choice: command.choice, inTime: 'unknown' } as const : null
+  const overdue = due !== null && view.nowMs >= due
+  const refused = evidence.refused?.opening === opening ? evidence.refused.reason : undefined
+  let next: Next | null = { check: 'result', overdue }
+  if (!command) next = { check: 'answer', overdue }
+  else if (command.choice !== 'accept') next = { check: 'another reader', overdue }
+  else if (facts.result) next = null
+  else if (refused) next = { check: 'refusal', overdue, refused }
+  return { ...facts, answer, next }
+}
+
+/** Present facts of several returns, all from one moment. */
+export type OwedView = Omit<HandoffView, 'current' | 'grantUntilMs'> & {
+  /** A fresh reading of each return by its owners, as in `HandoffView`. */
+  returns: readonly { current: CheckedReturn, grantUntilMs: number }[]
+  /** Only if the owners vouch that no current return of this project is missing. False if the list was cut. */
+  complete: boolean
+}
+type OwedReview = { ticket: string, pull: string, head: string, grant: Handoff['grant'] } & (
+  /** `unknown` lacks a saved due time or owner. */
+  | { state: 'pending' | 'unknown', link: CaseLink, owner: string | null, reassign: boolean, dueMs: number | null, next: Next }
+  /** No saved invitation is for these facts, or they contradict each other. So nothing can be linked. */
+  | { state: 'superseded' | 'not opened' | 'contradictory' })
+export type OwedReviews = {
+  items: OwedReview[]
+  /** The same rows for `inbox`, without the reasons. `forbidden` if `actor` has no right here. */
+  page: CasePage | 'forbidden' | 'unavailable'
+  /** Nobody records a head that came and went without an invitation. This also holds for an empty page. */
+  unseenPushes: 'unknown'
+}
+
+/** Each return once, by the name of its Request. Two different readings of one return stay together. */
+function grouped(returns: OwedView['returns']) {
+  const groups = new Map<string, OwedView['returns'][number][]>()
+  for (const one of returns) {
+    const { id } = work(one.current), same = groups.get(id) ?? []
+    if (!same.some(other => isDeepStrictEqual(other, one))) groups.set(id, [...same, one])
+  }
+  return groups
+}
+
+/**
+ * Read what `actor` has to do for these returns. It opens, answers, moves and sends nothing. Call it under the lock of the view.
+ * - The reader sees an own answer or result that is due, while the grant is current.
+ * - The owner sees every open step. Other leads see it only if no owner is saved or the owner lost the right.
+ * - Every lead sees a return that has no invitation for its present facts. It has no link, so it makes the page incomplete.
+ *
+ * `inbox` takes one page for each source, so the host joins this one with the page of the ordinary waits.
+ * `readRequestSource` in `request-source.mts` builds its page alone and does not show these rows yet.
+ */
+export function owedReviews(view: OwedView): OwedReviews {
+  const { project, actor, nowMs, requests, followUps, routes } = view
+  const items: OwedReview[] = [], rows: CasePage['items'][number][] = [], groups = grouped(view.returns)
+  const answerOf = (page: OwedReviews['page']): OwedReviews => ({ items, page, unseenPushes: 'unknown' })
+  const lead = view.mayLead(actor) === true
+  // Without a clock nobody knows if the grant is over, so the reader gets `unavailable` and not `forbidden`.
+  const reads = ({ current, grantUntilMs }: OwedView['returns'][number]) =>
+    current.reader === actor && (!time(nowMs) || granted({ nowMs, grantUntilMs }))
+  // A return that the host did not list can still wait for the reader of a saved invitation.
+  const invited = () => [...requests.history].some(([id, entries]) =>
+    !groups.has(id) && entries.at(-1)?.input.responder.user === actor && id.startsWith('["review handoff",'))
+  if (!lead && !view.returns.some(reads) && !(view.complete !== true && invited())) return answerOf('forbidden')
+  if (!time(nowMs)) return answerOf('unavailable')
+
+  let complete = view.complete === true && !requests.gaps.length
+  for (const [id, same] of groups) {
+    const reader = same.some(reads)
+    if (!lead && !reader) continue
+    const { current: back, grantUntilMs } = same[0]!
+    const { ticket, pull, head } = back, grant = granted({ nowMs, grantUntilMs }) ? 'current' as const : 'expired' as const
+    const base = { ticket, pull, head, grant }
+    if (same.length > 1) {
+      if (lead) items.push({ ...base, state: 'contradictory' })
+      complete = false
+      continue
+    }
+    let found: ReturnType<typeof newest>
+    try {
+      if (back.project !== project || !fields.every(field => text(back[field]))) refuse('invalid')
+      found = newest(view, id)
+    } catch {
+      complete = false
+      continue
+    }
+    if (found?.question.evidenceHash !== work(back).evidence) {
+      if (!lead) continue
+      items.push({ ...base, state: found ? 'superseded' : 'not opened' })
+      complete = false
+      continue
+    }
+
+    const { question: { revision }, opening } = found, link: CaseLink = { project, source: 'requests', object: id, revision }
+    const saved = followUps.get(opening)?.remindAtMs, dueMs = time(saved) ? saved : null
+    const owner = [...routes.values()].find(row => isDeepStrictEqual(row.link, link))?.handler ?? null
+    const reassign = owner !== null && view.mayLead(owner) !== true
+    const { next } = owed(view, found, dueMs)
+    if (!next) continue
+    const own = reader && (next.check === 'answer' || next.check === 'result')
+    const leads = lead && (owner === null || owner === actor || reassign)
+    if (!own && !leads) continue
+    const known = dueMs !== null && owner !== null
+    if (!known) complete = false
+    items.push({ ...base, state: known ? 'pending' : 'unknown', link, owner, reassign, dueMs, next })
+    rows.push({ ...link, open: true, createdMs: requests.history.get(id)!.at(-1)!.createdMs })
+  }
+  return answerOf({ complete, items: rows })
 }
 
 /** Each fact counts only for this opening. Anything else, such as one of an older revision at the same head, is unknown. */

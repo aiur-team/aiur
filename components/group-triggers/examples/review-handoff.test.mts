@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test, { type TestContext } from 'node:test'
 import { deserialize, serialize } from 'node:v8'
 import { takeCase, type Assignment } from '../../attention-inbox/src/assignment.ts'
+import { inbox } from '../../attention-inbox/src/inbox.ts'
 import { reserveAttempt } from '../../group-runner/src/attempt.ts'
 import { recoverAttempt, type Receipt } from '../../group-runner/src/recovery.ts'
 import type { Saved as Session } from '../../group-runner/src/session.ts'
@@ -18,7 +19,7 @@ import { deliver, type DeliveryState, type Observation } from '../../message-del
 import { request, type Project } from '../../request/request-service/open.ts'
 import { request as answers } from '../../request/request-service/respond.ts'
 import { listWaits, type FollowUp } from '../../request/request-service/waits.ts'
-import { answerHandoff, openHandoff, type CheckedReturn, type Evidence, type HandoffHost, type HandoffView } from './review-handoff.mts'
+import { answerHandoff, openHandoff, owedReviews, type CheckedReturn, type Evidence, type HandoffHost, type HandoffView } from './review-handoff.mts'
 
 const back: CheckedReturn = { project: 'game', ticket: '42', generation: '1', claim: '5', pull: '8', base: 'B', head: 'H1', audience: 'outside drafts', reader: 'reader', grant: 'G1' }
 const pushed = { ...back, head: 'H2' }
@@ -166,6 +167,8 @@ test('a silent reader is still owed a check, although nothing changed and the le
   const before = restart(19).show('second'), after = restart(25).show('second'), edge = restart(20).show('second')
   assert.deepEqual([before.next, edge.next, after.next], [false, true, true].map(overdue => ({ check: 'answer', overdue })))
   assert.deepEqual({ ...after, next: null }, { ...before, next: null })
+  // A later due time neither asks the reader again nor moves the saved one.
+  assert.deepEqual(restart(25).show('second', back, 77), after)
   // The control: the landed list of this lead is whole and empty.
   const list = restart().edit(({ requests, followUps }) => listWaits({ transact: (_, run) => run({ project: 'game', user: 'second', nowMs: 25, requests, followUps }) }))
   assert.deepEqual(list, { complete: true, items: [] })
@@ -233,6 +236,16 @@ test('another reader for the same head is no silent second review', t => {
   assert.deepEqual(desk.answer('accept', 'k2', 'reader', claimed), { hold: 'not opened' })
   const fresh = desk.show('first', claimed)
   assert.deepEqual([fresh.status, fresh.revision, fresh.answer], ['opened', 2, null])
+})
+
+test('two pulls of one ticket, and one pull number under two tickets, are two invitations', t => {
+  for (const change of [{ pull: '9' }, { ticket: '43' }]) {
+    const desk = start(t).restart(), other = { ...back, ...change }, first = desk.show()
+    desk.push(other)
+    assert.equal(desk.show('first', other).revision, 1)
+    desk.push(back)
+    assert.deepEqual(desk.show(), { ...first, status: 'recovered' })
+  }
 })
 
 test('a lost answer is still current for its reader after the grant was renewed, and only a new answer needs the new grant', t => {
@@ -491,4 +504,219 @@ test('a stored answer that only another writer could have made is not taken for 
   assert.ok(typeof respond('reader') === 'object')
   desk.edit(({ requests }) => { requests.history.get(request_id)![0].command!.responder = 'other' })
   assert.deepEqual(desk.open(), { hold: 'unavailable' })
+})
+
+type Look = { returns?: CheckedReturn[], grantUntilMs?: number, complete?: boolean, limit?: number }
+
+/**
+ * What one person gets after a restart: the real Inbox, over these rows and the ordinary waits together.
+ * A host has to join the two pages like this. `readRequestSource` in `request-source.mts` builds its own page and does not show these rows yet.
+ */
+function look(desk: Desk, actor: string, { returns = [back], grantUntilMs = 90, complete = true, limit = 9 }: Look = {}) {
+  const stored = () => Buffer.from(desk.db.prepare('SELECT state FROM saved').get()!.state as Uint8Array)
+  const before = stored(), { requests, followUps, routes }: Saved = deserialize(before)
+  const memory = serialize({ requests, followUps, routes })
+  const owed = owedReviews({
+    project: 'game', actor, nowMs: desk.ms, requests, followUps, routes, complete,
+    returns: returns.map(current => ({ current, grantUntilMs })),
+    mayLead: login => desk.leads.has(login), evidence: () => desk.evidence,
+  })
+  const waits = listWaits({ transact: (_, run) => run({ project: 'game', user: actor, nowMs: desk.ms, requests, followUps }) })
+  const { page } = owed, whole = (part: typeof page | typeof waits) => typeof part === 'string' ? part === 'forbidden' : part.complete
+  const rows = [page, waits].flatMap(part => typeof part === 'string' ? [] : part.items)
+  const seen = inbox({ projects: ['game'], sources: ['requests'], nowMs: desk.ms, limit },
+    { requests: () => ({ complete: whole(page) && whole(waits), items: rows }) })
+  assert.ok(seen !== 'denied')
+  assert.deepEqual(serialize({ requests, followUps, routes }), memory, 'a read changes nothing in memory')
+  assert.deepEqual(stored(), before, 'a read changes nothing in the file')
+  return { owed, rows: seen.rows, gaps: seen.gaps, page }
+}
+
+/** An empty answer that is complete, or the one of a person without a right here. */
+function nothing(seen: ReturnType<typeof look>, page: 'forbidden' | 'empty', message?: string) {
+  assert.deepEqual([seen.rows, seen.gaps, seen.owed.items], [[], [], []], message)
+  assert.deepEqual(seen.page, page === 'forbidden' ? page : { complete: true, items: [] }, message)
+  assert.equal(seen.owed.unseenPushes, 'unknown', message)
+}
+
+/** State and next check of each row, without its other facts. */
+const steps = ({ owed }: ReturnType<typeof look>) => owed.items.map(item => 'next' in item ? [item.state, item.next.check] : [item.state])
+
+/** An ordinary blocking question of the same project, which has nothing to do with a review. */
+function askPainter(desk: Desk) {
+  desk.edit(({ requests }) => request.open({ project: 'game', transact: (_, run) => run(requests, 'first', 10) }, {
+    request_id: 'colour', revision: 1, key: 'c', evidenceHash: 'e', responder: { user: 'painter' },
+    question: 'Red?', options: ['yes', 'no'], blocking: true, requiredEffect: { step: 'paint', reason: 'The colour is open' },
+  }))
+}
+function answerPainter(desk: Desk) {
+  desk.edit(({ requests }) => answers.respond({ project: 'game', transact: (_, run) => run(requests, { kind: 'user', id: 'painter' }) },
+    { request_id: 'colour', revision: 1, choice: 'yes', key: 'c1' }))
+}
+
+test('an accepted review stays one row for its reader and its owner until its own result is there', t => {
+  const { restart } = start(t), { opening, request_id } = restart().show()
+  askPainter(restart())
+  assert.deepEqual(look(restart(), 'painter').rows.map(({ link }) => link.object), ['colour'])
+  answerPainter(restart())
+  assert.ok('receipt' in restart().answer())
+
+  const link = { project: 'game', source: 'requests', object: request_id, revision: 1 }
+  for (const ms of [19, 20, 25]) {
+    for (const actor of ['reader', 'first', 'reader', 'first']) {
+      const seen = look(restart(ms), actor)
+      assert.deepEqual(seen.rows, [{ link, ageMs: ms - 10 }], actor + ' at ' + ms)
+      assert.deepEqual(seen.gaps, [])
+      assert.deepEqual(seen.owed.items, [{
+        ticket: '42', pull: '8', head: 'H1', grant: 'current', state: 'pending', link, owner: 'first', reassign: false, dueMs: 20,
+        next: { check: 'result', overdue: ms >= 20 },
+      }])
+    }
+  }
+  // Another lead has no step while the owner can act. The others have no right here, also if the host says that facts are missing.
+  const desk = restart(25)
+  nothing(look(desk, 'second'), 'empty')
+  for (const actor of ['painter', 'stranger']) for (const complete of [true, false]) nothing(look(desk, actor, { complete }), 'forbidden', actor)
+
+  // A later due time invites nobody again and moves nothing, and a report of another opening clears nothing.
+  const before = look(desk, 'reader').owed
+  desk.show('second', back, 77)
+  desk.evidence = { result: 'another opening' }
+  assert.deepEqual(look(desk, 'reader').owed, before)
+  // The Inbox cannot move the case after the answer. So every other lead sees it when its owner has lost the right.
+  desk.leads = new Set(['second'])
+  const [left] = look(desk, 'second').owed.items
+  assert.deepEqual(left, { ...before.items[0], reassign: true })
+
+  desk.leads = new Set(['first', 'second'])
+  desk.evidence = { result: opening }
+  for (const actor of ['reader', 'first', 'second']) nothing(look(desk, actor), 'empty', actor)
+})
+
+test('before the answer the Inbox has one row, although two pages name the same invitation', t => {
+  const desk = start(t).restart()
+  desk.show()
+  for (const actor of ['reader', 'first']) {
+    const seen = look(desk, actor)
+    assert.deepEqual([seen.rows.length, steps(seen)], [1, [['pending', 'answer']]], actor)
+  }
+})
+
+test('a decline, a refusal by Workflow and an expired grant leave the step with the lead', t => {
+  const { restart } = start(t), declined = restart()
+  declined.show()
+  declined.answer('decline')
+  nothing(look(declined, 'reader'), 'empty')
+  assert.deepEqual(steps(look(declined, 'first')), [['pending', 'another reader']])
+
+  const desk = start(t).restart(), { opening } = desk.show()
+  desk.answer()
+  // A draft has no ready notice. That alone is no refusal, so the result is still the next step.
+  assert.deepEqual(steps(look(desk, 'reader')), [['pending', 'result']])
+  for (const complete of [true, false]) nothing(look(desk, 'reader', { grantUntilMs: 10, complete }), 'forbidden')
+  const [expired] = look(desk, 'first', { grantUntilMs: 10 }).owed.items
+  assert.deepEqual([expired.grant, steps(look(desk, 'first', { grantUntilMs: 10 }))], ['expired', [['pending', 'result']]])
+
+  const { rows } = look(desk, 'first')
+  desk.evidence = { refused: { opening: 'another opening', reason: 'source' } }
+  assert.deepEqual(steps(look(desk, 'reader')), [['pending', 'result']])
+  desk.evidence = { refused: { opening, reason: 'source' } }
+  nothing(look(desk, 'reader'), 'empty')
+  const next = { check: 'refusal', overdue: false, refused: 'source' }, refused = look(desk, 'first')
+  assert.deepEqual(refused.owed.items.map(item => 'next' in item && item.next), [next])
+  assert.deepEqual(refused.rows, rows, 'the link says nothing about the reason')
+  // The single handoff has the same step. A result for this opening still ends it.
+  assert.deepEqual(desk.show().next, next)
+  desk.evidence = { ...desk.evidence, result: opening }
+  nothing(look(desk, 'first'), 'empty')
+  assert.equal(desk.show().next, null)
+})
+
+test('a changed return needs its own invitation, and nothing of an earlier one clears it', t => {
+  const desk = start(t).restart(), { opening } = desk.show()
+  desk.answer()
+  desk.evidence = { result: opening }
+  for (const change of [{ head: 'H2' }, { base: 'C' }, { claim: '6' }, { generation: '2' }]) {
+    const returns = [{ ...back, ...change }], seen = look(desk, 'first', { returns })
+    assert.deepEqual([steps(seen), seen.rows, seen.gaps.length], [[['superseded']], [], 1], JSON.stringify(change))
+    nothing(look(desk, 'reader', { returns }), 'empty', JSON.stringify(change))
+  }
+  // H1, then H2, then H1 again. Each opening was saved, so the result of the first one does not count for the third.
+  desk.push(pushed)
+  desk.show('first', pushed)
+  assert.deepEqual(steps(look(desk, 'first')), [['superseded']])
+  desk.push(back)
+  desk.show('first', back)
+  desk.answer('accept', 'k3', 'reader', back, 3)
+  assert.deepEqual(look(desk, 'reader').rows.map(({ link }) => link.revision), [3])
+})
+
+test('if nobody opened the head in between, the first opening counts again and the read says what it cannot know', t => {
+  const desk = start(t).restart(), { opening } = desk.show()
+  desk.answer()
+  desk.push(pushed)
+  desk.push(back)
+  assert.deepEqual(steps(look(desk, 'reader')), [['pending', 'result']])
+  desk.evidence = { result: opening }
+  nothing(look(desk, 'reader'), 'empty')
+})
+
+test('several returns stay apart, and a full page or an unopened return is a gap', t => {
+  const desk = start(t).restart(), returns = [back, { ...back, pull: '9' }, { ...back, ticket: '43' }]
+  for (const checked of returns.slice(0, 2)) {
+    desk.push(checked)
+    desk.show('first', checked)
+  }
+  desk.push(back)
+  desk.answer()
+  const seen = look(desk, 'first', { returns })
+  assert.deepEqual(steps(seen), [['pending', 'result'], ['pending', 'answer'], ['not opened']])
+  assert.deepEqual([seen.rows.length, seen.gaps.length], [2, 1])
+  const two = returns.slice(0, 2)
+  assert.deepEqual(look(desk, 'reader', { returns: two, limit: 2 }).gaps, [])
+  assert.deepEqual(look(desk, 'reader', { returns: two, limit: 1 }).gaps, [{ kind: 'more' }])
+  // A host that cut its own list must say so. A reader with a saved invitation then learns that something can be missing.
+  for (const actor of ['first', 'reader']) assert.equal(look(desk, actor, { returns: [], complete: false }).gaps.length, 1, actor)
+  nothing(look(desk, 'stranger', { returns: [], complete: false }), 'forbidden')
+})
+
+test('contradictory facts about one return settle nothing', t => {
+  const desk = start(t).restart(), { opening } = desk.show()
+  desk.answer()
+  desk.evidence = { result: opening }
+  for (const returns of [[back, pushed], [pushed, back]]) {
+    const lead = look(desk, 'first', { returns }), reader = look(desk, 'reader', { returns })
+    assert.deepEqual([steps(lead), lead.gaps.length, steps(reader), reader.gaps.length], [[['contradictory']], 1, [], 1])
+  }
+  nothing(look(desk, 'first', { returns: [back, back] }), 'empty')
+})
+
+test('a lost due time, owner, history or clock is a gap of this page and never looks done', t => {
+  const desk = start(t).restart()
+  desk.show()
+  desk.answer()
+  desk.edit(({ routes, followUps }) => { routes.clear(); followUps.clear() })
+  for (const actor of ['reader', 'first', 'second']) {
+    const seen = look(desk, actor), [item] = seen.owed.items
+    assert.deepEqual([item.state, 'dueMs' in item && item.dueMs, 'owner' in item && item.owner], ['unknown', null, null], actor)
+    assert.ok(typeof seen.page === 'object' && !seen.page.complete, actor)
+  }
+  const incomplete = { complete: false, items: [] }
+  desk.edit(({ requests }) => requests.gaps.push('lost'))
+  for (const actor of ['reader', 'first']) assert.deepEqual(look(desk, actor).page, incomplete, actor)
+  assert.equal(look(desk, 'stranger').page, 'forbidden')
+  desk.edit(({ requests }) => {
+    requests.gaps.length = 0
+    for (const [entry] of requests.history.values()) entry.command!.responder = 'other'
+  })
+  for (const actor of ['reader', 'first']) assert.deepEqual(look(desk, actor).page, incomplete, actor)
+  // With the whole Request gone, only the saved gap shows that something was there.
+  desk.edit(({ requests }) => { requests.history.clear(); requests.gaps.push('lost') })
+  assert.deepEqual(look(desk, 'reader').page, incomplete)
+  const saved: Saved = desk.edit(state => structuredClone(state))
+  const clock = (actor: string) => owedReviews({
+    ...saved, project: 'game', actor, nowMs: NaN, complete: true, returns: [{ current: back, grantUntilMs: 90 }],
+    mayLead: login => desk.leads.has(login), evidence: () => ({}),
+  }).page
+  assert.deepEqual(['reader', 'first', 'stranger'].map(clock), ['unavailable', 'unavailable', 'forbidden'])
 })
