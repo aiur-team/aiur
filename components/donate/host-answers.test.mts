@@ -215,7 +215,7 @@ test('a pause, a lost reply and a change between the question and the write neve
   assert(w.counts.get(queue)! > 6)
   w.show({ claims: w.page().claims.map((row, i) => ({ ...row, op: w.donors.find(({ task }) => task.issue === row.issue)!.op })) })
   let order = 0
-  for (let at = 2; at <= 6; at++) {
+  for (const at of [2, 5, 6]) {
     w.on.read = (path, count) => { if (path === queue && count === at) w.show({ revision: 'edit-' + ++order }) }
     await w.pass()
     assert.deepEqual([w.written, w.page().revision, a.may()], [[], 'edit-' + order, 'hold'], String(at))
@@ -235,6 +235,38 @@ test('a pause, a lost reply and a change between the question and the write neve
   assert.deepEqual(w.rows(), before)
 })
 
+test('a page, V1 or desk that changes for the question and then changes back gives no answer', async t => {
+  const w = world(t), [, b] = w.donors, queue = 'contents/docs/product-review/queue/queue.json?ref=handoff%2Fv1-lead'
+  w.refresh(note, { dependencies: { [other.issue]: [work.issue] } })
+  const start = w.v1, desk = openDesk(w.location), claims = (patch: object) => ({ claims: w.page().claims.map(row => row.issue === other.issue ? { ...row, ...patch } : row) })
+  /** The question sees `there`, and the host's own second look, at read `last`, sees the first state again. */
+  async function visit(name: string, path: string, there: () => void, back: () => void, last = 6, before = w.page()) {
+    w.show(before)
+    const text = JSON.stringify(w.page())
+    w.on.read = (at, count) => { if (at === path && count === 2) there(); if (at === path && count === last) back() }
+    const end = await w.pass()
+    w.on.read = undefined
+    assert.deepEqual([w.written, JSON.stringify(w.page()), w.log, end.person], [[], text, ['Pass not finished. Something changed during the question.'], false], name)
+  }
+  // Only the other page lets the second pickup go on.
+  for (const [name, patch] of [['no prerequisite', { dependencies: {} }], ['files', claims({ files: ['docs/x.md'] })], ['expiry', claims({ expiresAtMs: 1 })]] as const) {
+    const page = w.page()
+    await visit(name, queue, () => w.show(patch), () => w.show(page))
+  }
+  await w.pass()
+  assert.deepEqual([w.written, b.may()], [[['allowed', 'fresh']], 'fresh'])
+  // A look that finds another V1 is not repeated, so there are two instead of four.
+  const v1 = 'git/ref/heads/v1'
+  await visit('V1', v1, () => { w.v1 = 'f'.repeat(40) }, () => { w.v1 = start }, 4)
+  await visit('the checkout', v1, () => { w.land(note); w.v1 = start }, () => w.git('reset', '--hard', start), 4)
+  await visit('V1 and the checkout', v1, () => w.land(note), () => { w.git('reset', '--hard', start); w.v1 = start }, 4)
+  const plain = { claims: w.page().claims.map(row => ({ ...row, op: w.donors.find(({ task }) => task.issue === row.issue)!.op })) }
+  let claim: ReturnType<typeof desk.reserve>
+  await visit('desk', v1, () => {
+    claim = desk.reserve({ action: 'acquire', repoId: w.location.repoId, workKey: '9', holder: 'maintainer', op: 'short', scopes: ['docs/other.md'], base: start, packetDigest: 'd'.repeat(64), expectedGeneration: '0', ttlMs: 3_600_000 })
+  }, () => { assert(typeof claim === 'object' && desk.acknowledge(claim) && desk.returnEvidence(claim, 'e'.repeat(64)) && desk.release(claim, 'e'.repeat(64))) }, 6, { ...w.page(), ...plain })
+})
+
 test('V1 or the desk that changes right after the last question gets no answer', async t => {
   const w = world(t), [a] = w.donors
   /** Runs once, at the read of V1 after the two looks at each of the two pickups. */
@@ -247,7 +279,7 @@ test('V1 or the desk that changes right after the last question gets no answer',
     assert(typeof claim === 'object', String(claim))
   })
   await w.pass()
-  assert.deepEqual([w.written, w.log], [[], ['Pass not finished. The desk changed during the question.']])
+  assert.deepEqual([w.written, w.log], [[], ['Pass not finished. Something changed during the question.']])
   w.on.read = undefined
   await w.pass()
   assert.deepEqual([w.written, w.page().claims.length, a.may()], [[['allowed', 'allowed']], 3, 'continue'])

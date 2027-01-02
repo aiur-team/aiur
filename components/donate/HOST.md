@@ -100,7 +100,7 @@ A checked return frees the donor for the next independent ticket. It does not fr
 | A change that reaches the work, or a new prerequisite | `fresh` |
 | A real hold, such as a return that waits for the desk | `hold` |
 | Something cannot be read | The name stays as it is. An `allowed` for this same commit becomes `hold` |
-| The page, V1 or the desk changed during the question | Nothing is written. If V1 moved, the run stops. Otherwise the next pass asks again |
+| The page, V1, the checkout or the desk changed during the question, also if it changed back | Nothing is written. If V1 is still another commit, the run stops. Otherwise the next pass asks again |
 
 The ticket, files, generation, packet and expiry of the claim stay, and so do the desk and the bounds of the trial. An answer names one V1 commit, so it means nothing after the next landing. If the page changes during each question, an earlier `allowed` for the same commit stays until a pass can write. The donor commands do not use these answers yet. They stop after a landing, as before.
 

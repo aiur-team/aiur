@@ -7,6 +7,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual as same } from 'node:util'
 import type { Observation } from '../repository-mirror/observe.ts'
 import { checkpointSweep } from '../repository-mirror/sweep.ts'
 import { openDesk } from '../work-claims/examples/desk.mts'
@@ -20,6 +21,7 @@ const { units }: { units(page: OrderPage): { issues: number[], find(issue: numbe
 
 const repo = 'repos/aiur-team/aiur/'
 const file = 'contents/docs/product-review/queue/queue.json', branch = 'handoff/v1-lead'
+const queuePath = file + '?ref=' + encodeURIComponent(branch), tipPath = 'git/ref/heads/v1'
 const minute = 60_000
 
 /** What a whole trial may do, also over several starts of the host. */
@@ -257,15 +259,23 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   const record = () => store(dir, trialFile, trial)
   const inTime = () => { if (clock() >= trial.endMs) throw new Over() }
   let reads = 0
+  /** What the open question to the lead is about. `moved` stays if any of its reads saw something else, also if that changed back. */
+  let question: { sha: string, base: string, desk: ReturnType<typeof rows>, moved: boolean } | undefined
   // A desk decision follows its last read without a pause. So a slow read cannot carry one past the end.
   const get = (path: string) => {
     if (++reads > limits.reads) throw new Spent()
     const answer = github.get(path)
     inTime()
+    if (question && ((path === queuePath && answer?.sha !== question.sha) || (path === tipPath && answer?.object?.sha !== question.base) ||
+      !same(rows(), question.desk))) question.moved = true
     return answer
   }
-  const lead = openLead(dir, { get, head, clock })
-  const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock)
+  const desk = openDesk(JSON.parse(readFileSync(join(dir, 'location.json'), 'utf8')), clock), rows = () => desk.snapshot().outstanding
+  const lead = openLead(dir, { get, clock, head() {
+    const at = head()
+    if (question && at !== question.base) question.moved = true
+    return at
+  } })
   const { position, save } = openPosition(dir)
   using comments = openReader(dir, get, new Date(clock() - 7 * 24 * 60 * minute).toISOString(), (id, row) => {
     if (position.waiting.length >= 500) return false
@@ -296,7 +306,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
 
   /** Read the public queue and compare it with the desk. Reads for publishing do not count against the limit of a pass. */
   async function queue() {
-    const row = github.get(file + '?ref=' + encodeURIComponent(branch))
+    const row = github.get(queuePath)
     const page = await readOrderPage(() => row)
     return { page, sha: row.sha as string, text: Buffer.from(row.content, 'base64').toString('utf8') }
   }
@@ -316,7 +326,7 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   }
 
   async function check() {
-    const read = await queue(), { page } = read, base: string = github.get('git/ref/heads/v1').object.sha
+    const read = await queue(), { page } = read, base: string = github.get(tipPath).object.sha
     if (page.mode !== 'pickup') halt('The queue is not open for pickup.')
     if (head() !== base || page.base !== base) halt('V1 moved. Refresh the queue and this checkout.')
     const published = (page.claims ?? []).map(name), { open, known } = held()
@@ -326,15 +336,15 @@ export async function run(dir: string, setting: Setting): Promise<End> {
   }
 
   /**
-   * The desk's claims, each with the Scheduler's one answer for this V1 commit in its public name. Without evidence the published name
-   * stays, so nothing is allowed again, and an `allowed` for this commit ends.
+   * The desk's claims, each with the Scheduler's one answer for this V1 commit in its public name. The answer counts only if every read for it
+   * saw the page, V1 and desk that were checked. Without evidence the published name stays, so nothing is allowed again, and an `allowed` for
+   * this commit ends.
    */
-  async function answered({ page, base }: Awaited<ReturnType<typeof check>>) {
-    const { claims, waiting } = await lead.follow()
-    // V1 or the desk can move during the question. The write itself fails if the page does.
-    await check()
-    const plain = lead.claims()
-    if (claims.map(name).join(';') !== plain.map(name).join(';')) throw Error('The desk changed during the question.')
+  async function answered({ page, sha, base }: Awaited<ReturnType<typeof check>>) {
+    const asked = question = { sha, base, desk: rows(), moved: false }
+    const { claims, waiting } = await lead.follow().finally(() => { question = undefined })
+    const again = await check(), plain = lead.claims()
+    if (asked.moved || again.sha !== sha || !same(rows(), asked.desk)) throw Error('Something changed during the question.')
     for (const { issue, decision, reason } of waiting) log('Pickup on #' + issue + ': ' + decision + ', ' + reason + '.')
     return claims.map((row, i) => {
       if (!waiting.some(({ issue, reason }) => issue === row.issue && unread.test(reason))) return row
