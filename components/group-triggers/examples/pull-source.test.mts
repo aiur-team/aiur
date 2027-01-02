@@ -435,6 +435,32 @@ test('the limit counts every request and sends none above it', async () => {
   assert.match(reasonOf(short.pulls[1]), /limit of 7 reads/)
 })
 
+test('without the final list every result stays, marked as not compared, and the pass is partial without an unknown', async () => {
+  const rows = [pull(7), pull(8)], posted = { reviews: [review(1, head)] }
+  const whole = await pullPass(github(rows, posted).read, 10)
+  assert.deepEqual([whole.complete, whole.reads, whole.reason], [true, 10, undefined])
+  assert.deepEqual(whole.pulls.map(row => 'compared' in row && row.compared), [true, true])
+
+  const short = github(rows, posted), refused = github(rows, posted)
+  const second = async (path: string) => {
+    if (path === page(openList) && refused.log.includes(path)) { refused.log.push(path); throw Error('HTTP 403 private text') }
+    return refused.read(path)
+  }
+  for (const [result, { log }, reads, why] of [
+    [await pullPass(short.read, 9), short, 9, /limit of 9 reads/], [await pullPass(second), refused, 10, /GitHub refused a read/],
+  ] as const) {
+    assert.deepEqual([result.complete, result.reads, log.length], [false, reads, reads])
+    assert.match(result.reason ?? '', why)
+    // The same candidates and due work as the complete pass. Only the second look is missing.
+    assert.deepEqual(result.pulls, whole.pulls.map(row => ({ ...row, compared: false })))
+    assert.deepEqual(result.pulls.map(dueOf), [[candidate], [candidate]])
+    const text = report(result)
+    assert.equal(text.match(/ · not compared a second time/g)?.length, 2)
+    assert.match(text, /The pull requests were not compared a second time, [^]*PARTIAL · pull requests 2/)
+    assert.doesNotMatch(text, /UNKNOWN|private|403/)
+  }
+})
+
 test('a pull request that changes, opens or closes during the read is unknown', async () => {
   const changes = [{ head: { ref: 'aiur/7-edit', sha: older, repo } }, { updated_at: '2027-01-02T00:00:01Z' }, { draft: true }, { base: { ref: 'v1', sha: older, repo } }]
   for (const later of [...changes.map(change => [pull(7, change), pull(8)]), [pull(8)]]) {
