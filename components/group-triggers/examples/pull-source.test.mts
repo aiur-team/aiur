@@ -84,7 +84,7 @@ test('a review of an older head asks for a new reading and stays visible next to
 
 test('an inline comment belongs to the head where it was written, also after GitHub carried it along', async () => {
   const note = { id: 5, pull_request_review_id: 9, commit_id: head, original_commit_id: older, body: 'Fix this.' }
-  const carried = await one({ inline: [note] })
+  const carried = await one({ inline: [note], reviews: [review(9, older, { body: '' })] })
   assert.deepEqual(dueOf(carried.pull), [readAgain])
   assert.deepEqual([factsOf(carried.pull).candidates, factsOf(carried.pull).earlier], [[], 1])
   // The writer replied to it on the new head. GitHub shows that as an empty review of the new head.
@@ -96,6 +96,26 @@ test('an inline comment belongs to the head where it was written, also after Git
   }
   const fresh = await one({ inline: [{ ...note, original_commit_id: head }], reviews: [review(9, head, { body: '' })] })
   assert.deepEqual([dueOf(fresh.pull), factsOf(fresh.pull).candidates], [[candidate], [link + 'discussion_r5']])
+})
+
+test('inline comments of an unsubmitted review are no candidate, and those of a submitted one are', async () => {
+  const note = (id: number, pull_request_review_id: number | null, original_commit_id = head) => ({ id, pull_request_review_id, commit_id: head, original_commit_id, body: 'Fix this.' })
+  const open = review(9, head, { state: 'PENDING', body: '' }), sent = review(10, head, { body: '' })
+  for (const commit of [head, older]) {
+    const unsent = await one({ reviews: [open], inline: [note(1, 9, commit), note(2, 9, commit)] })
+    assert.deepEqual(dueOf(unsent.pull), [firstReview])
+    assert.deepEqual([factsOf(unsent.pull).candidates, factsOf(unsent.pull).earlier], [[], 0])
+  }
+  for (const state of ['COMMENTED', 'CHANGES_REQUESTED', 'APPROVED', 'DISMISSED']) {
+    const both = await one({ reviews: [open, { ...sent, state }], inline: [note(1, 9), note(2, 10)] })
+    assert.deepEqual(dueOf(both.pull), [candidate])
+    assert.deepEqual(factsOf(both.pull).candidates, [link + 'discussion_r2'])
+  }
+  assert.deepEqual(factsOf((await one({ inline: [note(3, null)] })).pull).candidates, [link + 'discussion_r3'])
+  // Nobody can say if this review was submitted. It can be newer than the list of reviews.
+  const lost = await one({ inline: [note(4, 11)] })
+  assert.equal(lost.result.complete, false)
+  assert.equal(reasonOf(lost.pull), 'an inline comment names no known review')
 })
 
 test('a comment counts only if it names the full head, and the others stay visible as a number', async () => {
@@ -264,6 +284,30 @@ test('a pull request that changes, opens or closes during the read is unknown', 
   const opened = await pullPass(github([pull(7)], {}, [pull(7), pull(9)]).read)
   assert.deepEqual(opened.pulls[1], { number: 9, head, unknown: 'it was opened during the read' })
   assert.equal(opened.complete, false)
+})
+
+test('the second list has to confirm everything that decides who the work belongs to', async () => {
+  const outside = { id: 5, full_name: 'someone/aiur', fork: true }, other = { id: 1020682, type: 'User' }
+  const labels = [{ name: 'priority:1' }, { name: 'role:code' }]
+  const before = { labels, author_association: 'MEMBER' }
+  // The time stays the same in each case, so only the fact itself can show the change.
+  const changes: [string, object][] = [
+    ['another maintainer', { user: other }], ['an outside author', { user: { id: 5, type: 'User' } }], ['a bot', { user: { ...user, type: 'Bot' } }], ['no author', { user: null }],
+    ['association', { author_association: 'NONE' }], ['donated by label', { labels: [...labels, { name: 'donate:open' }] }], ['fewer labels', { labels: labels.slice(1) }],
+    ['title', { title: 'Edit it' }], ['donated by title', { title: 'Donate · Edit' }], ['donated by text', { body: 'From Donate' }],
+    ['outside repository', { head: { ref: 'aiur/7-edit', sha: head, repo: outside } }], ['lost repository', { head: { ref: 'aiur/7-edit', sha: head, repo: null } }],
+    ['branch', { head: { ref: 'donate/7', sha: head, repo } }], ['base repository', { base: { ref: 'v1', sha: base, repo: outside } }],
+  ]
+  for (const [name, change] of changes) for (const [first, second] of [[before, { ...before, ...change }], [{ ...before, ...change }, before]]) {
+    const result = await pullPass(github([pull(7, first), pull(8)], { reviews: [review(1, head)] }, [pull(7, second), pull(8)]).read)
+    assert.equal(result.complete, false, name)
+    assert.equal(reasonOf(result.pulls[0]), 'it changed during the read', name)
+    assert.deepEqual(dueOf(result.pulls[1]), [candidate])
+  }
+  // The same facts in another order, and a field that decides nothing, are no change.
+  const calm = await pullPass(github([pull(7, before)], {}, [pull(7, { ...before, labels: labels.toReversed(), assignees: [user] })]).read)
+  assert.equal(calm.complete, true)
+  assert.deepEqual(dueOf(calm.pulls[0]), [firstReview])
 })
 
 test('an unreadable list never looks like a list without work', async () => {

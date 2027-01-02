@@ -75,13 +75,26 @@ async function all(get: Read, path: string): Promise<Row[]> {
 }
 
 const openPulls = (get: Read) => all(get, 'pulls?state=open&base=v1&sort=created&direction=asc')
-/** Everything in the list that can change what is due. Checks are missing, because they do not change `updated_at`. */
-const stamp = (pull: Row) => JSON.stringify([at(pull, 'head', 'sha'), at(pull, 'base', 'sha'), pull.draft, pull.updated_at])
+/**
+ * Everything in the list that decides what is due and for whom, with the class that follows from it.
+ * Checks are missing, because they do not change `updated_at`.
+ */
+function stamp(pull: Row) {
+  const { draft, state, updated_at, title, body, labels, author_association } = pull
+  const side = (name: 'head' | 'base') => [['ref'], ['sha'], ['repo', 'id'], ['repo', 'full_name'], ['repo', 'fork']].map(keys => at(pull, name, ...keys))
+  const names = Array.isArray(labels) ? labels.map(label => String(at(label, 'name'))).sort() : labels
+  return JSON.stringify([side('head'), side('base'), draft, state, updated_at, title, body, names, author_association,
+    at(pull, 'user', 'id'), at(pull, 'user', 'type'), classify(pull, [])])
+}
 
 /** Posted words for this head, and the number for another one. Only the commit counts, never what the words say. */
 async function readings(get: Read, number: number, head: string) {
-  const reviews = (await all(get, 'pulls/' + number + '/reviews')).filter(({ state }) => state !== 'PENDING')
-  const comments = await all(get, 'issues/' + number + '/comments'), inline = await all(get, 'pulls/' + number + '/comments')
+  const listed = await all(get, 'pulls/' + number + '/reviews')
+  const comments = await all(get, 'issues/' + number + '/comments'), notes = await all(get, 'pulls/' + number + '/comments')
+  // An unsubmitted review is visible only to its own login. Neither it nor its inline comments were posted.
+  const unsent = new Set(listed.filter(({ state }) => state === 'PENDING').map(({ id }) => id)), known = new Set(listed.map(({ id }) => id))
+  need(notes.every(({ pull_request_review_id: id }) => id === null || known.has(id)), 'an inline comment names no known review')
+  const reviews = listed.filter(({ id }) => !unsent.has(id)), inline = notes.filter(row => !unsent.has(row.pull_request_review_id))
   const names = new RegExp('(?<![a-f0-9])' + head + '(?![a-f0-9])', 'i')
   // A reply to an inline comment creates an empty review on the newest head. Its inline comment has the real one.
   const carriers = new Set(inline.map(row => row.pull_request_review_id))
