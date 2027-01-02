@@ -141,9 +141,20 @@ test('inline comments of an unsubmitted review are no candidate, and those of a 
 test('a comment counts only if it names the full head, and the others stay visible as a number', async () => {
   const comment = (id: number, body: string | null) => ({ id, body })
   const named = await one({ comments: [comment(1, 'Read `' + head.toUpperCase() + '`.'), comment(2, 'Read ' + head.slice(0, 12)), comment(3, head + '0'), comment(4, null)] })
-  assert.deepEqual(dueOf(named.pull), [candidate])
+  assert.deepEqual(dueOf(named.pull), [candidate, firstReview])
   assert.deepEqual([linksOf(named.pull), factsOf(named.pull).otherComments], [[link + 'issuecomment-1'], 3])
   assert.deepEqual(dueOf((await one({ comments: [comment(2, 'Looks done at ' + older)] })).pull), [firstReview])
+})
+
+test('a comment that names the head leaves the review open, and a review closes it for the reader', async () => {
+  const comments = [{ id: 1, body: 'Please read exact head ' + head + '.' }], inline = { id: 5, pull_request_review_id: null, original_commit_id: head }
+  for (const [posted, due] of [
+    [{ comments }, [candidate, firstReview]], [{ comments, reviews: [review(2, older)] }, [candidate, readAgain]],
+    [{ comments, reviews: [review(2, head)] }, [candidate]], [{ comments, inline: [inline] }, [candidate]],
+    [{ comments, inline: [{ ...inline, original_commit_id: older }] }, [candidate, readAgain]],
+  ] as const) assert.deepEqual(dueOf((await one({ ...posted } as Posted)).pull), due)
+  assert.match(report((await one({ comments })).result), /confirm candidate \(lead\), first review \(reader\) ·[^]*issuecomment-1 · /)
+  assert.deepEqual(dueOf((await one({ comments }, { draft: true })).pull), [])
 })
 
 test('a candidate names the account that posted it, without trust and safe for a terminal', async () => {
@@ -276,7 +287,7 @@ test('a check that ends without a change of the pull request is seen in the next
 test('a draft shows facts only, and its failed check costs no closer reading', async () => {
   const { result, pull } = await one({ reviews: [review(1, head)], check: checks(run('failure')) }, { draft: true })
   assert.deepEqual(dueOf(pull), [])
-  assert.deepEqual(factsOf(pull), { draft: true, check: 'failure reported', candidates: [{ link: link + 'pullrequestreview-1', by: null, own: true }], earlier: none, otherComments: 0 })
+  assert.deepEqual(factsOf(pull), { draft: true, check: 'failure reported', candidates: [{ link: link + 'pullrequestreview-1', review: true, by: null, own: true }], earlier: none, otherComments: 0 })
   assert.equal(result.reads, 6)
   assert.match(report(result), /draft, facts only/)
 })

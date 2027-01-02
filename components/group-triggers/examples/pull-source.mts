@@ -13,8 +13,8 @@ const states: readonly unknown[] = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'
 export type Due = { what: 'decide' | 'repair' | 'look at the check' | 'confirm candidate' | 'read again' | 'first review', role: 'owner' | 'writer' | 'lead' | 'reader' }
 /** What GitHub reports for V1 verification on this head. Only `failed` was compared with its run and job. */
 export type Check = 'success reported' | 'failure reported' | 'failed' | 'pending' | 'missing' | 'unclear'
-/** What somebody posted for this head. `by` is the login that GitHub gives, or null. An account is no proof of who wrote it or whether it counts. */
-export type Candidate = { link: string, by: string | null, own: boolean }
+/** What somebody posted for this head. `review` is false for a plain comment, which can be a request or a receipt. `by` is the login that GitHub gives, or null. An account is no proof of who wrote it or whether it counts. */
+export type Candidate = { link: string, review: boolean, by: string | null, own: boolean }
 /** What was read for one internal pull request. */
 export type Facts = {
   draft: boolean, check: Check
@@ -125,9 +125,9 @@ async function readings(get: Read, number: number, head: string, author: unknown
   const here = comments.filter(({ body }) => names.test(String(body)))
   const current = posted.filter(({ commit }) => commit === head), past = posted.filter(({ commit }) => commit !== head)
   const named = past.filter(({ commit }) => commit !== null)
-  const shown = [...current, ...here.map(row => ({ row, link: '#issuecomment-' + row.id }))]
+  const shown = [...current.map(({ row, link }) => ({ row, link, review: true })), ...here.map(row => ({ row, link: '#issuecomment-' + row.id, review: false }))]
   return {
-    candidates: shown.map(({ row, link }) => ({ link: 'https://github.com/' + repo + '/pull/' + number + link, ...signed(row, author) })),
+    candidates: shown.map(({ row, link, review }) => ({ link: 'https://github.com/' + repo + '/pull/' + number + link, review, ...signed(row, author) })),
     earlier: { readings: past.length, heads: new Set(named.map(({ commit }) => commit)).size, lost: past.length - named.length },
     otherComments: comments.length - here.length,
   }
@@ -172,7 +172,8 @@ function dueFor({ draft, check, candidates, earlier }: Facts): Due[] {
   if (check === 'failed') due.push({ what: 'repair', role: 'writer' })
   else if (check !== 'success reported') due.push({ what: 'look at the check', role: 'lead' })
   if (candidates.length) due.push({ what: 'confirm candidate', role: 'lead' })
-  else due.push({ what: earlier.readings ? 'read again' : 'first review', role: 'reader' })
+  // A comment alone does not show that anybody read this head.
+  if (!candidates.some(({ review }) => review)) due.push({ what: earlier.readings ? 'read again' : 'first review', role: 'reader' })
   return due
 }
 
