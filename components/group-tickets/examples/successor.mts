@@ -14,6 +14,8 @@ export type ExampleAnswerLink = { request: string, revision: number, answer: str
 /** Facts of the owners for one ticket step, held together by the host for one authorized reader. */
 export type SuccessorView = {
   project: string, actor: string, nowMs: number, step: string
+  /** The names of this ticket's work at the desk. They come from the lead and never from the deliveries below. */
+  work: { repoId: string, workKey: string }
   /** The ticket with the new attempt and its report. */
   journal: PromiseJournal
   /** Made up as well. The step's owner says at this ticket revision whether `requests` has every question, also if it has none. */
@@ -25,23 +27,30 @@ export type SuccessorView = {
   links: readonly ExampleAnswerLink[] | null
   delivery(message: Direction): ReceiptSnapshot | null
 }
-type Question = { id: string, revision: number, owedBy: string, state: 'waiting' | 'answered', received: boolean | 'unknown' }
+/** `owedBy` is null after the answer. `late` means that the successor read it after its deadline. It still has the answer. */
+type Question = { id: string, revision: number, owedBy: string | null, state: 'waiting' | 'answered', received: boolean | 'unknown', late: boolean }
 /** `unknown` means that a fact is missing or contradicts another one. `not ready` means that only the named things are open. `ready` permits nothing. */
 export type Successor = { status: 'ready' | 'not ready' | 'unknown', why: string[], questions: Question[], repairs: { finding: string, pull: string, head: string }[] }
 
 /** What is missing in the chain from the old worker over the claim to the new attempt. */
-function takeover({ old, next, journal: { attempt, report, revision } }: SuccessorView) {
-  const why: string[] = []
-  // An ended lease proves no stop. Only the lead's release or reconciliation says it.
+function takeover({ old, next, work, journal }: SuccessorView) {
+  const why: string[] = [], { attempt, report, evidence } = journal
+  const own = (row: NonNullable<Claimed>) => row.assignment.repoId === work.repoId && row.assignment.workKey === work.workKey
+  // An ended lease or returned evidence proves no stop. Only the lead's release or reconciliation says it.
   if (old?.status !== 'released' && old?.status !== 'reconciled') why.push('the old worker may still run')
-  if (!old || !next?.live || next.status !== 'acknowledged' || next.assignment.workKey !== old.assignment.workKey ||
+  if (!old || !next?.live || next.status !== 'acknowledged' || !own(old) || !own(next) ||
       BigInt(next.assignment.generation) <= BigInt(old.assignment.generation)) why.push('the new claim is not confirmed')
-  else if (!attempt || report?.attempt !== attempt || report.revision !== revision || report.claimGeneration !== next.assignment.generation) why.push('the new attempt is not linked to its claim')
+  else if (!attempt || report?.attempt !== attempt || report.claimGeneration !== next.assignment.generation ||
+      (['scope', 'ref', 'generation', 'revision'] as const).some(field => report[field] !== journal[field])) why.push('the new attempt is not linked to its claim')
+  // Facts of the ticket that contradict the takeover.
+  else if (report.stop !== null || !['queued', 'running', 'waiting'].includes(evidence.attempt)) why.push('the new attempt may have stopped')
+  if (evidence.owner !== 'self') why.push('the ticket names another owner, or none')
+  if (evidence.competingOffer !== false) why.push('another offer for this ticket is open, or nobody knows')
   return why
 }
 
 /** Whether the successor got this answer, or why nobody can tell. */
-function received({ links, next, journal: { attempt, publishedHead }, delivery }: SuccessorView, asked: Pick<ExampleAnswerLink, 'request' | 'revision' | 'answer'>): boolean | string {
+function received({ links, next, journal: { attempt, publishedHead }, delivery }: SuccessorView, asked: Pick<ExampleAnswerLink, 'request' | 'revision' | 'answer'>): { receipt: string, missed: boolean } | string {
   if (!links) return 'the links are not readable'
   const rows = links.filter(({ answer }) => answer === asked.answer), to = { successor: next?.assignment.holder, attempt, head: publishedHead }
   if (!rows.length) return 'no link from the answer to a message'
@@ -51,10 +60,11 @@ function received({ links, next, journal: { attempt, publishedHead }, delivery }
   if (!link) return 'the link is for another head'
   const { request, revision, answer, delivery: message } = link
   if (more.some(row => !same(row, link)) || !same({ request, revision, answer }, asked) || message.targetAttempt !== attempt || message.recipient !== to.successor ||
-      links.some(row => !same(row, link) && same(row.delivery, message))) return 'the links contradict each other'
-  const snapshot = delivery(message), shown = snapshot && readReceipt(message, snapshot)
-  if (!shown || typeof shown === 'string' || shown.receipt === 'unknown') return 'the delivery receipt says nothing'
-  return shown.receipt === 'consumed'
+      // One message carries one answer, and one revision of a question has one.
+      links.some(row => !same(row, link) && (same(row.delivery, message) || (row.request === request && row.revision === revision && row.answer !== answer)))) return 'the links contradict each other'
+  const snapshot = delivery(message), shown = snapshot ? readReceipt(message, snapshot) : 'unavailable'
+  if (typeof shown === 'string' || shown.receipt === 'unknown') return 'the delivery receipt is ' + (typeof shown === 'string' ? shown : shown.receipt)
+  return shown
 }
 
 /** Read one step for the worker that took it over. The host authenticates the reader and holds all facts at one moment. */
@@ -76,10 +86,17 @@ export function readSuccessor(view: SuccessorView): Successor {
   for (const { id } of (list ?? []).filter(({ required }) => required)) {
     const found = ask(id)
     if (!found) { unknown.push('question ' + id + ' is not readable for this step'); continue }
-    const { revision, responder, command } = found, got = command ? received(view, { request: id, revision, answer: command.receipt }) : false
-    questions.push({ id, revision, owedBy: responder.user, state: command ? 'answered' : 'waiting', received: typeof got === 'string' ? 'unknown' : got })
+    // A whole review is saved apart from a single choice.
+    const { revision, responder, command, reviewCommand } = found, answer = command ?? reviewCommand
+    if (!answer) {
+      questions.push({ id, revision, owedBy: responder.user, state: 'waiting', received: false, late: false })
+      open.push('question ' + id + ' waits for an answer')
+      continue
+    }
+    const got = received(view, { request: id, revision, answer: answer.receipt }), read = typeof got !== 'string' && got.receipt === 'consumed'
+    questions.push({ id, revision, owedBy: null, state: 'answered', received: typeof got === 'string' ? 'unknown' : read, late: read && got.missed })
     if (typeof got === 'string') unknown.push('answer to ' + id + ': ' + got)
-    else if (!got) open.push(command ? 'the successor has not received the answer to ' + id : 'question ' + id + ' waits for an answer')
+    else if (!read) open.push('the successor has not received the answer to ' + id + ', the delivery receipt is ' + got.receipt)
   }
 
   const repairs: Successor['repairs'] = []
