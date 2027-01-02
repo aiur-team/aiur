@@ -17,7 +17,7 @@ const none = { readings: 0, heads: 0, lost: 0 }
 const firstReview = { what: 'first review', role: 'reader' }, readAgain = { what: 'read again', role: 'reader' }
 
 const pull = (number = 7, change: object = {}) => ({
-  number, state: 'open', draft: false, title: 'Edit', body: null, labels: [], auto_merge: null, updated_at: '2027-01-02T00:00:00Z',
+  number, state: 'open', draft: false, title: 'Edit', body: null, labels: [], auto_merge: null, author_association: 'MEMBER', updated_at: '2027-01-02T00:00:00Z',
   user, base: { ref: 'v1', sha: base, repo }, head: { ref: 'aiur/' + number + '-edit', sha: head, repo }, ...change,
 })
 type Row = ReturnType<typeof pull>
@@ -491,6 +491,42 @@ test('a label name that is no text never ends the program, in the first list or 
       assert.equal(reasonOf(result.pulls[0]), first === bad ? 'the pull request is not readable' : 'it changed during the read')
       assert.deepEqual(dueOf(result.pulls[1]), [firstReview])
     }
+  }
+})
+
+test('a field that is missing in either list makes its pull request unknown, and an explicit null stays readable', async () => {
+  /** The same row with one field removed, or set to null. */
+  const without = (path: string, empty?: null) => {
+    // JSON also separates the two repositories, which are one object in the fixture.
+    const row = JSON.parse(JSON.stringify(pull())), keys = path.split('.'), last = keys.pop() ?? '', part = keys.reduce<any>((value, key) => value[key], row)
+    if (empty === null) part[last] = null
+    else delete part[last]
+    return row
+  }
+  const pass = async (first: Row, second: Row) => (await pullPass(github([first, pull(8)], {}, [second, pull(8)]).read))
+  const nullable = ['body', 'user', 'auto_merge', 'head.repo']
+  const needed = ['state', 'draft', 'title', 'labels', 'updated_at', 'author_association', 'user.id', 'user.type',
+    'base', 'base.ref', 'base.sha', 'base.repo', 'base.repo.id', 'base.repo.full_name', 'head', 'head.ref', 'head.sha', 'head.repo.id', 'head.repo.full_name', 'head.repo.fork']
+  const partial = async (first: Row, second: Row, name: string) => {
+    const result = await pass(first, second)
+    assert.equal(result.complete, false, name)
+    assert.ok(reasonOf(result.pulls[0]))
+    assert.deepEqual(dueOf(result.pulls[1]), [firstReview])
+  }
+  for (const path of [...nullable, ...needed]) {
+    const gone = without(path), empty = without(path, null)
+    for (const [first, second] of [[pull(), gone], [gone, pull()], [gone, gone], [empty, gone], [gone, empty]]) await partial(first, second, path)
+    if (nullable.includes(path)) assert.equal((await pass(empty, empty)).complete, true, path)
+    else await partial(empty, empty, path)
+  }
+})
+
+test('a review without the field for its text is unknown, and an explicit null is a review without words', async () => {
+  const note = { id: 6, pull_request_review_id: 10, commit_id: head, original_commit_id: older }
+  for (const state of ['COMMENTED', 'APPROVED']) {
+    const { result, pull } = await one({ reviews: [review(10, head, { state, body: undefined })], inline: [note] })
+    assert.deepEqual([result.complete, reasonOf(pull)], [false, 'a review is not readable'])
+    assert.equal((await one({ reviews: [review(10, head, { state, body: null })], inline: [note] })).result.complete, true)
   }
 })
 

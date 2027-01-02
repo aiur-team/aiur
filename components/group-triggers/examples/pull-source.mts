@@ -88,11 +88,26 @@ const openPulls = (get: Read) => all(get, 'pulls?state=open&base=v1&sort=created
 function stamp(pull: Row) {
   const { draft, state, updated_at, title, body, labels, author_association } = pull
   const source = [['ref'], ['repo', 'id'], ['repo', 'full_name'], ['repo', 'fork']].map(keys => at(pull, 'head', ...keys))
-  const names = Array.isArray(labels) ? labels.map(label => JSON.stringify(at(label, 'name'))).sort() : labels
+  const names = Array.isArray(labels) ? labels.map(label => at(label, 'name')).sort() : labels
   // The class also names the head, the base and the target branch.
   return JSON.stringify([source, draft, state, updated_at, title, body, names, author_association,
     at(pull, 'user', 'id'), at(pull, 'user', 'type'), classify(pull, [])])
 }
+
+const orNull = (value: unknown, readable: (value: unknown) => boolean) => value === null || readable(value)
+const text = (value: unknown): value is string => typeof value === 'string'
+
+/**
+ * Both lists need every field that `stamp` compares. A missing field is not null: GitHub says null for no text, a deleted account or a lost repository.
+ * GitHub was asked for open work on V1. The row itself has to say so: state, base repository and target.
+ */
+const readable = (pull: Row) =>
+  sha(at(pull, 'head', 'sha')) && text(at(pull, 'head', 'ref')) && typeof pull.draft === 'boolean' &&
+  [pull.updated_at, pull.title, pull.author_association].every(text) && orNull(pull.body, text) && orNull(pull.auto_merge, record) &&
+  Array.isArray(pull.labels) && pull.labels.every(label => text(at(label, 'name'))) &&
+  orNull(pull.user, user => positive(at(user, 'id')) && text(at(user, 'type'))) &&
+  orNull(at(pull, 'head', 'repo'), source => positive(at(source, 'id')) && text(at(source, 'full_name')) && typeof at(source, 'fork') === 'boolean') &&
+  classify(pull, []).target === 'v1'
 
 /** A login has only these characters. Anything else could move the cursor or fake a line. */
 function signed(row: Row, author: unknown) {
@@ -104,6 +119,7 @@ function signed(row: Row, author: unknown) {
 async function readings(get: Read, number: number, head: string, author: unknown) {
   const listed = await all(get, 'pulls/' + number + '/reviews')
   need(listed.every(({ state }) => states.includes(state)), 'a review has no known state')
+  need(listed.every(({ body }) => orNull(body, text)), 'a review is not readable')
   const comments = await all(get, 'issues/' + number + '/comments'), notes = await all(get, 'pulls/' + number + '/comments')
   // An unsubmitted review is visible only to its own login. Neither it nor its inline comments were posted.
   const unsent = new Set(listed.filter(({ state }) => state === 'PENDING').map(({ id }) => id)), known = new Set(listed.map(({ id }) => id))
@@ -185,11 +201,7 @@ function routed(pull: Row) {
 
 async function inspect(get: Read, pull: Row, number: number): Promise<Pull> {
   const head = at(pull, 'head', 'sha')
-  need(sha(head) && sha(at(pull, 'base', 'sha')) && typeof pull.draft === 'boolean' && typeof pull.updated_at === 'string' &&
-    Array.isArray(pull.labels) && pull.labels.every(label => typeof at(label, 'name') === 'string') &&
-    typeof pull.title === 'string' && (pull.body === null || typeof pull.body === 'string') &&
-    // GitHub was asked for open work on V1. The row itself has to say so: state, base repository and target.
-    classify(pull, []).target === 'v1', 'the pull request is not readable')
+  need(sha(head) && typeof pull.draft === 'boolean' && readable(pull), 'the pull request is not readable')
   const { internal, ...note } = routed(pull)
   if (!internal) return { number, head, due: [{ what: 'decide', role: 'owner' }], ...note, compared: false }
   const posted = await readings(get, number, head, at(pull, 'user', 'id'))
@@ -237,7 +249,7 @@ export async function pullPass(read: Read, limit = 500): Promise<Pass> {
     ...pulls.map((pull, i): Pull => {
       if ('unknown' in pull) return pull
       const row = again.get(pull.number)
-      return row && stamp(row) === stamp(first[i]) ? { ...pull, compared: true } : unknown(first[i], 'it changed during the read')
+      return row && readable(row) && stamp(row) === stamp(first[i]) ? { ...pull, compared: true } : unknown(first[i], 'it changed during the read')
     }),
     ...last.filter(({ id, number }) => !known.has(positive(number) ? '#' + number : 'id ' + id)).map(row => unknown(row, 'it was opened during the read')),
   ])
