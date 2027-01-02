@@ -154,6 +154,7 @@ test('the command itself compares the parts with the disk, checks the jobs befor
 // Compares the text, because running every stage here would take minutes. Update it with a deliberate change of these calls.
 test('the command runs every stage of its part, each with its whole list', () => {
   const runner = readFileSync('scripts/ci/run.mts', 'utf8')
-  for (const call of ['\n  for (const [stage, task] of stages(selection)) await timed(stage, task)\n', "'--checks', ...checks)", "'checks/verify-models.mjs', ...models)",
+  for (const call of ['\n  for (const [stage, task] of stages(selection)) await timed(stage, task)\n', '\n  if (part) await execute(part)\n  writeFileSync(proof, ',
+    "'--checks', ...checks)", "'checks/verify-models.mjs', ...models)",
     "'scripts/packages/check.mts', ...(full ? ['--all'] : packages))", "'--require-managers', ...(full && !group ? [] : ['--selected', ...tests])))"]) assert(runner.includes(call), call)
 })
