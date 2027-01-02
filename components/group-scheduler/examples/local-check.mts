@@ -2,7 +2,7 @@
 // The record is evidence for the Scheduler, which alone decides whether work may continue.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -20,8 +20,11 @@ export type Checks =
   | { ran: false, unaccounted: string[], state: 'none' }
   | { ran: true, checkout: string, command: string, work: string, reads: string[], gaps: string[],
     state: 'complete' | 'incomplete' | 'inconclusive', revision: { base: string, head: string, tree: string, clean: boolean }, selection: string[] }
-/** A trusted check of this project: a name and the exact test files. It takes no command and no option. */
-export type Check = { name: string, files: readonly string[] }
+/**
+ * A trusted check of this project: a name and the exact test files. It takes no command and no option.
+ * With an `operation` it belongs to one confirmed assignment and may run only that assignment's own tests. Without one it must be registered here.
+ */
+export type Check = { name: string, files: readonly string[], operation?: string }
 /** Says whether CI would run this test file after a change of that input. */
 export type Declared = (input: string, test: string) => boolean
 
@@ -30,13 +33,19 @@ export const registered: readonly Check[] = [
   { name: 'telemetry', files: ['components/group-telemetry/examples/invocations.test.mts'] },
 ]
 
+const script = /\.[cm]?[jt]sx?$/, caseFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/
+
+/** The check of one confirmed assignment: exactly the test files among its files. */
+export const assignedCheck = (operation: string, files: readonly string[]): Check =>
+  ({ name: 'assigned', operation, files: files.filter(path => caseFile.test(path)).sort() })
+
 const recorder = join(import.meta.dirname, 'check-reads.mts')
 const sources = [recorder, import.meta.filename]
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
-/** The exact command as one comparable text. Another file, Node version or recorder is another command. */
-export const commandOf = ({ name, files }: Check) =>
-  JSON.stringify({ name, files, node: process.version, recorder: sha(Buffer.concat(sources.map(path => readFileSync(path)))) })
+/** The exact command as one comparable text. Another operation, file, Node version or recorder is another command. */
+export const commandOf = ({ name, files, operation }: Check) =>
+  JSON.stringify({ name, operation, files, node: process.version, recorder: sha(Buffer.concat(sources.map(path => readFileSync(path)))) })
 
 /** Use CI's own graph and declared inputs, with the assigned texts as they are now. The graph reads the current folder, so call it there. */
 export function ciInputs(work: Work, root: string): Declared {
@@ -87,6 +96,14 @@ function readWork(root: string, files: readonly string[]): Work {
   }))
 }
 
+/** Why this check may not run here. Without an `operation` only a registered check may. A blank one is no operation, and it is not the same as none. */
+function refusal(root: string, check: Check, files: readonly string[]) {
+  if (check.operation === undefined) return registered.some(one => isDeepStrictEqual(one, check)) ? undefined : 'not a registered check'
+  // An assigned path, or a link in it, must not lead to a test outside the checkout.
+  const outside = check.files.some(path => { const full = join(root, path); return !full.startsWith(root + sep) || (existsSync(full) && realpathSync(full) !== full) })
+  return !outside && check.operation.trim() && isDeepStrictEqual(check, assignedCheck(check.operation, files)) ? undefined : 'not the check of this assignment'
+}
+
 const maxOutput = 8 * 1024 * 1024
 type Run = { reads: string[], gaps: string[] }
 /** Run one test file as its own Node process. `node --test` would start another process that nobody watches. */
@@ -120,7 +137,7 @@ async function runFile(root: string, file: string, limitMs: number): Promise<Run
 
 /**
  * Run the check and describe what it read. It never throws for a bad check. Everything that it cannot account for is a gap,
- * also when all tests passed.
+ * also when all tests passed. It says nothing about later. Its user has to check that the unassigned files still have their text from `base`.
  * @param base - The commit on which the work was confirmed. Only the assigned files may differ from it.
  * @param files - The exact assigned files.
  * @param workDigest - The Scheduler's own digest of the assigned texts.
@@ -131,11 +148,14 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
   const checkout = realpathSync(root), command = commandOf(check)
   const stamps = stampsOf(checkout, files), before = stateOf(checkout, base), { base: start } = before.revision, work = readWork(checkout, files), isDeclared = declared(work, checkout)
   const reads = new Set<string>(), gaps = new Set<string>()
-  if (!check.files.length) gaps.add('no test selected')
+  // A refused check starts no test. The copy keeps its list as it was checked.
+  const refused = refusal(checkout, check, files), selection = refused ? [] : [...check.files]
+  if (refused) gaps.add(refused)
+  // Guides and data alone have no test of their own. They get a gap below.
+  else if (!selection.length && (check.operation === undefined || !files.length || files.some(path => script.test(path)))) gaps.add('no test selected')
   for (const path of before.changed) if (!files.includes(path)) gaps.add('another changed file ' + path)
   for (const path of before.hidden) gaps.add('hidden from Git ' + path)
-  for (const file of check.files) {
-    // This also refuses a path out of the checkout.
+  for (const file of selection) {
     if (stamps.get(file) === undefined) { gaps.add('no test ' + file); continue }
     const run = await runFile(checkout, file, limitMs)
     for (const gap of run.gaps) gaps.add(gap)
@@ -145,13 +165,18 @@ export async function recordCheck(check: Check, { root, base, files, workDigest,
     }
     if (!run.reads.includes(file)) gaps.add('no read of ' + file)
   }
+  // This counts for every check, also a registered one. CI's graph follows imports between scripts, so CI runs the other tests of changed code later.
+  // It misses a read by a plain path. So nobody knows who else reads a guide or data, and CI may not run that test either. Only a log of a full run could show it.
+  // A script that another test reads as raw text is missed too, and nothing here says so.
+  for (const path of files) if (!script.test(path)) gaps.add('no evidence of its readers: ' + path)
+    else if (!reads.has(path)) gaps.add('not read by its tests: ' + path)
   const unclear = [...gaps].some(gap => /^(?:no pass|stopped|no full count|no test) /.test(gap))
   // An edit that somebody took back meanwhile still leaves another stamp.
   const after = stampsOf(checkout, files)
   for (const path of reads) if (stamps.get(path) !== after.get(path)) gaps.add('changed during the check ' + path)
   if (!isDeepStrictEqual(before, stateOf(checkout, start)) || !isDeepStrictEqual(work, readWork(checkout, files)) || command !== commandOf(check)) gaps.add('the checkout changed during the check')
   return { ran: true, checkout, command, work: workDigest(work), reads: [...reads].sort(), gaps: [...gaps].sort(),
-    state: unclear ? 'inconclusive' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection: [...check.files] }
+    state: unclear ? 'inconclusive' : gaps.size ? 'incomplete' : 'complete', revision: before.revision, selection }
 }
 
 /** Say on purpose that no check has run. Name everything earlier that nobody can account for. */
@@ -171,7 +196,7 @@ export function loadChecks(file: string): Checks | undefined {
     const row = JSON.parse(readFileSync(file, 'utf8')), texts = (value: unknown) => Array.isArray(value) && value.every(one => typeof one === 'string')
     if (row?.ran === false) return texts(row.unaccounted) && row.state === 'none' ? row : undefined
     return row?.ran === true && [row.checkout, row.command, row.work].every(one => typeof one === 'string' && one) &&
-      texts(row.reads) && texts(row.gaps) && (row.state === 'complete' ? row.reads.length && !row.gaps.length
+      texts(row.reads) && texts(row.gaps) && (row.state === 'complete' ? row.reads.length && row.selection?.length && !row.gaps.length
         : ['incomplete', 'inconclusive'].includes(row.state) && row.gaps.length) && texts(row.selection) &&
       [row.revision?.base, row.revision?.head, row.revision?.tree].every(one => typeof one === 'string' && one) && typeof row.revision.clean === 'boolean' ? row : undefined
   } catch { return undefined }
